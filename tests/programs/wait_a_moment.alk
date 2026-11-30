@@ -1,0 +1,4 @@
+show "waiting"
+wait 0.1 seconds
+wait 0 second
+show "awake"

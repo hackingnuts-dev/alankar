@@ -5,7 +5,8 @@ from __future__ import annotations
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
-                           TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, ForEach, If, Item, Length, ListLiteral, Logic,
+                           TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, RandomWhole,
+                           RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
@@ -187,6 +188,8 @@ class _Translator:
                 self.out.append(ins.StoreName(name, text))
                 if name in self.maybe:
                     self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, True)))
+            case Wait(seconds=seconds):
+                self.text_tool("wait", Kind.YES_NO, self.as_kind(self.value(seconds), Kind.DECIMAL))
             case MakeSure(condition=condition, line=line):
                 fine, wrong = self.label(), self.label()
                 self.out.append(ins.Branch(self.value(condition), fine, wrong))
@@ -301,6 +304,29 @@ class _Translator:
                 modes = {"plain": 0, "words": 1, "lines": 2}
                 return self.text_tool("split", kind, self.value(text), self.value(separator),
                                       Constant(Kind.WHOLE, modes[mode]))
+            case RandomWhole(low=low, high=high):
+                ends = []
+                for end in (low, high):
+                    value = self.value(end)
+                    if value.kind is Kind.DECIMAL:  # an answer from ask: it must be whole
+                        whole = self.temporary(Kind.WHOLE)
+                        line = expr.line.text.replace("{", "{{").replace("}", "}}")
+                        self.out.append(ins.ToWhole(whole, value, f"Line {expr.line.number}: '{line}'. "
+                                                    f"I can't pick between {{}}: use whole numbers."))
+                        value = whole
+                    ends.append(value)
+                return self.text_tool("random_whole", Kind.WHOLE, *ends)
+            case RandomItem(items=items):
+                chosen = self.value(items)
+                length = self.temporary(Kind.WHOLE)
+                self.out.append(ins.ListLength(length, chosen))
+                position = self.text_tool("random_whole", Kind.WHOLE, Constant(Kind.WHOLE, 1), length)
+                target = self.temporary(kind)
+                line = expr.line
+                self.out.append(ins.ListItem(target, chosen, position,
+                                             f"Line {line.number}: '{line.text.replace('%', '%%')}'. The list is "
+                                             f"empty (picked %lld of %lld), so there is nothing to pick."))
+                return target
             case NumberIn(text=text):
                 answer = self.text_tool("number_in", Kind.DECIMAL, self.value(text))
                 self.after_risky()  # fails if the text isn't a number

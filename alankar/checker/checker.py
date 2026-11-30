@@ -26,7 +26,8 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
-                           MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile)
+                           MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait,
+                           RandomWhole, RandomItem)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -310,6 +311,8 @@ class Checker:
                 self.give(name, Kind.TEXT, line, span)
                 self._asked.discard(name)
                 self.something.add(name)
+            case Wait(seconds=seconds):
+                self._number(seconds, "wait")
             case MakeSure(condition=condition):
                 self.condition(condition, "make sure")
             case FailWith(message=message):
@@ -525,6 +528,19 @@ class Checker:
                 self._text(text, "split")
                 self._text(separator, "split ... by")
                 expr.kind = ListKind(Kind.TEXT)
+            case RandomWhole(low=low, high=high):
+                for end in (low, high):
+                    if self._number(end, "a random whole number") is not Kind.WHOLE and not (
+                            isinstance(end, NameRef) and end.name in self.number_answers):
+                        raise AlankarError("A random whole number is picked between whole numbers.", at=expr.line,
+                                           fix="Use whole numbers, for example 'from 1 to 6'.", span=end.span)
+                expr.kind = Kind.WHOLE
+            case RandomItem(items=items):
+                kind = self.kind_of(items)
+                if not isinstance(kind, ListKind) or kind.item is Kind.NOTHING:
+                    raise AlankarError(f"'{expr.line.text_at(items.span)}' has no items to pick from.",
+                                       at=expr.line, fix="Use a list here.", span=items.span)
+                expr.kind = kind.item
             case NumberIn(text=text):
                 self._text(text, "the number in")
                 expr.kind = Kind.DECIMAL
@@ -641,7 +657,7 @@ class Checker:
             fixes = [Fix("Remove the quotes", expr.value.strip())]
         elif isinstance(kind, ListKind):
             fix = "To work with every item, go through the list with 'for each', for example 'for each score in scores:'."
-        elif word in ("plus", "add", "the sum of") or isinstance(expr, TextLiteral):
+        elif word in ("plus", "add", "the sum of"):
             fix = "To put text together, use 'joined with', for example: show \"Hello, \" joined with name."
         else:
             fix = "Use a number here."

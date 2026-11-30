@@ -135,6 +135,19 @@ class NumberIn(Expr):
 
 
 @dataclass
+class RandomWhole(Expr):
+    """'a random whole number from 1 to 6' (both ends can come up)."""
+    low: Expr
+    high: Expr
+
+
+@dataclass
+class RandomItem(Expr):
+    """'a random item of scores'."""
+    items: Expr
+
+
+@dataclass
 class Call(Expr):
     """Using a taught sentence: 'double 21' (argument 21), or 'say hello' (no argument)."""
     name: str
@@ -349,6 +362,13 @@ class ReadFile:
 
 
 @dataclass
+class Wait:
+    """'wait 1 second'."""
+    line: SourceLine
+    seconds: Expr
+
+
+@dataclass
 class Teach:
     """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
     line: SourceLine
@@ -378,7 +398,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait)
 
 
 @dataclass

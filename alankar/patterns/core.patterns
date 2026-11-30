@@ -183,3 +183,10 @@ make:
     means: Checks that something is true while the program runs. If it isn't, the program stops and says which line. Use it for things that should always be true, to catch mistakes early.
     example: make sure total is more than 0
     make sure {value}
+
+wait:
+    means: Pauses the program for a while before the next step.
+    example: wait 1 second
+    example: wait 0.5 seconds
+    wait {value} seconds
+    wait {value} second

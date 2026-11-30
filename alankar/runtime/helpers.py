@@ -692,6 +692,39 @@ def _write_file(rt: Runtime, fn: ir.Function) -> None:
     b.ret(ir.Constant(ir.IntType(1), 1))
 
 
+# --- Chance and time ---------------------------------------------------------------
+
+@_helper("alk_random_whole", I64, I64, I64)
+def _random_whole(rt: Runtime, fn: ir.Function) -> None:
+    """A whole number from low to high (both can come up), from Windows' secure random numbers."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    low, high = fn.args
+    swap = b.icmp_signed(">", low, high)
+    low, high = b.select(swap, high, low), b.select(swap, low, high)
+    rand_s = rt.outside_function("rand_s", I32, [PTR])
+    part = b.alloca(I32)
+    b.call(rand_s, [part])
+    upper = b.zext(b.load(part, typ=I32), I64)
+    b.call(rand_s, [part])
+    lower = b.zext(b.load(part, typ=I32), I64)
+    chance = b.or_(b.shl(upper, ir.Constant(I64, 32)), lower)
+    size = b.add(b.sub(high, low), ir.Constant(I64, 1))  # 0 only for the full range of whole numbers
+    offset = b.select(b.icmp_signed("==", size, ir.Constant(I64, 0)), chance,
+                      b.urem(chance, b.select(b.icmp_signed("==", size, ir.Constant(I64, 0)), ir.Constant(I64, 1), size)))
+    b.ret(b.add(low, offset))
+
+
+@_helper("alk_wait", VOID, F64)
+def _wait(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    seconds = fn.args[0]
+    positive = b.fcmp_ordered(">", seconds, ir.Constant(F64, 0))
+    milliseconds = b.fptoui(b.fmul(b.select(positive, seconds, ir.Constant(F64, 0)), ir.Constant(F64, 1000)), I32)
+    _flush_all(rt, b)  # show everything so far before pausing
+    b.call(rt.outside_function("Sleep", VOID, [I32]), [milliseconds])
+    b.ret_void()
+
+
 # --- Failures --------------------------------------------------------------------
 
 def _failure(rt: Runtime) -> tuple[ir.GlobalVariable, ir.GlobalVariable]:

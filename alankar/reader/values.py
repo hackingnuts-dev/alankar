@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -85,6 +85,10 @@ OPERATORS = (
                  "or by any text.", "parts is split line by commas"),
     OperatorHelp("the number in x", "The number a text holds: the number in \"42\" is 42. Fails (see "
                  "'try to') if the text isn't a number.", 'age is the number in answer'),
+    OperatorHelp("a random whole number from 1 to 6", "A whole number picked by chance; both ends can "
+                 "come up.", "roll is a random whole number from 1 to 6"),
+    OperatorHelp("a random item of scores", "One item of a list, picked by chance.",
+                 "show a random item of names"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -92,7 +96,7 @@ OPERATORS = (
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
                   "power", "squared", "cubed", "list", "length", "item", "empty", "capitals", "replaced",
-                  "decimal", "places", "split", "spaces", "without"}
+                  "decimal", "places", "split", "spaces", "without", "random"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -347,6 +351,14 @@ class _Parser:
                         continue
                     break
                 return RecordLiteral(self.line, type_name, fields, span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and self.at("random", "whole", "number", "from"):
+                self.i += 4
+                low = self.sum()
+                self.expect("to")
+                return RandomWhole(self.line, low, self.sum(), span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and self.at("random", "item", "of"):
+                self.i += 3
+                return RandomItem(self.line, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "a" and self.at("list", "of"):
                 self.i += 2
                 items = [self.join()]

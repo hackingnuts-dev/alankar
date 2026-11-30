@@ -1,0 +1,14 @@
+n is a random whole number from 1 to 1
+show n
+note: 300 rolls: every one is from 1 to 6, and both 1 and 6 come up (the chance they don't is tiny)
+ones is 0
+sixes is 0
+do this 300 times:
+    roll is a random whole number from 1 to 6
+    make sure roll is at least 1 and roll is at most 6
+    if roll is 1, add 1 to ones
+    if roll is 6, add 1 to sixes
+show ones is more than 0 and sixes is more than 0
+names is a list of "Asha", "Ravi"
+pick is a random item of names
+show pick is "Asha" or pick is "Ravi"
