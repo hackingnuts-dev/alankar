@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, Kind
-from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
+from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
@@ -52,17 +52,24 @@ class Checker:
         self._asked: set[str] = set()         # names whose value (so far) came from 'ask'
         self.given: set[str] = set()          # names certain to have a value at this point
         self.loops = 0                        # how many loops the current step is inside
+        self.maybe: set[str] = set()          # names that may hold nothing (learned)
+        self.nothing_kinds: dict[str, Kind] = {}  # the kind of a name first given nothing (learned)
+        self.something: set[str] = set()      # names in `maybe` known to hold a value at this point
+        self._nothing_lines: dict[str, int] = {}
+        self._guessed: set[str] = set()       # names whose kind is still a guess this read
         self._found: list[AlankarError] = []
 
     def check_program(self, program: Program, problems: list[AlankarError] | None = None) -> None:
         """Without `problems`, stop at the first mistake; with it, collect them all."""
         while True:
             self.names, self._asked, self.given, self.loops = {}, set(), set(), 0
+            self.something, self._guessed = set(), set()
             found = self._found = []
             try:
                 self.check_steps(program.sentences)
             except _Learned:
                 continue
+            program.maybe_nothing = set(self.maybe)
             if problems is None and found:
                 raise found[0]
             if problems is not None:
@@ -85,9 +92,30 @@ class Checker:
     def check_sentence(self, sentence: Sentence) -> None:
         match sentence:
             case Show(value=value):
-                self.kind_of(value)
+                self.kind_of(value, may_be_nothing=True)
+            case Set(name=name, value=NothingLiteral() as value, line=line):
+                value.kind = Kind.NOTHING
+                if name not in self.maybe:
+                    self._learn(self.maybe, name)
+                self._nothing_lines.setdefault(name, line.number)
+                known = self.names.get(name)
+                if known is None:
+                    self._guessed.add(name)
+                self.give(name, known.kind if known else self.nothing_kinds.get(name, Kind.TEXT), line, value.span)
+                self.something.discard(name)
+                self._asked.discard(name)
+                sentence.kind = self.names[name].kind
             case Set(name=name, value=value, line=line):
-                self.give(name, self.kind_of(value), line, value.span)
+                kind = self.kind_of(value, may_be_nothing=True)
+                copied = value.name if isinstance(value, NameRef) and value.name in self.maybe else None
+                if copied and copied not in self.something:  # 'b is a', where a may be nothing
+                    if name not in self.maybe:
+                        self._learn(self.maybe, name)
+                    self._nothing_lines.setdefault(name, self._nothing_lines.get(copied, line.number))
+                    self.something.discard(name)
+                else:
+                    self.something.add(name)
+                self.give(name, kind, line, value.span)
                 self._asked.discard(name)
                 sentence.kind = self.names[name].kind
             case Ask(names=names, question=question, line=line):
@@ -104,15 +132,20 @@ class Checker:
                     wants_number = name in self.number_answers or (known is not None and known.kind in NUMBERS)
                     self.give(name, Kind.DECIMAL if wants_number else Kind.TEXT, line, span)
                     self._asked.add(name)
+                    self.something.add(name)
                     sentence.kinds.append(self.names[name].kind)
             case If(condition=condition, body=body, otherwise=otherwise):
                 self.condition(condition, "if")
-                before = set(self.given)
+                before, before_something = set(self.given), set(self.something)
+                when_yes, when_no = _checked_for_nothing(condition)
+                self.something = before_something | when_yes
                 self.check_steps(body)
                 given_if_yes, self.given = self.given, set(before)
+                something_if_yes, self.something = self.something, before_something | when_no
                 self.check_steps(otherwise or [])
                 # After the if, a name is certain to have a value only if both ways gave it one.
                 self.given = before | (given_if_yes & self.given)
+                self.something = something_if_yes & self.something
             case Repeat(count=count, line=line):
                 kind = self.kind_of(count)
                 if kind not in NUMBERS:
@@ -144,12 +177,19 @@ class Checker:
         """A loop's steps may run any number of times, even none: names first given a value inside
         them aren't certain to have one after the loop."""
         before = set(self.given)
+        # A later time round may start after a step that gave a name nothing.
+        given_nothing = _given_nothing_in(body)
+        for name, number in given_nothing.items():
+            self._nothing_lines.setdefault(name, number)
+        self.something -= set(given_nothing)
+        start = set(self.something)
         self.loops += 1
         try:
             self.check_steps(body)
         finally:
             self.loops -= 1
         self.given = before
+        self.something &= start
 
     def condition(self, expr: Expr, word: str) -> None:
         """The condition of an if or a loop: yes or no."""
@@ -161,6 +201,10 @@ class Checker:
             kind = Kind.DECIMAL  # a whole number is stored as a decimal in a decimal name
         known = self.names.get(name)
         self.given.add(name)
+        if known is not None and name in self._guessed and known.kind is not kind:
+            if not (known.kind is Kind.DECIMAL and kind is Kind.WHOLE):
+                self.nothing_kinds[name] = Kind.DECIMAL if kind is Kind.WHOLE and name in self.decimal_names else kind
+                raise _Learned  # the guess for a name first given nothing was wrong; read again
         if known is None:
             self.names[name] = NameInfo(name, kind, line.number)
         elif known.kind is kind or (known.kind is Kind.DECIMAL and kind is Kind.WHOLE):
@@ -179,8 +223,19 @@ class Checker:
 
     # --- Values ---------------------------------------------------------------
 
-    def kind_of(self, expr: Expr) -> Kind:
+    def kind_of(self, expr: Expr, may_be_nothing: bool = False) -> Kind:
+        """The kind of a value. `may_be_nothing`: the value is only shown, joined or copied, so a name
+        that may hold nothing is fine here; anywhere else it must be checked first."""
         match expr:
+            case NothingLiteral():
+                if not may_be_nothing:
+                    raise AlankarError(
+                        "'nothing' can't be used here.", at=expr.line,
+                        why="'nothing' means there is no value, so there is nothing to work with.",
+                        fix="Use 'nothing' to give a name no value ('middle_name is nothing'), or to check one "
+                            "('if middle_name is nothing:').", span=expr.span,
+                    )
+                expr.kind = Kind.NOTHING
             case TextLiteral():
                 expr.kind = Kind.TEXT
             case NumberLiteral(value=float()):
@@ -200,6 +255,8 @@ class Checker:
                     raise self._unknown_name(expr)
                 if name not in self.given:
                     raise self._maybe_no_value(expr)
+                if name in self.maybe and name not in self.something and not may_be_nothing:
+                    raise self._maybe_nothing(expr)
                 expr.kind = self.names[name].kind
             case Negate(operand=operand):
                 expr.kind = self._number(operand, "minus")
@@ -216,8 +273,8 @@ class Checker:
                 self._compare(expr)
                 expr.kind = Kind.YES_NO
             case BinaryOp(op="join", left=left, right=right):
-                self.kind_of(left)
-                self.kind_of(right)
+                self.kind_of(left, may_be_nothing=True)
+                self.kind_of(right, may_be_nothing=True)
                 expr.kind = Kind.TEXT
             case BinaryOp(op=op, left=left, right=right, word=word):
                 kinds = self._number(left, word), self._number(right, word)
@@ -279,6 +336,16 @@ class Checker:
         )
 
     def _compare(self, expr: Compare) -> None:
+        if isinstance(expr.left, NothingLiteral) or isinstance(expr.right, NothingLiteral):
+            self.kind_of(expr.left, may_be_nothing=True)
+            self.kind_of(expr.right, may_be_nothing=True)
+            if expr.op not in ("is", "is not"):
+                raise AlankarError(
+                    f"I can't tell whether something '{expr.word}' nothing.", at=expr.line,
+                    why="nothing isn't a number, so it is only checked with 'is nothing' or 'is not nothing'.",
+                    fix="Use 'is nothing' or 'is not nothing'.", span=expr.span,
+                )
+            return
         left, right = self.kind_of(expr.left), self.kind_of(expr.right)
         if left in NUMBERS and right in NUMBERS or left is right is Kind.TEXT:
             return
@@ -307,6 +374,16 @@ class Checker:
             fix=fix, span=expr.span, fixes=fixes,
         )
 
+    def _maybe_nothing(self, ref: NameRef) -> AlankarError:
+        line = self._nothing_lines.get(ref.name)
+        return AlankarError(
+            f"'{ref.name}' might be nothing here.", at=ref.line,
+            why=(f"It is given nothing on line {line}" if line else "It may hold nothing") +
+                ", and this needs a real value.",
+            fix=f"Check it first, for example 'if {ref.name} is not nothing:', and use it in the steps below that.",
+            span=ref.span,
+        )
+
     def _maybe_no_value(self, ref: NameRef) -> AlankarError:
         info = self.names[ref.name]
         start = {Kind.TEXT: '""', Kind.DECIMAL: "0.0", Kind.YES_NO: "no"}.get(info.kind, "0")
@@ -330,6 +407,29 @@ class Checker:
             fixes = [quote_fix]
         return AlankarError(f"I don't know the name '{ref.name}'.", at=ref.line, fix=fix,
                             span=ref.span, fixes=fixes)
+
+
+def _checked_for_nothing(condition: Expr) -> tuple[set[str], set[str]]:
+    """Names a condition proves hold a value: (when it is yes, when it is no).
+    'x is not nothing' proves x when yes; 'x is nothing' proves it when no."""
+    match condition:
+        case Compare(op="is not", left=NameRef(name=name), right=NothingLiteral()):
+            return {name}, set()
+        case Compare(op="is", left=NameRef(name=name), right=NothingLiteral()):
+            return set(), {name}
+        case Logic(op="and", left=left, right=right):
+            return _checked_for_nothing(left)[0] | _checked_for_nothing(right)[0], set()
+    return set(), set()
+
+
+def _given_nothing_in(sentences) -> dict[str, int]:
+    found: dict[str, int] = {}  # each name, and the line where it is first given nothing
+    for sentence in sentences:
+        if isinstance(sentence, Set) and isinstance(sentence.value, NothingLiteral):
+            found.setdefault(sentence.name, sentence.line.number)
+        for inner in (getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []):
+            found = {**_given_nothing_in(inner), **found}
+    return found
 
 
 def a(kind: Kind) -> str:

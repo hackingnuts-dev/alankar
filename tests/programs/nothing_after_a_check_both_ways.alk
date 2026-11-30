@@ -1,0 +1,5 @@
+note: after 'if x is nothing: give it a value', x is known to hold one
+x is nothing
+if x is nothing:
+    x is 5
+show x plus 1

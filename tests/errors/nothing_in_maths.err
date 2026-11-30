@@ -1,0 +1,1 @@
+Line 1: 'show nothing plus 1'. 'nothing' can't be used here. 'nothing' means there is no value, so there is nothing to work with. Use 'nothing' to give a name no value ('middle_name is nothing'), or to check one ('if middle_name is nothing:').

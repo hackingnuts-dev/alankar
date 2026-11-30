@@ -58,6 +58,11 @@ class YesNoLiteral(Expr):
 
 
 @dataclass
+class NothingLiteral(Expr):
+    """nothing: no value at all."""
+
+
+@dataclass
 class Compare(Expr):
     """'a is more than b': op is one of is, is not, more, less, at least, at most."""
     op: str
@@ -159,3 +164,4 @@ Sentence = Show | Set | Ask | If | Repeat | While | Stop | Skip
 @dataclass
 class Program:
     sentences: list[Sentence]
+    maybe_nothing: set[str] = field(default_factory=set)  # names that may hold nothing (from the Checker)

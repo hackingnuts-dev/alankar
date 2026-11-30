@@ -1,0 +1,8 @@
+middle_name is nothing
+show middle_name
+show "Middle name: " joined with middle_name
+if middle_name is nothing:
+    show "no middle name"
+change middle_name to "Kumar"
+if middle_name is not nothing:
+    show middle_name

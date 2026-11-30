@@ -12,6 +12,7 @@ class Kind(Enum):
     WHOLE = "whole number"
     DECIMAL = "decimal number"
     YES_NO = "yes or no"
+    NOTHING = "nothing"  # only the word 'nothing' itself; a name that may be nothing keeps its own kind
 
     def __str__(self) -> str:
         return self.value

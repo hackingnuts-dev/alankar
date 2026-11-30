@@ -1,0 +1,1 @@
+Line 2: 'show score plus 1'. 'score' might be nothing here. It is given nothing on line 1, and this needs a real value. Check it first, for example 'if score is not nothing:', and use it in the steps below that.

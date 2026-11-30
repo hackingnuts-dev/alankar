@@ -45,7 +45,7 @@
     },
     "constant": {
       "name": "constant.language.alankar",
-      "match": "\\b(?i:(false|no|true|yes))\\b"
+      "match": "\\b(?i:(false|no|nothing|true|yes))\\b"
     },
     "name-then-word": {
       "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s+(?i:(is))\\b",

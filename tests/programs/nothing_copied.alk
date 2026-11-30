@@ -1,0 +1,6 @@
+a is nothing
+b is a
+show b is nothing
+change a to "hi"
+b is a
+show b

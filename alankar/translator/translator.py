@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from ..kinds import Kind
-from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
+from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
 
 
 def translate(program: Program) -> InstructionList:
-    t = _Translator()
+    t = _Translator(program.maybe_nothing)
     for sentence in program.sentences:
         t.sentence(sentence)
     return InstructionList(t.out)
@@ -23,8 +23,14 @@ def number_as_text(kind: Kind, value: int | float | bool) -> str:
     return str(value) if kind is Kind.WHOLE else f"{value:.15g}"
 
 
+def has_value(name: str) -> str:
+    """The hidden name that says whether a name that may be nothing holds a value."""
+    return f"has.{name}"
+
+
 class _Translator:
-    def __init__(self) -> None:
+    def __init__(self, maybe_nothing: set[str] = frozenset()) -> None:
+        self.maybe = set(maybe_nothing)
         self.out: list[Instruction] = []
         self.count = 0
         self.labels = 0
@@ -46,14 +52,22 @@ class _Translator:
     def sentence(self, sentence) -> None:
         match sentence:
             case Show(value=value):
-                self.out.append(ins.ShowValue(self.value(value)))
+                self.out.append(ins.ShowValue(self.text_or_value(value)))
+            case Set(name=name, value=NothingLiteral()):
+                self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, False)))
             case Set(name=name, value=value, kind=kind):
+                if name in self.maybe:
+                    copied = isinstance(value, NameRef) and value.name in self.maybe
+                    self.out.append(ins.StoreName(has_value(name), NamedValue(has_value(value.name), Kind.YES_NO)
+                                                  if copied else Constant(Kind.YES_NO, True)))
                 self.out.append(ins.StoreName(name, self.as_kind(self.value(value), _checked(kind))))
             case Ask(names=names, question=question, kinds=kinds):
                 for (name, _span), kind in zip(names, kinds, strict=True):
                     answer = self.temporary(kind)
                     self.out.append(ins.AskFor(answer, self.prompt(name, question)))
                     self.out.append(ins.StoreName(name, answer))
+                    if name in self.maybe:
+                        self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, True)))
             case If(condition=condition, body=body, otherwise=otherwise):
                 yes, no, done = self.label(), self.label(), self.label()
                 self.out.append(ins.Branch(self.value(condition), yes, no))
@@ -135,6 +149,17 @@ class _Translator:
                 target = self.temporary(Kind.YES_NO)
                 self.out.append(ins.Not(target, self.value(operand)))
                 return target
+            case Compare(op=op, left=left, right=right) if NothingLiteral in (type(left), type(right)):
+                other = right if isinstance(left, NothingLiteral) else left
+                if isinstance(other, NameRef) and other.name in self.maybe:
+                    has = NamedValue(has_value(other.name), Kind.YES_NO)
+                else:  # nothing, or a value that is never nothing
+                    has = Constant(Kind.YES_NO, not isinstance(other, NothingLiteral))
+                if op == "is not":
+                    return has
+                target = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Not(target, has))
+                return target
             case Compare(op=op, left=left, right=right):
                 left_value, right_value = self.value(left), self.value(right)
                 if Kind.DECIMAL in (left_value.kind, right_value.kind):
@@ -158,7 +183,8 @@ class _Translator:
                 self.out.append(ins.Label(done))
                 return NamedValue(answer, Kind.YES_NO)
             case BinaryOp(op="join", left=left, right=right):
-                return self.calculate("join", self.as_text(self.value(left)), self.as_text(self.value(right)), kind)
+                left_text = self.as_text(self.text_or_value(left))
+                return self.calculate("join", left_text, self.as_text(self.text_or_value(right)), kind)
             case BinaryOp(op=op, left=left, right=right):
                 left_value = self.as_kind(self.value(left), kind)
                 right_value = self.as_kind(self.value(right), kind)
@@ -169,6 +195,23 @@ class _Translator:
                             f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing.")
                 return self.calculate(op, left_value, right_value, kind, stop)
         raise TypeError(f"Translator has no rule for {type(expr).__name__}")
+
+    def text_or_value(self, expr: Expr) -> Operand:
+        """For show and joined with: the value, or the text 'nothing' when there is none."""
+        if isinstance(expr, NothingLiteral):
+            return Constant(Kind.TEXT, "nothing")
+        if not (isinstance(expr, NameRef) and expr.name in self.maybe):
+            return self.value(expr)
+        shown = self.hidden_name("shown")
+        has, has_not, done = self.label(), self.label(), self.label()
+        self.out.append(ins.Branch(NamedValue(has_value(expr.name), Kind.YES_NO), has, has_not))
+        self.out.append(ins.Label(has))
+        self.out.append(ins.StoreName(shown, self.as_text(self.value(expr))))
+        self.out.append(ins.Jump(done))
+        self.out.append(ins.Label(has_not))
+        self.out.append(ins.StoreName(shown, Constant(Kind.TEXT, "nothing")))
+        self.out.append(ins.Label(done))
+        return NamedValue(shown, Kind.TEXT)
 
     def calculate(self, op: str, left: Operand, right: Operand, kind: Kind, stop: str = "") -> Temporary:
         target = self.temporary(kind)

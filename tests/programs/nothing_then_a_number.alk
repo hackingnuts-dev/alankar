@@ -1,0 +1,11 @@
+note: a name first given nothing takes its kind from the value it is given later
+best is nothing
+scores is 0
+do this 3 times:
+    add 10 to scores
+    if best is nothing:
+        best is scores
+    otherwise if scores is more than best:
+        best is scores
+if best is not nothing:
+    show best times 2

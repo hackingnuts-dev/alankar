@@ -1,0 +1,1 @@
+Line 3: 'show total plus 1'. 'total' might be nothing here. It is given nothing on line 4, and this needs a real value. Check it first, for example 'if total is not nothing:', and use it in the steps below that.

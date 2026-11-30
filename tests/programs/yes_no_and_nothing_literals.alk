@@ -1,0 +1,6 @@
+show 42
+show 3.75
+show "hello"
+show yes
+show false
+show nothing

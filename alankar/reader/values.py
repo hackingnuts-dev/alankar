@@ -25,7 +25,8 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import BinaryOp, Compare, Expr, Logic, Negate, NameRef, Not, NumberLiteral, TextLiteral, YesNoLiteral
+from .tree import (BinaryOp, Compare, Expr, Logic, Negate, NameRef, Not, NothingLiteral, NumberLiteral, TextLiteral,
+                   YesNoLiteral)
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,9 @@ OPERATORS = (
                  "if day is 6 or day is 7:"),
     OperatorHelp("not a", "Turns yes into no, and no into yes.", "if not finished:"),
     OperatorHelp("yes, no", "The two yes-or-no values. true and false mean the same.", "finished is no"),
+    OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
+                 "'is not nothing' before it is used for anything except show or joined with.",
+                 'if middle_name is not nothing:'),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most"}
@@ -223,6 +227,8 @@ class _Parser:
                 name = self.tokens[self.i]  # 'the result' means the name 'result'
                 self.i += 1
                 return NameRef(self.line, name.value, span=self.span(start))
+            case TokenKind.WORD if token.value == "nothing":
+                return NothingLiteral(self.line, span=token.span)
             case TokenKind.WORD if token.value in YES_NO_WORDS:
                 return YesNoLiteral(self.line, YES_NO_WORDS[token.value], span=token.span)
             case TokenKind.WORD:

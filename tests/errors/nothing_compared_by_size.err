@@ -1,0 +1,1 @@
+Line 2: 'show x is more than nothing'. I can't tell whether something 'is more than' nothing. nothing isn't a number, so it is only checked with 'is nothing' or 'is not nothing'. Use 'is nothing' or 'is not nothing'.

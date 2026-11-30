@@ -17,7 +17,7 @@ from pathlib import Path
 from ..reader.patterns import PatternTable, Slot, Word, load_table
 from ..reader.values import OPERATOR_JOINING_WORDS, YES_NO_WORDS
 
-CONSTANT_WORDS = set(YES_NO_WORDS)  # coloured as fixed values, like numbers
+CONSTANT_WORDS = set(YES_NO_WORDS) | {"nothing"}  # coloured as fixed values, like numbers
 
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 QUOTES = '["“”]'
