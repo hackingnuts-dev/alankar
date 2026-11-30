@@ -90,3 +90,10 @@ def test_a_whole_power_too_big_to_hold_stops_instead_of_giving_a_wrong_answer(tm
     assert result.returncode == 1
     assert result.stdout.decode().replace("\r\n", "\n") == "4052555153018976267\n1.26765060022823e+30\n"
     assert "The answer is too big for a whole number" in result.stderr.decode()
+
+
+def test_a_failure_nothing_handles_stops_with_where_and_why(tmp_path):
+    result = run('to pay an amount:\n    fail with "Not enough money"\n\nshow "before"\npay 50\nshow "after"\n', tmp_path)
+    assert result.returncode == 1
+    assert result.stdout.decode().replace("\r\n", "\n") == "before\n"
+    assert result.stderr.decode().strip() == "Line 5: 'pay 50'. Not enough money"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
-                           RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, ForEach, If, Item, Length, ListLiteral, Logic,
+                           RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
@@ -14,14 +14,14 @@ from .instructions import Constant, Instruction, InstructionList, NamedValue, Op
 def translate(program: Program) -> InstructionList:
     taught = {s.name: s for s in program.sentences if isinstance(s, Teach)}
     t = _Translator(program.maybe_nothing, taught)
-    for sentence in program.sentences:
-        t.sentence(sentence)
+    t.steps(program.sentences)
     functions = []
     for teach in taught.values():
         if not teach.called:
             continue  # never used, so it needs no machine code
-        inside = _Translator(teach.maybe_nothing, taught, teach.result_kind)
+        inside = _Translator(teach.maybe_nothing, taught, teach.result_kind, in_sentence=True)
         inside.steps(teach.body)
+        inside.finish()
         functions.append(ins.Function(
             teach.name, teach.param, teach.param_kind, teach.result_kind, inside.out,
             f"'{teach.name}' (taught on line {teach.line.number}) finished without giving back an answer. "
@@ -43,7 +43,11 @@ def has_value(name: str) -> str:
 
 class _Translator:
     def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
-                 result_kind: AnyKind | None = None) -> None:
+                 result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
+        self.in_sentence = in_sentence  # translating a taught sentence's steps
+        self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
+        self.leave_label: int | None = None
+        self.line = None                # the sentence being translated, for messages
         self.maybe = set(maybe_nothing)
         self.taught = taught or {}
         self.result_kind = result_kind  # inside a taught sentence: the kind of what it gives back
@@ -162,6 +166,19 @@ class _Translator:
                 self.out.append(ins.StoreName(position, added))
                 self.out.append(ins.Jump(top))
                 self.out.append(ins.Label(end))
+            case Try(attempt=attempt, body=body):
+                handler, done = self.label(), self.label()
+                self.handlers.append(handler)
+                self.sentence(attempt)
+                self.handlers.pop()
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(handler))
+                self.out.append(ins.ClearFailure())
+                self.steps(body)
+                self.out.append(ins.Label(done))
+            case FailWith(message=message):
+                self.out.append(ins.Fail(self.as_text(self.text_or_value(message))))
+                self.after_risky()
             case Teach() | Choices():
                 pass  # a taught sentence becomes a function of its own (see translate); choices need no code
             case Depending(subject=subject, body=cases):
@@ -208,7 +225,29 @@ class _Translator:
 
     def steps(self, sentences) -> None:
         for sentence in sentences:
+            outer, self.line = self.line, sentence.line
             self.sentence(sentence)
+            self.line = outer
+
+    def finish(self) -> None:
+        """End of a taught sentence: the way out when something inside it failed."""
+        if self.leave_label is not None:
+            done = self.label()
+            self.out.append(ins.Jump(done))
+            self.out.append(ins.Label(self.leave_label))
+            self.out.append(ins.LeaveFailed())
+            self.out.append(ins.Label(done))
+
+    def after_risky(self) -> None:
+        """After something that can fail: go where a failure should go, if one happened."""
+        if self.handlers:
+            self.out.append(ins.IfFailed(self.handlers[-1]))
+        elif self.in_sentence:
+            if self.leave_label is None:
+                self.leave_label = self.label()
+            self.out.append(ins.IfFailed(self.leave_label))
+        else:
+            self.out.append(ins.StopIfFailed(f"Line {self.line.number}: '{self.line.text}'. " if self.line else ""))
 
     def prompt(self, name: str, question: Expr | None) -> Operand:
         """'ask for first_name' asks 'first name? '; a question gets a space after it."""
@@ -341,6 +380,7 @@ class _Translator:
             argument = self.as_kind(argument, teach.param_kind)
         target = self.temporary(teach.result_kind) if teach.result_kind is not None else None
         self.out.append(ins.Call(target, call.name, argument))
+        self.after_risky()  # the sentence may have failed
         return target
 
     def compared(self, op: str, subject: Operand, value: Expr) -> Temporary:

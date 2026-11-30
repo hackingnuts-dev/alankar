@@ -1,0 +1,2 @@
+try to if yes, show 1; if that fails:
+    show 2

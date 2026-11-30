@@ -153,3 +153,13 @@ when:
     example: when it is from 90 to 100:
     when it is from {value} to {value}:
     when it is {value}:
+
+try:
+    means: Tries to do one sentence. If it fails (a file can't be read, text isn't a number, a taught sentence says "fail with ..."), the steps moved in below it are done instead, and the program carries on.
+    example: try to fail with "oops"; if that fails:
+    try to {sentence}; if that fails:
+
+fail:
+    means: Says that something has gone wrong, with a message. A "try to ...; if that fails:" around it (here, or where the taught sentence was used) handles it; otherwise the program stops and shows the message.
+    example: fail with "Not enough money"
+    fail with {value}

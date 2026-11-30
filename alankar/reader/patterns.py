@@ -89,8 +89,8 @@ class PatternTableError(Exception):
 
 def parse_form(text: str, sentence: str, origin: str) -> Pattern:
     parts: list[Word | Slot | Punct] = []
-    for piece in re.findall(r"\{[^}]*\}|[:,]|[^\s:,{]+", text):
-        if piece in (":", ","):
+    for piece in re.findall(r"\{[^}]*\}|[:,;]|[^\s:,;{]+", text):
+        if piece in (":", ",", ";"):
             parts.append(Punct(piece))
         elif piece.startswith("{") and piece.endswith("}"):
             slot = piece[1:-1]

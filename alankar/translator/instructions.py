@@ -223,6 +223,39 @@ class GiveBack:
     value: Operand
 
 
+# --- Failures ------------------------------------------------------------------
+# A failure (fail with, a file that can't be read, ...) sets a flag and a message.
+# After anything that can fail, the program checks the flag: inside 'try to', it
+# goes to the 'if that fails' steps; inside a taught sentence, it leaves it, so
+# whoever used the sentence checks in turn; otherwise the program stops.
+
+@dataclass(frozen=True)
+class Fail:
+    message: Operand  # text
+
+
+@dataclass(frozen=True)
+class IfFailed:
+    """Go to the label if something has failed (otherwise carry on)."""
+    label: int
+
+
+@dataclass(frozen=True)
+class ClearFailure:
+    pass
+
+
+@dataclass(frozen=True)
+class StopIfFailed:
+    """If something has failed, stop the program: show where, then the failure's message."""
+    where: str
+
+
+@dataclass(frozen=True)
+class LeaveFailed:
+    """Leave this taught sentence because something failed (its answer is unused)."""
+
+
 # --- Control flow -------------------------------------------------------------
 # Decisions and loops become numbered labels and jumps between them. A
 # temporary is only used between two labels; anything that must survive a
@@ -249,7 +282,8 @@ class Branch:
 
 Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
-               | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord)
+               | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
+               | ClearFailure | StopIfFailed | LeaveFailed)
 
 
 @dataclass

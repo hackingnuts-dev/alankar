@@ -1,0 +1,8 @@
+to halve an amount:
+    if amount is 0, fail with "nothing to halve"
+    give back amount divided by 2
+
+try to half is halve 0; if that fails:
+    half is 0
+note: half has a value whichever way it went
+show half

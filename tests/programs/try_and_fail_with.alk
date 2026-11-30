@@ -1,0 +1,10 @@
+to pay an amount:
+    if amount is more than 5:
+        fail with "Not enough money"
+    show "paid " joined with amount
+
+try to pay 3; if that fails:
+    show "never shown"
+try to pay 10; if that fails:
+    show "payment failed"
+show "carries on"

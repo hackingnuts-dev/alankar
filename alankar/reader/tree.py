@@ -255,6 +255,21 @@ class When:
 
 
 @dataclass
+class Try:
+    """'try to <sentence>; if that fails:' with the steps for when it fails as its body."""
+    line: SourceLine
+    attempt: "Sentence"
+    body: list = field(default_factory=list)
+
+
+@dataclass
+class FailWith:
+    """'fail with "Not enough money"'."""
+    line: SourceLine
+    message: Expr
+
+
+@dataclass
 class Teach:
     """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
     line: SourceLine
@@ -284,7 +299,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When)
+            | CallSentence | Choices | Depending | When | Try | FailWith)
 
 
 @dataclass

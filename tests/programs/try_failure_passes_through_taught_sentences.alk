@@ -1,0 +1,13 @@
+to check an age:
+    if age is less than 0:
+        fail with "An age can't be negative"
+    give back age
+
+to describe an age:
+    checked is check age
+    give back "age " joined with checked
+
+try to show describe 7; if that fails:
+    show "no"
+try to show describe minus 1; if that fails:
+    show "that age failed"

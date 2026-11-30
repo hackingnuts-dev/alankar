@@ -25,7 +25,7 @@ from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, R
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
-                           RecordLiteral, ChoiceLiteral, Choices, Depending, When)
+                           RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -291,6 +291,18 @@ class Checker:
                 self.choices[name] = ChoiceKind(name, tuple(option for option, _ in options))
             case Depending():
                 self._depending(sentence)
+            case Try(attempt=attempt, body=body):
+                if isinstance(attempt, (Try, If, Repeat, While, ForEach, Depending, Teach)):
+                    raise AlankarError("'try to' is followed by one simple sentence.", at=sentence.line,
+                                       why="The steps after 'if that fails:' are for when that one sentence fails.",
+                                       fix="Teach a sentence that does the steps, then 'try to' use it.")
+                before = set(self.given)
+                self.check_sentence(attempt)
+                given_if_it_worked, self.given = self.given, set(before)
+                self.check_steps(body)
+                self.given = before | (given_if_it_worked & self.given)
+            case FailWith(message=message):
+                self.kind_of(message, may_be_nothing=True)
             case When(line=line):
                 raise AlankarError("'when it is' is only used inside 'depending on'.", at=line,
                                    why="It gives the steps for one case of the value 'depending on' looks at.",

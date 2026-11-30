@@ -219,6 +219,23 @@ class _FunctionBuilder:
                 answer = self.b.call(self.functions[name], [self.value(argument)] if argument is not None else [])
                 if target is not None:
                     self.temporaries[target.number] = answer
+            case ins.Fail(message=message):
+                self.call("alk_fail", self.value(message))
+            case ins.IfFailed(label=label):
+                carry_on = self.main.append_basic_block("carry_on")
+                self.b.cbranch(self.call("alk_failed"), self.block(label), carry_on)
+                self.b.position_at_end(carry_on)
+            case ins.ClearFailure():
+                self.call("alk_clear_failure")
+            case ins.StopIfFailed(where=where):
+                self.call("alk_stop_if_failed", self.rt.text(where))
+            case ins.LeaveFailed():
+                returns = self.main.function_type.return_type
+                if isinstance(returns, ir.VoidType):
+                    self.b.ret_void()
+                else:
+                    self.b.ret(ir.Constant(returns, None))  # never used: whoever called it checks the failure
+                self.after_jump()
             case ins.GiveBack(value=value):
                 self.b.ret(self.value(value))
                 self.after_jump()

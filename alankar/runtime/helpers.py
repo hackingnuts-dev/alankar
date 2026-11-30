@@ -57,6 +57,15 @@ class Runtime:
             return self.module.globals[name]
         return ir.Function(self.module, ir.FunctionType(returns, params, var_arg=var_arg), name)
 
+    def global_value(self, name: str, kind: ir.Type) -> ir.GlobalVariable:
+        """A value the whole program shares, starting at zero."""
+        if name in self.module.globals:
+            return self.module.globals[name]
+        gv = ir.GlobalVariable(self.module, kind, name=name)
+        gv.linkage = "internal"
+        gv.initializer = ir.Constant(kind, None)
+        return gv
+
     def text(self, value: str) -> ir.GlobalVariable:
         """A constant piece of text in the program, stored once however often it is used."""
         if value not in self._texts:
@@ -417,6 +426,51 @@ def _power_whole(rt: Runtime, fn: ir.Function) -> None:
     b.position_at_end(too_big)
     b.call(rt.helper("alk_stop"), [message])
     b.unreachable()
+
+
+# --- Failures --------------------------------------------------------------------
+
+def _failure(rt: Runtime) -> tuple[ir.GlobalVariable, ir.GlobalVariable]:
+    return rt.global_value("alk.failed", ir.IntType(1)), rt.global_value("alk.failure", PTR)
+
+
+@_helper("alk_fail", VOID, PTR)
+def _fail(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    failed, failure = _failure(rt)
+    b.store(ir.Constant(ir.IntType(1), 1), failed)
+    b.store(fn.args[0], failure)
+    b.ret_void()
+
+
+@_helper("alk_failed", ir.IntType(1))
+def _failed(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.ret(b.load(_failure(rt)[0], typ=ir.IntType(1)))
+
+
+@_helper("alk_clear_failure", VOID)
+def _clear_failure(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.store(ir.Constant(ir.IntType(1), 0), _failure(rt)[0])
+    b.ret_void()
+
+
+@_helper("alk_stop_if_failed", VOID, PTR)
+def _stop_if_failed(rt: Runtime, fn: ir.Function) -> None:
+    """A failure nothing handled: stop, saying where (fn.args[0]) and what the failure said."""
+    entry, stop, fine = (fn.append_basic_block(n) for n in ("entry", "stop", "fine"))
+    b = ir.IRBuilder(entry)
+    failed, failure = _failure(rt)
+    b.cbranch(b.load(failed, typ=ir.IntType(1)), stop, fine)
+    b.position_at_end(stop)
+    _flush_all(rt, b)
+    fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
+    b.call(fprintf, [_stream(rt, b, STDERR), rt.text("%s%s\n"), fn.args[0], b.load(failure, typ=PTR)])
+    b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
+    b.unreachable()
+    b.position_at_end(fine)
+    b.ret_void()
 
 
 # --- Ask ------------------------------------------------------------------------
