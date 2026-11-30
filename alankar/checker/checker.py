@@ -83,6 +83,8 @@ class Checker:
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             self.record_types = {}
             self.choices: dict[str, ChoiceKind] = {}
+            self.constants: dict[str, tuple[int, str]] = {}  # name -> (line, the sentence that fixes it)
+            self.constant_values: dict[str, Expr] = {}       # those whose value is written out
             found = self._found = []
             try:
                 self._find_taught(program.sentences)
@@ -92,6 +94,7 @@ class Checker:
             except _Learned:
                 continue
             program.maybe_nothing = set(self.maybe)
+            program.constants = dict(self.constant_values)
             if problems is None and found:
                 raise found[0]
             if problems is not None:
@@ -130,6 +133,10 @@ class Checker:
         self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds, self._nothing_lines = facts
         self.names, self._asked, self.given, self.loops, self.something, self._guessed = {}, set(), set(), 0, set(), set()
         self._current = scope
+        for name, value in self.constant_values.items():  # fixed values written out: usable everywhere
+            self.names[name] = NameInfo(name, value.kind, self.constants[name][0])
+            self.given.add(name)
+            self.something.add(name)
         return saved
 
     def _leave(self, saved: tuple) -> None:
@@ -217,6 +224,22 @@ class Checker:
                 self.something.discard(name)
                 self._asked.discard(name)
                 sentence.kind = self.names[name].kind
+            case Set(name=name, value=value, line=line, constant=True):
+                if name in self.names:
+                    raise AlankarError(
+                        f"'{name}' already has a value (line {self.names[name].line}), so it can't be fixed here.",
+                        at=line, why="'is always' gives a name its one and only value.",
+                        fix=f"Use 'is always' the first time '{name}' is given a value, or choose a new name.",
+                        span=sentence.name_span)
+                kind = self.kind_of(value)
+                self.give(name, kind, line, value.span)
+                self.something.add(name)
+                sentence.kind = self.names[name].kind
+                self.constants[name] = (line.number, line.text)
+                if _written_out(value):
+                    self.constant_values[name] = value
+            case Set(name=name, line=line) if name in self.constants:
+                raise self._fixed(name, line, sentence.name_span)
             case Set(name=name, value=value, line=line, path=path) if path:
                 self._set_field(sentence)
             case Set(name=name, value=value, line=line):
@@ -346,6 +369,14 @@ class Checker:
                         fix=f"Did you mean 'show {line.text}'?", fixes=[Fix("Show the answer", f"show {line.text}")],
                         span=(line.tokens[0].span[0], line.tokens[-1].span[1]),
                     )
+            case AddToEnd(name=name, line=line) if name in self.constants:
+                raise self._fixed(name, line, sentence.name_span)
+            case ForEach(name=name, line=line) | ForRange(name=name, line=line) | ReadFile(name=name, line=line) if (
+                    name in self.constants):
+                raise self._fixed(name, line, sentence.name_span)
+            case Ask(names=names, line=line) if any(n in self.constants for n, _ in names):
+                name, span = next((n, s) for n, s in names if n in self.constants)
+                raise self._fixed(name, line, span)
             case AddToEnd(name=name, value=value, line=line, target=FieldRef() as target):
                 kind = self.kind_of(target)  # team's scores
                 if not isinstance(kind, ListKind):
@@ -928,6 +959,13 @@ class Checker:
             fix=fix, span=expr.span, fixes=fixes,
         )
 
+    def _fixed(self, name: str, line, span) -> AlankarError:
+        number, text = self.constants[name]
+        return AlankarError(
+            f"'{name}' can't be changed: line {number} ('{text}') fixes its value.", at=line,
+            why="A name given a value with 'is always' keeps it for the whole program.",
+            fix=f"Use a new name for this value, or remove 'always' from line {number}.", span=span)
+
     def _maybe_nothing(self, ref: NameRef) -> AlankarError:
         line = self._nothing_lines.get(ref.name)
         return AlankarError(
@@ -970,6 +1008,17 @@ class Checker:
             fixes = [quote_fix]
         return AlankarError(f"I don't know the name '{ref.name}'.", at=ref.line, fix=fix,
                             span=ref.span, fixes=fixes)
+
+
+def _written_out(value: Expr) -> bool:
+    """A value that is the same wherever it is worked out: 7, "text", yes, minus 2, a list of those."""
+    if isinstance(value, (NumberLiteral, TextLiteral, YesNoLiteral, ChoiceLiteral)):
+        return True
+    if isinstance(value, Negate):
+        return _written_out(value.operand)
+    if isinstance(value, ListLiteral):
+        return all(_written_out(item) for item in value.items)
+    return False
 
 
 def _checked_for_nothing(condition: Expr) -> tuple[set[str], set[str]]:

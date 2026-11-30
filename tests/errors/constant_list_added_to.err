@@ -1,0 +1,1 @@
+Line 2: 'add "Tue" to the end of week'. 'week' can't be changed: line 1 ('week is always a list of "Mon"') fixes its value. A name given a value with 'is always' keeps it for the whole program. Use a new name for this value, or remove 'always' from line 1.

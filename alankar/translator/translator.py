@@ -16,12 +16,14 @@ from .instructions import Constant, Instruction, InstructionList, NamedValue, Op
 def translate(program: Program) -> InstructionList:
     taught = {s.name: s for s in program.sentences if isinstance(s, Teach)}
     t = _Translator(program.maybe_nothing, taught)
+    t.constants = program.constants
     t.steps(program.sentences)
     functions = []
     for teach in taught.values():
         if not teach.called:
             continue  # never used, so it needs no machine code
         inside = _Translator(teach.maybe_nothing, taught, teach.result_kind, in_sentence=True)
+        inside.constants = program.constants
         inside.steps(teach.body)
         inside.finish()
         functions.append(ins.Function(
@@ -47,6 +49,7 @@ class _Translator:
     def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
+        self.constants: dict = {}       # fixed values written out ('days is always 7')
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
@@ -314,6 +317,8 @@ class _Translator:
         match expr:
             case TextLiteral(value=v) | NumberLiteral(value=v) | YesNoLiteral(value=v):
                 return Constant(kind, v)
+            case NameRef(name=name) if self.in_sentence and name in self.constants:
+                return self.value(self.constants[name])  # a taught sentence works out the fixed value itself
             case NameRef(name=name):
                 return NamedValue(name, kind)
             case Negate(operand=operand):

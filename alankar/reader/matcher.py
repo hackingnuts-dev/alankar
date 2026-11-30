@@ -416,6 +416,8 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, read_file_name(captured["file"], line),
         *((captured["name"][0].value, captured["name"][0].span) if "name" in captured
           else (CONTENTS, line.tokens[0].span))),
+    "always": lambda line, captured, patterns: Set(
+        line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line), constant=True),
     "choices": lambda line, captured, patterns: Choices(
         line, captured["name"][0].value, read_names(captured["names"], line)),
     "depending": lambda line, captured, patterns: Depending(line, read_value(captured["value"], line)),

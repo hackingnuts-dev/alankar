@@ -1,0 +1,1 @@
+Line 2: 'add 1 to days'. 'days' can't be changed: line 1 ('days is always 7') fixes its value. A name given a value with 'is always' keeps it for the whole program. Use a new name for this value, or remove 'always' from line 1.

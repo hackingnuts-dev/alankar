@@ -1,0 +1,15 @@
+days is always 7
+show days times 2
+week is always a list of "Mon", "Tue"
+show week
+to double a number:
+    give back number times 2
+
+to weeks in a count:
+    note: a taught sentence can use fixed values the program writes out
+    give back count divided by days
+
+show double days
+show weeks in 21
+hours is always days times 24
+show hours

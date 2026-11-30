@@ -38,6 +38,12 @@ show:
     display {value}
     say {value}
 
+always:
+    means: Gives a name a value that never changes. Any later change is a mistake, and taught sentences can use it too (when its value is written out, like 7 or "text").
+    example: days is always 7
+    example: days is always a list of "Mon", "Tue"
+    {name} is always {value}
+
 choices:
     means: Makes a new kind of value that is always one of the choices listed. The choices are then used as values, and 'depending on' checks that every choice is handled.
     example: light is one of red, amber, green

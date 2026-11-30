@@ -1,0 +1,1 @@
+Line 2: 'days is always 7'. 'days' already has a value (line 1), so it can't be fixed here. 'is always' gives a name its one and only value. Use 'is always' the first time 'days' is given a value, or choose a new name.

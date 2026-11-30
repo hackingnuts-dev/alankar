@@ -212,6 +212,7 @@ class Set:
     value: Expr
     kind: AnyKind | None = field(default=None, kw_only=True)  # the name's kind, filled in by the Checker
     path: list[str] = field(default_factory=list, kw_only=True)  # student's age: name 'student', path ['age']
+    constant: bool = field(default=False, kw_only=True)  # 'days is always 7'
 
 
 @dataclass
@@ -431,3 +432,4 @@ Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | Fo
 class Program:
     sentences: list[Sentence]
     maybe_nothing: set[str] = field(default_factory=set)  # names that may hold nothing (from the Checker)
+    constants: dict = field(default_factory=dict)  # name -> its written-out value, usable in taught sentences
