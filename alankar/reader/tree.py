@@ -169,6 +169,12 @@ class Compare(Expr):
 
 
 @dataclass
+class WholePart(Expr):
+    """'the whole part of 7 divided by 2' is 3: the number without what comes after the decimal point."""
+    operand: Expr
+
+
+@dataclass
 class Choose(Expr):
     """'"adult" if age is at least 18, otherwise "minor"': one of two values. Only the chosen one is worked out."""
     when_yes: Expr

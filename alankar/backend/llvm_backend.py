@@ -33,7 +33,7 @@ def machine_type(kind: AnyKind) -> ir.Type:
 _TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text"}
 _ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number"}
 # LLVM's instruction for each kind of maths (whole numbers, decimal numbers).
-_WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "srem"}
+_WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "srem", "whole_divide": "sdiv"}
 _DECIMAL_MATHS = {"plus": "fadd", "minus": "fsub", "times": "fmul", "divide": "fdiv", "remainder": "frem"}
 
 

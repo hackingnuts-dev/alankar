@@ -27,7 +27,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
-                           RandomWhole, RandomItem, Choose)
+                           RandomWhole, RandomItem, Choose, WholePart)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -522,6 +522,9 @@ class Checker:
                 expr.kind = self._number(operand, "minus")
             case YesNoLiteral():
                 expr.kind = Kind.YES_NO
+            case WholePart(operand=operand):
+                self._number(operand, "the whole part of")
+                expr.kind = Kind.WHOLE
             case Choose(when_yes=when_yes, condition=condition, when_no=when_no):
                 self._yes_no(condition, "if")
                 first, second = self.kind_of(when_yes), self.kind_of(when_no)

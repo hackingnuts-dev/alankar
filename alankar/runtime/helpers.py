@@ -752,6 +752,12 @@ def _random_whole(rt: Runtime, fn: ir.Function) -> None:
     b.ret(b.add(low, offset))
 
 
+@_helper("alk_whole_part", I64, F64)
+def _whole_part(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.ret(b.fptosi(fn.args[0], I64))  # towards zero: the whole part of -3.5 is -3
+
+
 @_helper("alk_wait", VOID, F64)
 def _wait(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())

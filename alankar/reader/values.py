@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -49,6 +49,9 @@ OPERATORS = (
     OperatorHelp("a to the power of b", "Multiplies a by itself b times: 2 to the power of 10 is 1024. "
                  "Worked out before times and plus.", "show 2 to the power of 10"),
     OperatorHelp("a squared", "a times a. 'a cubed' is a times a times a.", "show 5 squared"),
+    OperatorHelp("the whole part of a divided by b", "Divides and keeps only the whole number: the whole part "
+                 "of 7 divided by 2 is 3. 'the whole part of' any decimal drops what comes after the point.",
+                 "show the whole part of 7 divided by 2"),
     OperatorHelp("the sum of a and b", "Adds two values.", "show the sum of a and b"),
     OperatorHelp("the remainder of a divided by b", "What is left over after dividing a by b.",
                  "show the remainder of 7 divided by 2"),
@@ -100,7 +103,7 @@ OPERATORS = (
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
                   "power", "squared", "cubed", "list", "length", "item", "empty", "capitals", "replaced",
-                  "decimal", "places", "split", "spaces", "without", "random"}
+                  "decimal", "places", "split", "spaces", "without", "random", "part"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -355,6 +358,9 @@ class _Parser:
             case TokenKind.WORD if token.value == "the" and self.at("number", "in"):
                 self.i += 2
                 return NumberIn(self.line, self.unary(), span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("whole", "part", "of"):
+                self.i += 3
+                return WholePart(self.line, self.product(), span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("length", "of"):
                 self.i += 2
                 operand = self.unary()

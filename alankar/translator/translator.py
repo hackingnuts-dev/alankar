@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
-from ..reader.tree import (Choose, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
+from ..reader.tree import (Choose, WholePart, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
                            RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -322,6 +322,14 @@ class _Translator:
                 return target
             case Call():
                 return self.call(expr)
+            case WholePart(operand=BinaryOp(op="divide", left=left, right=right) as division) if (
+                    left.kind is Kind.WHOLE and right.kind is Kind.WHOLE):
+                line = division.line
+                stop = (f"Line {line.number}: '{line.text}'. I can't divide by zero: "
+                        f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing.")
+                return self.calculate("whole_divide", self.value(left), self.value(right), Kind.WHOLE, stop)
+            case WholePart(operand=operand):
+                return self.text_tool("whole_part", Kind.WHOLE, self.as_kind(self.value(operand), Kind.DECIMAL))
             case Choose(when_yes=when_yes, condition=condition, when_no=when_no):
                 chosen = self.hidden_name("chosen")
                 yes, no, done = self.label(), self.label(), self.label()
