@@ -42,8 +42,7 @@ def maths_guide() -> str:
 def system_prompt(table: PatternTable | None = None) -> str:
     return f"""You write programs in Alankar, a programming language made of plain English sentences.
 Alankar is still growing, so you must use ONLY the sentences and maths listed below. Anything not
-listed (for example if, repeat, lists, or a kind of sentence other languages have) does not exist
-in Alankar yet.
+listed (for example a kind of sentence other languages have) does not exist in Alankar yet.
 
 Rules:
 - One sentence per line. No indentation.

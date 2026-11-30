@@ -1,0 +1,3 @@
+note: comparing an answer with a number makes it a number
+ask "How old are you?" and call it age
+show age is at least 18

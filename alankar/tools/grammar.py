@@ -15,7 +15,9 @@ import sys
 from pathlib import Path
 
 from ..reader.patterns import PatternTable, Slot, Word, load_table
-from ..reader.values import OPERATOR_JOINING_WORDS
+from ..reader.values import OPERATOR_JOINING_WORDS, YES_NO_WORDS
+
+CONSTANT_WORDS = set(YES_NO_WORDS)  # coloured as fixed values, like numbers
 
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 QUOTES = '["“”]'
@@ -47,8 +49,9 @@ def generate(table: PatternTable | None = None) -> dict:
         "note": {"name": "comment.line.note.alankar", "match": r"^\s*(?i:note:).*$"},
         "text": {"name": "string.quoted.double.alankar", "begin": QUOTES, "end": f"{QUOTES}|$"},
         "number": {"name": "constant.numeric.alankar", "match": r"\b\d+(\.\d+)?\b"},
+        "constant": {"name": "constant.language.alankar", "match": rf"\b(?i:({_words(CONSTANT_WORDS)}))\b"},
     }
-    order = ["note", "text", "number"]
+    order = ["note", "text", "number", "constant"]
     if name_first:
         repository["name-then-word"] = {
             "match": rf"^\s*({NAME})\s+(?i:({_words(name_first)}))\b",

@@ -22,8 +22,8 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, Kind
-from ..reader.tree import (Ask, BinaryOp, Expr, NameRef, Negate, NumberLiteral, Program, Sentence, Set, Show,
-                           TextLiteral)
+from ..reader.tree import (Ask, BinaryOp, Compare, Expr, Logic, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
+                           Set, Show, TextLiteral, YesNoLiteral)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -147,6 +147,18 @@ class Checker:
                 expr.kind = self.names[name].kind
             case Negate(operand=operand):
                 expr.kind = self._number(operand, "minus")
+            case YesNoLiteral():
+                expr.kind = Kind.YES_NO
+            case Not(operand=operand):
+                self._yes_no(operand, "not")
+                expr.kind = Kind.YES_NO
+            case Logic(op=op, left=left, right=right):
+                self._yes_no(left, op)
+                self._yes_no(right, op, beside=left)
+                expr.kind = Kind.YES_NO
+            case Compare():
+                self._compare(expr)
+                expr.kind = Kind.YES_NO
             case BinaryOp(op="join", left=left, right=right):
                 self.kind_of(left)
                 self.kind_of(right)
@@ -190,6 +202,55 @@ class Checker:
             span=expr.span, fixes=fixes,
         )
 
+    def _yes_no(self, expr: Expr, word: str, beside: Expr | None = None) -> None:
+        """A value used with and, or, not (or as a condition): it must be yes or no."""
+        kind = self.kind_of(expr)
+        if kind is Kind.YES_NO:
+            return
+        written = expr.line.text_at(expr.span)
+        fixes: list[Fix] = []
+        if isinstance(beside, Compare) and beside.op == "is":
+            # 'x is 1 or 2' means 'x is 1 or x is 2'
+            said = beside.line.text_at(beside.left.span)
+            fix = f"Did you mean '{said} is {written}'? Each side of '{word}' must be a whole comparison."
+            fixes = [Fix(f"Change to '{said} is {written}'", f"{said} is {written}")]
+        else:
+            fix = "Compare it with something, for example 'total is more than 10'."
+        raise AlankarError(
+            f"'{written}' is {a(kind)}, not yes or no.", at=expr.line,
+            why=f"'{word}' works on yes-or-no values, such as 'age is at least 18'.", fix=fix,
+            span=expr.span, fixes=fixes,
+        )
+
+    def _compare(self, expr: Compare) -> None:
+        left, right = self.kind_of(expr.left), self.kind_of(expr.right)
+        if left in NUMBERS and right in NUMBERS or left is right is Kind.TEXT:
+            return
+        if left is right is Kind.YES_NO and expr.op in ("is", "is not"):
+            return
+        if left is right is Kind.YES_NO:
+            raise AlankarError(
+                f"I can't tell whether one yes-or-no value '{expr.word}' another.", at=expr.line,
+                why="Yes and no can only be compared with 'is' and 'is not'.", fix="Use 'is' or 'is not'.",
+                span=expr.span,
+            )
+        for side, other in ((expr.left, right), (expr.right, left)):  # an answer compared with a number
+            if other in NUMBERS and isinstance(side, NameRef) and side.name in self._asked:
+                self._learn(self.number_answers, side.name)
+        fixes: list[Fix] = []
+        fix = "Compare values of the same kind: numbers with numbers, text with text."
+        for side in (expr.left, expr.right):
+            if isinstance(side, TextLiteral) and _looks_like_number(side.value):
+                fix = f"If you meant the number, remove the quotes: {side.value.strip()}."
+                fixes = [Fix("Remove the quotes", side.value.strip())]
+                break
+        raise AlankarError(
+            f"I can't compare {a(left)} with {a(right)}.", at=expr.line,
+            why=f"'{expr.line.text_at(expr.left.span)}' is {a(left)} and "
+                f"'{expr.line.text_at(expr.right.span)}' is {a(right)}.",
+            fix=fix, span=expr.span, fixes=fixes,
+        )
+
     def _unknown_name(self, ref: NameRef) -> AlankarError:
         quoted = f'"{ref.name}"'
         quote_fix = Fix(f"Put {quoted} in double quotes", quoted)
@@ -203,6 +264,11 @@ class Checker:
             fixes = [quote_fix]
         return AlankarError(f"I don't know the name '{ref.name}'.", at=ref.line, fix=fix,
                             span=ref.span, fixes=fixes)
+
+
+def a(kind: Kind) -> str:
+    """'a whole number', 'a decimal number', 'a yes or no value', but just 'text'."""
+    return {Kind.TEXT: "text", Kind.YES_NO: "a yes-or-no value"}.get(kind, f"a {kind}")
 
 
 def _looks_like_number(text: str) -> bool:

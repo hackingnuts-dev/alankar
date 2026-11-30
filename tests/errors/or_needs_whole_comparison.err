@@ -1,0 +1,1 @@
+Line 2: 'show x is 1 or 2'. '2' is a whole number, not yes or no. 'or' works on yes-or-no values, such as 'age is at least 18'. Did you mean 'x is 2'? Each side of 'or' must be a whole comparison.

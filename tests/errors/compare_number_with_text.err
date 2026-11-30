@@ -1,0 +1,1 @@
+Line 1: 'show 5 is "5"'. I can't compare a whole number with text. '5' is a whole number and '"5"' is text. If you meant the number, remove the quotes: 5.

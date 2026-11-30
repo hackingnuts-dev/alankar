@@ -1,0 +1,4 @@
+name is "Asha"
+show name is "Asha"
+show name is not "Ravi"
+show "apple" is less than "banana"

@@ -1,0 +1,10 @@
+note: every comparison gives yes or no
+x is 3
+show x is 3
+show x is not 3
+show x is more than 1
+show x is less than 1
+show x is at least 3
+show x is at most 2
+show 3 is 3.0
+show 2.5 is less than 3

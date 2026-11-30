@@ -67,6 +67,7 @@ class Runtime:
             gv.linkage = "private"
             gv.unnamed_addr = True
             gv.initializer = ir.Constant(kind, data)
+            gv.type = PTR  # seen from outside, every text is just a pointer, whatever its length
             self._texts[value] = gv
         return self._texts[value]
 
@@ -95,6 +96,14 @@ def _show_decimal(rt: Runtime, fn: ir.Function) -> None:
     printf = rt.outside_function("printf", I32, [PTR], var_arg=True)
     # Up to 15 significant digits: 0.1 plus 0.2 shows as 0.3, the way a person expects.
     b.call(printf, [rt.text("%.15g\n"), fn.args[0]])
+    b.ret_void()
+
+
+@_helper("alk_show_yes_no", VOID, ir.IntType(1))
+def _show_yes_no(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    puts = rt.outside_function("puts", I32, [PTR])
+    b.call(puts, [b.select(fn.args[0], rt.text("yes"), rt.text("no"))])
     b.ret_void()
 
 

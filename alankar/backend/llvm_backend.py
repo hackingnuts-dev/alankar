@@ -12,12 +12,18 @@ from llvmlite import ir
 
 from ..kinds import Kind
 from ..runtime import F64, I32, I64, PTR, Runtime
+from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
                                       ShowValue, StoreName, Temporary, ToDecimal, ToText)
 
 # How each kind of value is held in the machine.
-_MACHINE_TYPE = {Kind.TEXT: PTR, Kind.WHOLE: I64, Kind.DECIMAL: F64}
-_SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.DECIMAL: "alk_show_decimal"}
+BOOL = ir.IntType(1)
+_MACHINE_TYPE = {Kind.TEXT: PTR, Kind.WHOLE: I64, Kind.DECIMAL: F64, Kind.YES_NO: BOOL}
+_SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.DECIMAL: "alk_show_decimal",
+                Kind.YES_NO: "alk_show_yes_no"}
+# How each comparison is asked of the machine: signed whole numbers, ordered decimals, and
+# text (by comparing what strcmp gives back with 0).
+_COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
 _TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text"}
 _ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number"}
 # LLVM's instruction for each kind of maths (whole numbers, decimal numbers).
@@ -32,6 +38,7 @@ class _MainBuilder:
         self.b = ir.IRBuilder(self.main.append_basic_block("start"))
         self.slots: dict[str, ir.AllocaInstr] = {}  # one memory slot per name
         self.temporaries: dict[int, ir.Value] = {}  # answers worked out by earlier steps
+        self.blocks: dict[int, ir.Block] = {}       # one block of machine code per label
 
     def slot(self, name: str, kind: Kind) -> ir.AllocaInstr:
         if name not in self.slots:
@@ -46,7 +53,7 @@ class _MainBuilder:
             case Constant(kind=Kind.TEXT, value=text):
                 return self.rt.text(text)
             case Constant(kind=kind, value=number):
-                return ir.Constant(_MACHINE_TYPE[kind], number)
+                return ir.Constant(_MACHINE_TYPE[kind], int(number) if kind is Kind.YES_NO else number)
             case NamedValue(name=name, kind=kind):
                 return self.b.load(self.slot(name, kind), name=name)
             case Temporary(number=number):
@@ -76,6 +83,27 @@ class _MainBuilder:
         self.b.unreachable()
         self.b.position_at_end(go_on)
 
+    def block(self, label: int) -> ir.Block:
+        if label not in self.blocks:
+            self.blocks[label] = self.main.append_basic_block(f"L{label}")
+        return self.blocks[label]
+
+    def after_jump(self) -> None:
+        """Steps after a jump and before the next label can never run; give them a block of their own."""
+        self.b.position_at_end(self.main.append_basic_block("unreachable"))
+
+    def compare(self, op: str, left_operand: Operand, right_operand: Operand) -> ir.Value:
+        left, right = self.value(left_operand), self.value(right_operand)
+        match left_operand.kind:
+            case Kind.DECIMAL:
+                return self.b.fcmp_ordered(_COMPARE[op], left, right)
+            case Kind.TEXT:
+                strcmp = self.rt.outside_function("strcmp", I32, [PTR, PTR])
+                order = self.b.call(strcmp, [left, right])
+                return self.b.icmp_signed(_COMPARE[op], order, ir.Constant(I32, 0))
+            case _:
+                return self.b.icmp_signed(_COMPARE[op], left, right)
+
     def step(self, instruction) -> None:
         match instruction:
             case StoreName(name=name, operand=operand):
@@ -89,8 +117,25 @@ class _MainBuilder:
                 self.temporaries[target.number] = self.b.fneg(value) if target.kind is Kind.DECIMAL else self.b.neg(value)
             case ToDecimal(target=target, operand=operand):
                 self.temporaries[target.number] = self.b.sitofp(self.value(operand), F64)
+            case ToText(target=target, operand=operand) if operand.kind is Kind.YES_NO:
+                self.temporaries[target.number] = self.b.select(
+                    self.value(operand), self.rt.text("yes"), self.rt.text("no"))
             case ToText(target=target, operand=operand):
                 self.temporaries[target.number] = self.call(_TEXT_HELPER[operand.kind], self.value(operand))
+            case ins.Compare(target=target, op=op, left=left, right=right):
+                self.temporaries[target.number] = self.compare(op, left, right)
+            case ins.Not(target=target, operand=operand):
+                self.temporaries[target.number] = self.b.not_(self.value(operand))
+            case ins.Label(number=number):
+                if not self.b.block.is_terminated:
+                    self.b.branch(self.block(number))
+                self.b.position_at_end(self.block(number))
+            case ins.Jump(label=label):
+                self.b.branch(self.block(label))
+                self.after_jump()
+            case ins.Branch(condition=condition, if_yes=yes, if_no=no):
+                self.b.cbranch(self.value(condition), self.block(yes), self.block(no))
+                self.after_jump()
             case AskFor(target=target, prompt=prompt):
                 self.temporaries[target.number] = self.call(_ASK_HELPER[target.kind], self.value(prompt))
             case _:

@@ -99,7 +99,48 @@ class AskFor:
     prompt: Operand
 
 
-Instruction = StoreName | ShowValue | Calculate | Negate | ToDecimal | ToText | AskFor
+@dataclass(frozen=True)
+class Compare:
+    """target (yes or no) = left <op> right; op is is, is not, more, less, at least or at most.
+    left and right have the same kind."""
+    target: Temporary
+    op: str
+    left: Operand
+    right: Operand
+
+
+@dataclass(frozen=True)
+class Not:
+    target: Temporary
+    operand: Operand
+
+
+# --- Control flow -------------------------------------------------------------
+# Decisions and loops become numbered labels and jumps between them. A
+# temporary is only used between two labels; anything that must survive a
+# jump is stored under a name.
+
+@dataclass(frozen=True)
+class Label:
+    """A place the program can jump to."""
+    number: int
+
+
+@dataclass(frozen=True)
+class Jump:
+    label: int
+
+
+@dataclass(frozen=True)
+class Branch:
+    """Go to if_yes when the condition is yes, otherwise to if_no."""
+    condition: Operand
+    if_yes: int
+    if_no: int
+
+
+Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToText | AskFor | Compare | Not
+               | Label | Jump | Branch)
 
 
 @dataclass

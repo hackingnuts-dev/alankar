@@ -8,8 +8,15 @@ A value is quoted text, a number, a name, or maths built from them:
     the remainder of number divided by 2
     "Hello, " joined with name
 
+and conditions, which are yes or no:
+
+    age is at least 18
+    x is more than 1 and x is less than 5
+    not done
+
 Normal maths order: times and divided by are worked out before plus and
-minus; joined with comes last; round brackets go first.
+minus, then joined with, then comparisons (is, is more than, ...), then
+not, and, or. Round brackets go first.
 """
 
 from __future__ import annotations
@@ -18,7 +25,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import BinaryOp, Expr, Negate, NameRef, NumberLiteral, TextLiteral
+from .tree import BinaryOp, Compare, Expr, Logic, Negate, NameRef, Not, NumberLiteral, TextLiteral, YesNoLiteral
 
 
 @dataclass(frozen=True)
@@ -41,11 +48,26 @@ OPERATORS = (
                  "show the remainder of 7 divided by 2"),
     OperatorHelp("a joined with b", "Puts two values together as text. Numbers are turned into text first.",
                  'show "Hello, " joined with name'),
+    OperatorHelp("a is b", "Yes if the two values are the same, otherwise no. 'a is not b' is the opposite.",
+                 "if answer is 42:"),
+    OperatorHelp("a is more than b", "Yes if a is bigger. Also: is less than, is at least, is at most. "
+                 "Text is compared in alphabetical order.", "if age is at least 18:"),
+    OperatorHelp("a and b", "Yes only if both are yes. If a is no, b is not worked out at all.",
+                 "if age is at least 18 and age is at most 60:"),
+    OperatorHelp("a or b", "Yes if either is yes. If a is yes, b is not worked out at all.",
+                 "if day is 6 or day is 7:"),
+    OperatorHelp("not a", "Turns yes into no, and no into yes.", "if not finished:"),
+    OperatorHelp("yes, no", "The two yes-or-no values. true and false mean the same.", "finished is no"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
-OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder"}
+OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most"}
+YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
+_COMPARISONS = [  # longest first
+    (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
+    (("at", "least"), "at least", "is at least"), (("at", "most"), "at most", "is at most"),
+]
 # Words that join an operator, for colouring.
-OPERATOR_JOINING_WORDS = OPERATOR_WORDS | {"with", "by", "of"}
+OPERATOR_JOINING_WORDS = OPERATOR_WORDS | {"with", "by", "of", "is", "not", "and", "or", "more", "less", "at"}
 
 
 def operator_help(word: str) -> OperatorHelp | None:
@@ -87,10 +109,53 @@ class _Parser:
     # Each level reads the levels that come before it in maths order.
 
     def whole(self) -> Expr:
-        expr = self.join()
+        expr = self.condition()
         if self.i != len(self.tokens):
             raise _Stuck(self.i)
         return expr
+
+    def condition(self) -> Expr:
+        """or, then and, then not, then a comparison."""
+        start, left = self.i, self.both()
+        while self.at("or"):
+            self.i += 1
+            left = Logic(self.line, "or", left, self.both(), span=None)
+            left.span = self.span(start)
+        return left
+
+    def both(self) -> Expr:
+        start, left = self.i, self.negation()
+        while self.at("and"):
+            self.i += 1
+            left = Logic(self.line, "and", left, self.negation(), span=None)
+            left.span = self.span(start)
+        return left
+
+    def negation(self) -> Expr:
+        start = self.i
+        if self.at("not"):
+            self.i += 1
+            operand = self.negation()
+            return Not(self.line, operand, span=self.span(start))
+        return self.comparison()
+
+    def comparison(self) -> Expr:
+        start, left = self.i, self.join()
+        if not self.at("is"):
+            return left
+        self.i += 1
+        op, word = "is", "is"
+        if self.at("not"):
+            self.i += 1
+            op, word = "is not", "is not"
+        else:
+            for words, name, written in _COMPARISONS:
+                if self.at(*words):
+                    self.i += len(words)
+                    op, word = name, written
+                    break
+        right = self.join()
+        return Compare(self.line, op, left, right, word, span=self.span(start))
 
     def join(self) -> Expr:
         start, left = self.i, self.sum()
@@ -138,7 +203,7 @@ class _Parser:
             case TokenKind.NUMBER:
                 return NumberLiteral(self.line, token.value, span=token.span)
             case TokenKind.LEFT_BRACKET:
-                inner = self.join()
+                inner = self.condition()
                 if self.i >= len(self.tokens) or self.tokens[self.i].kind is not TokenKind.RIGHT_BRACKET:
                     raise _Stuck(self.i, ")")
                 self.i += 1
@@ -158,6 +223,8 @@ class _Parser:
                 name = self.tokens[self.i]  # 'the result' means the name 'result'
                 self.i += 1
                 return NameRef(self.line, name.value, span=self.span(start))
+            case TokenKind.WORD if token.value in YES_NO_WORDS:
+                return YesNoLiteral(self.line, YES_NO_WORDS[token.value], span=token.span)
             case TokenKind.WORD:
                 return NameRef(self.line, token.value, span=token.span)
         raise _Stuck(start)

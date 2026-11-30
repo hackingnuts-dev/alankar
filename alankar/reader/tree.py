@@ -51,6 +51,35 @@ class Negate(Expr):
     operand: Expr
 
 
+@dataclass
+class YesNoLiteral(Expr):
+    """yes, no (or true, false)."""
+    value: bool
+
+
+@dataclass
+class Compare(Expr):
+    """'a is more than b': op is one of is, is not, more, less, at least, at most."""
+    op: str
+    left: Expr
+    right: Expr
+    word: str = ""  # as written, e.g. "is at least"
+
+
+@dataclass
+class Logic(Expr):
+    """'a and b', 'a or b': both sides are yes or no. The right side is only worked out if needed."""
+    op: str
+    left: Expr
+    right: Expr
+
+
+@dataclass
+class Not(Expr):
+    """'not a': yes becomes no, and no becomes yes."""
+    operand: Expr
+
+
 # --- Sentences --------------------------------------------------------------
 
 @dataclass

@@ -14,6 +14,9 @@
       "include": "#number"
     },
     {
+      "include": "#constant"
+    },
+    {
       "include": "#name-then-word"
     },
     {
@@ -39,6 +42,10 @@
     "number": {
       "name": "constant.numeric.alankar",
       "match": "\\b\\d+(\\.\\d+)?\\b"
+    },
+    "constant": {
+      "name": "constant.language.alankar",
+      "match": "\\b(?i:(false|no|true|yes))\\b"
     },
     "name-then-word": {
       "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s+(?i:(is))\\b",
@@ -72,7 +79,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(and|be|by|call|divided|for|from|is|it|joined|minus|of|plus|remainder|sum|the|times|to|user|with))\\b"
+      "match": "\\b(?i:(and|at|be|by|call|divided|for|from|is|it|joined|least|less|minus|more|most|not|of|or|plus|remainder|sum|than|the|times|to|user|with))\\b"
     }
   }
 }

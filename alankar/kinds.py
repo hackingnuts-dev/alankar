@@ -11,6 +11,7 @@ class Kind(Enum):
     TEXT = "text"
     WHOLE = "whole number"
     DECIMAL = "decimal number"
+    YES_NO = "yes or no"
 
     def __str__(self) -> str:
         return self.value

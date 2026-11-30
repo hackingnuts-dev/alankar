@@ -1,0 +1,4 @@
+note: the right side of 'and' is skipped when the left is no, so nothing is divided by zero
+x is 0
+show x is not 0 and 10 divided by x is more than 1
+show x is 0 or 10 divided by x is 1

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from ..kinds import Kind
-from ..reader.tree import Ask, BinaryOp, Expr, NameRef, Negate, NumberLiteral, Program, Set, Show, TextLiteral
+from ..reader.tree import (Ask, BinaryOp, Compare, Expr, Logic, NameRef, Negate, Not, NumberLiteral, Program,
+                           Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
 
@@ -15,8 +16,10 @@ def translate(program: Program) -> InstructionList:
     return InstructionList(t.out)
 
 
-def number_as_text(kind: Kind, value: int | float) -> str:
-    """A number written the way 'show' writes it (the runtime uses the same %.15g)."""
+def number_as_text(kind: Kind, value: int | float | bool) -> str:
+    """A value written the way 'show' writes it (the runtime uses the same %.15g for decimals)."""
+    if kind is Kind.YES_NO:
+        return "yes" if value else "no"
     return str(value) if kind is Kind.WHOLE else f"{value:.15g}"
 
 
@@ -24,6 +27,16 @@ class _Translator:
     def __init__(self) -> None:
         self.out: list[Instruction] = []
         self.count = 0
+        self.labels = 0
+
+    def label(self) -> int:
+        self.labels += 1
+        return self.labels
+
+    def hidden_name(self, what: str) -> str:
+        """A name the program itself uses to carry a value across a jump."""
+        self.count += 1
+        return f"{what}.{self.count}"
 
     def temporary(self, kind: Kind) -> Temporary:
         self.count += 1
@@ -56,7 +69,7 @@ class _Translator:
     def value(self, expr: Expr) -> Operand:
         kind = _checked(expr.kind)
         match expr:
-            case TextLiteral(value=v) | NumberLiteral(value=v):
+            case TextLiteral(value=v) | NumberLiteral(value=v) | YesNoLiteral(value=v):
                 return Constant(kind, v)
             case NameRef(name=name):
                 return NamedValue(name, kind)
@@ -64,6 +77,32 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.Negate(target, self.as_kind(self.value(operand), kind)))
                 return target
+            case Not(operand=operand):
+                target = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Not(target, self.value(operand)))
+                return target
+            case Compare(op=op, left=left, right=right):
+                left_value, right_value = self.value(left), self.value(right)
+                if Kind.DECIMAL in (left_value.kind, right_value.kind):
+                    left_value = self.as_kind(left_value, Kind.DECIMAL)
+                    right_value = self.as_kind(right_value, Kind.DECIMAL)
+                target = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Compare(target, op, left_value, right_value))
+                return target
+            case Logic(op=op, left=left, right=right):
+                # The right side is only worked out when it can change the answer.
+                answer = self.hidden_name(op)
+                self.out.append(ins.StoreName(answer, self.value(left)))
+                right_side, done = self.label(), self.label()
+                if op == "and":
+                    self.out.append(ins.Branch(NamedValue(answer, Kind.YES_NO), right_side, done))
+                else:
+                    self.out.append(ins.Branch(NamedValue(answer, Kind.YES_NO), done, right_side))
+                self.out.append(ins.Label(right_side))
+                self.out.append(ins.StoreName(answer, self.value(right)))
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(done))
+                return NamedValue(answer, Kind.YES_NO)
             case BinaryOp(op="join", left=left, right=right):
                 return self.calculate("join", self.as_text(self.value(left)), self.as_text(self.value(right)), kind)
             case BinaryOp(op=op, left=left, right=right):

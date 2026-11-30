@@ -1,0 +1,5 @@
+age is 70
+show age is at least 18 and age is at most 60
+show age is less than 18 or age is more than 60
+show not age is 70
+show (age is 70 or age is 71) and not age is 72
