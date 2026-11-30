@@ -145,3 +145,15 @@ def test_labels_are_asked_for_only_once():
 def test_unlabelled_shows_are_found_inside_steps_too():
     program = 'x is 3\nif x is 3:\n    show x\nshow "x is " joined with x\nshow x is 3\nshow "label"\n'
     assert unlabelled_shows(program) == ["show x", "show x is 3"]
+
+
+def test_the_ai_is_taught_this_batchs_sentences():
+    prompt = system_prompt()
+    for sentence in ("for each {name} from {value} to {value}:", "{name} is always {value}", "test that {value}",
+                     "remember {value}", "remove {value} from {target}", "set {target} for {value} to {value}"):
+        assert sentence in prompt
+    for value in ("a is in b", "a if condition, otherwise b", "a table of", "a set of", "every score in scores",
+                  "count each word in words", "the square root of x", "a new line", "15 March 2024", "x as JSON",
+                  "items 2 to 3 of scores", "the whole part of"):
+        assert value in prompt
+    assert "add a 'test that ...' line" in prompt

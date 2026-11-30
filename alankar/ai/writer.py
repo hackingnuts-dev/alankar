@@ -85,6 +85,19 @@ Choosing sentences:
 - Something that must always be true: 'make sure ...'.
 - Files: 'write ... to the file name.txt', 'add ... to the end of the file name.txt',
   'read the file name.txt and call it text'. Chance: 'a random whole number from 1 to 6'. Pauses: 'wait 1 second'.
+- Counting through numbers: 'for each number from 1 to 10:' (or 'from 10 down to 1').
+- Looking things up by a key: a table, 'prices is a table of "pen" to 15', read with 'prices for "pen"'.
+  Values with no repeats: 'a set of ...'. Checking membership: 'if 85 is in scores:'.
+- Choosing from a list: 'every score in scores that is more than 50', 'every student in class whose marks
+  are more than 80, sorted by name'; a list worked out from another: 'a list of n times n for each n in numbers';
+  how often each item appears: 'count each word in words'.
+- A value that never changes: 'days is always 7'. A choice between two values: '"adult" if age is at least
+  18, otherwise "minor"'. Whole-number division: 'the whole part of a divided by b'.
+- Maths: 'the square root of x', 'the sine of 30 degrees', 'x rounded', 'x rounded to 2 decimal places'.
+- Text over several lines: 'a new line'. Dates: '15 March 2024', 'today', 'the day of the week of d'.
+  Saving data for other programs: 'x as JSON'.
+- When the program teaches a sentence, add a 'test that ...' line or two for it
+  (for example 'test that double 21 is 42'); they run with 'alankar test' and are skipped otherwise.
 
 The sentences:
 
