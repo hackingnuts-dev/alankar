@@ -106,6 +106,15 @@ async function stopClient() {
 }
 
 async function runProgram(uri) {
+    return runAlankar(uri, 'run', 'Run');
+}
+
+/** 'alankar test': runs the program's 'test that' sentences and shows which pass. */
+async function testProgram(uri) {
+    return runAlankar(uri, 'test', 'Test');
+}
+
+async function runAlankar(uri, command, verb) {
     let document = uri instanceof vscode.Uri
         ? await vscode.workspace.openTextDocument(uri)
         : vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
@@ -128,9 +137,9 @@ async function runProgram(uri) {
     const task = new vscode.Task(
         { type: 'alankar', file },
         scope,
-        `Run ${path.basename(file)}`,
+        `${verb} ${path.basename(file)}`,
         'alankar',
-        new vscode.ProcessExecution(python, ['-m', 'alankar', 'run', file], { cwd: path.dirname(file) }),
+        new vscode.ProcessExecution(python, ['-m', 'alankar', command, file], { cwd: path.dirname(file) }),
     );
     task.presentationOptions = {
         reveal: vscode.TaskRevealKind.Always,
@@ -226,6 +235,7 @@ async function activate(context) {
     context.subscriptions.push(
         output,
         vscode.commands.registerCommand('alankar.run', runProgram),
+        vscode.commands.registerCommand('alankar.test', testProgram),
         vscode.commands.registerCommand('alankar.write', writeWithAI),
         vscode.commands.registerCommand('alankar.restartServer', async () => {
             await stopClient();

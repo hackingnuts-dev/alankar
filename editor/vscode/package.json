@@ -46,6 +46,12 @@
         "icon": "$(play)"
       },
       {
+        "command": "alankar.test",
+        "title": "Run Tests",
+        "category": "Alankar",
+        "icon": "$(beaker)"
+      },
+      {
         "command": "alankar.write",
         "title": "Write Program with AI",
         "category": "Alankar",
@@ -69,6 +75,10 @@
         {
           "command": "alankar.run",
           "when": "editorLangId == alankar"
+        },
+        {
+          "command": "alankar.test",
+          "when": "editorLangId == alankar"
         }
       ],
       "editor/title": [
@@ -91,6 +101,12 @@
         "command": "alankar.run",
         "key": "ctrl+f5",
         "mac": "cmd+f5",
+        "when": "editorLangId == alankar"
+      },
+      {
+        "command": "alankar.test",
+        "key": "ctrl+shift+f5",
+        "mac": "cmd+shift+f5",
         "when": "editorLangId == alankar"
       }
     ],

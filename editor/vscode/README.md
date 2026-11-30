@@ -31,6 +31,7 @@ Otherwise set **Alankar: Python Path** (`alankar.pythonPath`) to the Python that
 | Command | What it does |
 | --- | --- |
 | Alankar: Run Alankar Program (`Ctrl+F5`) | Saves and runs the current file |
+| Alankar: Run Tests (`Ctrl+Shift+F5`) | Runs the program's `test that` sentences and shows which pass |
 | Alankar: Write Program with AI | Describe a program in English; the AI writes, checks and saves it |
 | Alankar: Restart Language Server | Restarts the server, for example after reinstalling the compiler |
 
