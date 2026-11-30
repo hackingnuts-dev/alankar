@@ -35,3 +35,15 @@ def test_the_square_root_of_a_negative_number_stops_with_a_message(tmp_path):
     result = run("ask for n\nshow the square root of n\n", tmp_path, "-4\n")
     assert result.returncode == 1
     assert "A negative number (-4) has no square root." in result.stderr.decode()
+
+
+def test_json_from_alankar_is_valid_json(tmp_path):
+    import json
+    program = ('members is a list of "Asha", "Ravi"\n'
+               'team is a group with name "Bl\u00e9u" and started 15 March 2024 and members members\n'
+               'show team as JSON\n'
+               'show ("tab" joined with a tab joined with "x" joined with a quote mark) as JSON\n')
+    result = run(program, tmp_path)
+    first, second = result.stdout.decode("utf-8").splitlines()
+    assert json.loads(first)["members"] == ["Asha", "Ravi"]
+    assert json.loads(second) == 'tab\tx"'

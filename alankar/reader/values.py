@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -128,6 +128,8 @@ OPERATORS = (
     OperatorHelp("15 March 2024", "A date. Also 'today' and 'the time now' (text: 14:05). 'the day of the week "
                  "of d', 'the day of d', 'the month of d', 'the year of d'; 'd plus 3 days' (or weeks); 'the number of "
                  "days from a to b'; 'a is before b', 'a is after b'.", "show the day of the week of 15 March 2024"),
+    OperatorHelp("x as JSON", "The value written as JSON, the text format programs use to share data: "
+                 '{"name": "Asha", "age": 20}.', "write student as JSON to the file student.json"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -138,7 +140,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
-                  "degrees", "radians"}
+                  "degrees", "radians", "json"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -347,6 +349,9 @@ class _Parser:
                     value = Round(self.line, value, "places", places, span=self.span(start))
                 else:
                     value = Round(self.line, value, "nearest", span=self.span(start))
+            elif self.at("as", "json"):
+                self.i += 2
+                value = AsJson(self.line, value, span=self.span(start))
             elif self.at("in", "capitals"):
                 self.i += 2
                 value = TextChange(self.line, "upper", value, span=self.span(start))

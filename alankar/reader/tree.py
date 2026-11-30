@@ -178,6 +178,12 @@ class Every(Expr):
 
 
 @dataclass
+class AsJson(Expr):
+    """'student as JSON': the value written as JSON text."""
+    operand: Expr
+
+
+@dataclass
 class DateLiteral(Expr):
     """'15 March 2024', as days since 1 January 1970."""
     days: int

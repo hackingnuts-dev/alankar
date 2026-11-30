@@ -29,7 +29,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
                            SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach,
-                           MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween)
+                           MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -764,6 +764,9 @@ class Checker:
                         fix="Use a list or a text here.", span=operand.span,
                     )
                 expr.kind = Kind.WHOLE
+            case AsJson(operand=operand):
+                self.kind_of(operand)
+                expr.kind = Kind.TEXT
             case DateLiteral():
                 expr.kind = Kind.DATE
             case DateNow(what=what):

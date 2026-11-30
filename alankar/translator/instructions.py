@@ -94,6 +94,12 @@ class ToWhole:
 
 
 @dataclass(frozen=True)
+class ToJson:
+    target: Temporary
+    operand: Operand
+
+
+@dataclass(frozen=True)
 class ToText:
     """A number as text, written the same way 'show' writes it: 2.5 -> "2.5" """
     target: Temporary
@@ -391,7 +397,7 @@ Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole 
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
                | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains | MakeTable | TableGet
-               | TablePut | TableKeys | Remove | ListSlice | SortList | Position | CountItems | MathsFunction)
+               | TablePut | TableKeys | Remove | ListSlice | SortList | Position | CountItems | MathsFunction | ToJson)
 
 
 @dataclass

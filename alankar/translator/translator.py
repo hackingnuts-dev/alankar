@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween,
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -435,6 +435,10 @@ class _Translator:
             case KeysOf(table=table, values=values):
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
+                return target
+            case AsJson(operand=operand):
+                target = self.temporary(Kind.TEXT)
+                self.out.append(ins.ToJson(target, self.value(operand)))
                 return target
             case DateLiteral(days=days):
                 return Constant(Kind.DATE, days)

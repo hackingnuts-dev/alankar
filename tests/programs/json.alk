@@ -1,0 +1,15 @@
+student is a person with name "Asha" and age 20
+show student as JSON
+show (a list of 1, 2, 3) as JSON
+show (a list of yes, no) as JSON
+show ("She said " joined with a quote mark joined with "hi" joined with a quote mark) as JSON
+show ("a" joined with a new line joined with "b") as JSON
+show (a table of "pen" to 15, "ink" to 2.5) as JSON
+members is a list of "Asha", "Ravi"
+team is a group with name "Blue" and started 15 March 2024 and members members
+show team as JSON
+show (a list of (a list of 1, 2), (a list of 3)) as JSON
+show an empty list as JSON
+write student as JSON to the file student.json
+read the file student.json and call it saved
+show saved

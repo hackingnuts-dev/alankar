@@ -320,6 +320,8 @@ class _FunctionBuilder:
                                                 source_etype=ir.LiteralStructType([I64, I64, PTR])), typ=PTR)
                 self.b.call(qsort, [memory, self.call("alk_list_length", copy), ir.Constant(I64, 8), compare])
                 self.temporaries[target.number] = copy
+            case ins.ToJson(target=target, operand=operand):
+                self.temporaries[target.number] = value_json(self.rt, self.b, self.value(operand), operand.kind)
             case ins.CountItems(target=target, items=items):
                 self.temporaries[target.number] = self.call("alk_count_items", self.value(items), _how(target.kind.key))
             case ins.Position(target=target, items=items, item=item):
@@ -455,6 +457,77 @@ def _make_table_text(rt: Runtime, fn: ir.Function, kind: TableKind) -> None:
                        b.load(written, typ=PTR)))
 
     _each_item(rt, fn, _table_part(b, fn.args[0], 0), step, finish)
+    b.branch(fn.blocks[1])
+
+
+def value_json(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
+    """A value written as JSON: {"name": "Asha", "age": 20}."""
+    if kind is Kind.TEXT or isinstance(kind, ChoiceKind):
+        return b.call(rt.helper("alk_json_text"), [value])
+    if kind is Kind.YES_NO:
+        return b.select(value, rt.text("true"), rt.text("false"))
+    if kind is Kind.DATE:
+        return b.call(rt.helper("alk_date_json"), [value])
+    if kind in (Kind.WHOLE, Kind.DECIMAL):
+        return value_text(rt, b, value, kind)
+    if isinstance(kind, ListKind):
+        return b.call(_made_once(rt, "list_json", kind, lambda fn: _make_list_json(rt, fn, kind)), [value])
+    if isinstance(kind, RecordKind):
+        return b.call(_made_once(rt, "record_json", kind, lambda fn: _make_record_json(rt, fn, kind)), [value])
+    if isinstance(kind, TableKind):
+        return b.call(_made_once(rt, "table_json", kind, lambda fn: _make_table_json(rt, fn, kind)), [value])
+    raise TypeError(f"no JSON for {kind}")
+
+
+def _json_pieces(rt: Runtime, fn: ir.Function, items: ir.Value, open_: str, close: str, piece) -> None:
+    """open_ + piece(item) for each item, separated by ', ' + close."""
+    start = fn.append_basic_block("start")
+    b = ir.IRBuilder(start)
+    written = b.alloca(PTR)
+    b.store(rt.text(open_), written)
+    join = rt.helper("alk_join")
+
+    def step(b, bits, at):
+        so_far = b.load(written, typ=PTR)
+        so_far = b.select(b.icmp_signed("==", at, ir.Constant(I64, 0)), so_far, b.call(join, [so_far, rt.text(", ")]))
+        b.store(b.call(join, [so_far, piece(b, bits, at)]), written)
+
+    loop_starts = len(fn.blocks)  # the first block _each_item makes (a caller may have made blocks before ours)
+    _each_item(rt, fn, items, step, lambda b, length: b.ret(b.call(join, [b.load(written, typ=PTR), rt.text(close)])))
+    b.branch(fn.blocks[loop_starts])
+
+
+def _make_list_json(rt: Runtime, fn: ir.Function, kind: ListKind) -> None:
+    item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
+    _json_pieces(rt, fn, fn.args[0], "[", "]", lambda b, bits, at: value_json(rt, b, _decode(b, bits, item), item))
+
+
+def _make_record_json(rt: Runtime, fn: ir.Function, kind: RecordKind) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    join = rt.helper("alk_join")
+    text = rt.text("{")
+    for index, (field, field_kind) in enumerate(kind.fields):
+        bits = b.load(_record_slot(b, fn.args[0], index), typ=I64)
+        part = value_json(rt, b, _decode(b, bits, field_kind), field_kind)
+        text = b.call(join, [b.call(join, [text, rt.text((", " if index else "") + f'"{field}": ')]), part])
+    b.ret(b.call(join, [text, rt.text("}")]))
+
+
+def _make_table_json(rt: Runtime, fn: ir.Function, kind: TableKind) -> None:
+    """{"pen": 15}: keys are always written as JSON text."""
+    start_block = fn.append_basic_block("prepare")
+    b = ir.IRBuilder(start_block)
+    values = _table_part(b, fn.args[0], 1)
+    keys = _table_part(b, fn.args[0], 0)
+    join = rt.helper("alk_join")
+
+    def piece(b, bits, at):
+        key = value_text(rt, b, _decode(b, bits, kind.key), kind.key)
+        value_bits = b.call(rt.helper("alk_list_get"), [values, b.add(at, ir.Constant(I64, 1)), rt.text("")])
+        value = value_json(rt, b, _decode(b, value_bits, kind.value), kind.value)
+        return b.call(join, [b.call(join, [b.call(rt.helper("alk_json_text"), [key]), rt.text(": ")]), value])
+
+    _json_pieces(rt, fn, keys, "{", "}", piece)
     b.branch(fn.blocks[1])
 
 

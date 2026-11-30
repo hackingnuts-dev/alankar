@@ -1027,6 +1027,65 @@ _helper("alk_date_year", I64, I64)(_date_part("year"))
 _helper("alk_date_day", I64, I64)(_date_part("day"))
 
 
+@_helper("alk_json_text", PTR, PTR)
+def _json_text(rt: Runtime, fn: ir.Function) -> None:
+    """Text as a JSON string: in quotes, with \" \\ and control characters escaped."""
+    entry, loop, step, done = (fn.append_basic_block(n) for n in ("entry", "loop", "step", "done"))
+    text = fn.args[0]
+    b = ir.IRBuilder(entry)
+    length = _strlen(rt, b, text)
+    out = _malloc(rt, b, b.add(b.mul(length, ir.Constant(I64, 6)), ir.Constant(I64, 3)))  # worst case: \u00XX each
+    at, put = b.alloca(I64), b.alloca(I64)
+    b.store(ir.Constant(I64, 0), at)
+    b.store(ir.Constant(I64, 1), put)
+    b.store(ir.Constant(I8, ord('"')), out)
+    b.branch(loop)
+    b.position_at_end(loop)
+    here = b.load(at, typ=I64)
+    b.cbranch(b.icmp_signed("<", here, length), step, done)
+    b.position_at_end(step)
+    char = b.load(b.gep(text, [here], source_etype=I8), typ=I8)
+    where = b.gep(out, [b.load(put, typ=I64)], source_etype=I8)
+    sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
+    special = {ord('"'): '\\"', ord("\\"): "\\\\", 10: "\\n", 13: "\\r", 9: "\\t"}
+    is_control = b.icmp_unsigned("<", char, ir.Constant(I8, 32))
+    escape = is_control
+    for code in special:
+        escape = b.or_(escape, b.icmp_unsigned("==", char, ir.Constant(I8, code)))
+    plain, escaped, next_char = (fn.append_basic_block(n) for n in ("plain", "escaped", "next"))
+    b.cbranch(escape, escaped, plain)
+    b.position_at_end(plain)
+    b.store(char, where)
+    b.store(b.add(b.load(put, typ=I64), ir.Constant(I64, 1)), put)
+    b.branch(next_char)
+    b.position_at_end(escaped)
+    chosen = rt.text("\\u%04x")
+    for code, written in special.items():
+        chosen = b.select(b.icmp_unsigned("==", char, ir.Constant(I8, code)), rt.text(written), chosen)
+    count = b.call(sprintf, [where, chosen, b.zext(char, I32)])
+    b.store(b.add(b.load(put, typ=I64), b.sext(count, I64)), put)
+    b.branch(next_char)
+    b.position_at_end(next_char)
+    b.store(b.add(here, ir.Constant(I64, 1)), at)
+    b.branch(loop)
+    b.position_at_end(done)
+    end = b.load(put, typ=I64)
+    b.store(ir.Constant(I8, ord('"')), b.gep(out, [end], source_etype=I8))
+    b.store(ir.Constant(I8, 0), b.gep(out, [b.add(end, ir.Constant(I64, 1))], source_etype=I8))
+    b.ret(out)
+
+
+@_helper("alk_date_json", PTR, I64)
+def _date_json(rt: Runtime, fn: ir.Function) -> None:
+    """A date as JSON text: "2024-03-15"."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    year, month, day = _civil(b, fn.args[0])
+    text = _malloc(rt, b, ir.Constant(I64, 32))
+    sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
+    b.call(sprintf, [text, rt.text('"%04lld-%02lld-%02lld"'), year, month, day])
+    b.ret(text)
+
+
 @_helper("alk_wait", VOID, F64)
 def _wait(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
