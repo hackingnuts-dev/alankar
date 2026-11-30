@@ -62,3 +62,9 @@ def test_maths_symbol_has_a_quick_fix():
     [problem] = analyse("show 2+3\n").problems
     assert problem.span == (6, 7)
     assert problem.fixes[0].replacement == " plus "
+
+
+def test_a_negative_whole_power_found_while_running_stops_with_a_message(tmp_path):
+    result = run("ask for n\nwhole is 3\nwhole is whole minus 5\nshow 2 to the power of whole\n", tmp_path, "1\n")
+    assert result.returncode == 1
+    assert "A whole number to a negative power isn't a whole number" in result.stderr.decode()

@@ -286,6 +286,14 @@ class Checker:
                     )
                 if op == "divide":
                     expr.kind = Kind.DECIMAL
+                elif op == "power" and isinstance(right, Negate) and kinds[1] is Kind.WHOLE and kinds[0] is Kind.WHOLE:
+                    raise AlankarError(
+                        "A whole number to a negative power isn't a whole number.", at=expr.line,
+                        why=f"For example 2 to the power of minus 1 is 0.5.",
+                        fix=f"Write the first number as a decimal, for example "
+                            f"'{expr.line.text_at(left.span)}.0', if you want a decimal answer.",
+                        span=expr.span,
+                    )
                 else:
                     expr.kind = Kind.WHOLE if kinds == (Kind.WHOLE, Kind.WHOLE) else Kind.DECIMAL
             case _:

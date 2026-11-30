@@ -44,6 +44,9 @@ OPERATORS = (
     OperatorHelp("a times b", "Multiplies two numbers.", "show price times 2"),
     OperatorHelp("a divided by b", "Divides the first number by the second. The answer is a decimal number "
                  "(7 divided by 2 is 3.5). Dividing by zero stops the program with a message.", "show 7 divided by 2"),
+    OperatorHelp("a to the power of b", "Multiplies a by itself b times: 2 to the power of 10 is 1024. "
+                 "Worked out before times and plus.", "show 2 to the power of 10"),
+    OperatorHelp("a squared", "a times a. 'a cubed' is a times a times a.", "show 5 squared"),
     OperatorHelp("the sum of a and b", "Adds two values.", "show the sum of a and b"),
     OperatorHelp("the remainder of a divided by b", "What is left over after dividing a by b.",
                  "show the remainder of 7 divided by 2"),
@@ -64,7 +67,8 @@ OPERATORS = (
                  'if middle_name is not nothing:'),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
-OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most"}
+OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
+                  "power", "squared", "cubed"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -193,7 +197,23 @@ class _Parser:
             self.i += 1
             operand = self.unary()
             return Negate(self.line, operand, span=self.span(start))
-        return self.primary()
+        return self.power()
+
+    def power(self) -> Expr:
+        """'a to the power of b', 'a squared', 'a cubed': before times, and before 'minus' in front."""
+        start, base = self.i, self.primary()
+        while True:
+            if self.at("to", "the", "power", "of"):
+                self.i += 4
+                exponent = self.unary()  # 2 to the power of minus 1; 2 to the power of 3 to the power of 2
+                base = self.binary(start, "power", base, exponent, "to the power of")
+            elif self.at("squared") or self.at("cubed"):
+                word = self.word()
+                self.i += 1
+                number = NumberLiteral(self.line, 2 if word == "squared" else 3, span=self.tokens[self.i - 1].span)
+                base = self.binary(start, "power", base, number, word)
+            else:
+                return base
 
     def primary(self) -> Expr:
         start = self.i

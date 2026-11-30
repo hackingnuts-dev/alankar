@@ -189,6 +189,10 @@ class _Translator:
                 left_value = self.as_kind(self.value(left), kind)
                 right_value = self.as_kind(self.value(right), kind)
                 stop = ""
+                if op == "power" and kind is Kind.WHOLE:
+                    stop = (f"Line {line_of(expr).number}: '{line_of(expr).text}'. A whole number to a negative "
+                            f"power isn't a whole number. Write the first number as a decimal, for example 2.0, "
+                            f"if you want a decimal answer.")
                 if op in ("divide", "remainder"):
                     line = expr.line
                     stop = (f"Line {line.number}: '{line.text}'. I can't divide by zero: "
@@ -238,6 +242,10 @@ class _Translator:
         target = self.temporary(Kind.TEXT)
         self.out.append(ins.ToText(target, operand))
         return target
+
+
+def line_of(expr: Expr):
+    return expr.line
 
 
 def _checked(kind: Kind | None) -> Kind:

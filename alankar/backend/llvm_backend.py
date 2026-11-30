@@ -67,6 +67,12 @@ class _MainBuilder:
         left, right = self.value(step.left), self.value(step.right)
         if step.op == "join":
             return self.call("alk_join", left, right)
+        if step.op == "power":
+            if step.target.kind is Kind.DECIMAL:
+                return self.b.call(self.rt.outside_function("pow", F64, [F64, F64]), [left, right])
+            if not (isinstance(step.right, Constant) and step.right.value >= 0):
+                self.stop_unless(self.b.icmp_signed(">=", right, ir.Constant(I64, 0)), step.stop_message)
+            return self.call("alk_power_whole", left, right)
         if step.stop_message and not (isinstance(step.right, Constant) and step.right.value != 0):
             self.stop_if_zero(right, step.target.kind, step.stop_message)
         table = _DECIMAL_MATHS if step.target.kind is Kind.DECIMAL else _WHOLE_MATHS
@@ -105,11 +111,14 @@ class _MainBuilder:
                 return self.b.icmp_signed(_COMPARE[op], left, right)
 
     def stop_unless(self, ok: ir.Value, message: str, *values: ir.Value) -> None:
-        """If ok is no, stop the program with the message (a printf form, filled in with values)."""
+        """If ok is no, stop the program with the message (with values: a printf form filled in with them)."""
         stop, go_on = self.main.append_basic_block("stop"), self.main.append_basic_block("go_on")
         self.b.cbranch(ok, go_on, stop)
         self.b.position_at_end(stop)
-        self.call("alk_stop_with", self.rt.text(message), *values)
+        if values:
+            self.call("alk_stop_with", self.rt.text(message), *values)
+        else:
+            self.call("alk_stop", self.rt.text(message))
         self.b.unreachable()
         self.b.position_at_end(go_on)
 

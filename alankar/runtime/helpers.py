@@ -171,6 +171,40 @@ def _stop_with_value(rt: Runtime, fn: ir.Function) -> None:
 _helper("alk_stop_with", VOID, PTR, F64)(_stop_with_value)
 
 
+# --- Maths -----------------------------------------------------------------------
+
+@_helper("alk_power_whole", I64, I64, I64)
+def _power_whole(rt: Runtime, fn: ir.Function) -> None:
+    """base to the power of exponent (0 or more), by repeated squaring: 2^10 takes 4 steps, not 10."""
+    entry, loop, odd, next_step, done = (fn.append_basic_block(n) for n in ("entry", "loop", "odd", "next", "done"))
+    base, exponent = fn.args
+    b = ir.IRBuilder(entry)
+    b.branch(loop)
+
+    b.position_at_end(loop)
+    result = b.phi(I64)
+    square = b.phi(I64)
+    left = b.phi(I64)
+    result.add_incoming(ir.Constant(I64, 1), entry)
+    square.add_incoming(base, entry)
+    left.add_incoming(exponent, entry)
+    b.cbranch(b.icmp_signed("==", left, ir.Constant(I64, 0)), done, odd)
+
+    b.position_at_end(odd)  # if the lowest bit is set, multiply this square in
+    is_odd = b.icmp_signed("!=", b.and_(left, ir.Constant(I64, 1)), ir.Constant(I64, 0))
+    with_square = b.select(is_odd, b.mul(result, square), result)
+    b.branch(next_step)
+
+    b.position_at_end(next_step)
+    result.add_incoming(with_square, next_step)
+    square.add_incoming(b.mul(square, square), next_step)
+    left.add_incoming(b.ashr(left, ir.Constant(I64, 1)), next_step)
+    b.branch(loop)
+
+    b.position_at_end(done)
+    b.ret(result)
+
+
 # --- Ask ------------------------------------------------------------------------
 
 LINE_SIZE = 4096  # the longest answer that can be typed, in bytes

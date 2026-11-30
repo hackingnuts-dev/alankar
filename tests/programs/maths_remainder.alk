@@ -1,0 +1,7 @@
+show the remainder of 17 divided by 5
+show the remainder of 2 to the power of 10 divided by 7
+show the remainder of 7.5 divided by 2
+count is 1
+while count is at most 10:
+    if the remainder of count divided by 3 is 0, show count
+    add 1 to count
