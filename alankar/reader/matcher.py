@@ -19,7 +19,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, read_value
 
 Captured = dict[str, list[Token]]
@@ -346,6 +346,15 @@ def _build_otherwise(line: SourceLine, captured: Captured, patterns) -> Otherwis
     return Otherwise(line, read_value(captured["value"], line) if "value" in captured else None)
 
 
+def _build_for(line: SourceLine, captured: Captured, patterns):
+    [name] = captured["name"]
+    if "value2" in captured:  # for each number from 1 to 5 (or from 5 down to 1)
+        down = any(t.kind is TokenKind.WORD and t.value == "down" for t in line.tokens)
+        return ForRange(line, name.value, name.span, read_value(captured["value"], line),
+                        read_value(captured["value2"], line), down)
+    return ForEach(line, name.value, name.span, read_value(captured["value"], line))
+
+
 def _build_when(line: SourceLine, captured: Captured, patterns) -> When:
     if "value2" in captured:  # when it is from 90 to 100
         return When(line, [], ranges=[(read_value(captured["value"], line), read_value(captured["value2"], line))])
@@ -395,8 +404,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "repeat": lambda line, captured, patterns: Repeat(line, read_value(captured["value"], line)),
     "while": lambda line, captured, patterns: While(line, read_value(captured["value"], line)),
     "append": _build_append,
-    "for": lambda line, captured, patterns: ForEach(
-        line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line)),
+    "for": _build_for,
     "try": lambda line, captured, patterns: Try(line, match_line(_part_of(line, captured["sentence"]), patterns)),
     "fail": lambda line, captured, patterns: FailWith(line, read_value(captured["value"], line)),
     "make": lambda line, captured, patterns: MakeSure(line, read_value(captured["value"], line)),

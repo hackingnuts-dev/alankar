@@ -26,7 +26,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
-                           MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait,
+                           MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
@@ -386,6 +386,18 @@ class Checker:
                         why=f"'{name}' is a {known.kind}, and every item of a list has the same kind.",
                         fix="Add a value of the same kind, or use a new list.", span=value.span,
                     )
+            case ForRange(name=name, start=start, end=end, body=body, line=line):
+                for edge in (start, end):
+                    if self._number(edge, "from ... to") is Kind.DECIMAL and not (
+                            isinstance(edge, NameRef) and edge.name in self.number_answers):
+                        raise AlankarError("Counting goes from one whole number to another.", at=line,
+                                           fix="Use whole numbers, for example 'for each number from 1 to 5:'.",
+                                           span=edge.span)
+                before = set(self.given)
+                self.give(name, Kind.WHOLE, line, sentence.name_span)
+                self.something.add(name)
+                self.loop(body)
+                self.given = before
             case ForEach(name=name, items=items, body=body, line=line):
                 kind = self.kind_of(items)
                 if not isinstance(kind, ListKind):

@@ -140,9 +140,12 @@ skip:
     skip
 
 for:
-    means: Does the steps moved in below it once for every item of a list, in order, with the item under the name given.
+    means: Does the steps moved in below it once for every item of a list, in order, with the item under the name given. "for each number from 1 to 5:" counts instead (both ends included; "from 10 down to 1" counts down).
     example: for each score in scores:
+    example: for each number from 1 to 5:
+    for each {name} from {value} down to {value}:
     for each {name} in {value}:
+    for each {name} from {value} to {value}:
 
 teach:
     means: Teaches Alankar a new sentence. The steps moved in below it say what the sentence does; the word after "a" names the value it is given. Use it anywhere by writing its words, for example "show double 21".

@@ -369,6 +369,18 @@ class Wait:
 
 
 @dataclass
+class ForRange:
+    """'for each number from 1 to 5:' (both ends included), or 'from 10 down to 1:'."""
+    line: SourceLine
+    name: str
+    name_span: tuple[int, int]
+    start: Expr
+    end: Expr
+    down: bool = False
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class Teach:
     """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
     line: SourceLine
@@ -398,7 +410,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange)
 
 
 @dataclass

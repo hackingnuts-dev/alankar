@@ -5,7 +5,7 @@ from __future__ import annotations
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
-                           TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, RandomWhole,
+                           TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
                            RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
@@ -144,6 +144,35 @@ class _Translator:
             case AddToEnd(name=name, value=value, kind=kind, target=target):
                 items = self.value(target) if isinstance(target, FieldRef) else NamedValue(name, kind)
                 self.out.append(ins.ListAdd(items, self.as_kind(self.value(value), kind.item)))
+            case ForRange(name=name, start=start, end=end, down=down, body=body, line=line):
+                edges = []
+                for edge in (start, end):
+                    value = self.value(edge)
+                    if value.kind is Kind.DECIMAL:  # an answer from ask: it must be whole
+                        whole = self.temporary(Kind.WHOLE)
+                        said = line.text.replace("{", "{{").replace("}", "}}")
+                        self.out.append(ins.ToWhole(whole, value, f"Line {line.number}: '{said}'. "
+                                                    f"I can't count from or to {{}}: use whole numbers."))
+                        value = whole
+                    edges.append(value)
+                counter, last = self.hidden_name("count"), self.hidden_name("last")
+                self.out.append(ins.StoreName(counter, edges[0]))
+                self.out.append(ins.StoreName(last, edges[1]))
+                top, inside, next_round, end_label = self.label(), self.label(), self.label(), self.label()
+                self.out.append(ins.Label(top))
+                more = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Compare(more, "at least" if down else "at most",
+                                            NamedValue(counter, Kind.WHOLE), NamedValue(last, Kind.WHOLE)))
+                self.out.append(ins.Branch(more, inside, end_label))
+                self.out.append(ins.Label(inside))
+                self.out.append(ins.StoreName(name, NamedValue(counter, Kind.WHOLE)))
+                self.loop_steps(body, next_round, end_label)
+                self.out.append(ins.Label(next_round))
+                step = self.calculate("minus" if down else "plus", NamedValue(counter, Kind.WHOLE),
+                                      Constant(Kind.WHOLE, 1), Kind.WHOLE)
+                self.out.append(ins.StoreName(counter, step))
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end_label))
             case ForEach(name=name, items=items, body=body, item_kind=item_kind):
                 kind = _checked(items.kind)
                 each = self.hidden_name("list")

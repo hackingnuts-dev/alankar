@@ -1,0 +1,14 @@
+for each number from 1 to 3:
+    show number
+for each n from 3 down to 1:
+    show n
+total is 0
+for each i from 1 to 100:
+    add i to total
+show "Total: " joined with total
+for each i from 5 to 1:
+    show "never: up from 5 to 1 is no numbers"
+for each i from 1 to 10:
+    if i is 3, skip
+    if i is 5, stop
+    show i
