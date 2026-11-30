@@ -144,8 +144,15 @@ class MakeList:
 
 @dataclass(frozen=True)
 class ListAdd:
-    """Put item on the end of the list (changes the list in place)."""
+    """Put item on the end of the list (changes the list in place). A set (unique) skips an item it has."""
     items: Operand
+    item: Operand
+
+
+@dataclass(frozen=True)
+class Remove:
+    """Take the first matching item out of a list or set, or a key (and its value) out of a table."""
+    container: Operand
     item: Operand
 
 
@@ -341,7 +348,7 @@ Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole 
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
                | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains | MakeTable | TableGet
-               | TablePut | TableKeys)
+               | TablePut | TableKeys | Remove)
 
 
 @dataclass

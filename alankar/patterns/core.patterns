@@ -203,3 +203,8 @@ wait:
     example: wait 0.5 seconds
     wait {value} seconds
     wait {value} second
+
+remove:
+    means: Takes a value out: an item of a list or set (the first one that matches), or a key (and its value) of a table. If it isn't there, nothing changes.
+    example: remove "red" from colours
+    remove {value} from {target}

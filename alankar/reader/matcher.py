@@ -19,7 +19,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, read_value
 
 Captured = dict[str, list[Token]]
@@ -288,6 +288,11 @@ def _target(tokens: list[Token], line: SourceLine):
     return root.value, [t.value for t in tokens[2::2]], root.span, expr
 
 
+def _build_remove(line: SourceLine, captured: Captured, patterns) -> Remove:
+    name, _, span, target = _target(captured["target"], line)
+    return Remove(line, name, span, target, read_value(captured["value"], line))
+
+
 def _build_append(line: SourceLine, captured: Captured, patterns) -> AddToEnd:
     name, _, span, target = _target(captured["target"], line)
     return AddToEnd(line, name, span, read_value(captured["value"], line), target=target)
@@ -421,6 +426,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
           else (CONTENTS, line.tokens[0].span))),
     "always": lambda line, captured, patterns: Set(
         line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line), constant=True),
+    "remove": _build_remove,
     "choices": lambda line, captured, patterns: Choices(
         line, captured["name"][0].value, read_names(captured["names"], line)),
     "depending": lambda line, captured, patterns: Depending(line, read_value(captured["value"], line)),

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -73,6 +73,9 @@ OPERATORS = (
                  "table' starts one. 'prices for \"pen\"' is the value for a key (it fails if there is none); "
                  "'set prices for \"pen\" to 20' changes or adds one; 'the keys of prices' and 'the values of "
                  "prices' are lists.", 'prices is a table of "pen" to 15, "book" to 120'),
+    OperatorHelp("a set of \"red\", \"blue\"", "A set holds each item once: repeats are left out. 'an empty set' "
+                 "starts one; 'add \"green\" to colours' adds an item (if it isn't there already).",
+                 'colours is a set of "red", "blue", "red"'),
     OperatorHelp("a list of 70, 85, 90", "A list holds many values of one kind, in order. 'an empty list' starts "
                  "one with nothing in it.", "scores is a list of 70, 85, 90"),
     OperatorHelp("the length of scores", "How many items a list has (or how many letters a text has).",
@@ -396,6 +399,16 @@ class _Parser:
             case TokenKind.WORD if token.value == "a" and self.at("random", "item", "of"):
                 self.i += 3
                 return RandomItem(self.line, self.unary(), span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and self.at("set", "of"):
+                self.i += 2
+                items = [self.join()]
+                while self.i < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")):
+                    self.i += 1
+                    items.append(self.join())
+                return SetLiteral(self.line, items, span=self.span(start))
+            case TokenKind.WORD if token.value == "an" and self.at("empty", "set"):
+                self.i += 2
+                return SetLiteral(self.line, [], span=self.span(start))
             case TokenKind.WORD if token.value == "a" and self.at("table", "of"):
                 self.i += 2
                 entries = []

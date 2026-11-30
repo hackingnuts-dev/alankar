@@ -316,6 +316,40 @@ def _list_find(rt: Runtime, fn: ir.Function) -> None:
     b.ret(ir.Constant(I64, -1))
 
 
+@_helper("alk_list_add_unique", VOID, PTR, I64, I64)
+def _list_add_unique(rt: Runtime, fn: ir.Function) -> None:
+    entry, add, done = (fn.append_basic_block(n) for n in ("entry", "add", "done"))
+    items, value, how = fn.args
+    b = ir.IRBuilder(entry)
+    at = b.call(rt.helper("alk_list_find"), [items, value, how])
+    b.cbranch(b.icmp_signed("<", at, ir.Constant(I64, 0)), add, done)
+    b.position_at_end(add)
+    b.call(rt.helper("alk_list_push"), [items, value])
+    b.branch(done)
+    b.position_at_end(done)
+    b.ret_void()
+
+
+@_helper("alk_list_remove_at", VOID, PTR, I64)
+def _list_remove_at(rt: Runtime, fn: ir.Function) -> None:
+    """Take out the item at a position counting from 0 (nothing happens for -1), closing the gap."""
+    entry, remove, done = (fn.append_basic_block(n) for n in ("entry", "remove", "done"))
+    items, at = fn.args
+    b = ir.IRBuilder(entry)
+    b.cbranch(b.icmp_signed("<", at, ir.Constant(I64, 0)), done, remove)
+    b.position_at_end(remove)
+    length = b.load(_field(b, items, LENGTH), typ=I64)
+    memory = b.load(_field(b, items, ITEMS), typ=PTR)
+    after = b.sub(b.sub(length, at), ir.Constant(I64, 1))
+    memmove = rt.outside_function("memmove", PTR, [PTR, PTR, I64])
+    b.call(memmove, [_slot(b, memory, at), _slot(b, memory, b.add(at, ir.Constant(I64, 1))),
+                     b.mul(after, ir.Constant(I64, 8))])
+    b.store(b.sub(length, ir.Constant(I64, 1)), _field(b, items, LENGTH))
+    b.branch(done)
+    b.position_at_end(done)
+    b.ret_void()
+
+
 @_helper("alk_list_set", VOID, PTR, I64, I64)
 def _list_set(rt: Runtime, fn: ir.Function) -> None:
     """Change the item at a position counting from 0 (which must exist)."""

@@ -1,0 +1,1 @@
+Line 2: 'remove 1 from total'. I can't remove something from 'total': it is a whole number. 'remove' takes an item out of a list or set, or a key out of a table. Use a list, set or table here.

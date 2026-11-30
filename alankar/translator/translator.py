@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
                            RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -79,6 +79,10 @@ class _Translator:
             case Show(value=value):
                 shown = self.text_or_value(value)
                 self.out.append(ins.ShowValue(self.as_text(shown) if isinstance(shown.kind, RecordKind) else shown))
+            case Set(value=BinaryOp(left=target, right=item), kind=kind, into_set=True):
+                self.out.append(ins.ListAdd(self.value(target), self.as_kind(self.owned(self.value(item)), kind.item)))
+            case Remove(target=target, value=value, kind=kind):
+                self.out.append(ins.Remove(self.value(target), self.as_kind(self.value(value), kind.item)))
             case Set(name=name, value=NothingLiteral()):
                 self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, False)))
             case Set(name=name, value=value, kind=kind, path=path) if path:
@@ -423,6 +427,10 @@ class _Translator:
             case KeysOf(table=table, values=values):
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
+                return target
+            case SetLiteral(items=items):
+                target = self.temporary(kind)
+                self.out.append(ins.MakeList(target, tuple(self.as_kind(self.owned(self.value(i)), kind.item) for i in items)))
                 return target
             case ListLiteral(items=items):
                 target = self.temporary(kind)

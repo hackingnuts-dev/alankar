@@ -169,6 +169,12 @@ class Compare(Expr):
 
 
 @dataclass
+class SetLiteral(Expr):
+    """'a set of "red", "blue"' (repeats are left out), or 'an empty set'."""
+    items: list[Expr]
+
+
+@dataclass
 class TableLiteral(Expr):
     """'a table of "pen" to 15, "book" to 120', or 'an empty table' (no entries)."""
     entries: list[tuple[Expr, Expr]]
@@ -233,6 +239,7 @@ class Set:
     kind: AnyKind | None = field(default=None, kw_only=True)  # the name's kind, filled in by the Checker
     path: list[str] = field(default_factory=list, kw_only=True)  # student's age: name 'student', path ['age']
     constant: bool = field(default=False, kw_only=True)  # 'days is always 7'
+    into_set: bool = field(default=False, kw_only=True)  # 'add "green" to colours', where colours is a set
 
 
 @dataclass
@@ -416,6 +423,17 @@ class ForRange:
 
 
 @dataclass
+class Remove:
+    """'remove "red" from colours'."""
+    line: SourceLine
+    name: str
+    name_span: tuple[int, int]
+    target: Expr
+    value: Expr
+    kind: AnyKind | None = field(default=None, kw_only=True)
+
+
+@dataclass
 class SetEntry:
     """'set prices for "pen" to 20': give a table a value for a key (a new key is added)."""
     line: SourceLine
@@ -457,7 +475,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove)
 
 
 @dataclass

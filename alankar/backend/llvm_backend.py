@@ -124,6 +124,13 @@ class _FunctionBuilder:
                 return self.b.trunc(bits, BOOL)
         return bits
 
+    def list_add(self, items: ir.Value, item: Operand, kind) -> None:
+        bits = self.encode(self.value(item), item.kind)
+        if isinstance(kind, ListKind) and kind.unique:  # a set: only if it isn't there yet
+            self.call("alk_list_add_unique", items, bits, _how(item.kind))
+        else:
+            self.call("alk_list_push", items, bits)
+
     def table_part(self, table: ir.Value, which: int) -> ir.Value:
         """A table's keys (0) or values (1) list."""
         return self.b.load(self.b.gep(table, [ir.Constant(I64, which)], source_etype=PTR), typ=PTR)
@@ -226,10 +233,17 @@ class _FunctionBuilder:
             case ins.MakeList(target=target, items=items):
                 made = self.call("alk_list_new", ir.Constant(I64, len(items)))
                 for item in items:
-                    self.call("alk_list_push", made, self.encode(self.value(item), item.kind))
+                    self.list_add(made, item, target.kind)
                 self.temporaries[target.number] = made
             case ins.ListAdd(items=items, item=item):
-                self.call("alk_list_push", self.value(items), self.encode(self.value(item), item.kind))
+                self.list_add(self.value(items), item, items.kind)
+            case ins.Remove(container=container, item=item):
+                found_in = self.value(container)
+                keys = self.table_part(found_in, 0) if isinstance(container.kind, TableKind) else found_in
+                at = self.call("alk_list_find", keys, self.encode(self.value(item), item.kind), _how(item.kind))
+                self.call("alk_list_remove_at", keys, at)
+                if isinstance(container.kind, TableKind):
+                    self.call("alk_list_remove_at", self.table_part(found_in, 1), at)
             case ins.ListLength(target=target, items=items):
                 counted = self.value(items)
                 if isinstance(items.kind, TableKind):

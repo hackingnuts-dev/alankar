@@ -1,0 +1,8 @@
+scores is a list of 1, 2, 1
+remove 1 from scores
+show scores
+remove 7 from scores
+show scores
+prices is a table of "pen" to 15, "ink" to 5
+remove "pen" from prices
+show prices

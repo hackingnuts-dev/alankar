@@ -27,7 +27,8 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
-                           RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry)
+                           RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
+                           SetLiteral, Remove)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -240,6 +241,34 @@ class Checker:
                     self.constant_values[name] = value
             case Set(name=name, line=line) if name in self.constants:
                 raise self._fixed(name, line, sentence.name_span)
+            case Set(value=BinaryOp(op="plus", word="add", left=target, right=item), line=line) if self._is_set(target):
+                kind = self.kind_of(target)  # 'add "green" to colours': a set gains an item
+                given = self.kind_of(item)
+                sentence.into_set = True
+                sentence.kind = kind
+                if not (given == kind.item or widens(kind.item, given)):
+                    if isinstance(target, NameRef) and target.name in self._guessed:
+                        self.nothing_kinds[target.name] = ListKind(given, True)
+                        raise _Learned
+                    raise AlankarError(
+                        f"I can't add {a(given)} to '{line.text_at(target.span)}', a {kind}.", at=line,
+                        why="Every item of a set has the same kind.", fix="Add a value of the same kind.",
+                        span=item.span)
+            case Remove(name=name, line=line) if name in self.constants:
+                raise self._fixed(name, line, sentence.name_span)
+            case Remove(target=target, value=value, line=line):
+                kind = self.kind_of(target)
+                given = self.kind_of(value)
+                sentence.kind = kind
+                if not isinstance(kind, (ListKind, TableKind)):
+                    raise AlankarError(
+                        f"I can't remove something from '{line.text_at(target.span)}': it is {a(kind)}.", at=line,
+                        why="'remove' takes an item out of a list or set, or a key out of a table.",
+                        fix="Use a list, set or table here.", span=target.span)
+                if not (given == kind.item or {given, kind.item} <= set(NUMBERS)):
+                    raise AlankarError(
+                        f"'{line.text_at(target.span)}' is a {kind}, so {a(given)} is never in it.", at=line,
+                        fix="Remove a value of the same kind as its items (or keys).", span=value.span)
             case Set(name=name, value=value, line=line, path=path) if path:
                 self._set_field(sentence)
             case Set(name=name, value=value, line=line):
@@ -497,17 +526,18 @@ class Checker:
     def give(self, name: str, kind: AnyKind, line, span) -> None:
         """Give a name a value of this kind, keeping to 'one kind for a whole life'."""
         empty = {ListKind(Kind.NOTHING): ListKind(Kind.WHOLE), TableKind(Kind.NOTHING, Kind.NOTHING):
-                 TableKind(Kind.TEXT, Kind.WHOLE)}
+                 TableKind(Kind.TEXT, Kind.WHOLE), ListKind(Kind.NOTHING, True): ListKind(Kind.WHOLE, True)}
         if kind in empty:  # an empty list or table: what it holds comes from what is put in later
             known = self.names.get(name)
-            if known is not None and type(known.kind) is type(kind):
+            if known is not None and type(known.kind) is type(kind) and getattr(known.kind, "unique", None) == getattr(kind, "unique", None):
                 kind = known.kind
             else:
                 kind = self.nothing_kinds.get(name, empty[kind])
                 if known is None:
                     self._guessed.add(name)
         if name in self.decimal_names:  # whole numbers are stored as decimals in a decimal name
-            kind = {Kind.WHOLE: Kind.DECIMAL, ListKind(Kind.WHOLE): ListKind(Kind.DECIMAL)}.get(kind, kind)
+            kind = {Kind.WHOLE: Kind.DECIMAL, ListKind(Kind.WHOLE): ListKind(Kind.DECIMAL),
+                    ListKind(Kind.WHOLE, True): ListKind(Kind.DECIMAL, True)}.get(kind, kind)
             if isinstance(kind, TableKind) and kind.value is Kind.WHOLE:
                 kind = TableKind(kind.key, Kind.DECIMAL)
         known = self.names.get(name)
@@ -689,6 +719,11 @@ class Checker:
                     raise AlankarError(f"'{expr.line.text_at(table.span)}' isn't a table: it is {a(kind)}.",
                                        at=expr.line, fix="Use a table here.", span=table.span)
                 expr.kind = kind.values if values else kind.keys
+            case SetLiteral(items=[]):
+                expr.kind = ListKind(Kind.NOTHING, True)
+            case SetLiteral(items=items):
+                as_list = ListLiteral(expr.line, items, span=expr.span)
+                expr.kind = ListKind(self.kind_of(as_list).item, True)
             case ListLiteral(items=[]):
                 expr.kind = ListKind(Kind.NOTHING)
             case ListLiteral(items=items):
@@ -785,6 +820,13 @@ class Checker:
             at=line, why=f"'{written}' is {a(kind)}, and '{word}' needs numbers.", fix=fix,
             span=expr.span, fixes=fixes,
         )
+
+    def _is_set(self, target: Expr) -> bool:
+        try:
+            kind = self.kind_of(target)
+        except AlankarError:
+            return False
+        return isinstance(kind, ListKind) and kind.unique
 
     def _membership(self, expr: Compare, left, right) -> None:
         """'85 is in scores' (a list), '"cat" is in sentence' (text in text)."""

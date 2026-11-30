@@ -25,17 +25,20 @@ _PLURAL = {Kind.TEXT: "text", Kind.WHOLE: "whole numbers", Kind.DECIMAL: "decima
 
 @dataclass(frozen=True)
 class ListKind:
-    """A list, all of whose items have one kind: a list of whole numbers."""
+    """A list, all of whose items have one kind: a list of whole numbers. A set is a list that never holds
+    the same item twice (unique)."""
     item: Kind
+    unique: bool = False
 
     @property
     def value(self) -> str:
         return str(self)
 
     def __str__(self) -> str:
+        what = "set" if self.unique else "list"
         if isinstance(self.item, ListKind):
-            return f"list of lists"
-        return f"list of {_PLURAL.get(self.item, str(self.item) + 's')}"  # list of persons
+            return f"{what} of lists"
+        return f"{what} of {_PLURAL.get(self.item, str(self.item) + 's')}"  # list of persons
 
 
 @dataclass(frozen=True)

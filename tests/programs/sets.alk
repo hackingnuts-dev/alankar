@@ -1,0 +1,13 @@
+colours is a set of "red", "blue", "red"
+show the length of colours
+show colours
+add "green" to colours
+add "red" to colours
+show colours
+show "blue" is in colours
+remove "blue" from colours
+show colours
+seen is an empty set
+for each n in a list of 3, 1, 3, 2, 1:
+    add n to seen
+show "Different numbers: " joined with seen
