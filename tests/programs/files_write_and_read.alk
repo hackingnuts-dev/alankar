@@ -1,0 +1,5 @@
+total is 42
+write total to the file result.txt
+read the file result.txt and call it saved
+show saved
+show the number in saved plus 1

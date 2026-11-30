@@ -19,6 +19,7 @@
 #   * {target} captures a name, or a field of one: total, student's age
 #   * {names}  captures one or more names, separated by "and" or commas
 #   * {words}  captures one or more plain words (the name of a taught sentence)
+#   * {file}   captures a file name: notes.txt (written as it is), "my notes.txt", or a name holding one
 #   * {sentence} captures a whole sentence, e.g. the 'show total' in 'if total is more than 100, show total'
 #   * a colon at the end means the line starts a group of steps, written below it and moved in
 #   A slot used twice in one form is told apart by order ({value}, then {value2}).
@@ -60,6 +61,20 @@ ask:
     ask {value} and call it {name}
     ask for {names}
     ask the user for {names}
+
+write:
+    means: Saves a value in a file, as a line of text. "write" replaces what the file held; "add ... to the end of the file" keeps it and adds a line. If the file can't be written, that is a failure (see "try to").
+    example: write total to the file result.txt
+    example: add "Ravi" to the end of the file names.txt
+    write {value} to the file {file}
+    add {value} to the end of the file {file}
+
+read:
+    means: Reads the text in a file and gives it a name ("and call it ..."; without that, the text is called contents). If the file can't be read, that is a failure (see "try to").
+    example: read the file notes.txt and call it notes
+    example: read the file notes.txt
+    read the file {file} and call it {name}
+    read the file {file}
 
 append:
     means: Puts a value on the end of a list, so the list grows by one item.
@@ -156,7 +171,7 @@ when:
 
 try:
     means: Tries to do one sentence. If it fails (a file can't be read, text isn't a number, a taught sentence says "fail with ..."), the steps moved in below it are done instead, and the program carries on.
-    example: try to fail with "oops"; if that fails:
+    example: try to read the file notes.txt; if that fails:
     try to {sentence}; if that fails:
 
 fail:

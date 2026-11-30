@@ -1,0 +1,4 @@
+where is "my notes.txt"
+write 3.5 to the file where
+read the file "my notes.txt" and call it note
+show the number in note times 2

@@ -26,7 +26,7 @@ def test_program_output(program: Path, tmp_path: Path):
     typed = program.with_suffix(".in")  # what a person types, for programs that ask
     stdin = typed.read_bytes() if typed.exists() else b""
     exe = build(read_source(program), tmp_path / (program.stem + ".exe")).exe
-    run = subprocess.run([str(exe)], input=stdin, capture_output=True, timeout=30)
+    run = subprocess.run([str(exe)], input=stdin, capture_output=True, timeout=30, cwd=tmp_path)  # files go there
     assert run.returncode == 0, run.stderr
     assert run.stdout.decode("utf-8").replace("\r\n", "\n") == expected
 

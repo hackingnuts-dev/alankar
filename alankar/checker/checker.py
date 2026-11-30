@@ -26,7 +26,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
-                           MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn)
+                           MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -302,6 +302,14 @@ class Checker:
                 given_if_it_worked, self.given = self.given, set(before)
                 self.check_steps(body)
                 self.given = before | (given_if_it_worked & self.given)
+            case WriteFile(value=value, path=path):
+                self.kind_of(value)
+                self._text(path, "the file")
+            case ReadFile(path=path, name=name, name_span=span, line=line):
+                self._text(path, "the file")
+                self.give(name, Kind.TEXT, line, span)
+                self._asked.discard(name)
+                self.something.add(name)
             case MakeSure(condition=condition):
                 self.condition(condition, "make sure")
             case FailWith(message=message):

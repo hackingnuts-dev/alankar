@@ -628,6 +628,70 @@ def _number_in(rt: Runtime, fn: ir.Function) -> None:
     b.ret(ir.Constant(F64, 0))
 
 
+# --- Files -------------------------------------------------------------------------
+
+def _fail_about(rt: Runtime, b: ir.IRBuilder, before: str, path: ir.Value, after: str) -> None:
+    join = rt.helper("alk_join")
+    b.call(rt.helper("alk_fail"), [b.call(join, [b.call(join, [rt.text(before), path]), rt.text(after)])])
+
+
+@_helper("alk_read_file", PTR, PTR)
+def _read_file(rt: Runtime, fn: ir.Function) -> None:
+    """All the text in a file, without its last line ending. If it can't be read: fail."""
+    entry, missing, opened = (fn.append_basic_block(n) for n in ("entry", "missing", "opened"))
+    path = fn.args[0]
+    b = ir.IRBuilder(entry)
+    fopen = rt.outside_function("fopen", PTR, [PTR, PTR])
+    handle = b.call(fopen, [path, rt.text("rb")])
+    b.cbranch(b.icmp_unsigned("==", handle, ir.Constant(PTR, None)), missing, opened)
+
+    b.position_at_end(missing)
+    _fail_about(rt, b, "I couldn't read the file ", path, ": it doesn't exist, or can't be opened.")
+    b.ret(rt.text(""))
+
+    b.position_at_end(opened)
+    seek = rt.outside_function("_fseeki64", I32, [PTR, I64, I32])
+    tell = rt.outside_function("_ftelli64", I64, [PTR])
+    b.call(seek, [handle, ir.Constant(I64, 0), ir.Constant(I32, 2)])  # to the end, to learn the size
+    size = b.call(tell, [handle])
+    b.call(seek, [handle, ir.Constant(I64, 0), ir.Constant(I32, 0)])
+    text = _malloc(rt, b, b.add(size, ir.Constant(I64, 1)))
+    got = b.call(rt.outside_function("fread", I64, [PTR, I64, I64, PTR]), [text, ir.Constant(I64, 1), size, handle])
+    b.call(rt.outside_function("fclose", I32, [PTR]), [handle])
+    length = b.alloca(I64)
+    b.store(got, length)
+    for ending in (10, 13):  # drop a final \n, then a \r before it
+        current = b.load(length, typ=I64)
+        has = b.icmp_signed(">", current, ir.Constant(I64, 0))
+        last = b.load(b.gep(text, [b.select(has, b.sub(current, ir.Constant(I64, 1)), current)], source_etype=I8), typ=I8)
+        drop = b.and_(has, b.icmp_unsigned("==", last, ir.Constant(I8, ending)))
+        b.store(b.select(drop, b.sub(current, ir.Constant(I64, 1)), current), length)
+    b.store(ir.Constant(I8, 0), b.gep(text, [b.load(length, typ=I64)], source_etype=I8))
+    b.ret(text)
+
+
+@_helper("alk_write_file", ir.IntType(1), PTR, PTR, I64)
+def _write_file(rt: Runtime, fn: ir.Function) -> None:
+    """Write the text and a line ending; replace the file, or (append 1) add to its end. If it can't: fail."""
+    entry, cannot, opened = (fn.append_basic_block(n) for n in ("entry", "cannot", "opened"))
+    path, text, append = fn.args
+    b = ir.IRBuilder(entry)
+    mode = b.select(b.icmp_signed("==", append, ir.Constant(I64, 1)), rt.text("ab"), rt.text("wb"))
+    handle = b.call(rt.outside_function("fopen", PTR, [PTR, PTR]), [path, mode])
+    b.cbranch(b.icmp_unsigned("==", handle, ir.Constant(PTR, None)), cannot, opened)
+
+    b.position_at_end(cannot)
+    _fail_about(rt, b, "I couldn't write to the file ", path, ".")
+    b.ret(ir.Constant(ir.IntType(1), 0))
+
+    b.position_at_end(opened)
+    fputs = rt.outside_function("fputs", I32, [PTR, PTR])
+    b.call(fputs, [text, handle])
+    b.call(fputs, [rt.text("\n"), handle])
+    b.call(rt.outside_function("fclose", I32, [PTR]), [handle])
+    b.ret(ir.Constant(ir.IntType(1), 1))
+
+
 # --- Failures --------------------------------------------------------------------
 
 def _failure(rt: Runtime) -> tuple[ir.GlobalVariable, ir.GlobalVariable]:

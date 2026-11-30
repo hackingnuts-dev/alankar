@@ -5,7 +5,7 @@ from __future__ import annotations
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
-                           TextChange, Replace, DecimalPlaces, Split, NumberIn, ForEach, If, Item, Length, ListLiteral, Logic,
+                           TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
@@ -177,6 +177,16 @@ class _Translator:
                 self.out.append(ins.ClearFailure())
                 self.steps(body)
                 self.out.append(ins.Label(done))
+            case WriteFile(value=value, path=path, append=append):
+                text = self.as_text(self.text_or_value(value))
+                self.text_tool("write_file", Kind.YES_NO, self.value(path), text, Constant(Kind.WHOLE, int(append)))
+                self.after_risky()
+            case ReadFile(path=path, name=name):
+                text = self.text_tool("read_file", Kind.TEXT, self.value(path))
+                self.after_risky()
+                self.out.append(ins.StoreName(name, text))
+                if name in self.maybe:
+                    self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, True)))
             case MakeSure(condition=condition, line=line):
                 fine, wrong = self.label(), self.label()
                 self.out.append(ins.Branch(self.value(condition), fine, wrong))

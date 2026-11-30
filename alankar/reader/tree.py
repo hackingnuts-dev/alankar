@@ -313,6 +313,42 @@ class MakeSure:
 
 
 @dataclass
+class WriteFile:
+    """'write total to the file result.txt' (or add ... to the end of the file)."""
+    line: SourceLine
+    value: Expr
+    path: Expr
+    append: bool = False
+
+
+@dataclass
+class ReadFile:
+    """'read the file notes.txt and call it notes'."""
+    line: SourceLine
+    path: Expr
+    name: str
+    name_span: tuple[int, int]
+
+
+@dataclass
+class WriteFile:
+    """'write total to the file result.txt' (or add ... to the end of the file)."""
+    line: SourceLine
+    value: Expr
+    path: Expr
+    append: bool = False
+
+
+@dataclass
+class ReadFile:
+    """'read the file notes.txt and call it notes'."""
+    line: SourceLine
+    path: Expr
+    name: str
+    name_span: tuple[int, int]
+
+
+@dataclass
 class Teach:
     """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
     line: SourceLine
@@ -342,7 +378,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile)
 
 
 @dataclass

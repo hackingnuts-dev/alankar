@@ -105,3 +105,11 @@ def test_make_sure_stops_the_program_when_it_isnt_true(tmp_path):
     assert result.stdout.decode().replace("\r\n", "\n") == "0\n"
     assert result.stderr.decode().strip() == (
         "Line 3: 'make sure total is more than 0'. This isn't true, so the program stopped here.")
+
+
+def test_a_file_nobody_can_read_stops_with_a_plain_message(tmp_path):
+    exe = build("read the file nope.txt\nshow contents\n", tmp_path / "program.exe").exe
+    result = subprocess.run([str(exe)], capture_output=True, timeout=30, cwd=tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == (
+        "Line 1: 'read the file nope.txt'. I couldn't read the file nope.txt: it doesn't exist, or can't be opened.")

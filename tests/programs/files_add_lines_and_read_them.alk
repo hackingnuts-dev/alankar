@@ -1,0 +1,6 @@
+write "Asha" to the file names.txt
+add "Ravi" to the end of the file names.txt
+add "Dev" to the end of the file names.txt
+read the file names.txt
+for each name in split contents by lines:
+    show "Hello, " joined with name

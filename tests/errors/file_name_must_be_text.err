@@ -1,0 +1,1 @@
+Line 1: 'write 1 to the file 5'. 'the file' works on text, but '5' is a whole number. To turn it into text first, write '"" joined with 5'.

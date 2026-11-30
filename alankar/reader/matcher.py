@@ -19,7 +19,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import Choices, Depending, FailWith, MakeSure, Try, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import Choices, Depending, FailWith, MakeSure, ReadFile, Try, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, read_value
 
 Captured = dict[str, list[Token]]
@@ -325,6 +325,14 @@ def _build_add(line: SourceLine, captured: Captured, patterns) -> Set:
 
 
 RESULT = "result"
+CONTENTS = "contents"  # 'read the file notes.txt' gives the text this name
+
+
+def read_file_name(tokens: list[Token], line: SourceLine):
+    """notes.txt (one word with a dot, kept exactly as written), or a value: "my notes.txt", a name."""
+    if len(tokens) == 1 and tokens[0].kind is TokenKind.WORD and "." in tokens[0].text:
+        return TextLiteral(line, tokens[0].text, span=tokens[0].span)
+    return read_value(tokens, line)
 
 
 def _build_if(line: SourceLine, captured: Captured, patterns) -> If:
@@ -392,6 +400,13 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "try": lambda line, captured, patterns: Try(line, match_line(_part_of(line, captured["sentence"]), patterns)),
     "fail": lambda line, captured, patterns: FailWith(line, read_value(captured["value"], line)),
     "make": lambda line, captured, patterns: MakeSure(line, read_value(captured["value"], line)),
+    "write": lambda line, captured, patterns: WriteFile(
+        line, read_value(captured["value"], line), read_file_name(captured["file"], line),
+        append=line.tokens[0].value == "add"),
+    "read": lambda line, captured, patterns: ReadFile(
+        line, read_file_name(captured["file"], line),
+        *((captured["name"][0].value, captured["name"][0].span) if "name" in captured
+          else (CONTENTS, line.tokens[0].span))),
     "choices": lambda line, captured, patterns: Choices(
         line, captured["name"][0].value, read_names(captured["names"], line)),
     "depending": lambda line, captured, patterns: Depending(line, read_value(captured["value"], line)),
