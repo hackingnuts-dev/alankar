@@ -1,0 +1,1 @@
+Line 2: 'stop'. 'stop' is only used inside a loop, and this line isn't inside one. 'stop' leaves a loop early. Move it into the steps of a 'do this ... times', 'repeat', 'while' or 'for each' loop.

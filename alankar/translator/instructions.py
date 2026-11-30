@@ -85,6 +85,14 @@ class ToDecimal:
 
 
 @dataclass(frozen=True)
+class ToWhole:
+    """A decimal number that must be whole, as a whole number: 3.0 -> 3. Stops with the message if it isn't."""
+    target: Temporary
+    operand: Operand
+    stop_message: str
+
+
+@dataclass(frozen=True)
 class ToText:
     """A number as text, written the same way 'show' writes it: 2.5 -> "2.5" """
     target: Temporary
@@ -139,7 +147,7 @@ class Branch:
     if_no: int
 
 
-Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToText | AskFor | Compare | Not
+Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
                | Label | Jump | Branch)
 
 

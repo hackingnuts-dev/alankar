@@ -1,0 +1,6 @@
+n is 0
+while yes:
+    add 1 to n
+    if the remainder of n divided by 2 is 0, skip
+    if n is more than 7, stop
+    show n

@@ -1,0 +1,9 @@
+row is 1
+do this 3 times:
+    line is ""
+    column is 1
+    do this 3 times:
+        change line to line joined with row times column joined with " "
+        add 1 to column
+    show line
+    add 1 to row

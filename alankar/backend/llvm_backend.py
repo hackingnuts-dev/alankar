@@ -104,6 +104,15 @@ class _MainBuilder:
             case _:
                 return self.b.icmp_signed(_COMPARE[op], left, right)
 
+    def stop_unless(self, ok: ir.Value, message: str, *values: ir.Value) -> None:
+        """If ok is no, stop the program with the message (a printf form, filled in with values)."""
+        stop, go_on = self.main.append_basic_block("stop"), self.main.append_basic_block("go_on")
+        self.b.cbranch(ok, go_on, stop)
+        self.b.position_at_end(stop)
+        self.call("alk_stop_with", self.rt.text(message), *values)
+        self.b.unreachable()
+        self.b.position_at_end(go_on)
+
     def step(self, instruction) -> None:
         match instruction:
             case StoreName(name=name, operand=operand):
@@ -115,6 +124,12 @@ class _MainBuilder:
             case Negate(target=target, operand=operand):
                 value = self.value(operand)
                 self.temporaries[target.number] = self.b.fneg(value) if target.kind is Kind.DECIMAL else self.b.neg(value)
+            case ins.ToWhole(target=target, operand=operand, stop_message=message):
+                value = self.value(operand)
+                whole = self.b.fptosi(value, I64)
+                exact = self.b.fcmp_ordered("==", self.b.sitofp(whole, F64), value)
+                self.stop_unless(exact, message.replace("%", "%%").format("%g"), value)
+                self.temporaries[target.number] = whole
             case ToDecimal(target=target, operand=operand):
                 self.temporaries[target.number] = self.b.sitofp(self.value(operand), F64)
             case ToText(target=target, operand=operand) if operand.kind is Kind.YES_NO:

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, Kind
-from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
+from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
@@ -51,12 +51,13 @@ class Checker:
         self.number_answers: set[str] = set() # asked-for names the program does maths with
         self._asked: set[str] = set()         # names whose value (so far) came from 'ask'
         self.given: set[str] = set()          # names certain to have a value at this point
+        self.loops = 0                        # how many loops the current step is inside
         self._found: list[AlankarError] = []
 
     def check_program(self, program: Program, problems: list[AlankarError] | None = None) -> None:
         """Without `problems`, stop at the first mistake; with it, collect them all."""
         while True:
-            self.names, self._asked, self.given = {}, set(), set()
+            self.names, self._asked, self.given, self.loops = {}, set(), set(), 0
             found = self._found = []
             try:
                 self.check_steps(program.sentences)
@@ -112,8 +113,43 @@ class Checker:
                 self.check_steps(otherwise or [])
                 # After the if, a name is certain to have a value only if both ways gave it one.
                 self.given = before | (given_if_yes & self.given)
+            case Repeat(count=count, line=line):
+                kind = self.kind_of(count)
+                if kind not in NUMBERS:
+                    if isinstance(count, NameRef) and count.name in self._asked:
+                        self._learn(self.number_answers, count.name)
+                    raise AlankarError(
+                        f"I can't do something '{line.text_at(count.span)}' times.", at=line,
+                        why=f"'{line.text_at(count.span)}' is {a(kind)}, and the number of times must be a whole number.",
+                        fix="Use a whole number, for example 'do this 3 times:'.", span=count.span,
+                    )
+                self.loop(sentence.body)
+            case While(condition=condition, body=body):
+                self.condition(condition, "while")
+                self.loop(body)
+            case Stop(line=line) | Skip(line=line) if not self.loops:
+                word = "stop" if isinstance(sentence, Stop) else "skip"
+                raise AlankarError(
+                    f"'{word}' is only used inside a loop, and this line isn't inside one.", at=line,
+                    why=("'stop' leaves a loop early." if word == "stop" else
+                         "'skip' goes on to the next time round a loop."),
+                    fix="Move it into the steps of a 'do this ... times', 'repeat', 'while' or 'for each' loop.",
+                )
+            case Stop() | Skip():
+                pass
             case _:
                 raise TypeError(f"Checker has no rule for {type(sentence).__name__}")
+
+    def loop(self, body: list[Sentence]) -> None:
+        """A loop's steps may run any number of times, even none: names first given a value inside
+        them aren't certain to have one after the loop."""
+        before = set(self.given)
+        self.loops += 1
+        try:
+            self.check_steps(body)
+        finally:
+            self.loops -= 1
+        self.given = before
 
     def condition(self, expr: Expr, word: str) -> None:
         """The condition of an if or a loop: yes or no."""

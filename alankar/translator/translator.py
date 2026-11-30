@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import Kind
-from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, NameRef, Negate, Not, NumberLiteral, Program,
+from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
@@ -28,6 +28,7 @@ class _Translator:
         self.out: list[Instruction] = []
         self.count = 0
         self.labels = 0
+        self.loops: list[tuple[int, int]] = []  # for each loop we are inside: (where skip goes, where stop goes)
 
     def label(self) -> int:
         self.labels += 1
@@ -62,8 +63,48 @@ class _Translator:
                 self.out.append(ins.Label(no))
                 self.steps(otherwise or [])
                 self.out.append(ins.Label(done))
+            case Repeat(count=count, body=body, line=line):
+                times = self.value(count)
+                if times.kind is Kind.DECIMAL:
+                    whole = self.temporary(Kind.WHOLE)
+                    said = line.text.replace("{", "{{").replace("}", "}}")  # the message is filled in with {}
+                    self.out.append(ins.ToWhole(whole, times, f"Line {line.number}: '{said}'. "
+                                                f"I can't do something {{}} times: the number of times must be a whole number."))
+                    times = whole
+                limit, done_so_far = self.hidden_name("times"), self.hidden_name("round")
+                self.out.append(ins.StoreName(limit, times))
+                self.out.append(ins.StoreName(done_so_far, Constant(Kind.WHOLE, 0)))
+                top, inside, next_round, end = self.label(), self.label(), self.label(), self.label()
+                self.out.append(ins.Label(top))
+                more = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Compare(more, "less", NamedValue(done_so_far, Kind.WHOLE), NamedValue(limit, Kind.WHOLE)))
+                self.out.append(ins.Branch(more, inside, end))
+                self.out.append(ins.Label(inside))
+                self.loop_steps(body, next_round, end)
+                self.out.append(ins.Label(next_round))
+                added = self.calculate("plus", NamedValue(done_so_far, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
+                self.out.append(ins.StoreName(done_so_far, added))
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end))
+            case While(condition=condition, body=body):
+                top, inside, end = self.label(), self.label(), self.label()
+                self.out.append(ins.Label(top))
+                self.out.append(ins.Branch(self.value(condition), inside, end))
+                self.out.append(ins.Label(inside))
+                self.loop_steps(body, top, end)
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end))
+            case Stop():
+                self.out.append(ins.Jump(self.loops[-1][1]))
+            case Skip():
+                self.out.append(ins.Jump(self.loops[-1][0]))
             case _:
                 raise TypeError(f"Translator has no rule for {type(sentence).__name__}")
+
+    def loop_steps(self, body, skip_to: int, stop_to: int) -> None:
+        self.loops.append((skip_to, stop_to))
+        self.steps(body)
+        self.loops.pop()
 
     def steps(self, sentences) -> None:
         for sentence in sentences:

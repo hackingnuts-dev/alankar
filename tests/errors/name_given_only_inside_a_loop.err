@@ -1,0 +1,1 @@
+Line 3: 'show last'. 'last' might not have a value here. It is given one on line 2, but only when the steps there run. Give it a value before those steps, for example 'last is 0'.

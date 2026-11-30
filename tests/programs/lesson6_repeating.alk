@@ -1,0 +1,7 @@
+do this 3 times:
+    show "hello"
+
+count is 1
+while count is at most 5:
+    show count
+    add 1 to count

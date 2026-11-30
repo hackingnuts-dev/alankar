@@ -1,0 +1,5 @@
+do this 0 times:
+    show "never"
+ask for times
+do this times times:
+    show "again"

@@ -155,6 +155,22 @@ def _stop(rt: Runtime, fn: ir.Function) -> None:
     b.unreachable()
 
 
+def _stop_with_value(rt: Runtime, fn: ir.Function) -> None:
+    """Like alk_stop, but the message is a printf form filled in with one decimal number."""
+    fn.attributes.add("noreturn")
+    b = ir.IRBuilder(fn.append_basic_block())
+    _flush_all(rt, b)
+    fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
+    stderr = _stream(rt, b, STDERR)
+    b.call(fprintf, [stderr, fn.args[0], fn.args[1]])
+    b.call(fprintf, [stderr, rt.text("\n")])
+    b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
+    b.unreachable()
+
+
+_helper("alk_stop_with", VOID, PTR, F64)(_stop_with_value)
+
+
 # --- Ask ------------------------------------------------------------------------
 
 LINE_SIZE = 4096  # the longest answer that can be typed, in bytes

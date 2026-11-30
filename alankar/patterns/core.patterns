@@ -88,3 +88,25 @@ otherwise:
     example: otherwise if age is at least 13:
     otherwise:
     otherwise if {value}:
+
+repeat:
+    means: Does the steps moved in below it a set number of times. "stop" leaves early, and "skip" goes straight on to the next time round.
+    example: do this 3 times:
+    example: repeat 10 times:
+    do this {value} times:
+    repeat {value} times:
+
+while:
+    means: Does the steps moved in below it again and again, as long as the condition is yes. The condition is checked before each time round.
+    example: while count is at most 5:
+    while {value}:
+
+stop:
+    means: Leaves the loop it is in straight away; the program carries on after the loop.
+    example: stop
+    stop
+
+skip:
+    means: Skips the rest of the steps this time round the loop, and goes on to the next time round.
+    example: skip
+    skip

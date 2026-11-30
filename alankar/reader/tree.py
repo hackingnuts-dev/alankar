@@ -125,7 +125,35 @@ class Otherwise:
     body: list = field(default_factory=list)
 
 
-Sentence = Show | Set | Ask | If
+@dataclass
+class Repeat:
+    """Do `body` a number of times."""
+    line: SourceLine
+    count: Expr
+    body: list = field(default_factory=list)
+
+
+@dataclass
+class While:
+    """Do `body` again and again while the condition is yes (checked before each time round)."""
+    line: SourceLine
+    condition: Expr
+    body: list = field(default_factory=list)
+
+
+@dataclass
+class Stop:
+    """Leave the loop straight away."""
+    line: SourceLine
+
+
+@dataclass
+class Skip:
+    """Go straight on to the next time round the loop."""
+    line: SourceLine
+
+
+Sentence = Show | Set | Ask | If | Repeat | While | Stop | Skip
 
 
 @dataclass

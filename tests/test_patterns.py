@@ -23,6 +23,8 @@ def test_every_example_in_the_table_is_valid_alankar():
                 program += "\n    show 1"
             if sentence.name == "otherwise":  # and 'otherwise' needs an if above it
                 program = "if yes:\n    show 1\n" + program
+            if sentence.name in ("stop", "skip"):  # and these belong inside a loop
+                program = "do this 2 times:\n    " + program
             problems = [p for p in analyse(program).problems
                         if "don't know the name" not in p.what and "might not have a value" not in p.what]
             assert not problems, f"{sentence.name} example {example!r}: {problems}"
