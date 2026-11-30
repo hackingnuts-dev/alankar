@@ -223,6 +223,16 @@ class GiveBack:
     value: Operand
 
 
+# --- Text ----------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class TextTool:
+    """target = one of the runtime's text helpers applied to the operands, e.g. ('upper', text)."""
+    target: Temporary
+    tool: str
+    operands: tuple[Operand, ...]
+
+
 # --- Failures ------------------------------------------------------------------
 # A failure (fail with, a file that can't be read, ...) sets a flag and a message.
 # After anything that can fail, the program checks the flag: inside 'try to', it
@@ -289,7 +299,7 @@ class Branch:
 Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
-               | ClearFailure | StopIfFailed | LeaveFailed | Stop)
+               | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool)
 
 
 @dataclass

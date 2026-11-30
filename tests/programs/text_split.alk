@@ -1,0 +1,8 @@
+line is "a,b,c"
+parts is split line by commas
+show the length of parts
+show item 2 of parts
+show split "  the quick  brown fox " by spaces
+show split "x--y--z" by "--"
+for each word in split "one two" by spaces:
+    show word in capitals

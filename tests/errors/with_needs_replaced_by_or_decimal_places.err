@@ -1,0 +1,1 @@
+Line 1: 'show "cat" with "c"'. After 'with', I expected 'replaced by' or 'decimal places'. 'with' after a value changes it in one of those two ways. For example: 'name with "a" replaced by "b"', or 'price with 2 decimal places'.

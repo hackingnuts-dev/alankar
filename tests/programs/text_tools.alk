@@ -1,0 +1,7 @@
+show "hello" in capitals
+show "Hello World" in small letters
+show "[" joined with "  hi  " without the spaces around it joined with "]"
+show "cat" with "c" replaced by "b"
+show "a,b,c" with "," replaced by ", "
+name is "asha"
+show "Name: " joined with name in capitals

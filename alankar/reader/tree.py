@@ -99,6 +99,42 @@ class ChoiceLiteral(Expr):
 
 
 @dataclass
+class TextChange(Expr):
+    """'x in capitals', 'x in small letters', 'x without the spaces around it' (op: upper, lower, trim)."""
+    op: str
+    text: Expr
+
+
+@dataclass
+class Replace(Expr):
+    """'x with "c" replaced by "b"': every "c" becomes "b"."""
+    text: Expr
+    old: Expr
+    new: Expr
+
+
+@dataclass
+class DecimalPlaces(Expr):
+    """'price with 2 decimal places': the number as text, rounded to that many places."""
+    number: Expr
+    places: Expr
+
+
+@dataclass
+class Split(Expr):
+    """'split line by commas': a list of the pieces of a text. mode: plain, words or lines."""
+    text: Expr
+    separator: Expr
+    mode: str = "plain"
+
+
+@dataclass
+class NumberIn(Expr):
+    """'the number in "42"': the number a text holds. Fails if it holds something else."""
+    text: Expr
+
+
+@dataclass
 class Call(Expr):
     """Using a taught sentence: 'double 21' (argument 21), or 'say hello' (no argument)."""
     name: str

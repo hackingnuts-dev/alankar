@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
-                           RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure, ForEach, If, Item, Length, ListLiteral, Logic,
+                           RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
+                           TextChange, Replace, DecimalPlaces, Split, NumberIn, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
@@ -279,6 +280,21 @@ class _Translator:
                 return target
             case Call():
                 return self.call(expr)
+            case TextChange(op=op, text=text):
+                return self.text_tool(op, Kind.TEXT, self.value(text))
+            case Replace(text=text, old=old, new=new):
+                return self.text_tool("replace", Kind.TEXT, self.value(text), self.value(old), self.value(new))
+            case DecimalPlaces(number=number, places=places):
+                return self.text_tool("decimal_places", Kind.TEXT, self.as_kind(self.value(number), Kind.DECIMAL),
+                                      self.value(places))
+            case Split(text=text, separator=separator, mode=mode):
+                modes = {"plain": 0, "words": 1, "lines": 2}
+                return self.text_tool("split", kind, self.value(text), self.value(separator),
+                                      Constant(Kind.WHOLE, modes[mode]))
+            case NumberIn(text=text):
+                answer = self.text_tool("number_in", Kind.DECIMAL, self.value(text))
+                self.after_risky()  # fails if the text isn't a number
+                return answer
             case ChoiceLiteral(option=option):
                 return Constant(kind, option)  # a choice is kept as its own word
             case RecordLiteral(fields=fields):
@@ -388,6 +404,11 @@ class _Translator:
         target = self.temporary(teach.result_kind) if teach.result_kind is not None else None
         self.out.append(ins.Call(target, call.name, argument))
         self.after_risky()  # the sentence may have failed
+        return target
+
+    def text_tool(self, tool: str, kind, *operands: Operand) -> Temporary:
+        target = self.temporary(kind)
+        self.out.append(ins.TextTool(target, tool, operands))
         return target
 
     def compared(self, op: str, subject: Operand, value: Expr) -> Temporary:

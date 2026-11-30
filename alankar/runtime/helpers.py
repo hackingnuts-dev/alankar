@@ -428,6 +428,206 @@ def _power_whole(rt: Runtime, fn: ir.Function) -> None:
     b.unreachable()
 
 
+# --- Text tools --------------------------------------------------------------------
+
+def _copy_part(rt: Runtime, b: ir.IRBuilder, start: ir.Value, length: ir.Value) -> ir.Value:
+    """New text: `length` bytes from `start`."""
+    copy = _malloc(rt, b, b.add(length, ir.Constant(I64, 1)))
+    b.call(rt.outside_function("memcpy", PTR, [PTR, PTR, I64]), [copy, start, length])
+    b.store(ir.Constant(I8, 0), b.gep(copy, [length], source_etype=I8))
+    return copy
+
+
+def _strlen(rt: Runtime, b: ir.IRBuilder, text: ir.Value) -> ir.Value:
+    return b.call(rt.outside_function("strlen", I64, [PTR]), [text])
+
+
+def _change_letters(capitals: bool):
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        """A copy with a-z made capitals (or A-Z made small)."""
+        entry, loop, step, done = (fn.append_basic_block(n) for n in ("entry", "loop", "step", "done"))
+        b = ir.IRBuilder(entry)
+        length = _strlen(rt, b, fn.args[0])
+        copy = _copy_part(rt, b, fn.args[0], length)
+        at = b.alloca(I64)
+        b.store(ir.Constant(I64, 0), at)
+        b.branch(loop)
+        b.position_at_end(loop)
+        here = b.load(at, typ=I64)
+        b.cbranch(b.icmp_signed("<", here, length), step, done)
+        b.position_at_end(step)
+        place = b.gep(copy, [here], source_etype=I8)
+        letter = b.load(place, typ=I8)
+        low, high = (ord("a"), ord("z")) if capitals else (ord("A"), ord("Z"))
+        inside = b.and_(b.icmp_unsigned(">=", letter, ir.Constant(I8, low)),
+                        b.icmp_unsigned("<=", letter, ir.Constant(I8, high)))
+        flipped = b.xor(letter, ir.Constant(I8, 0x20))  # ASCII capitals and small letters differ by one bit
+        b.store(b.select(inside, flipped, letter), place)
+        b.store(b.add(here, ir.Constant(I64, 1)), at)
+        b.branch(loop)
+        b.position_at_end(done)
+        b.ret(copy)
+    return body
+
+
+_helper("alk_upper", PTR, PTR)(_change_letters(True))
+_helper("alk_lower", PTR, PTR)(_change_letters(False))
+
+
+def _is_space(b: ir.IRBuilder, letter: ir.Value) -> ir.Value:
+    return b.or_(b.or_(b.icmp_unsigned("==", letter, ir.Constant(I8, 32)), b.icmp_unsigned("==", letter, ir.Constant(I8, 9))),
+                 b.or_(b.icmp_unsigned("==", letter, ir.Constant(I8, 10)), b.icmp_unsigned("==", letter, ir.Constant(I8, 13))))
+
+
+@_helper("alk_trim", PTR, PTR)
+def _trim(rt: Runtime, fn: ir.Function) -> None:
+    entry, front, front_step, back, back_step, done = (fn.append_basic_block(n) for n in
+        ("entry", "front", "front_step", "back", "back_step", "done"))
+    text = fn.args[0]
+    b = ir.IRBuilder(entry)
+    first, end = b.alloca(I64), b.alloca(I64)
+    b.store(ir.Constant(I64, 0), first)
+    b.store(_strlen(rt, b, text), end)
+    b.branch(front)
+    b.position_at_end(front)  # step over spaces at the start
+    f = b.load(first, typ=I64)
+    more = b.icmp_signed("<", f, b.load(end, typ=I64))
+    letter = b.load(b.gep(text, [f], source_etype=I8), typ=I8)
+    b.cbranch(b.and_(more, _is_space(b, letter)), front_step, back)
+    b.position_at_end(front_step)
+    b.store(b.add(f, ir.Constant(I64, 1)), first)
+    b.branch(front)
+    b.position_at_end(back)  # and over spaces at the end
+    e = b.load(end, typ=I64)
+    f2 = b.load(first, typ=I64)
+    more2 = b.icmp_signed(">", e, f2)
+    last = b.load(b.gep(text, [b.sub(e, ir.Constant(I64, 1))], source_etype=I8), typ=I8)
+    b.cbranch(b.and_(more2, _is_space(b, b.select(more2, last, ir.Constant(I8, 0)))), back_step, done)
+    b.position_at_end(back_step)
+    b.store(b.sub(e, ir.Constant(I64, 1)), end)
+    b.branch(back)
+    b.position_at_end(done)
+    start = b.load(first, typ=I64)
+    b.ret(_copy_part(rt, b, b.gep(text, [start], source_etype=I8), b.sub(b.load(end, typ=I64), start)))
+
+
+def _pieces(rt: Runtime, fn: ir.Function, text: ir.Value, separator: ir.Value, on_piece, finish) -> None:
+    """Go through the text, calling on_piece(builder, start, length) for each piece between separators."""
+    entry, loop, found, last = (fn.append_basic_block(n) for n in ("entry", "loop", "found", "last"))
+    b = ir.IRBuilder(entry)
+    at = b.alloca(PTR)
+    b.store(text, at)
+    gap = _strlen(rt, b, separator)
+    strstr = rt.outside_function("strstr", PTR, [PTR, PTR])
+    empty = fn.append_basic_block("empty")
+    b.cbranch(b.icmp_signed("==", gap, ir.Constant(I64, 0)), empty, loop)
+    b.position_at_end(empty)  # nothing to split by: the whole text is one piece
+    on_piece(b, text, _strlen(rt, b, text))
+    finish(b)
+    b.position_at_end(loop)
+    here = b.load(at, typ=PTR)
+    next_one = b.call(strstr, [here, separator])
+    b.cbranch(b.icmp_unsigned("==", next_one, ir.Constant(PTR, None)), last, found)
+    b.position_at_end(found)
+    on_piece(b, here, b.sub(b.ptrtoint(next_one, I64), b.ptrtoint(here, I64)))
+    b.store(b.gep(next_one, [gap], source_etype=I8), at)
+    b.branch(loop)
+    b.position_at_end(last)
+    here = b.load(at, typ=PTR)
+    on_piece(b, here, _strlen(rt, b, here))
+    finish(b)
+
+
+@_helper("alk_replace", PTR, PTR, PTR, PTR)
+def _replace(rt: Runtime, fn: ir.Function) -> None:
+    text, old, new = fn.args
+    start = fn.append_basic_block("start")
+    b = ir.IRBuilder(start)
+    written = b.alloca(PTR)
+    first = b.alloca(ir.IntType(1))
+    b.store(rt.text(""), written)
+    b.store(ir.Constant(ir.IntType(1), 1), first)
+    join = rt.helper("alk_join")
+
+    def on_piece(b, piece_start, length):
+        so_far = b.load(written, typ=PTR)
+        so_far = b.select(b.load(first, typ=ir.IntType(1)), so_far, b.call(join, [so_far, new]))
+        b.store(b.call(join, [so_far, _copy_part(rt, b, piece_start, length)]), written)
+        b.store(ir.Constant(ir.IntType(1), 0), first)
+
+    _pieces(rt, fn, text, old, on_piece, lambda b: b.ret(b.load(written, typ=PTR)))
+    b.branch(fn.blocks[1])
+
+
+@_helper("alk_split", PTR, PTR, PTR, I64)
+def _split(rt: Runtime, fn: ir.Function) -> None:
+    """mode 0: every piece; 1 (words): leave out empty pieces; 2 (lines): also drop a \r at a piece's end."""
+    text, separator, mode = fn.args
+    start = fn.append_basic_block("start")
+    b = ir.IRBuilder(start)
+    made = b.call(rt.helper("alk_list_new"), [ir.Constant(I64, 4)])
+
+    def on_piece(b, piece_start, length):
+        is_lines = b.icmp_signed("==", mode, ir.Constant(I64, 2))
+        has_length = b.icmp_signed(">", length, ir.Constant(I64, 0))
+        last = b.load(b.gep(piece_start, [b.select(has_length, b.sub(length, ir.Constant(I64, 1)), length)],
+                            source_etype=I8), typ=I8)
+        drop_return = b.and_(is_lines, b.and_(has_length, b.icmp_unsigned("==", last, ir.Constant(I8, 13))))
+        length = b.select(drop_return, b.sub(length, ir.Constant(I64, 1)), length)
+        keep = b.or_(b.icmp_signed("!=", mode, ir.Constant(I64, 1)), b.icmp_signed(">", length, ir.Constant(I64, 0)))
+        add, after = fn.append_basic_block("add"), fn.append_basic_block("after")
+        b.cbranch(keep, add, after)
+        b.position_at_end(add)
+        b.call(rt.helper("alk_list_push"), [made, b.ptrtoint(_copy_part(rt, b, piece_start, length), I64)])
+        b.branch(after)
+        b.position_at_end(after)
+
+    _pieces(rt, fn, text, separator, on_piece, lambda b: b.ret(made))
+    b.branch(fn.blocks[1])
+
+
+@_helper("alk_decimal_places", PTR, F64, I64)
+def _decimal_places(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    number, places = fn.args
+    places = b.select(b.icmp_signed("<", places, ir.Constant(I64, 0)), ir.Constant(I64, 0), places)
+    places = b.select(b.icmp_signed(">", places, ir.Constant(I64, 30)), ir.Constant(I64, 30), places)
+    text = _malloc(rt, b, ir.Constant(I64, 400))  # the largest decimal has 309 digits, plus 30 places
+    sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
+    b.call(sprintf, [text, rt.text("%.*f"), b.trunc(places, I32), number])
+    b.ret(text)
+
+
+@_helper("alk_number_in", F64, PTR)
+def _number_in(rt: Runtime, fn: ir.Function) -> None:
+    """The number a text holds (spaces around it are fine). If it holds anything else, fail."""
+    entry, skip, check_space, after, good, bad = (fn.append_basic_block(n) for n in
+        ("entry", "skip", "check_space", "after", "good", "bad"))
+    text = fn.args[0]
+    b = ir.IRBuilder(entry)
+    end_slot = b.alloca(PTR)
+    number = b.call(rt.outside_function("strtod", F64, [PTR, PTR]), [text, end_slot])
+    end = b.load(end_slot, typ=PTR)
+    b.cbranch(b.icmp_unsigned("==", end, text), bad, skip)
+    b.position_at_end(skip)
+    here = b.phi(PTR)
+    here.add_incoming(end, entry)
+    char = b.load(here, typ=I8)
+    b.cbranch(_is_space(b, char), check_space, after)
+    b.position_at_end(check_space)
+    here.add_incoming(b.gep(here, [ir.Constant(I64, 1)], source_etype=I8), check_space)
+    b.branch(skip)
+    b.position_at_end(after)
+    b.cbranch(b.icmp_unsigned("==", char, ir.Constant(I8, 0)), good, bad)
+    b.position_at_end(good)
+    b.ret(number)
+    b.position_at_end(bad)
+    join = rt.helper("alk_join")
+    message = b.call(join, [b.call(join, [rt.text("\""), text]), rt.text("\" isn't a number.")])
+    b.call(rt.helper("alk_fail"), [message])
+    b.ret(ir.Constant(F64, 0))
+
+
 # --- Failures --------------------------------------------------------------------
 
 def _failure(rt: Runtime) -> tuple[ir.GlobalVariable, ir.GlobalVariable]:

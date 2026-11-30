@@ -225,6 +225,8 @@ class _FunctionBuilder:
                 carry_on = self.main.append_basic_block("carry_on")
                 self.b.cbranch(self.call("alk_failed"), self.block(label), carry_on)
                 self.b.position_at_end(carry_on)
+            case ins.TextTool(target=target, tool=tool, operands=operands):
+                self.temporaries[target.number] = self.call(f"alk_{tool}", *(self.value(o) for o in operands))
             case ins.Stop(message=message):
                 self.call("alk_stop", self.rt.text(message))
                 self.b.unreachable()

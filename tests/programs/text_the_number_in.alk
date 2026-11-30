@@ -1,0 +1,6 @@
+show the number in "42" plus 1
+show the number in " 3.5 "
+answer is "seven"
+try to n is the number in answer; if that fails:
+    n is 0
+show n

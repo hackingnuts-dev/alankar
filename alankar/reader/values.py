@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Compare, Expr, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -73,13 +73,26 @@ OPERATORS = (
                  "Every person has the same fields.", 'student is a person with name "Asha" and age 20'),
     OperatorHelp("student's name", "One field of a record. It can be changed like a name: "
                  "'change student's name to \"Asha R\"', 'add 1 to student's age'.", "show student's name"),
+    OperatorHelp("x in capitals", "The text with every letter made a capital. 'x in small letters' does the "
+                 "opposite. (English letters, for now.)", 'show name in capitals'),
+    OperatorHelp("x without the spaces around it", "The text without spaces at its start and end.",
+                 'show answer without the spaces around it'),
+    OperatorHelp("x with \"a\" replaced by \"b\"", "The text with every \"a\" changed to \"b\".",
+                 'show line with "," replaced by ";"'),
+    OperatorHelp("x with 2 decimal places", "A number as text, rounded to that many decimal places: "
+                 "3.5 with 2 decimal places is 3.50.", 'show "Total: " joined with total with 2 decimal places'),
+    OperatorHelp("split x by commas", "A list of the pieces of a text. Also: by spaces (the words), by lines, "
+                 "or by any text.", "parts is split line by commas"),
+    OperatorHelp("the number in x", "The number a text holds: the number in \"42\" is 42. Fails (see "
+                 "'try to') if the text isn't a number.", 'age is the number in answer'),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
-                  "power", "squared", "cubed", "list", "length", "item", "empty"}
+                  "power", "squared", "cubed", "list", "length", "item", "empty", "capitals", "replaced",
+                  "decimal", "places", "split", "spaces", "without"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -185,11 +198,44 @@ class _Parser:
         return Compare(self.line, op, left, right, word, span=self.span(start))
 
     def join(self) -> Expr:
-        start, left = self.i, self.sum()
+        start = self.i
+        left = self.text_tools(start, self.sum())
         while self.at("joined", "with"):
             self.i += 2
-            left = self.binary(start, "join", left, self.sum(), "joined with")
+            right_start = self.i
+            right = self.text_tools(right_start, self.sum())
+            left = self.binary(start, "join", left, right, "joined with")
         return left
+
+    def text_tools(self, start: int, value: Expr) -> Expr:
+        """Words after a value that change it: in capitals, with 2 decimal places, ..."""
+        while True:
+            if self.at("in", "capitals"):
+                self.i += 2
+                value = TextChange(self.line, "upper", value, span=self.span(start))
+            elif self.at("in", "small", "letters"):
+                self.i += 3
+                value = TextChange(self.line, "lower", value, span=self.span(start))
+            elif self.at("without", "the", "spaces", "around", "it"):
+                self.i += 5
+                value = TextChange(self.line, "trim", value, span=self.span(start))
+            elif self.at("with"):
+                back = self.i
+                self.i += 1
+                if self.i >= len(self.tokens):
+                    self.i = back
+                    return value
+                first = self.sum()
+                if self.at("replaced", "by"):
+                    self.i += 2
+                    value = Replace(self.line, value, first, self.sum(), span=self.span(start))
+                elif self.at("decimal", "places") or self.at("decimal", "place"):
+                    self.i += 2
+                    value = DecimalPlaces(self.line, value, first, span=self.span(start))
+                else:
+                    raise _Stuck(self.i, "replaced by")
+            else:
+                return value
 
     def sum(self) -> Expr:
         start, left = self.i, self.product()
@@ -269,6 +315,19 @@ class _Parser:
                 left = self.sum()
                 self.expect("and")
                 return self.binary(start, "plus", left, self.sum(), "the sum of")
+            case TokenKind.WORD if token.value == "split" and self.i < len(self.tokens):
+                text = self.unary()
+                self.expect("by")
+                for word, separator, mode in (("commas", ",", "plain"), ("spaces", " ", "words"),
+                                              ("lines", "\n", "lines")):
+                    if self.at(word):
+                        self.i += 1
+                        given = TextLiteral(self.line, separator, span=self.tokens[self.i - 1].span)
+                        return Split(self.line, text, given, mode, span=self.span(start))
+                return Split(self.line, text, self.unary(), span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("number", "in"):
+                self.i += 2
+                return NumberIn(self.line, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("length", "of"):
                 self.i += 2
                 operand = self.unary()
@@ -338,6 +397,12 @@ def _explain(tokens: list[Token], line: SourceLine, stuck: _Stuck) -> AlankarErr
     has_maths = any(t.kind is TokenKind.WORD and t.value in OPERATOR_WORDS for t in tokens) or \
         any(t.kind in (TokenKind.LEFT_BRACKET, TokenKind.RIGHT_BRACKET) for t in tokens)
 
+    if stuck.missing == "replaced by":
+        return AlankarError(
+            "After 'with', I expected 'replaced by' or 'decimal places'.", at=line,
+            why="'with' after a value changes it in one of those two ways.",
+            fix="For example: 'name with \"a\" replaced by \"b\"', or 'price with 2 decimal places'.", span=span,
+        )
     if has_maths and stuck.at >= len(tokens) and stuck.missing == ")":
         return AlankarError(
             "A round bracket is opened but never closed.",

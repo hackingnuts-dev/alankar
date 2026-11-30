@@ -26,7 +26,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
-                           MakeSure)
+                           MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -499,6 +499,27 @@ class Checker:
                 expr.kind = self._number(operand, "minus")
             case YesNoLiteral():
                 expr.kind = Kind.YES_NO
+            case TextChange(text=text, op=op):
+                self._text(text, {"upper": "in capitals", "lower": "in small letters",
+                                  "trim": "without the spaces around it"}[op])
+                expr.kind = Kind.TEXT
+            case Replace(text=text, old=old, new=new):
+                for part in (text, old, new):
+                    self._text(part, "replaced by")
+                expr.kind = Kind.TEXT
+            case DecimalPlaces(number=number, places=places):
+                self._number(number, "decimal places")
+                if self._number(places, "decimal places") is not Kind.WHOLE:
+                    raise AlankarError("The number of decimal places must be a whole number.", at=expr.line,
+                                       fix="For example 'with 2 decimal places'.", span=places.span)
+                expr.kind = Kind.TEXT
+            case Split(text=text, separator=separator):
+                self._text(text, "split")
+                self._text(separator, "split ... by")
+                expr.kind = ListKind(Kind.TEXT)
+            case NumberIn(text=text):
+                self._text(text, "the number in")
+                expr.kind = Kind.DECIMAL
             case ChoiceLiteral(choice=choice, option=option):
                 if choice not in self.choices:
                     raise AlankarError(f"'{option}' is used before '{choice} is one of ...' says what it is.",
@@ -759,6 +780,15 @@ class Checker:
             why=f"A {owner.type_name}'s {sentence.path[-1]} is {a(kind)}, in every {owner.type_name}.",
             fix=f"Give it {a(kind)}.", span=value.span,
         )
+
+    def _text(self, expr: Expr, word: str) -> None:
+        kind = self.kind_of(expr)
+        if kind is not Kind.TEXT:
+            written = expr.line.text_at(expr.span)
+            fix = (f"To turn it into text first, write '\"\" joined with {written}'." if kind in NUMBERS
+                   else "Use text here.")
+            raise AlankarError(f"'{word}' works on text, but '{written}' is {a(kind)}.", at=expr.line,
+                               fix=fix, span=expr.span)
 
     def _yes_no(self, expr: Expr, word: str, beside: Expr | None = None) -> None:
         """A value used with and, or, not (or as a condition): it must be yes or no."""
