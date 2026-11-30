@@ -1118,6 +1118,52 @@ def _failed(rt: Runtime, fn: ir.Function) -> None:
     b.ret(b.load(_failure(rt)[0], typ=ir.IntType(1)))
 
 
+@_helper("alk_failure_message", PTR)
+def _failure_message(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.ret(b.load(_failure(rt)[1], typ=PTR))
+
+
+@_helper("alk_test_result", VOID, ir.IntType(1), PTR, PTR)
+def _test_result(rt: Runtime, fn: ir.Function) -> None:
+    """Count a test and show it: 'passed: Line 4: test that ...' or 'FAILED: ... (detail)'."""
+    entry, good, bad, with_detail, done = (fn.append_basic_block(n) for n in ("entry", "good", "bad", "detail", "done"))
+    passed, description, detail = fn.args
+    b = ir.IRBuilder(entry)
+    total, failed = rt.global_value("alk.tests", I64), rt.global_value("alk.failed_tests", I64)
+    b.store(b.add(b.load(total, typ=I64), ir.Constant(I64, 1)), total)
+    printf = rt.outside_function("printf", I32, [PTR], var_arg=True)
+    b.cbranch(passed, good, bad)
+    b.position_at_end(good)
+    b.call(printf, [rt.text("passed: %s\n"), description])
+    b.branch(done)
+    b.position_at_end(bad)
+    b.store(b.add(b.load(failed, typ=I64), ir.Constant(I64, 1)), failed)
+    plain = fn.append_basic_block("plain")
+    b.cbranch(b.icmp_unsigned("==", detail, ir.Constant(PTR, None)), plain, with_detail)
+    b.position_at_end(plain)
+    b.call(printf, [rt.text("FAILED: %s\n"), description])
+    b.branch(done)
+    b.position_at_end(with_detail)
+    b.call(printf, [rt.text("FAILED: %s (%s)\n"), description, detail])
+    b.branch(done)
+    b.position_at_end(done)
+    b.ret_void()
+
+
+@_helper("alk_test_summary", I32)
+def _test_summary(rt: Runtime, fn: ir.Function) -> None:
+    """'3 tests: 2 passed, 1 failed.' The exit code is 1 if any failed."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    total = b.load(rt.global_value("alk.tests", I64), typ=I64)
+    failed = b.load(rt.global_value("alk.failed_tests", I64), typ=I64)
+    printf = rt.outside_function("printf", I32, [PTR], var_arg=True)
+    b.call(printf, [rt.text("%lld test%s: %lld passed, %lld failed.\n"), total,
+                    b.select(b.icmp_signed("==", total, ir.Constant(I64, 1)), rt.text(""), rt.text("s")),
+                    b.sub(total, failed), failed])
+    b.ret(b.zext(b.icmp_signed(">", failed, ir.Constant(I64, 0)), I32))
+
+
 @_helper("alk_clear_failure", VOID)
 def _clear_failure(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())

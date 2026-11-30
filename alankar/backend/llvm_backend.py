@@ -320,6 +320,17 @@ class _FunctionBuilder:
                                                 source_etype=ir.LiteralStructType([I64, I64, PTR])), typ=PTR)
                 self.b.call(qsort, [memory, self.call("alk_list_length", copy), ir.Constant(I64, 8), compare])
                 self.temporaries[target.number] = copy
+            case ins.TestResult(passed=passed, description=description, detail=detail, reason_failed=reason_failed):
+                if reason_failed:
+                    detail_text = self.b.call(self.rt.helper("alk_failure_message"), [])
+                    self.call("alk_clear_failure")
+                elif detail is not None:
+                    detail_text = self.value(detail)
+                else:
+                    detail_text = ir.Constant(PTR, None)
+                self.call("alk_test_result", ir.Constant(ir.IntType(1), int(passed)), self.rt.text(description), detail_text)
+            case ins.TestSummary():
+                self.exit_code = self.call("alk_test_summary")
             case ins.ToJson(target=target, operand=operand):
                 self.temporaries[target.number] = value_json(self.rt, self.b, self.value(operand), operand.kind)
             case ins.CountItems(target=target, items=items):
@@ -669,7 +680,8 @@ def build_module(program: InstructionList, triple: str | None = None) -> ir.Modu
         m.call("alk_use_utf8_console")
     for instruction in program.instructions:
         m.step(instruction)
-    m.b.ret(ir.Constant(I32, 0))  # exit code 0 means "finished without problems"
+    # exit code 0 means "finished without problems" ('alankar test': 1 if a test failed)
+    m.b.ret(getattr(m, "exit_code", ir.Constant(I32, 0)))
 
     for f in program.functions:
         body = _FunctionBuilder(rt, functions[f.name], functions)

@@ -70,7 +70,7 @@
       }
     },
     "sentence-word": {
-      "match": "^\\s*(?i:(add|ask|change|depending|display|divide|do|fail|for|give|if|let|make|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|to|try|wait|when|while|write))\\b",
+      "match": "^\\s*(?i:(add|ask|change|depending|display|divide|do|fail|for|give|if|let|make|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|test|to|try|wait|when|while|write))\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"

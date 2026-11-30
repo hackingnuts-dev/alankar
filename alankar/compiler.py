@@ -46,8 +46,8 @@ def analyse(source: str) -> Analysis:
     return Analysis(program, problems, checker.names)
 
 
-def to_instructions(source: str) -> InstructionList:
-    return translate(check_source(source))
+def to_instructions(source: str, testing: bool = False) -> InstructionList:
+    return translate(check_source(source), testing)
 
 
 @dataclass
@@ -56,9 +56,10 @@ class BuildResult:
     llvm_ir: str  # the optimised IR, for anyone curious what LLVM made of the program
 
 
-def build(source: str, exe: Path, optimise: int = 2) -> BuildResult:
-    """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe"""
-    module = build_module(to_instructions(source))
+def build(source: str, exe: Path, optimise: int = 2, testing: bool = False) -> BuildResult:
+    """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe
+    testing: for 'alankar test', where the 'test that' sentences run."""
+    module = build_module(to_instructions(source, testing))
     object_code, optimised_ir = compile_to_object(module, optimise)
     exe = Path(exe).resolve()
     exe.parent.mkdir(parents=True, exist_ok=True)

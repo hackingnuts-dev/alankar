@@ -6,6 +6,7 @@
     alankar write "..."         describe a program in English; the AI writes it,
                                 the compiler checks it, and it is saved as a .alk file
                                 (add --run to run it straight away)
+    alankar test hello.alk      run the program's 'test that' sentences and say which pass
     alankar parity              which Python, Java and Rust concepts Alankar can do yet
 """
 
@@ -21,6 +22,7 @@ from pathlib import Path
 from .. import __version__
 from ..compiler import analyse, build, read_source
 from ..errors import AlankarError, BuildError
+from ..reader.tree import TestThat
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -37,6 +39,9 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--show-ir", action="store_true", help="also print the optimised LLVM IR")
 
     p = commands.add_parser("run", help="build the program and run it")
+    p.add_argument("program", type=Path)
+
+    p = commands.add_parser("test", help="run the program's 'test that' sentences and say which pass")
     p.add_argument("program", type=Path)
 
     p = commands.add_parser("write", help="describe a program in English and let the AI write it")
@@ -93,6 +98,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             return _run(source, args.program)
 
+        if args.command == "test":
+            if not any(isinstance(s, TestThat) for s in _every_sentence(analyse(source).program.sentences)):
+                print(f"{args.program.name} has no 'test that' sentences yet. Add one, for example: "
+                      f"test that double 21 is 42")
+                return 0
+            return _run(source, args.program, testing=True)
+
     except AlankarError as mistake:
         print(mistake, file=sys.stderr)
         return 1
@@ -102,10 +114,17 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _run(source: str, program: Path) -> int:
+def _every_sentence(sentences):
+    for sentence in sentences:
+        yield sentence
+        for inner in (getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []):
+            yield from _every_sentence(inner)
+
+
+def _run(source: str, program: Path, testing: bool = False) -> int:
     """Build into a temporary folder and run it here, so the person can answer its questions."""
     with tempfile.TemporaryDirectory(prefix="alankar-run-") as work:
-        result = build(source, Path(work) / program.with_suffix(".exe").name)
+        result = build(source, Path(work) / program.with_suffix(".exe").name, testing=testing)
         sys.stdout.flush()
         return subprocess.run([str(result.exe)]).returncode
 

@@ -524,6 +524,13 @@ class ForRange:
 
 
 @dataclass
+class TestThat:
+    """'test that double 21 is 42': checked by 'alankar test', skipped by 'alankar run'."""
+    line: SourceLine
+    condition: Expr
+
+
+@dataclass
 class Remember:
     """'remember a student with name "Asha" and marks 88'."""
     line: SourceLine
@@ -583,7 +590,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat)
 
 
 @dataclass

@@ -213,3 +213,8 @@ remember:
     means: Keeps a record, to ask questions of later with "every": "remember a student with name "Asha" and marks 88", then "show every student whose marks are more than 80, sorted by name".
     example: remember a student with name "Asha" and marks 88
     remember {value}
+
+test:
+    means: A check that the program works, run by "alankar test program.alk" (and skipped when the program is simply run). Each test shows passed or FAILED, and a failed "is" test shows the real value.
+    example: test that double 21 is 42
+    test that {value}

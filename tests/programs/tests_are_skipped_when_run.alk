@@ -1,0 +1,6 @@
+to double a number:
+    give back number times 2
+
+test that double 21 is 42
+test that double 2 is 5
+show double 2

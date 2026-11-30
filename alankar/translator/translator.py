@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -14,10 +14,12 @@ from . import instructions as ins
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
 
 
-def translate(program: Program) -> InstructionList:
+def translate(program: Program, testing: bool = False) -> InstructionList:
+    """testing: for 'alankar test', where 'test that' sentences run (otherwise they are left out)."""
     taught = {s.name: s for s in program.sentences if isinstance(s, Teach)}
     t = _Translator(program.maybe_nothing, taught)
     t.constants = program.constants
+    t.testing = testing
     for hidden, kind in program.remembered.items():  # 'remember' adds to these: they start empty
         empty = t.temporary(kind)
         t.out.append(ins.MakeList(empty, ()))
@@ -29,13 +31,16 @@ def translate(program: Program) -> InstructionList:
             continue  # never used, so it needs no machine code
         inside = _Translator(teach.maybe_nothing, taught, teach.result_kind, in_sentence=True)
         inside.constants = program.constants
+        inside.testing = testing
         inside.steps(teach.body)
         inside.finish()
         functions.append(ins.Function(
             teach.name, teach.param, teach.param_kind, teach.result_kind, inside.out,
             f"'{teach.name}' (taught on line {teach.line.number}) finished without giving back an answer. "
             f"Make sure every way through its steps ends with 'give back'."))
-    return InstructionList(t.out, functions)
+    if testing:
+        t.out.append(ins.TestSummary())
+    return InstructionList(t.out, functions, testing)
 
 
 def number_as_text(kind: Kind, value: int | float | bool) -> str:
@@ -55,6 +60,7 @@ class _Translator:
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
         self.constants: dict = {}       # fixed values written out ('days is always 7')
+        self.testing = False            # 'alankar test': run the 'test that' sentences
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
@@ -86,6 +92,9 @@ class _Translator:
                 self.out.append(ins.ShowValue(self.as_text(shown) if isinstance(shown.kind, RecordKind) else shown))
             case Set(value=BinaryOp(left=target, right=item), kind=kind, into_set=True):
                 self.out.append(ins.ListAdd(self.value(target), self.as_kind(self.owned(self.value(item)), kind.item)))
+            case TestThat(condition=condition, line=line):
+                if self.testing:
+                    self.test(condition, f"Line {line.number}: {line.text}")
             case Remember(value=value):
                 kept = self.owned(self.value(value))
                 self.out.append(ins.ListAdd(NamedValue(f"remembered {kept.kind.type_name}", ListKind(kept.kind)), kept))
@@ -698,6 +707,41 @@ class _Translator:
         target = self.temporary(kind)
         self.out.append(ins.TextTool(target, tool, operands))
         return target
+
+    def test(self, condition: Expr, description: str) -> None:
+        """Check a test, counting it as passed or failed; a failure inside it fails the test, not the program."""
+        passed, failed, failed_itself, done = self.label(), self.label(), self.label(), self.label()
+        self.handlers.append(failed_itself)
+        detail = None
+        if isinstance(condition, Compare) and condition.op == "is" and NothingLiteral not in (
+                type(condition.left), type(condition.right)):
+            actual = self.value(condition.left)  # worked out once, so a failed test can show it
+            expected = self.value(condition.right)
+            kept = self.hidden_name("actual")
+            self.out.append(ins.StoreName(kept, actual))
+            left, right = NamedValue(kept, actual.kind), expected
+            if Kind.DECIMAL in (left.kind, right.kind):
+                left, right = self.as_kind(left, Kind.DECIMAL), self.as_kind(right, Kind.DECIMAL)
+            result = self.temporary(Kind.YES_NO)
+            self.out.append(ins.Compare(result, "is", left, right))
+            written = condition.line.text_at(condition.left.span)
+            detail = self.calculate("join", Constant(Kind.TEXT, f"{written} is "), self.as_text(NamedValue(kept, actual.kind)), Kind.TEXT)
+            shown = self.hidden_name("detail")
+            self.out.append(ins.StoreName(shown, detail))
+            detail = NamedValue(shown, Kind.TEXT)
+        else:
+            result = self.value(condition)
+        self.handlers.pop()
+        self.out.append(ins.Branch(result, passed, failed))
+        self.out.append(ins.Label(passed))
+        self.out.append(ins.TestResult(True, description))
+        self.out.append(ins.Jump(done))
+        self.out.append(ins.Label(failed))
+        self.out.append(ins.TestResult(False, description, detail))
+        self.out.append(ins.Jump(done))
+        self.out.append(ins.Label(failed_itself))
+        self.out.append(ins.TestResult(False, description, reason_failed=True))
+        self.out.append(ins.Label(done))
 
     def compared(self, op: str, subject: Operand, value: Expr) -> Temporary:
         """subject <op> value, for a case of 'depending on'."""

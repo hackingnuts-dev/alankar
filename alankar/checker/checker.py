@@ -28,7 +28,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
-                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach,
+                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat,
                            MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
@@ -257,6 +257,10 @@ class Checker:
                         f"I can't add {a(given)} to '{line.text_at(target.span)}', a {kind}.", at=line,
                         why="Every item of a set has the same kind.", fix="Add a value of the same kind.",
                         span=item.span)
+            case TestThat(condition=condition):
+                before = set(self.given)
+                self.condition(condition, "test that")
+                self.given = before  # tests are skipped when the program simply runs
             case Remember(value=value, line=line):
                 kind = self.kind_of(value)
                 if not isinstance(kind, RecordKind):

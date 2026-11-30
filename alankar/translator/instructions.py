@@ -365,6 +365,21 @@ class Stop:
 
 
 @dataclass(frozen=True)
+class TestResult:
+    """Count one test, and show 'passed: <description>' or 'FAILED: <description> (<detail>)'.
+    reason_failed: the test's value itself failed (the failure's message is shown, then cleared)."""
+    passed: bool
+    description: str
+    detail: Operand | None = None
+    reason_failed: bool = False
+
+
+@dataclass(frozen=True)
+class TestSummary:
+    """At the end of 'alankar test': how many passed and failed; the program's exit code is 1 if any failed."""
+
+
+@dataclass(frozen=True)
 class LeaveFailed:
     """Leave this taught sentence because something failed (its answer is unused)."""
 
@@ -397,7 +412,7 @@ Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole 
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
                | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains | MakeTable | TableGet
-               | TablePut | TableKeys | Remove | ListSlice | SortList | Position | CountItems | MathsFunction | ToJson)
+               | TablePut | TableKeys | Remove | ListSlice | SortList | Position | CountItems | MathsFunction | ToJson | TestResult | TestSummary)
 
 
 @dataclass
@@ -415,6 +430,7 @@ class Function:
 class InstructionList:
     instructions: list[Instruction]
     functions: list[Function] = field(default_factory=list)
+    testing: bool = False  # built by 'alankar test': tests run, and the exit code says if any failed
 
     def __str__(self) -> str:
         return "\n".join(str(i) for i in self.instructions)
