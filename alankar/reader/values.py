@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, Compare, Expr, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, Compare, Expr, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -69,6 +69,10 @@ OPERATORS = (
     OperatorHelp("the length of scores", "How many items a list has (or how many letters a text has).",
                  "show the length of scores"),
     OperatorHelp("item 2 of scores", "One item of a list, counting from 1.", "show item 1 of scores"),
+    OperatorHelp("a person with name \"Asha\" and age 20", "A record: one value with named parts (fields). "
+                 "Every person has the same fields.", 'student is a person with name "Asha" and age 20'),
+    OperatorHelp("student's name", "One field of a record. It can be changed like a name: "
+                 "'change student's name to \"Asha R\"', 'add 1 to student's age'.", "show student's name"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -214,7 +218,14 @@ class _Parser:
         """'a to the power of b', 'a squared', 'a cubed': before times, and before 'minus' in front."""
         start, base = self.i, self.primary()
         while True:
-            if self.at("to", "the", "power", "of"):
+            if self.i < len(self.tokens) and self.tokens[self.i].kind is TokenKind.POSSESSIVE:
+                self.i += 1  # student's name
+                if self.word() is None:
+                    raise _Stuck(self.i, "the name of a field")
+                field = self.tokens[self.i]
+                self.i += 1
+                base = FieldRef(self.line, base, field.value, field.span, span=self.span(start))
+            elif self.at("to", "the", "power", "of"):
                 self.i += 4
                 exponent = self.unary()  # 2 to the power of minus 1; 2 to the power of 3 to the power of 2
                 base = self.binary(start, "power", base, exponent, "to the power of")
@@ -258,6 +269,21 @@ class _Parser:
                 self.i += 2
                 operand = self.unary()
                 return Length(self.line, operand, span=self.span(start))
+            case TokenKind.WORD if token.value in ("a", "an") and self.word() and self.word(1) == "with":
+                type_name = self.tokens[self.i].value  # a person with name "Asha" and age 20
+                self.i += 2
+                fields = []
+                while True:
+                    if self.word() is None:
+                        raise _Stuck(self.i, "the name of a field")
+                    name = self.tokens[self.i]
+                    self.i += 1
+                    fields.append((name.value, self.join(), name.span))
+                    if self.i < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")):
+                        self.i += 1
+                        continue
+                    break
+                return RecordLiteral(self.line, type_name, fields, span=self.span(start))
             case TokenKind.WORD if token.value == "a" and self.at("list", "of"):
                 self.i += 2
                 items = [self.join()]

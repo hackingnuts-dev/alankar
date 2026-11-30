@@ -29,6 +29,8 @@ class TokenKind(Enum):
     TEXT = "text"
     COMMA = ","
     COLON = ":"
+    SEMICOLON = ";"
+    POSSESSIVE = "'s"  # student's name
     LEFT_BRACKET = "("
     RIGHT_BRACKET = ")"
 
@@ -66,6 +68,7 @@ class SourceLine:
 _PUNCTUATION = {
     ",": TokenKind.COMMA,
     ":": TokenKind.COLON,
+    ";": TokenKind.SEMICOLON,
     "(": TokenKind.LEFT_BRACKET,
     ")": TokenKind.RIGHT_BRACKET,
 }
@@ -73,7 +76,8 @@ _PUNCTUATION = {
 _OPEN_QUOTES = '"“”'
 _CLOSE_QUOTES = '"”“'
 _NUMBER = re.compile(r"\d+(\.\d+)?")
-_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# A word, or a file name written as one: notes.txt, results.final.csv
+_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*")
 
 
 # Symbols people reach for out of habit, and the words Alankar uses instead.
@@ -141,6 +145,12 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
 
         if ch.isspace():
             i += 1
+            continue
+
+        if (ch in "'’" and raw[i + 1 : i + 2].lower() == "s" and (i + 2 == len(raw) or not raw[i + 2].isalnum())
+                and tokens and tokens[-1].kind is TokenKind.WORD and tokens[-1].span[1] == i):
+            tokens.append(Token(TokenKind.POSSESSIVE, raw[i : i + 2], "'s", column))  # student's
+            i += 2
             continue
 
         if ch in _OPEN_QUOTES:

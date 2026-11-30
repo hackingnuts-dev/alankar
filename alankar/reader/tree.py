@@ -77,6 +77,21 @@ class Item(Expr):
 
 
 @dataclass
+class RecordLiteral(Expr):
+    """'a person with name "Asha" and age 20'."""
+    type_name: str
+    fields: list[tuple[str, Expr, tuple[int, int]]]  # each field's name, value, and where its name is
+
+
+@dataclass
+class FieldRef(Expr):
+    """'student's name'."""
+    record: Expr
+    field: str
+    field_span: tuple[int, int]
+
+
+@dataclass
 class Call(Expr):
     """Using a taught sentence: 'double 21' (argument 21), or 'say hello' (no argument)."""
     name: str
@@ -126,6 +141,7 @@ class Set:
     name_span: tuple[int, int]
     value: Expr
     kind: AnyKind | None = field(default=None, kw_only=True)  # the name's kind, filled in by the Checker
+    path: list[str] = field(default_factory=list, kw_only=True)  # student's age: name 'student', path ['age']
 
 
 @dataclass
@@ -192,6 +208,7 @@ class AddToEnd:
     name_span: tuple[int, int]
     value: Expr
     kind: AnyKind | None = field(default=None, kw_only=True)  # the list's kind, from the Checker
+    target: Expr | None = field(default=None, kw_only=True)   # the list: a name, or a field such as team's scores
 
 
 @dataclass

@@ -19,7 +19,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import FieldRef, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import TAUGHT, read_value
 
 Captured = dict[str, list[Token]]
@@ -224,6 +224,8 @@ def _match(parts, tokens, p: int, t: int, captured: Captured, line, patterns) ->
             continue  # a {sentence} must itself be a sentence
         if part.name == "words" and any(t.kind is not TokenKind.WORD for t in piece):
             break  # {words} are plain words only
+        if part.name == "target" and not _is_target(piece):
+            continue  # a name, or name's field's field
         result = _match(parts, tokens, p + 1, end, {**captured, part.key: piece}, line, patterns)
         if result is not None:
             return result
@@ -236,9 +238,29 @@ def _build_show(line: SourceLine, captured: Captured, patterns) -> Show:
     return Show(line, read_value(captured["value"], line))
 
 
+def _is_target(tokens: list[Token]) -> bool:
+    kinds = [t.kind for t in tokens]
+    return (len(kinds) % 2 == 1 and all(k is TokenKind.WORD for k in kinds[::2])
+            and all(k is TokenKind.POSSESSIVE for k in kinds[1::2]))
+
+
+def _target(tokens: list[Token], line: SourceLine):
+    """'student's age' -> ('student', ['age'], where 'student' is, the value it names)."""
+    root = tokens[0]
+    expr = NameRef(line, root.value, span=root.span)
+    for field in tokens[2::2]:
+        expr = FieldRef(line, expr, field.value, field.span, span=(root.span[0], field.span[1]))
+    return root.value, [t.value for t in tokens[2::2]], root.span, expr
+
+
+def _build_append(line: SourceLine, captured: Captured, patterns) -> AddToEnd:
+    name, _, span, target = _target(captured["target"], line)
+    return AddToEnd(line, name, span, read_value(captured["value"], line), target=target)
+
+
 def _build_set(line: SourceLine, captured: Captured, patterns) -> Set:
-    [name] = captured["name"]
-    return Set(line, name.value, name.span, read_value(captured["value"], line))
+    name, path, span, _ = _target(captured["target"], line)
+    return Set(line, name, span, read_value(captured["value"], line), path=path)
 
 
 def _build_ask(line: SourceLine, captured: Captured, patterns) -> Ask:
@@ -251,11 +273,10 @@ def _build_ask(line: SourceLine, captured: Captured, patterns) -> Ask:
 def _change(word: str, op: str):
     """'add 5 to total' means 'total is total plus 5'."""
     def build(line: SourceLine, captured: Captured, patterns) -> Set:
-        [name] = captured["name"]
-        target = NameRef(line, name.value, span=name.span)
+        name, path, span, target = _target(captured["target"], line)
         value = read_value(captured["value"], line)
         whole = (line.tokens[0].span[0], line.tokens[-1].span[1])
-        return Set(line, name.value, name.span, BinaryOp(line, op, target, value, word, span=whole))
+        return Set(line, name, span, BinaryOp(line, op, target, value, word, span=whole), path=path)
     return build
 
 
@@ -320,8 +341,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "otherwise": _build_otherwise,
     "repeat": lambda line, captured, patterns: Repeat(line, read_value(captured["value"], line)),
     "while": lambda line, captured, patterns: While(line, read_value(captured["value"], line)),
-    "append": lambda line, captured, patterns: AddToEnd(
-        line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line)),
+    "append": _build_append,
     "for": lambda line, captured, patterns: ForEach(
         line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line)),
     "teach": lambda line, captured, patterns: Teach(

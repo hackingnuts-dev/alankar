@@ -1,0 +1,7 @@
+team is a group with name "Blue" and scores a list of 1, 2
+add 3 to the end of team's scores
+show team
+a is a point with x 1 and y 2
+b is a point with x 1.5 and y 2
+show a
+show b

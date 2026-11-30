@@ -85,7 +85,7 @@ def test_completion_offers_sentences_from_the_table_and_names_above():
 
     _, result = run(text, ask)
     labels = {i.label for i in result.items}
-    assert {"show {value}", "print {value}", "say {value}", "set {name} to {value}"} <= labels
+    assert {"show {value}", "print {value}", "say {value}", "set {target} to {value}"} <= labels
     assert "total" in labels          # defined above line 2
     assert "price" not in labels      # defined below it
     show = next(i for i in result.items if i.label == "show {value}")

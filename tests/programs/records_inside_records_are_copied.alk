@@ -1,0 +1,7 @@
+home is a place with city "Pune"
+first is a person with name "Ravi" and home home
+second is first
+change second's home's city to "Delhi"
+show first's home's city
+show second's home's city
+show home's city

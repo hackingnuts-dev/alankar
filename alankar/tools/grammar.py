@@ -38,9 +38,9 @@ def generate(table: PatternTable | None = None) -> dict:
                 (starters if i == 0 else joining).add(part.word)
         if len(parts) >= 2:
             a, b = parts[0], parts[1]
-            if isinstance(a, Slot) and a.name == "name" and isinstance(b, Word):
+            if isinstance(a, Slot) and a.name in ("name", "target") and isinstance(b, Word):
                 name_first.add(b.word)
-            if isinstance(a, Word) and isinstance(b, Slot) and b.name in ("name", "names"):
+            if isinstance(a, Word) and isinstance(b, Slot) and b.name in ("name", "names", "target"):
                 word_then_name.add(a.word)
 
     keyword = "keyword.control.sentence.alankar"

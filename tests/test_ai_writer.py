@@ -23,8 +23,8 @@ class ScriptedAI:
 
 def test_the_ai_is_taught_every_sentence_in_the_pattern_table():
     prompt = system_prompt()
-    for form in ("show {value}", "set {name} to {value}", "{name} is {value}",
-                 "ask for {names}", "ask {value} and call it {name}", "add {value} to {name}"):
+    for form in ("show {value}", "set {target} to {value}", "{target} is {value}",
+                 "ask for {names}", "ask {value} and call it {name}", "add {value} to {target}"):
         assert form in prompt
 
 

@@ -1,0 +1,6 @@
+student is a person with name "Asha" and age 20
+show student
+change student's name to "Asha R"
+student's age is 22
+show "Student: " joined with student
+show student's age is 22

@@ -1,0 +1,10 @@
+to introduce a person:
+    show "I am " joined with person's name
+
+to corner a size:
+    give back a point with x size and y size
+
+student is a person with name "Asha" and age 20
+introduce student
+spot is corner 3
+show spot

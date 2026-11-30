@@ -21,10 +21,11 @@ import difflib
 from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
-from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, Kind, ListKind
+from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
-                           Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach)
+                           Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
+                           RecordLiteral)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -63,6 +64,8 @@ class Checker:
         self._facts = {"": (self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
                             self._nothing_lines)}
         self.param_kinds: dict[str, Kind] = {}     # the kind of value each taught sentence is given (learned)
+        self.decimal_fields: set[tuple[str, str]] = set()  # (person, age): record fields holding decimals (learned)
+        self.record_types: dict[str, tuple[RecordKind, int]] = {}  # each kind of record, and where it is first made
         self.result_kinds: dict[str, Kind | None] = {}  # what each gives back; None: nothing (learned)
         self.teach: dict[str, Teach] = {}
         self._current: str | None = None      # the taught sentence being checked, if any
@@ -76,6 +79,7 @@ class Checker:
             self.names, self._asked, self.given, self.loops = {}, set(), set(), 0
             self.something, self._guessed = set(), set()
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
+            self.record_types = {}
             found = self._found = []
             try:
                 self._find_taught(program.sentences)
@@ -210,6 +214,8 @@ class Checker:
                 self.something.discard(name)
                 self._asked.discard(name)
                 sentence.kind = self.names[name].kind
+            case Set(name=name, value=value, line=line, path=path) if path:
+                self._set_field(sentence)
             case Set(name=name, value=value, line=line):
                 kind = self.kind_of(value, may_be_nothing=True)
                 copied = value.name if isinstance(value, NameRef) and value.name in self.maybe else None
@@ -302,6 +308,19 @@ class Checker:
                         fix=f"Did you mean 'show {line.text}'?", fixes=[Fix("Show the answer", f"show {line.text}")],
                         span=(line.tokens[0].span[0], line.tokens[-1].span[1]),
                     )
+            case AddToEnd(name=name, value=value, line=line, target=FieldRef() as target):
+                kind = self.kind_of(target)  # team's scores
+                if not isinstance(kind, ListKind):
+                    raise AlankarError(
+                        f"I can't add something to the end of '{line.text_at(target.span)}', because it isn't a list.",
+                        at=line, why=f"It is {a(kind)}.", fix="Use a list here.", span=target.span)
+                given = self.kind_of(value)
+                sentence.kind = kind
+                if not (given == kind.item or widens(kind.item, given)):
+                    raise AlankarError(
+                        f"I can't add {a(given)} to '{line.text_at(target.span)}'.", at=line,
+                        why=f"It is a {kind}, and every item of a list has the same kind.",
+                        fix="Add a value of the same kind.", span=value.span)
             case AddToEnd(name=name, value=value, line=line):
                 known = self.names.get(name)
                 if known is None:
@@ -453,15 +472,29 @@ class Checker:
                 expr.kind = self._number(operand, "minus")
             case YesNoLiteral():
                 expr.kind = Kind.YES_NO
+            case RecordLiteral():
+                expr.kind = self._record(expr)
+            case FieldRef(record=record, field=field):
+                kind = self.kind_of(record)
+                if not isinstance(kind, RecordKind):
+                    raise AlankarError(
+                        f"'{expr.line.text_at(record.span)}' has no '{field}': it is {a(kind)}, not a record.",
+                        at=expr.line, why="Only a record, such as 'a person with name \"Asha\" and age 20', has fields.",
+                        fix="Check the name before the 's.", span=expr.span,
+                    )
+                found = kind.field(field)
+                if found is None:
+                    raise self._no_field(kind, field, expr.line, expr.field_span)
+                expr.kind = found[1]
             case ListLiteral(items=[]):
                 expr.kind = ListKind(Kind.NOTHING)
             case ListLiteral(items=items):
                 kinds = [self.kind_of(item) for item in items]
                 for item, kind in zip(items, kinds):
-                    if isinstance(kind, ListKind):
+                    if isinstance(kind, (ListKind, RecordKind)):
                         raise AlankarError(
-                            "A list can't hold other lists yet.", at=expr.line,
-                            why="Lists of lists are planned for a later version.",
+                            f"A list can't hold {'other lists' if isinstance(kind, ListKind) else 'records'} yet.",
+                            at=expr.line, why="That is planned for a later version.",
                             fix="Use separate lists for now.", span=item.span,
                         )
                     if kind is Kind.NOTHING or not (kind == kinds[0] or {kind, kinds[0]} == set(NUMBERS)):
@@ -554,6 +587,82 @@ class Checker:
             f"I can't do maths with {'text' if kind is Kind.TEXT else a(kind)}.",
             at=line, why=f"'{written}' is {a(kind)}, and '{word}' needs numbers.", fix=fix,
             span=expr.span, fixes=fixes,
+        )
+
+    def _record(self, expr: RecordLiteral) -> RecordKind:
+        """The kind of a new record; every record of one type (every person) has the same fields."""
+        values: dict[str, AnyKind] = {}
+        for name, value, span in expr.fields:
+            if name in values:
+                raise AlankarError(f"This {expr.type_name} is given '{name}' twice.", at=expr.line,
+                                   why="Each field has one value.", fix=f"Remove one of the '{name}' parts.", span=span)
+            kind = self.kind_of(value)
+            if isinstance(kind, RecordKind) and kind.type_name == expr.type_name:
+                raise AlankarError(f"A {expr.type_name} can't hold another {expr.type_name}.", at=expr.line,
+                                   why="It would never end.", fix="Use a different kind of record inside.", span=value.span)
+            if (expr.type_name, name) in self.decimal_fields and kind is Kind.WHOLE:
+                kind = Kind.DECIMAL
+            values[name] = kind
+        known = self.record_types.get(expr.type_name)
+        if known is None:
+            made = RecordKind(expr.type_name, tuple(values.items()))
+            self.record_types[expr.type_name] = (made, expr.line.number)
+            return made
+        made, line = known
+        if set(values) != {f for f, _ in made.fields}:
+            have = " and ".join(f for f, _ in made.fields)
+            raise AlankarError(
+                f"Every {expr.type_name} must have the same fields.", at=expr.line,
+                why=f"The {expr.type_name} on line {line} has {have}; this one has {' and '.join(values)}.",
+                fix=f"Give this {expr.type_name} {have}.", span=expr.span,
+            )
+        for field, kind in made.fields:
+            given = values[field]
+            if given == kind or widens(kind, given):
+                continue
+            if widens(given, kind):  # whole numbers in one person, a decimal in another: decimals for all
+                self._learn(self.decimal_fields, (expr.type_name, field))
+            raise AlankarError(
+                f"This {expr.type_name}'s '{field}' is {a(given)}, but it is {a(kind)} in the {expr.type_name} on "
+                f"line {line}.", at=expr.line, why=f"A field keeps one kind in every {expr.type_name}.",
+                fix=f"Give '{field}' {a(kind)} here too.", span=expr.span,
+            )
+        return made
+
+    def _no_field(self, kind: RecordKind, field: str, line, span) -> AlankarError:
+        names = [f for f, _ in kind.fields]
+        close = difflib.get_close_matches(field, names, n=1, cutoff=0.6)
+        return AlankarError(
+            f"A {kind.type_name} has no '{field}'.", at=line,
+            why=f"A {kind.type_name} has {' and '.join(names)}.",
+            fix=f"Did you mean '{close[0]}'?" if close else f"Use one of: {', '.join(names)}.",
+            fixes=[Fix(f"Change to '{close[0]}'", close[0])] if close else [], span=span,
+        )
+
+    def _set_field(self, sentence: Set) -> None:
+        """'change student's age to 21': the field keeps its kind."""
+        line, value = sentence.line, sentence.value
+        record = NameRef(line, sentence.name, span=sentence.name_span)
+        kind = self.kind_of(record)
+        for field in sentence.path:
+            if not isinstance(kind, RecordKind):
+                raise AlankarError(f"'{line.text_at(record.span)}' has no '{field}': it is {a(kind)}, not a record.",
+                                   at=line, why="Only a record has fields.", fix="Check the name before the 's.",
+                                   span=sentence.name_span)
+            found = kind.field(field)
+            if found is None:
+                raise self._no_field(kind, field, line, sentence.name_span)
+            owner, kind = kind, found[1]
+        given = self.kind_of(value)
+        sentence.kind = self.names[sentence.name].kind
+        if given == kind or widens(kind, given):
+            return
+        if widens(given, kind):
+            self._learn(self.decimal_fields, (owner.type_name, sentence.path[-1]))
+        raise AlankarError(
+            f"I can't give '{sentence.name}'s {' '.join(sentence.path)}' {a(given)}.", at=line,
+            why=f"A {owner.type_name}'s {sentence.path[-1]} is {a(kind)}, in every {owner.type_name}.",
+            fix=f"Give it {a(kind)}.", span=value.span,
         )
 
     def _yes_no(self, expr: Expr, word: str, beside: Expr | None = None) -> None:
@@ -692,7 +801,9 @@ def widens(old: AnyKind, new: AnyKind) -> bool:
 
 
 def a(kind: Kind) -> str:
-    """'a whole number', 'a decimal number', 'a yes or no value', but just 'text'."""
+    """'a whole number', 'a decimal number', 'a yes or no value', 'an address', but just 'text'."""
+    if isinstance(kind, RecordKind):
+        return ("an " if kind.type_name[:1] in "aeiou" else "a ") + kind.type_name
     return {Kind.TEXT: "text", Kind.YES_NO: "a yes-or-no value"}.get(kind, f"a {kind}")
 
 

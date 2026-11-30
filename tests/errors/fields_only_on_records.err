@@ -1,0 +1,1 @@
+Line 2: 'show age's value'. 'age' has no 'value': it is a whole number, not a record. Only a record, such as 'a person with name "Asha" and age 20', has fields. Check the name before the 's.

@@ -10,7 +10,7 @@ from __future__ import annotations
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import AnyKind, Kind, ListKind
+from ..kinds import AnyKind, Kind, ListKind, RecordKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
@@ -25,7 +25,7 @@ _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.D
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
 def machine_type(kind: AnyKind) -> ir.Type:
-    return PTR if isinstance(kind, ListKind) or kind is Kind.NOTHING else _MACHINE_TYPE[kind]
+    return PTR if isinstance(kind, (ListKind, RecordKind)) or kind is Kind.NOTHING else _MACHINE_TYPE[kind]
 
 
 _TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text"}
@@ -97,7 +97,9 @@ class _FunctionBuilder:
         self.b.position_at_end(go_on)
 
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
-        """Every list item is kept in 8 bytes, whatever its kind."""
+        """Every list item and record field is kept in 8 bytes, whatever its kind."""
+        if isinstance(kind, (ListKind, RecordKind)):
+            return self.b.ptrtoint(value, I64)
         match kind:
             case Kind.DECIMAL:
                 return self.b.bitcast(value, I64)
@@ -108,6 +110,8 @@ class _FunctionBuilder:
         return value
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
+        if isinstance(kind, (ListKind, RecordKind)):
+            return self.b.inttoptr(bits, PTR)
         match kind:
             case Kind.DECIMAL:
                 return self.b.bitcast(bits, F64)
@@ -116,6 +120,21 @@ class _FunctionBuilder:
             case Kind.YES_NO:
                 return self.b.trunc(bits, BOOL)
         return bits
+
+    def field_slot(self, record: ir.Value, index: int) -> ir.Value:
+        return self.b.gep(record, [ir.Constant(I64, index)], source_etype=I64)
+
+    def copy_record(self, record: ir.Value, kind: RecordKind) -> ir.Value:
+        """A deep copy, so changing the copy (or anything inside it) never changes the original."""
+        copy = self.b.call(self.rt.outside_function("malloc", PTR, [I64]), [ir.Constant(I64, 8 * len(kind.fields))])
+        for index, (_, field_kind) in enumerate(kind.fields):
+            bits = self.b.load(self.field_slot(record, index), typ=I64)
+            if isinstance(field_kind, RecordKind):
+                bits = self.b.ptrtoint(self.copy_record(self.b.inttoptr(bits, PTR), field_kind), I64)
+            elif isinstance(field_kind, ListKind):
+                bits = self.b.ptrtoint(self.call("alk_list_copy", self.b.inttoptr(bits, PTR)), I64)
+            self.b.store(bits, self.field_slot(copy, index))
+        return copy
 
     def block(self, label: int) -> ir.Block:
         if label not in self.blocks:
@@ -199,6 +218,18 @@ class _FunctionBuilder:
             case ins.GiveBack(value=value):
                 self.b.ret(self.value(value))
                 self.after_jump()
+            case ins.MakeRecord(target=target, values=values):
+                record = self.b.call(self.rt.outside_function("malloc", PTR, [I64]), [ir.Constant(I64, 8 * len(values))])
+                for index, value in enumerate(values):
+                    self.b.store(self.encode(self.value(value), value.kind), self.field_slot(record, index))
+                self.temporaries[target.number] = record
+            case ins.GetField(target=target, record=record, index=index):
+                bits = self.b.load(self.field_slot(self.value(record), index), typ=I64)
+                self.temporaries[target.number] = self.decode(bits, target.kind)
+            case ins.SetField(record=record, index=index, value=value):
+                self.b.store(self.encode(self.value(value), value.kind), self.field_slot(self.value(record), index))
+            case ins.CopyRecord(target=target, record=record):
+                self.temporaries[target.number] = self.copy_record(self.value(record), target.kind)
             case ins.CopyList(target=target, items=items):
                 self.temporaries[target.number] = self.call("alk_list_copy", self.value(items))
             case ins.ListToDecimal(target=target, items=items):

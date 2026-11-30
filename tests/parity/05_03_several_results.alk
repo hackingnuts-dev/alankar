@@ -1,13 +1,13 @@
 note: concept: Returning several values with tuples
 note: means: Giving back more than one value at once.
 note: languages: Python, Rust
-note: alankar: give back a point with x 1 and y 2
+note: alankar: give back a point with x size and y size
 note: wording: proposed
 note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 
-to make a point:
-    give back a point with x 1 and y 2
+to corner a size:
+    give back a point with x size and y size
 
-spot is make a point
+spot is corner 2
 show spot's x
 show spot's y

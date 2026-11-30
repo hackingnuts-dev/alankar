@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from ..kinds import AnyKind, Kind, ListKind
-from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, GiveBack, Teach, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..kinds import AnyKind, Kind, ListKind, RecordKind
+from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
+                           RecordLiteral, Teach, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
@@ -67,19 +68,25 @@ class _Translator:
     def sentence(self, sentence) -> None:
         match sentence:
             case Show(value=value):
-                self.out.append(ins.ShowValue(self.text_or_value(value)))
+                shown = self.text_or_value(value)
+                self.out.append(ins.ShowValue(self.as_text(shown) if isinstance(shown.kind, RecordKind) else shown))
             case Set(name=name, value=NothingLiteral()):
                 self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, False)))
+            case Set(name=name, value=value, kind=kind, path=path) if path:
+                record: Operand = NamedValue(name, kind)
+                for field in path[:-1]:
+                    index, inner = kind.field(field)
+                    target = self.temporary(inner)
+                    self.out.append(ins.GetField(target, record, index))
+                    record, kind = target, inner
+                index, field_kind = kind.field(path[-1])
+                self.out.append(ins.SetField(record, index, self.as_kind(self.owned(self.value(value)), field_kind)))
             case Set(name=name, value=value, kind=kind):
                 if name in self.maybe:
                     copied = isinstance(value, NameRef) and value.name in self.maybe
                     self.out.append(ins.StoreName(has_value(name), NamedValue(has_value(value.name), Kind.YES_NO)
                                                   if copied else Constant(Kind.YES_NO, True)))
-                stored = self.value(value)
-                if isinstance(kind, ListKind) and isinstance(stored, NamedValue):
-                    copy = self.temporary(stored.kind)  # 'b is a' gives b its own copy of the list
-                    self.out.append(ins.CopyList(copy, stored))
-                    stored = copy
+                stored = self.owned(self.value(value))  # 'b is a' gives b its own copy of a list or record
                 self.out.append(ins.StoreName(name, self.as_kind(stored, _checked(kind))))
             case Ask(names=names, question=question, kinds=kinds):
                 for (name, _span), kind in zip(names, kinds, strict=True):
@@ -128,8 +135,9 @@ class _Translator:
                 self.loop_steps(body, top, end)
                 self.out.append(ins.Jump(top))
                 self.out.append(ins.Label(end))
-            case AddToEnd(name=name, value=value, kind=kind):
-                self.out.append(ins.ListAdd(NamedValue(name, kind), self.as_kind(self.value(value), kind.item)))
+            case AddToEnd(name=name, value=value, kind=kind, target=target):
+                items = self.value(target) if isinstance(target, FieldRef) else NamedValue(name, kind)
+                self.out.append(ins.ListAdd(items, self.as_kind(self.value(value), kind.item)))
             case ForEach(name=name, items=items, body=body, item_kind=item_kind):
                 kind = _checked(items.kind)
                 each = self.hidden_name("list")
@@ -199,6 +207,18 @@ class _Translator:
                 return target
             case Call():
                 return self.call(expr)
+            case RecordLiteral(fields=fields):
+                given = {name: value for name, value, _ in fields}
+                target = self.temporary(kind)
+                values = tuple(self.as_kind(self.owned(self.value(given[f])), k) for f, k in kind.fields)
+                self.out.append(ins.MakeRecord(target, values))
+                return target
+            case FieldRef(record=record, field=field):
+                owner = self.value(record)
+                index, _ = owner.kind.field(field)
+                target = self.temporary(kind)
+                self.out.append(ins.GetField(target, owner, index))
+                return target
             case ListLiteral(items=items):
                 target = self.temporary(kind)
                 item_kind = kind.item
@@ -289,15 +309,39 @@ class _Translator:
         teach = self.taught[call.name]
         argument = None
         if call.argument is not None:
-            argument = self.value(call.argument)
-            if isinstance(argument.kind, ListKind) and isinstance(argument, NamedValue):
-                copy = self.temporary(argument.kind)  # the sentence gets its own copy of a list
-                self.out.append(ins.CopyList(copy, argument))
-                argument = copy
+            argument = self.owned(self.value(call.argument))  # the sentence gets its own copy
             argument = self.as_kind(argument, teach.param_kind)
         target = self.temporary(teach.result_kind) if teach.result_kind is not None else None
         self.out.append(ins.Call(target, call.name, argument))
         return target
+
+    def owned(self, operand: Operand) -> Operand:
+        """A list or record that belongs to a name or a field is copied before it is stored elsewhere,
+        so two names never share one."""
+        if isinstance(operand, Temporary) and not isinstance(operand.kind, (ListKind, RecordKind)):
+            return operand
+        if isinstance(operand.kind, ListKind) and not isinstance(operand, Temporary):
+            copy = self.temporary(operand.kind)
+            self.out.append(ins.CopyList(copy, operand))
+            return copy
+        if isinstance(operand.kind, RecordKind) and not isinstance(operand, Temporary):
+            copy = self.temporary(operand.kind)
+            self.out.append(ins.CopyRecord(copy, operand))
+            return copy
+        return operand
+
+    def record_text(self, record: Operand) -> Operand:
+        """'a person with name Asha and age 20'."""
+        kind = record.kind
+        article = "an" if kind.type_name[:1] in "aeiou" else "a"
+        text: Operand = Constant(Kind.TEXT, f"{article} {kind.type_name} with ")
+        for index, (field, field_kind) in enumerate(kind.fields):
+            part = self.temporary(field_kind)
+            self.out.append(ins.GetField(part, record, index))
+            label = (" and " if index else "") + field + " "
+            text = self.calculate("join", text, Constant(Kind.TEXT, label), Kind.TEXT)
+            text = self.calculate("join", text, self.as_text(part), Kind.TEXT)
+        return text
 
     def text_or_value(self, expr: Expr) -> Operand:
         """For show and joined with: the value, or the text 'nothing' when there is none."""
@@ -343,6 +387,8 @@ class _Translator:
     def as_text(self, operand: Operand) -> Operand:
         if operand.kind is Kind.TEXT:
             return operand
+        if isinstance(operand.kind, RecordKind):
+            return self.record_text(operand)
         if isinstance(operand, Constant):
             return Constant(Kind.TEXT, number_as_text(operand.kind, operand.value))
         target = self.temporary(Kind.TEXT)

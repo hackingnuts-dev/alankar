@@ -36,7 +36,27 @@ class ListKind:
         return f"list of {_PLURAL.get(self.item, str(self.item))}"
 
 
-AnyKind = Kind | ListKind
+@dataclass(frozen=True)
+class RecordKind:
+    """A record: a person with name (text) and age (a whole number). Every person has the same fields."""
+    type_name: str
+    fields: tuple[tuple[str, "AnyKind"], ...]
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+    def field(self, name: str) -> tuple[int, "AnyKind"] | None:
+        for index, (field_name, kind) in enumerate(self.fields):
+            if field_name == name:
+                return index, kind
+        return None
+
+    def __str__(self) -> str:
+        return self.type_name
+
+
+AnyKind = Kind | ListKind | RecordKind
 
 WHOLE_MIN = -(2**63)
 WHOLE_MAX = 2**63 - 1

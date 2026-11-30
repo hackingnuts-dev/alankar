@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..kinds import AnyKind, Kind, ListKind
+from ..kinds import AnyKind, Kind, ListKind, RecordKind
 
 
 @dataclass(frozen=True)
@@ -177,6 +177,36 @@ class ListToDecimal:
     items: Operand
 
 
+# --- Records -------------------------------------------------------------------
+# A record lives in memory like a list: one 8-byte slot per field, in its kind's field order.
+
+@dataclass(frozen=True)
+class MakeRecord:
+    target: Temporary
+    values: tuple[Operand, ...]  # in field order, each already of its field's kind
+
+
+@dataclass(frozen=True)
+class GetField:
+    target: Temporary
+    record: Operand
+    index: int
+
+
+@dataclass(frozen=True)
+class SetField:
+    record: Operand
+    index: int
+    value: Operand
+
+
+@dataclass(frozen=True)
+class CopyRecord:
+    """A deep copy: records and lists inside are copied too."""
+    target: Temporary
+    record: Operand
+
+
 # --- Taught sentences ----------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -219,7 +249,7 @@ class Branch:
 
 Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
-               | ListToDecimal | Call | GiveBack)
+               | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord)
 
 
 @dataclass
