@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -112,6 +112,8 @@ OPERATORS = (
                  "for the other way). Records: 'sorted by name'.", "show every student whose marks are more than 80, sorted by name"),
     OperatorHelp("the position of x in scores", "Where x first is in the list, counting from 1; 0 if it isn't "
                  "there.", "show the position of 85 in scores"),
+    OperatorHelp("a list of x times 2 for each x in numbers", "A new list with one item worked out from each "
+                 "item of another list.", "squares is a list of n times n for each n in numbers"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -469,6 +471,12 @@ class _Parser:
             case TokenKind.WORD if token.value == "a" and self.at("list", "of"):
                 self.i += 2
                 items = [self.join()]
+                if self.at("for", "each") and self.word(2) is not None:
+                    self.i += 2  # a list of number times number for each number in numbers
+                    name = self.word()
+                    self.i += 1
+                    self.expect("in")
+                    return BuildList(self.line, items[0], name, self.unary(), span=self.span(start))
                 while self.i < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")):
                     self.i += 1
                     items.append(self.join())

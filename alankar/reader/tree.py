@@ -178,6 +178,14 @@ class Every(Expr):
 
 
 @dataclass
+class BuildList(Expr):
+    """'a list of number times number for each number in numbers': one new item for each item."""
+    each: Expr
+    name: str
+    source: Expr
+
+
+@dataclass
 class Sort(Expr):
     """'numbers sorted from smallest to largest', 'students sorted by name': a sorted copy."""
     items: Expr

@@ -1,0 +1,1 @@
+Line 1: 'show a list of n for each n in 5'. 'for each' goes through a list, but '5' is a whole number. Use a list after 'in'.

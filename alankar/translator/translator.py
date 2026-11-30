@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember,
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -436,6 +436,39 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
                 return target
+            case BuildList(each=each, name=name, source=source):
+                made = self.temporary(kind)
+                self.out.append(ins.MakeList(made, ()))
+                kept = self.hidden_name("made")
+                self.out.append(ins.StoreName(kept, made))
+                looked_through = self.value(source)
+                if isinstance(looked_through.kind, TableKind):
+                    keys = self.temporary(looked_through.kind.keys)
+                    self.out.append(ins.TableKeys(keys, looked_through))
+                    looked_through = keys
+                each_list = self.hidden_name("list")
+                self.out.append(ins.StoreName(each_list, looked_through))
+                length, position = self.hidden_name("length"), self.hidden_name("position")
+                counted = self.temporary(Kind.WHOLE)
+                self.out.append(ins.ListLength(counted, NamedValue(each_list, looked_through.kind)))
+                self.out.append(ins.StoreName(length, counted))
+                self.out.append(ins.StoreName(position, Constant(Kind.WHOLE, 1)))
+                top, inside, end = self.label(), self.label(), self.label()
+                self.out.append(ins.Label(top))
+                more = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Compare(more, "at most", NamedValue(position, Kind.WHOLE), NamedValue(length, Kind.WHOLE)))
+                self.out.append(ins.Branch(more, inside, end))
+                self.out.append(ins.Label(inside))
+                item_kind = looked_through.kind.item if looked_through.kind.item is not Kind.NOTHING else Kind.WHOLE
+                item = self.temporary(item_kind)
+                self.out.append(ins.ListItem(item, NamedValue(each_list, looked_through.kind), NamedValue(position, Kind.WHOLE), ""))
+                self.out.append(ins.StoreName(name, self.owned(item)))
+                self.out.append(ins.ListAdd(NamedValue(kept, kind), self.as_kind(self.owned(self.value(each)), kind.item)))
+                added = self.calculate("plus", NamedValue(position, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
+                self.out.append(ins.StoreName(position, added))
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end))
+                return NamedValue(kept, kind)
             case Every(name=name, source=source, condition=condition):
                 found = self.temporary(kind)
                 self.out.append(ins.MakeList(found, ()))

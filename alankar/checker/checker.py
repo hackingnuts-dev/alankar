@@ -28,7 +28,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
-                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember)
+                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -763,6 +763,15 @@ class Checker:
                         fix="Use a list or a text here.", span=operand.span,
                     )
                 expr.kind = Kind.WHOLE
+            case BuildList(each=each, name=name, source=source):
+                kind = self.kind_of(source)
+                if not isinstance(kind, (ListKind, TableKind)):
+                    raise AlankarError(f"'for each' goes through a list, but '{expr.line.text_at(source.span)}' is "
+                                       f"{a(kind)}.", at=expr.line, fix="Use a list after 'in'.", span=source.span)
+                item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
+                self.give(name, item, expr.line, expr.span)
+                self.something.add(name)
+                expr.kind = ListKind(self.kind_of(each))
             case Every(name=name, source=source, condition=condition):
                 if source is None:
                     hidden = remembered_name(name)

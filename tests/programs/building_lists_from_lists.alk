@@ -1,0 +1,9 @@
+numbers is a list of 1, 2, 3
+squares is a list of number times number for each number in numbers
+show squares
+show a list of "Hi " joined with name for each name in a list of "Asha", "Ravi"
+show a list of n divided by 2 for each n in numbers
+people is a list of (a person with name "Asha" and age 20), (a person with name "Ravi" and age 30)
+show a list of one's name for each one in people
+prices is a table of "pen" to 15, "ink" to 5
+show a list of thing in capitals for each thing in prices
