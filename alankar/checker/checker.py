@@ -27,7 +27,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
-                           RandomWhole, RandomItem)
+                           RandomWhole, RandomItem, Choose)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -522,6 +522,18 @@ class Checker:
                 expr.kind = self._number(operand, "minus")
             case YesNoLiteral():
                 expr.kind = Kind.YES_NO
+            case Choose(when_yes=when_yes, condition=condition, when_no=when_no):
+                self._yes_no(condition, "if")
+                first, second = self.kind_of(when_yes), self.kind_of(when_no)
+                if first == second or widens(first, second):
+                    expr.kind = first
+                elif widens(second, first):
+                    expr.kind = second
+                else:
+                    raise AlankarError(
+                        f"The two choices are different kinds: {a(first)} and {a(second)}.", at=expr.line,
+                        why="Whichever is chosen is stored or shown the same way, so both must be the same kind.",
+                        fix="Make both choices text, or both numbers.", span=expr.span)
             case TextChange(text=text, op=op):
                 self._text(text, {"upper": "in capitals", "lower": "in small letters",
                                   "trim": "without the spaces around it"}[op])

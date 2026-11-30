@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -91,6 +91,8 @@ OPERATORS = (
                  "come up.", "roll is a random whole number from 1 to 6"),
     OperatorHelp("a random item of scores", "One item of a list, picked by chance.",
                  "show a random item of names"),
+    OperatorHelp("a if condition, otherwise b", "a when the condition is yes, b when it is no. Only that one "
+                 "is worked out.", 'label is "adult" if age is at least 18, otherwise "minor"'),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -155,10 +157,23 @@ class _Parser:
     # Each level reads the levels that come before it in maths order.
 
     def whole(self) -> Expr:
-        expr = self.condition()
+        expr = self.choose()
         if self.i != len(self.tokens):
             raise _Stuck(self.i)
         return expr
+
+    def choose(self) -> Expr:
+        """'a if condition, otherwise b': the loosest of all, so either side can be any value."""
+        start, when_yes = self.i, self.condition()
+        if not self.at("if"):
+            return when_yes
+        self.i += 1
+        condition = self.condition()
+        if self.i >= len(self.tokens) or self.tokens[self.i].kind is not TokenKind.COMMA:
+            raise _Stuck(self.i, ", otherwise")
+        self.i += 1
+        self.expect("otherwise")
+        return Choose(self.line, when_yes, condition, self.choose(), span=self.span(start))
 
     def condition(self) -> Expr:
         """or, then and, then not, then a comparison."""
@@ -316,7 +331,7 @@ class _Parser:
             case TokenKind.NUMBER:
                 return NumberLiteral(self.line, token.value, span=token.span)
             case TokenKind.LEFT_BRACKET:
-                inner = self.condition()
+                inner = self.choose()
                 if self.i >= len(self.tokens) or self.tokens[self.i].kind is not TokenKind.RIGHT_BRACKET:
                     raise _Stuck(self.i, ")")
                 self.i += 1
@@ -417,6 +432,12 @@ def _explain(tokens: list[Token], line: SourceLine, stuck: _Stuck) -> AlankarErr
     has_maths = any(t.kind is TokenKind.WORD and t.value in OPERATOR_WORDS for t in tokens) or \
         any(t.kind in (TokenKind.LEFT_BRACKET, TokenKind.RIGHT_BRACKET) for t in tokens)
 
+    if stuck.missing == ", otherwise":
+        return AlankarError(
+            "A value with 'if' in it needs ', otherwise' and the other value.", at=line,
+            why="It chooses between two values, so it needs both.",
+            fix="For example: '\"adult\" if age is at least 18, otherwise \"minor\"'.", span=span,
+        )
     if stuck.missing == "replaced by":
         return AlankarError(
             "After 'with', I expected 'replaced by' or 'decimal places'.", at=line,

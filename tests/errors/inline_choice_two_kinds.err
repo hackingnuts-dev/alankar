@@ -1,0 +1,1 @@
+Line 2: 'show "adult" if age is at least 18, otherwise 0'. The two choices are different kinds: text and a whole number. Whichever is chosen is stored or shown the same way, so both must be the same kind. Make both choices text, or both numbers.

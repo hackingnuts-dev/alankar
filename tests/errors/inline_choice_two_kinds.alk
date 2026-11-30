@@ -1,0 +1,2 @@
+age is 3
+show "adult" if age is at least 18, otherwise 0

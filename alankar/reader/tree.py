@@ -169,6 +169,14 @@ class Compare(Expr):
 
 
 @dataclass
+class Choose(Expr):
+    """'"adult" if age is at least 18, otherwise "minor"': one of two values. Only the chosen one is worked out."""
+    when_yes: Expr
+    condition: Expr
+    when_no: Expr
+
+
+@dataclass
 class Logic(Expr):
     """'a and b', 'a or b': both sides are yes or no. The right side is only worked out if needed."""
     op: str

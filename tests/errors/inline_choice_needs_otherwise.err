@@ -1,0 +1,1 @@
+Line 2: 'show "adult" if age is at least 18'. A value with 'if' in it needs ', otherwise' and the other value. It chooses between two values, so it needs both. For example: '"adult" if age is at least 18, otherwise "minor"'.

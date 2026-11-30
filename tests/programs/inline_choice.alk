@@ -1,0 +1,9 @@
+for each age in a list of 20, 15:
+    label is "adult" if age is at least 18, otherwise "minor"
+    show label
+x is 0
+show "x is " joined with ("zero" if x is 0, otherwise "not zero")
+note: only the chosen value is worked out, so this never divides by zero
+show 0 if x is 0, otherwise 10 divided by x
+mark is 72
+show "A" if mark is at least 90, otherwise "B" if mark is at least 70, otherwise "C"

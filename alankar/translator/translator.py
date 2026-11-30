@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
-from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
+from ..reader.tree import (Choose, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
                            RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -322,6 +322,16 @@ class _Translator:
                 return target
             case Call():
                 return self.call(expr)
+            case Choose(when_yes=when_yes, condition=condition, when_no=when_no):
+                chosen = self.hidden_name("chosen")
+                yes, no, done = self.label(), self.label(), self.label()
+                self.out.append(ins.Branch(self.value(condition), yes, no))
+                for label, value in ((yes, when_yes), (no, when_no)):
+                    self.out.append(ins.Label(label))
+                    self.out.append(ins.StoreName(chosen, self.as_kind(self.owned(self.value(value)), kind)))
+                    self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(done))
+                return NamedValue(chosen, kind)
             case TextChange(op=op, text=text):
                 return self.text_tool(op, Kind.TEXT, self.value(text))
             case Replace(text=text, old=old, new=new):
