@@ -263,6 +263,16 @@ class _FunctionBuilder:
                 self.temporaries[target.number] = self.call("alk_list_to_decimal", self.value(items))
             case ins.Compare(target=target, op=op, left=left, right=right):
                 self.temporaries[target.number] = self.compare(op, left, right)
+            case ins.Contains(target=target, container=container, item=item):
+                inside, looked_for = self.value(container), self.value(item)
+                if container.kind is Kind.TEXT:
+                    strstr = self.rt.outside_function("strstr", PTR, [PTR, PTR])
+                    found = self.b.call(strstr, [inside, looked_for])
+                    answer = self.b.icmp_unsigned("!=", found, ir.Constant(PTR, None))
+                else:
+                    how = 1 if item.kind is Kind.DECIMAL else 2 if item.kind is Kind.TEXT or isinstance(item.kind, ChoiceKind) else 0
+                    answer = self.call("alk_list_contains", inside, self.encode(looked_for, item.kind), ir.Constant(I64, how))
+                self.temporaries[target.number] = answer
             case ins.Not(target=target, operand=operand):
                 self.temporaries[target.number] = self.b.not_(self.value(operand))
             case ins.Label(number=number):

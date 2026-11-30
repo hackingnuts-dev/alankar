@@ -58,6 +58,8 @@ OPERATORS = (
                  "if answer is 42:"),
     OperatorHelp("a is more than b", "Yes if a is bigger. Also: is less than, is at least, is at most. "
                  "Text is compared in alphabetical order.", "if age is at least 18:"),
+    OperatorHelp("a is in b", "Yes if the list b has a among its items (or the text b has the text a in it). "
+                 "'a is not in b' is the opposite.", "if 85 is in scores:"),
     OperatorHelp("a and b", "Yes only if both are yes. If a is no, b is not worked out at all.",
                  "if age is at least 18 and age is at most 60:"),
     OperatorHelp("a or b", "Yes if either is yes. If a is yes, b is not worked out at all.",
@@ -189,7 +191,13 @@ class _Parser:
             return left
         self.i += 1
         op, word = "is", "is"
-        if self.at("not"):
+        if self.at("not", "in"):
+            self.i += 2
+            op, word = "not in", "is not in"
+        elif self.at("in"):
+            self.i += 1
+            op, word = "in", "is in"
+        elif self.at("not"):
             self.i += 1
             op, word = "is not", "is not"
         else:

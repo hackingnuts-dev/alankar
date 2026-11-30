@@ -416,6 +416,19 @@ class _Translator:
                 target = self.temporary(Kind.YES_NO)
                 self.out.append(ins.Not(target, has))
                 return target
+            case Compare(op=op, left=left, right=right) if op in ("in", "not in"):
+                container, item = self.value(right), self.value(left)
+                if isinstance(container.kind, ListKind) and container.kind.item is Kind.DECIMAL:
+                    item = self.as_kind(item, Kind.DECIMAL)
+                elif isinstance(container.kind, ListKind) and container.kind.item is Kind.WHOLE and item.kind is Kind.DECIMAL:
+                    container = self.as_kind(container, ListKind(Kind.DECIMAL))
+                found = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Contains(found, container, item))
+                if op == "in":
+                    return found
+                target = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Not(target, found))
+                return target
             case Compare(op=op, left=left, right=right):
                 left_value, right_value = self.value(left), self.value(right)
                 if Kind.DECIMAL in (left_value.kind, right_value.kind):

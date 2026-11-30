@@ -264,6 +264,44 @@ def _list_get(rt: Runtime, fn: ir.Function) -> None:
     b.ret(b.load(_slot(b, memory, b.sub(position, ir.Constant(I64, 1))), typ=I64))
 
 
+@_helper("alk_list_contains", ir.IntType(1), PTR, I64, I64)
+def _list_contains(rt: Runtime, fn: ir.Function) -> None:
+    """Is the value among the items? how: 0 compare the 8 bytes, 1 as decimals, 2 as text."""
+    entry, loop, check, found, missing = (fn.append_basic_block(n) for n in ("entry", "loop", "check", "found", "missing"))
+    items, wanted, how = fn.args
+    b = ir.IRBuilder(entry)
+    at = b.alloca(I64)
+    b.store(ir.Constant(I64, 0), at)
+    length = b.load(_field(b, items, LENGTH), typ=I64)
+    memory = b.load(_field(b, items, ITEMS), typ=PTR)
+    b.branch(loop)
+    b.position_at_end(loop)
+    here = b.load(at, typ=I64)
+    b.cbranch(b.icmp_signed("<", here, length), check, missing)
+    b.position_at_end(check)
+    item = b.load(_slot(b, memory, here), typ=I64)
+    same_bits = b.icmp_signed("==", item, wanted)
+    same_decimal = b.fcmp_ordered("==", b.bitcast(item, F64), b.bitcast(wanted, F64))
+    strcmp = rt.outside_function("strcmp", I32, [PTR, PTR])
+    text_check, text_done = fn.append_basic_block("text_check"), fn.append_basic_block("text_done")
+    b.cbranch(b.icmp_signed("==", how, ir.Constant(I64, 2)), text_check, text_done)
+    b.position_at_end(text_check)
+    same_text = b.icmp_signed("==", b.call(strcmp, [b.inttoptr(item, PTR), b.inttoptr(wanted, PTR)]), ir.Constant(I32, 0))
+    b.branch(text_done)
+    b.position_at_end(text_done)
+    text_answer = b.phi(ir.IntType(1))
+    text_answer.add_incoming(same_text, text_check)
+    text_answer.add_incoming(ir.Constant(ir.IntType(1), 0), check)
+    same = b.select(b.icmp_signed("==", how, ir.Constant(I64, 1)), same_decimal,
+                    b.select(b.icmp_signed("==", how, ir.Constant(I64, 2)), text_answer, same_bits))
+    b.store(b.add(here, ir.Constant(I64, 1)), at)
+    b.cbranch(same, found, loop)
+    b.position_at_end(found)
+    b.ret(ir.Constant(ir.IntType(1), 1))
+    b.position_at_end(missing)
+    b.ret(ir.Constant(ir.IntType(1), 0))
+
+
 @_helper("alk_list_copy", PTR, PTR)
 def _list_copy(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())

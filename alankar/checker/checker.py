@@ -679,6 +679,23 @@ class Checker:
             span=expr.span, fixes=fixes,
         )
 
+    def _membership(self, expr: Compare, left, right) -> None:
+        """'85 is in scores' (a list), '"cat" is in sentence' (text in text)."""
+        if left is right is Kind.TEXT:
+            return
+        if isinstance(right, ListKind):
+            item = right.item
+            if left == item or {left, item} <= set(NUMBERS) or item is Kind.NOTHING:
+                return
+            raise AlankarError(
+                f"'{expr.right.line.text_at(expr.right.span)}' is a {right}, so {a(left)} is never in it.",
+                at=expr.line, why="'is in' looks for a value among a list's items, which all have one kind.",
+                fix="Look for a value of the same kind as the items.", span=expr.span)
+        raise AlankarError(
+            f"'is in' looks in a list or a text, but '{expr.right.line.text_at(expr.right.span)}' is {a(right)}.",
+            at=expr.line, why="It says whether a value is among a list's items, or a text is inside another.",
+            fix="Use a list (or text) after 'is in'.", span=expr.right.span)
+
     def _depending(self, sentence: Depending) -> None:
         subject = sentence.subject
         kind = self.kind_of(subject)
@@ -858,6 +875,9 @@ class Checker:
                 )
             return
         left, right = self.kind_of(expr.left), self.kind_of(expr.right)
+        if expr.op in ("in", "not in"):
+            self._membership(expr, left, right)
+            return
         if left in NUMBERS and right in NUMBERS or left is right is Kind.TEXT:
             return
         if left is right is Kind.YES_NO and expr.op in ("is", "is not"):

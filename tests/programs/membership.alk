@@ -1,0 +1,14 @@
+scores is a list of 70, 85
+if 85 is in scores:
+    show "found 85"
+show 90 is in scores
+show 90 is not in scores
+show 85.0 is in scores
+names is a list of "Asha", "Ravi"
+show "Ravi" is in names
+show "ravi" is in names
+show "cat" is in "concatenate"
+show "dog" is not in "concatenate"
+prices is a list of 2.5, 3
+show 3 is in prices
+if "Asha" is in names and 70 is in scores, show "both"

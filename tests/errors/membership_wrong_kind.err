@@ -1,0 +1,1 @@
+Line 2: 'show "70" is in scores'. 'scores' is a list of whole numbers, so text is never in it. 'is in' looks for a value among a list's items, which all have one kind. Look for a value of the same kind as the items.

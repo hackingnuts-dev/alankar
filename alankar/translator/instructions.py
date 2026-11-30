@@ -119,6 +119,14 @@ class Compare:
 
 
 @dataclass(frozen=True)
+class Contains:
+    """target (yes or no) = item is among container's items (a list), or inside it (text in text)."""
+    target: Temporary
+    container: Operand
+    item: Operand
+
+
+@dataclass(frozen=True)
 class Not:
     target: Temporary
     operand: Operand
@@ -299,7 +307,7 @@ class Branch:
 Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
-               | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool)
+               | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains)
 
 
 @dataclass

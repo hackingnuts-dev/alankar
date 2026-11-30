@@ -1,0 +1,1 @@
+Line 1: 'show 5 is in 50'. 'is in' looks in a list or a text, but '50' is a whole number. It says whether a value is among a list's items, or a text is inside another. Use a list (or text) after 'is in'.
