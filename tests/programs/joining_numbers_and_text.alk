@@ -1,0 +1,5 @@
+age is 12
+price is 2.5
+show "You are " joined with age joined with " years old."
+show "Price: " joined with price times 2
+show 1 joined with 2

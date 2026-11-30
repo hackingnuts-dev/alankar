@@ -30,6 +30,7 @@ from ..errors import AlankarError
 from ..reader.lexer import Token, TokenKind, is_comment, read_line
 from ..reader.matcher import find_match
 from ..reader.patterns import Pattern, SentenceInfo, Slot, load_table
+from ..reader.values import operator_help
 
 server = LanguageServer("alankar-language-server", __version__)
 
@@ -217,6 +218,11 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
     if sentence:
         return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=sentence_help(sentence)),
                          range=where)
+
+    # A maths word inside a value (plus, times, divided by, joined with, ...).
+    if found and (op := operator_help(token.value)):
+        text = f"**{op.written}**: {op.meaning}\n\n```alankar\n{op.example}\n```"
+        return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)
 
     # A name.
     info = analyse(doc.source).names.get(token.value)

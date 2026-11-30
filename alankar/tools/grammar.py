@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from ..reader.patterns import PatternTable, Slot, Word, load_table
+from ..reader.values import OPERATOR_JOINING_WORDS
 
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 QUOTES = '["“”]'
@@ -37,7 +38,7 @@ def generate(table: PatternTable | None = None) -> dict:
             a, b = parts[0], parts[1]
             if isinstance(a, Slot) and a.name == "name" and isinstance(b, Word):
                 name_first.add(b.word)
-            if isinstance(a, Word) and isinstance(b, Slot) and b.name == "name":
+            if isinstance(a, Word) and isinstance(b, Slot) and b.name in ("name", "names"):
                 word_then_name.add(a.word)
 
     keyword = "keyword.control.sentence.alankar"
@@ -66,7 +67,7 @@ def generate(table: PatternTable | None = None) -> dict:
     }
     repository["joining-word"] = {
         "name": "keyword.operator.word.alankar",
-        "match": rf"\b(?i:({_words(joining - starters)}))\b",
+        "match": rf"\b(?i:({_words((joining | OPERATOR_JOINING_WORDS) - starters)}))\b",
     }
     order += ["sentence-word", "joining-word"]
 

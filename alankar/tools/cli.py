@@ -5,11 +5,13 @@
     alankar run hello.alk       build, then run it straight away
     alankar write "..."         describe a program in English; the AI writes it,
                                 the compiler checks it, and it is saved as a .alk file
+                                (add --run to run it straight away)
 """
 
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--force", action="store_true", help="replace the output file if it already exists")
     p.add_argument("--attempts", type=int, default=4, help="how many times the AI may try to fix mistakes (default: 4)")
     p.add_argument("--model", default=None, help="the OpenRouter model to use")
+    p.add_argument("--run", action="store_true", help="run the program straight after saving it")
 
     args = parser.parse_args(argv)
     if args.command == "write":
@@ -69,10 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "run":
-            with tempfile.TemporaryDirectory(prefix="alankar-run-") as work:
-                result = build(source, Path(work) / args.program.with_suffix(".exe").name)
-                sys.stdout.flush()
-                return subprocess.run([str(result.exe)]).returncode
+            return _run(source, args.program)
 
     except AlankarError as mistake:
         print(mistake, file=sys.stderr)
@@ -81,6 +81,33 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Build problem: {problem}", file=sys.stderr)
         return 2
     return 0
+
+
+def _run(source: str, program: Path) -> int:
+    """Build into a temporary folder and run it here, so the person can answer its questions."""
+    with tempfile.TemporaryDirectory(prefix="alankar-run-") as work:
+        result = build(source, Path(work) / program.with_suffix(".exe").name)
+        sys.stdout.flush()
+        return subprocess.run([str(result.exe)]).returncode
+
+
+def run_command(program: Path) -> str:
+    """The exact command that runs this program from the current folder."""
+    try:
+        where = str(program.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        where = str(program.resolve())
+    if " " in where:
+        where = f'"{where}"'
+    if shutil.which("alankar"):
+        return f"alankar run {where}"
+    python = sys.executable
+    on_path = shutil.which("python")
+    if on_path and Path(on_path).resolve() == Path(python).resolve():
+        python = "python"
+    elif " " in python:
+        python = f'"{python}"'
+    return f"{python} -m alankar run {where}"
 
 
 def _write(args) -> int:
@@ -110,15 +137,27 @@ def _write(args) -> int:
 
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(result.program, encoding="utf-8")
-    print(result.program, end="")
+    print(result.program, end="", flush=True)
     print("", file=sys.stderr)
-    if result.clean:
-        print(f"Saved {output} (checked by the compiler: no mistakes).", file=sys.stderr)
+    if not result.clean:
+        print(f"Saved {output}, but the AI couldn't fix every mistake after {result.attempts} tries:", file=sys.stderr)
+        for problem in result.problems:
+            print(f"  {problem}", file=sys.stderr)
+        if args.run:
+            print("Not running it until the mistakes are fixed.", file=sys.stderr)
+        return 1
+
+    print(f"Saved {output} (checked by the compiler: no mistakes).", file=sys.stderr)
+    if not args.run:
+        print(f"To run it:  {run_command(output)}", file=sys.stderr)
         return 0
-    print(f"Saved {output}, but the AI couldn't fix every mistake after {result.attempts} tries:", file=sys.stderr)
-    for problem in result.problems:
-        print(f"  {problem}", file=sys.stderr)
-    return 1
+    print("Running it now:", file=sys.stderr)
+    print("", file=sys.stderr, flush=True)
+    try:
+        return _run(result.program, output)
+    except BuildError as problem:
+        print(f"Build problem: {problem}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

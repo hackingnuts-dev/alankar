@@ -1,0 +1,3 @@
+ask the user for first_name, last_name and year
+show first_name joined with " " joined with last_name
+show year minus 2000

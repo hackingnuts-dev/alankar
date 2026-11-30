@@ -1,0 +1,6 @@
+note: times and divided by come before plus and minus; brackets come first
+show 2 plus 3 times 4
+show (2 plus 3) times 4
+show 10 minus 4 minus 3
+show 20 divided by 4 times 2
+show 2 times (3 plus 4) times 5

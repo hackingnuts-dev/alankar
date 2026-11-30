@@ -58,6 +58,10 @@ class SourceLine:
         """The original characters covered by these tokens, spacing and all."""
         return self.raw[tokens[0].span[0] : tokens[-1].span[1]]
 
+    def text_at(self, span: tuple[int, int] | None) -> str:
+        """The characters at these columns, or the whole sentence."""
+        return self.raw[span[0] : span[1]] if span else self.text
+
 
 _PUNCTUATION = {
     ",": TokenKind.COMMA,
@@ -70,6 +74,17 @@ _OPEN_QUOTES = '"“”'
 _CLOSE_QUOTES = '"”“'
 _NUMBER = re.compile(r"\d+(\.\d+)?")
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+# Symbols people reach for out of habit, and the words Alankar uses instead.
+MATHS_SYMBOLS = {"+": "plus", "-": "minus", "*": "times", "×": "times", "/": "divided by", "÷": "divided by"}
+
+
+def _spaced(raw: str, i: int, words: str) -> str:
+    """The replacement for raw[i], with spaces added only where the neighbours need them."""
+    before = "" if i == 0 or raw[i - 1].isspace() else " "
+    after = "" if i + 1 >= len(raw) or raw[i + 1].isspace() else " "
+    return before + words + after
 
 
 def is_comment(stripped: str) -> bool:
@@ -161,6 +176,17 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
             tokens.append(Token(_PUNCTUATION[ch], ch, ch, column))
             i += 1
             continue
+
+        if ch in MATHS_SYMBOLS:
+            words = MATHS_SYMBOLS[ch]
+            raise AlankarError(
+                f"Alankar writes maths in words, not with '{ch}'.",
+                at=line,
+                why=f"'{ch}' is written '{words}'.",
+                fix=f"Write '{words}' instead of '{ch}'.",
+                span=(i, i + 1),
+                fixes=[Fix(f"Change '{ch}' to '{words}'", _spaced(raw, i, words))],
+            )
 
         raise AlankarError(
             f"I don't understand the character '{ch}'.",

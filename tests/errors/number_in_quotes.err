@@ -1,0 +1,1 @@
+Line 1: 'show "5" plus 1'. I can't do maths with text. '"5"' is text, and 'plus' needs numbers. If you meant the number, remove the quotes: 5.

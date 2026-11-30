@@ -16,6 +16,11 @@
 #   * plain words must appear exactly (capital letters do not matter)
 #   * {value}  captures a value: quoted text, a number, or a name
 #   * {name}   captures a single name
+#   * {names}  captures one or more names, separated by "and" or commas
+#   A slot used twice in one form is told apart by order ({value}, then {value2}).
+#
+# Maths inside a value (plus, minus, times, divided by, joined with, ...) is
+# not a sentence; it is read by alankar/reader/values.py.
 #
 # Lines starting with # are notes for people and are ignored.
 
@@ -36,3 +41,34 @@ set:
     set {name} to {value}
     let {name} be {value}
     change {name} to {value}
+
+ask:
+    means: Asks the person using the program to type an answer, and remembers it under a name. If the program does maths with the answer it is a number (the program asks again until a number is typed); otherwise it is text.
+    example: ask for age
+    example: ask for a and b
+    example: ask "What is your name?" and call it name
+    ask {value} and call it {name}
+    ask for {names}
+    ask the user for {names}
+
+add:
+    means: Adds a number to the value a name holds. "add a and b" adds two values and remembers the answer as result.
+    example: add 10 to total
+    example: add a and b
+    add {value} to {name}
+    add {value} and {value}
+
+subtract:
+    means: Takes a number away from the value a name holds.
+    example: subtract 5 from total
+    subtract {value} from {name}
+
+multiply:
+    means: Multiplies the value a name holds by a number.
+    example: multiply total by 3
+    multiply {name} by {value}
+
+divide:
+    means: Divides the value a name holds by a number. The answer is a decimal number.
+    example: divide total by 2
+    divide {name} by {value}

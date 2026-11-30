@@ -1,0 +1,10 @@
+total is 10
+subtract 4 from total
+show total
+multiply total by 3
+show total
+divide total by 4
+show total
+note: total became a decimal number when it was divided, so this is 1.5 too
+add 1 to total
+show total

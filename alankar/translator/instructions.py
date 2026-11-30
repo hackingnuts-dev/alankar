@@ -3,6 +3,17 @@
 Each instruction is one small step. The back end only ever sees these, never
 sentences, so a different back end (such as Arduino C++) can be added by
 reading this same list.
+
+Maths is broken into steps that each work out one answer into a numbered
+temporary value, e.g. 'show (a plus b) times 2' becomes
+
+    Calculate(#1 = a plus b)
+    Calculate(#2 = #1 times 2)
+    ShowValue(#2)
+
+The Translator settles every kind first: both sides of a Calculate already
+have the kind the answer needs (a whole number used with a decimal is
+converted with ToDecimal), so the back end never has to decide anything.
 """
 
 from __future__ import annotations
@@ -26,12 +37,19 @@ class NamedValue:
     kind: Kind
 
 
-Operand = Constant | NamedValue
+@dataclass(frozen=True)
+class Temporary:
+    """An answer worked out by an earlier step, e.g. #1."""
+    number: int
+    kind: Kind
+
+
+Operand = Constant | NamedValue | Temporary
 
 
 @dataclass(frozen=True)
 class StoreName:
-    """Remember a value under a name."""
+    """Remember a value under a name. The operand has the name's kind."""
     name: str
     operand: Operand
 
@@ -42,7 +60,46 @@ class ShowValue:
     operand: Operand
 
 
-Instruction = StoreName | ShowValue
+@dataclass(frozen=True)
+class Calculate:
+    """target = left <op> right, where op is plus, minus, times, divide, remainder or join.
+    For maths, left, right and target have the same kind; for join, all are text."""
+    target: Temporary
+    op: str
+    left: Operand
+    right: Operand
+    stop_message: str = ""  # divide and remainder: what to say if right is zero
+
+
+@dataclass(frozen=True)
+class Negate:
+    target: Temporary
+    operand: Operand
+
+
+@dataclass(frozen=True)
+class ToDecimal:
+    """A whole number as a decimal number: 5 -> 5.0"""
+    target: Temporary
+    operand: Operand
+
+
+@dataclass(frozen=True)
+class ToText:
+    """A number as text, written the same way 'show' writes it: 2.5 -> "2.5" """
+    target: Temporary
+    operand: Operand
+
+
+@dataclass(frozen=True)
+class AskFor:
+    """Show the prompt, then read what the person types. target.kind is TEXT or DECIMAL;
+    for DECIMAL, the program asks again until a number is typed."""
+    target: Temporary
+    prompt: Operand
+
+
+Instruction = StoreName | ShowValue | Calculate | Negate | ToDecimal | ToText | AskFor
 
 
 @dataclass
@@ -51,3 +108,12 @@ class InstructionList:
 
     def __str__(self) -> str:
         return "\n".join(str(i) for i in self.instructions)
+
+    def constants(self) -> list[Constant]:
+        """Every constant any instruction uses."""
+        found = []
+        for instruction in self.instructions:
+            for value in vars(instruction).values():
+                if isinstance(value, Constant):
+                    found.append(value)
+        return found

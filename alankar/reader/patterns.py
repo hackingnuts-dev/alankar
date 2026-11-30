@@ -13,7 +13,7 @@ from functools import cache
 from pathlib import Path
 
 PATTERNS_DIR = Path(__file__).resolve().parent.parent / "patterns"
-SLOT_KINDS = {"value", "name"}
+SLOT_KINDS = {"value", "name", "names"}
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,12 @@ class Word:
 @dataclass(frozen=True)
 class Slot:
     """A gap filled by the program, e.g. {value}."""
-    name: str
+    name: str          # the kind of gap: value, name or names
+    key: str = ""      # what the captured tokens are called; a second {value} in a form is "value2"
+
+    def __post_init__(self):
+        if not self.key:
+            object.__setattr__(self, "key", self.name)
 
 
 @dataclass(frozen=True)
@@ -82,7 +87,8 @@ def parse_form(text: str, sentence: str, origin: str) -> Pattern:
             slot = piece[1:-1]
             if slot not in SLOT_KINDS:
                 raise PatternTableError(f"{origin}: unknown slot {piece}; known slots are {sorted(SLOT_KINDS)}")
-            parts.append(Slot(slot))
+            seen = sum(1 for p in parts if isinstance(p, Slot) and p.name == slot)
+            parts.append(Slot(slot, slot if not seen else f"{slot}{seen + 1}"))
         else:
             parts.append(Word(piece.lower()))
     return Pattern(sentence, tuple(parts), text, origin)

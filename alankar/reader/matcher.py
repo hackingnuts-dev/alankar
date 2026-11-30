@@ -8,7 +8,8 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Word, load_patterns
-from .tree import Expr, NameRef, NumberLiteral, Program, Sentence, Set, Show, TextLiteral
+from .tree import Ask, BinaryOp, NameRef, Program, Sentence, Set, Show
+from .values import read_value
 
 Captured = dict[str, list[Token]]
 
@@ -73,40 +74,16 @@ def _match(parts, tokens, p: int, t: int, captured: Captured) -> Captured | None
         return None
     if part.name == "name":  # a name is exactly one word
         if token and token.kind is TokenKind.WORD:
-            return _match(parts, tokens, p + 1, t + 1, {**captured, "name": [token]})
+            return _match(parts, tokens, p + 1, t + 1, {**captured, part.key: [token]})
         return None
-    for end in range(t + 1, len(tokens) + 1):  # a value needs at least one token
-        result = _match(parts, tokens, p + 1, end, {**captured, part.name: tokens[t:end]})
+    for end in range(t + 1, len(tokens) + 1):  # a value (or a list of names) needs at least one token
+        result = _match(parts, tokens, p + 1, end, {**captured, part.key: tokens[t:end]})
         if result is not None:
             return result
     return None
 
 
 # --- Turning matched slots into values and sentences ---------------------------
-
-def read_value(tokens: list[Token], line: SourceLine) -> Expr:
-    """A value is (for now) one piece of quoted text, one number, or one name.
-    Maths ('a plus b') widens this function next."""
-    span = (tokens[0].span[0], tokens[-1].span[1])
-    if len(tokens) == 1:
-        token = tokens[0]
-        if token.kind is TokenKind.TEXT:
-            return TextLiteral(line, token.value, span=span)
-        if token.kind is TokenKind.NUMBER:
-            return NumberLiteral(line, token.value, span=span)
-        if token.kind is TokenKind.WORD:
-            return NameRef(line, token.value, span=span)
-    written = line.span(tokens)
-    quoted = '"' + written.replace('"', "") + '"'
-    raise AlankarError(
-        f"I can't work out the value '{written}'.",
-        at=line,
-        why="A value must be text in double quotes, a number, or a name.",
-        fix=f"If you meant these words to be shown as they are, put them in double quotes: {quoted}.",
-        span=span,
-        fixes=[Fix(f"Put {quoted} in double quotes", quoted)],
-    )
-
 
 def _build_show(line: SourceLine, captured: Captured) -> Show:
     return Show(line, read_value(captured["value"], line))
@@ -117,9 +94,68 @@ def _build_set(line: SourceLine, captured: Captured) -> Set:
     return Set(line, name.value, name.span, read_value(captured["value"], line))
 
 
+def _build_ask(line: SourceLine, captured: Captured) -> Ask:
+    if "names" in captured:
+        return Ask(line, read_names(captured["names"], line))
+    [name] = captured["name"]
+    return Ask(line, [(name.value, name.span)], read_value(captured["value"], line))
+
+
+def _change(word: str, op: str):
+    """'add 5 to total' means 'total is total plus 5'."""
+    def build(line: SourceLine, captured: Captured) -> Set:
+        [name] = captured["name"]
+        target = NameRef(line, name.value, span=name.span)
+        value = read_value(captured["value"], line)
+        whole = (line.tokens[0].span[0], line.tokens[-1].span[1])
+        return Set(line, name.value, name.span, BinaryOp(line, op, target, value, word, span=whole))
+    return build
+
+
+def _build_add_two(line: SourceLine, captured: Captured) -> Set:
+    """'add a and b' adds two values and remembers the answer as 'result'."""
+    left, right = read_value(captured["value"], line), read_value(captured["value2"], line)
+    whole = (line.tokens[0].span[0], line.tokens[-1].span[1])
+    return Set(line, RESULT, line.tokens[0].span, BinaryOp(line, "plus", left, right, "add", span=whole))
+
+
+RESULT = "result"
+
+
+def read_names(tokens: list[Token], line: SourceLine) -> list[tuple[str, tuple[int, int]]]:
+    """'a', 'a and b', 'a, b and c' -> the names, each with where it is written."""
+    names, expect_name = [], True
+    for token in tokens:
+        separator = token.kind is TokenKind.COMMA or (token.kind is TokenKind.WORD and token.value == "and")
+        if expect_name and token.kind is TokenKind.WORD and not separator:
+            names.append((token.value, token.span))
+            expect_name = False
+        elif not expect_name and separator:
+            expect_name = True
+        else:
+            break
+    else:
+        if not expect_name:
+            return names
+    written = line.span(tokens)
+    raise AlankarError(
+        f"I can't read '{written}' as names to ask for.",
+        at=line,
+        why="Each name is one word. Several names are separated by 'and' or commas.",
+        fix="For example: 'ask for age', or 'ask for a and b'. To ask a question, write "
+            "'ask \"What is your name?\" and call it name'.",
+        span=(tokens[0].span[0], tokens[-1].span[1]),
+    )
+
+
 _BUILDERS: dict[str, Callable[[SourceLine, Captured], Sentence]] = {
     "show": _build_show,
     "set": _build_set,
+    "ask": _build_ask,
+    "add": lambda line, captured: (_build_add_two if "value2" in captured else _change("add", "plus"))(line, captured),
+    "subtract": _change("subtract", "minus"),
+    "multiply": _change("multiply", "times"),
+    "divide": _change("divide", "divide"),
 }
 
 

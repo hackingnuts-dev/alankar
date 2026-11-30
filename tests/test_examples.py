@@ -1,6 +1,7 @@
 """Run every example program and every deliberately broken program.
 
 tests/programs/NAME.alk  is built into a real .exe and run; its output must equal NAME.out
+                         (if NAME.in exists, it is what the person types)
 tests/errors/NAME.alk    must be refused with exactly the message in NAME.err
 
 To add a test, add files; no code changes needed.
@@ -22,8 +23,10 @@ BROKEN = sorted((HERE / "errors").glob("*.alk"))
 @pytest.mark.parametrize("program", PROGRAMS, ids=lambda p: p.stem)
 def test_program_output(program: Path, tmp_path: Path):
     expected = program.with_suffix(".out").read_text(encoding="utf-8")
+    typed = program.with_suffix(".in")  # what a person types, for programs that ask
+    stdin = typed.read_bytes() if typed.exists() else b""
     exe = build(read_source(program), tmp_path / (program.stem + ".exe")).exe
-    run = subprocess.run([str(exe)], capture_output=True, timeout=30)
+    run = subprocess.run([str(exe)], input=stdin, capture_output=True, timeout=30)
     assert run.returncode == 0, run.stderr
     assert run.stdout.decode("utf-8").replace("\r\n", "\n") == expected
 

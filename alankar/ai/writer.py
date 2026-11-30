@@ -16,6 +16,7 @@ from typing import Callable
 
 from ..compiler import analyse
 from ..reader.patterns import PatternTable, load_table
+from ..reader.values import OPERATORS
 from .openrouter import DEFAULT_MODEL, AIError, chat
 
 Chat = Callable[[list[dict]], str]
@@ -33,21 +34,42 @@ def language_guide(table: PatternTable | None = None) -> str:
     return "\n\n".join(parts)
 
 
+def maths_guide() -> str:
+    """What can go inside a value, described for the AI."""
+    return "\n".join(f"  {o.written}: {o.meaning}\n    example: {o.example}" for o in OPERATORS)
+
+
 def system_prompt(table: PatternTable | None = None) -> str:
     return f"""You write programs in Alankar, a programming language made of plain English sentences.
-Alankar is still growing, so you must use ONLY the sentences listed below. Anything not
-listed (for example a kind of sentence other languages have) does not exist in Alankar yet.
+Alankar is still growing, so you must use ONLY the sentences and maths listed below. Anything not
+listed (for example if, repeat, lists, or a kind of sentence other languages have) does not exist
+in Alankar yet.
 
 Rules:
 - One sentence per line. No indentation.
 - Text values go in double quotes: "like this". Numbers are written plainly: 5, 3.75.
+- Maths is written in words, never with symbols: use plus, minus, times, divided by (not + - * /).
 - A name is one word (letters, digits, underscores; starts with a letter). Give a name a value before using it.
 - A name keeps one kind of value (text or number) for its whole life.
 - A line starting with "note:" is a comment for people. Use a few to explain the program.
 
+Information from the person using the program:
+- When the program needs anything about the person running it or anything they would choose
+  (their name, age, city, marks, prices, the numbers to work with, ...), get it with ask.
+  NEVER make up example values such as "Alice", "John", 25 or 10 for things the person
+  should type in.
+- Use fixed values only for things the description itself gives (for example "a pen costs 15")
+  or that never change (for example the number of days in a week).
+- Ask a clear question: ask "What is your name?" and call it name
+- An answer the program does maths with is a number; any other answer is text.
+
 The sentences:
 
 {language_guide(table)}
+
+Maths and joining, inside any value:
+
+{maths_guide()}
 
 Reply with the complete program only, inside one ```alankar code block, and nothing else.
 If the request truly cannot be done with these sentences, reply with one line starting with

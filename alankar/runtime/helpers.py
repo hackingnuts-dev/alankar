@@ -5,8 +5,8 @@ the first time the program needs it, so a program carries only the helpers
 it actually uses. Helpers are 'internal', which lets LLVM inline them away
 entirely when that is faster.
 
-Helpers lean on the C runtime that comes with Windows (puts, printf) for
-input and output; a later version can replace those with direct system calls
+Helpers lean on the C runtime that comes with Windows (puts, printf, fgets,
+strtod, malloc) for input, output and memory; a later version can replace those with direct system calls
 for the smallest boards.
 """
 
@@ -102,9 +102,146 @@ def _show_decimal(rt: Runtime, fn: ir.Function) -> None:
 
 @_helper("alk_use_utf8_console", VOID)
 def _use_utf8_console(rt: Runtime, fn: ir.Function) -> None:
-    """Tell the Windows console to read our bytes as UTF-8, so text in any
-    language (नमस्ते, こんにちは) shows correctly. Only added if a program has such text."""
+    """Tell the Windows console to show and read text as UTF-8, so text in any
+    language (नमस्ते, こんにちは) works. Only added if a program has such text or asks questions."""
     b = ir.IRBuilder(fn.append_basic_block())
-    set_cp = rt.outside_function("SetConsoleOutputCP", I32, [I32])
-    b.call(set_cp, [ir.Constant(I32, UTF8_CODE_PAGE)])
+    for name in ("SetConsoleOutputCP", "SetConsoleCP"):
+        b.call(rt.outside_function(name, I32, [I32]), [ir.Constant(I32, UTF8_CODE_PAGE)])
     b.ret_void()
+
+
+# --- Small pieces of the C runtime ----------------------------------------------
+
+I8 = ir.IntType(8)
+NULL = ir.Constant(PTR, None)
+STDIN, STDERR = 0, 2
+
+
+def _stream(rt: Runtime, b: ir.IRBuilder, number: int) -> ir.Value:
+    """stdin or stderr: the Universal C runtime hands them out through __acrt_iob_func."""
+    iob = rt.outside_function("__acrt_iob_func", PTR, [I32])
+    return b.call(iob, [ir.Constant(I32, number)])
+
+
+def _flush_all(rt: Runtime, b: ir.IRBuilder) -> None:
+    b.call(rt.outside_function("fflush", I32, [PTR]), [NULL])
+
+
+def _malloc(rt: Runtime, b: ir.IRBuilder, size: ir.Value) -> ir.Value:
+    # Phase 1 programs are short and run once, so memory for text is never given back.
+    return b.call(rt.outside_function("malloc", PTR, [I64]), [size])
+
+
+# --- Stopping ---------------------------------------------------------------------
+
+@_helper("alk_stop", VOID, PTR)
+def _stop(rt: Runtime, fn: ir.Function) -> None:
+    """Stop the program with a message for the person, and exit code 1."""
+    fn.attributes.add("noreturn")
+    b = ir.IRBuilder(fn.append_basic_block())
+    _flush_all(rt, b)
+    fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
+    b.call(fprintf, [_stream(rt, b, STDERR), rt.text("%s\n"), fn.args[0]])
+    b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
+    b.unreachable()
+
+
+# --- Ask ------------------------------------------------------------------------
+
+LINE_SIZE = 4096  # the longest answer that can be typed, in bytes
+
+
+@_helper("alk_read_line", PTR, PTR)
+def _read_line(rt: Runtime, fn: ir.Function) -> None:
+    """Show the prompt, then read one line typed by the person (without its line ending)."""
+    start, missing, done = (fn.append_basic_block(n) for n in ("start", "missing", "done"))
+    b = ir.IRBuilder(start)
+    printf = rt.outside_function("printf", I32, [PTR], var_arg=True)
+    b.call(printf, [rt.text("%s"), fn.args[0]])
+    _flush_all(rt, b)
+    buffer = _malloc(rt, b, ir.Constant(I64, LINE_SIZE))
+    fgets = rt.outside_function("fgets", PTR, [PTR, I32, PTR])
+    got = b.call(fgets, [buffer, ir.Constant(I32, LINE_SIZE), _stream(rt, b, STDIN)])
+    b.cbranch(b.icmp_unsigned("==", got, NULL), missing, done)
+
+    b.position_at_end(missing)
+    b.call(rt.helper("alk_stop"), [rt.text(
+        "\nThe program asked a question, but there was no answer to read. "
+        "Run it in a terminal so you can type the answer.")])
+    b.unreachable()
+
+    b.position_at_end(done)
+    strcspn = rt.outside_function("strcspn", I64, [PTR, PTR])
+    length = b.call(strcspn, [buffer, rt.text("\r\n")])
+    b.store(ir.Constant(I8, 0), b.gep(buffer, [length], source_etype=I8))
+    b.ret(buffer)
+
+
+@_helper("alk_read_number", F64, PTR)
+def _read_number(rt: Runtime, fn: ir.Function) -> None:
+    """Ask until the person types a number; spaces around it are fine."""
+    entry, ask, skip, check_space, after, good, bad = (fn.append_basic_block(n) for n in
+        ("entry", "ask", "skip", "check_space", "after", "good", "bad"))
+    b = ir.IRBuilder(entry)
+    end_slot = b.alloca(PTR, name="end")
+    b.branch(ask)
+
+    b.position_at_end(ask)
+    text = b.call(rt.helper("alk_read_line"), [fn.args[0]])
+    strtod = rt.outside_function("strtod", F64, [PTR, PTR])
+    number = b.call(strtod, [text, end_slot])
+    end = b.load(end_slot, typ=PTR)
+    b.cbranch(b.icmp_unsigned("==", end, text), bad, skip)  # nothing was a number
+
+    b.position_at_end(skip)  # step over spaces after the number
+    here = b.phi(PTR)
+    here.add_incoming(end, ask)
+    char = b.load(here, typ=I8)
+    is_space = b.or_(b.icmp_unsigned("==", char, ir.Constant(I8, ord(" "))),
+                     b.icmp_unsigned("==", char, ir.Constant(I8, ord("\t"))))
+    b.cbranch(is_space, check_space, after)
+
+    b.position_at_end(check_space)
+    here.add_incoming(b.gep(here, [ir.Constant(I64, 1)], source_etype=I8), check_space)
+    b.branch(skip)
+
+    b.position_at_end(after)  # anything left over means it wasn't only a number
+    b.cbranch(b.icmp_unsigned("==", char, ir.Constant(I8, 0)), good, bad)
+
+    b.position_at_end(good)
+    b.ret(number)
+
+    b.position_at_end(bad)
+    b.call(rt.outside_function("puts", I32, [PTR]), [rt.text("Please type a number, for example 42 or 3.5.")])
+    b.branch(ask)
+
+
+# --- Text ---------------------------------------------------------------------------
+
+@_helper("alk_join", PTR, PTR, PTR)
+def _join(rt: Runtime, fn: ir.Function) -> None:
+    """New text: the first piece followed by the second."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    strlen = rt.outside_function("strlen", I64, [PTR])
+    memcpy = rt.outside_function("memcpy", PTR, [PTR, PTR, I64])
+    first, second = fn.args
+    n1, n2 = b.call(strlen, [first]), b.call(strlen, [second])
+    joined = _malloc(rt, b, b.add(b.add(n1, n2), ir.Constant(I64, 1)))
+    b.call(memcpy, [joined, first, n1])
+    b.call(memcpy, [b.gep(joined, [n1], source_etype=I8), second, b.add(n2, ir.Constant(I64, 1))])
+    b.ret(joined)
+
+
+def _number_to_text(form: str):
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        b = ir.IRBuilder(fn.append_basic_block())
+        text = _malloc(rt, b, ir.Constant(I64, 32))  # the longest number is 24 characters
+        sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
+        b.call(sprintf, [text, rt.text(form), fn.args[0]])
+        b.ret(text)
+    return body
+
+
+# Written exactly as 'show' writes them.
+_helper("alk_whole_to_text", PTR, I64)(_number_to_text("%lld"))
+_helper("alk_decimal_to_text", PTR, F64)(_number_to_text("%.15g"))

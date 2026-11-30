@@ -1,0 +1,1 @@
+Line 1: 'show (2 plus 3 times 4'. A round bracket is opened but never closed. Every ( needs a ) after the maths it groups. Add a ) where the group ends.

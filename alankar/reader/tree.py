@@ -36,6 +36,21 @@ class NameRef(Expr):
     name: str
 
 
+@dataclass
+class BinaryOp(Expr):
+    """Two values joined by an operator: plus, minus, times, divide, remainder or join."""
+    op: str
+    left: Expr
+    right: Expr
+    word: str = ""  # the operator as written, e.g. "divided by", for messages
+
+
+@dataclass
+class Negate(Expr):
+    """'minus 5': the value with its sign turned around."""
+    operand: Expr
+
+
 # --- Sentences --------------------------------------------------------------
 
 @dataclass
@@ -50,9 +65,19 @@ class Set:
     name: str
     name_span: tuple[int, int]
     value: Expr
+    kind: Kind | None = field(default=None, kw_only=True)  # the name's kind, filled in by the Checker
 
 
-Sentence = Show | Set
+@dataclass
+class Ask:
+    """Ask the person using the program for one or more answers."""
+    line: SourceLine
+    names: list[tuple[str, tuple[int, int]]]  # each name and where it is written
+    question: Expr | None = None              # None: the name itself is the question
+    kinds: list[Kind] = field(default_factory=list, kw_only=True)  # each answer's kind, from the Checker
+
+
+Sentence = Show | Set | Ask
 
 
 @dataclass

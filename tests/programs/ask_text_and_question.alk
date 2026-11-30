@@ -1,0 +1,4 @@
+ask "What is your name?" and call it name
+show "Hello, " joined with name
+ask for city
+show city

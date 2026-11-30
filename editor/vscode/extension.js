@@ -207,7 +207,9 @@ async function writeWithAI(uri) {
     output.appendLine(result.stderr.trim());
     if (result.code === 0) {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
-        vscode.window.setStatusBarMessage('Alankar: the AI wrote this program and the compiler found no mistakes.', 8000);
+        const choice = await vscode.window.showInformationMessage(
+            'Alankar: the AI wrote this program and the compiler found no mistakes.', 'Run it');
+        if (choice === 'Run it') await runProgram(target);
     } else if (result.code === 1 && fs.existsSync(target.fsPath)) {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
         vscode.window.showWarningMessage("Alankar: the AI couldn't fix every mistake. They are underlined; see the Problems panel.");

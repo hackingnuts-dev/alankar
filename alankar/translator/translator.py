@@ -2,30 +2,109 @@
 
 from __future__ import annotations
 
-from ..reader.tree import Expr, NameRef, NumberLiteral, Program, Set, Show, TextLiteral
-from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, ShowValue, StoreName
+from ..kinds import Kind
+from ..reader.tree import Ask, BinaryOp, Expr, NameRef, Negate, NumberLiteral, Program, Set, Show, TextLiteral
+from . import instructions as ins
+from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
 
 
 def translate(program: Program) -> InstructionList:
-    out: list[Instruction] = []
+    t = _Translator()
     for sentence in program.sentences:
+        t.sentence(sentence)
+    return InstructionList(t.out)
+
+
+def number_as_text(kind: Kind, value: int | float) -> str:
+    """A number written the way 'show' writes it (the runtime uses the same %.15g)."""
+    return str(value) if kind is Kind.WHOLE else f"{value:.15g}"
+
+
+class _Translator:
+    def __init__(self) -> None:
+        self.out: list[Instruction] = []
+        self.count = 0
+
+    def temporary(self, kind: Kind) -> Temporary:
+        self.count += 1
+        return Temporary(self.count, kind)
+
+    def sentence(self, sentence) -> None:
         match sentence:
             case Show(value=value):
-                out.append(ShowValue(_operand(value)))
-            case Set(name=name, value=value):
-                out.append(StoreName(name, _operand(value)))
+                self.out.append(ins.ShowValue(self.value(value)))
+            case Set(name=name, value=value, kind=kind):
+                self.out.append(ins.StoreName(name, self.as_kind(self.value(value), _checked(kind))))
+            case Ask(names=names, question=question, kinds=kinds):
+                for (name, _span), kind in zip(names, kinds, strict=True):
+                    answer = self.temporary(kind)
+                    self.out.append(ins.AskFor(answer, self.prompt(name, question)))
+                    self.out.append(ins.StoreName(name, answer))
             case _:
                 raise TypeError(f"Translator has no rule for {type(sentence).__name__}")
-    return InstructionList(out)
+
+    def prompt(self, name: str, question: Expr | None) -> Operand:
+        """'ask for first_name' asks 'first name? '; a question gets a space after it."""
+        if question is None:
+            return Constant(Kind.TEXT, name.replace("_", " ") + "? ")
+        asked = self.value(question)
+        if isinstance(asked, Constant):
+            text = str(asked.value)
+            return Constant(Kind.TEXT, text if text.endswith((" ", "\n")) else text + " ")
+        return self.calculate("join", asked, Constant(Kind.TEXT, " "), Kind.TEXT)
+
+    def value(self, expr: Expr) -> Operand:
+        kind = _checked(expr.kind)
+        match expr:
+            case TextLiteral(value=v) | NumberLiteral(value=v):
+                return Constant(kind, v)
+            case NameRef(name=name):
+                return NamedValue(name, kind)
+            case Negate(operand=operand):
+                target = self.temporary(kind)
+                self.out.append(ins.Negate(target, self.as_kind(self.value(operand), kind)))
+                return target
+            case BinaryOp(op="join", left=left, right=right):
+                return self.calculate("join", self.as_text(self.value(left)), self.as_text(self.value(right)), kind)
+            case BinaryOp(op=op, left=left, right=right):
+                left_value = self.as_kind(self.value(left), kind)
+                right_value = self.as_kind(self.value(right), kind)
+                stop = ""
+                if op in ("divide", "remainder"):
+                    line = expr.line
+                    stop = (f"Line {line.number}: '{line.text}'. I can't divide by zero: "
+                            f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing.")
+                return self.calculate(op, left_value, right_value, kind, stop)
+        raise TypeError(f"Translator has no rule for {type(expr).__name__}")
+
+    def calculate(self, op: str, left: Operand, right: Operand, kind: Kind, stop: str = "") -> Temporary:
+        target = self.temporary(kind)
+        self.out.append(ins.Calculate(target, op, left, right, stop))
+        return target
+
+    def as_kind(self, operand: Operand, kind: Kind) -> Operand:
+        """The operand as this kind; only whole number -> decimal number is ever needed."""
+        if operand.kind is kind:
+            return operand
+        if operand.kind is Kind.WHOLE and kind is Kind.DECIMAL:
+            if isinstance(operand, Constant):
+                return Constant(Kind.DECIMAL, float(operand.value))
+            target = self.temporary(Kind.DECIMAL)
+            self.out.append(ins.ToDecimal(target, operand))
+            return target
+        raise TypeError(f"Translator can't turn a {operand.kind} into a {kind}")
+
+    def as_text(self, operand: Operand) -> Operand:
+        if operand.kind is Kind.TEXT:
+            return operand
+        if isinstance(operand, Constant):
+            return Constant(Kind.TEXT, number_as_text(operand.kind, operand.value))
+        target = self.temporary(Kind.TEXT)
+        self.out.append(ins.ToText(target, operand))
+        return target
 
 
-def _operand(expr: Expr) -> Operand:
-    if expr.kind is None:
+def _checked(kind: Kind | None) -> Kind:
+    if kind is None:
         raise ValueError("Translator was given a value the Checker has not checked")
-    match expr:
-        case TextLiteral(value=v) | NumberLiteral(value=v):
-            return Constant(expr.kind, v)
-        case NameRef(name=name):
-            return NamedValue(name, expr.kind)
-        case _:
-            raise TypeError(f"Translator has no rule for {type(expr).__name__}")
+    return kind

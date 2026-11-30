@@ -1,0 +1,1 @@
+Line 1: 'show "Total: " plus 5'. I can't do maths with text. '"Total: "' is text, and 'plus' needs numbers. To put text together, use 'joined with', for example: show "Hello, " joined with name.

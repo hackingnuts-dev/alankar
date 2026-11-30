@@ -23,8 +23,16 @@ class ScriptedAI:
 
 def test_the_ai_is_taught_every_sentence_in_the_pattern_table():
     prompt = system_prompt()
-    for form in ("show {value}", "set {name} to {value}", "{name} is {value}"):
+    for form in ("show {value}", "set {name} to {value}", "{name} is {value}",
+                 "ask for {names}", "ask {value} and call it {name}", "add {value} to {name}"):
         assert form in prompt
+
+
+def test_the_ai_is_taught_maths_and_to_ask_instead_of_inventing_values():
+    prompt = system_prompt()
+    for maths in ("a plus b", "a divided by b", "the remainder of a divided by b", "a joined with b"):
+        assert maths in prompt
+    assert "NEVER make up example values" in prompt
 
 
 def test_a_clean_program_is_accepted_first_time():
@@ -74,6 +82,30 @@ def test_cli_saves_without_overwriting(tmp_path: Path, monkeypatch):
     assert cli.main(["write", "say hello", "-o", "say_hello.alk"]) == 1
     assert cli.main(["write", "say hello", "-o", "say_hello.alk", "--force"]) == 0
     assert (tmp_path / "say_hello.alk").read_text(encoding="utf-8") == 'show "Hello"\n'
+
+
+def test_cli_prints_how_to_run_the_program(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("alankar.ai.writer.chat", lambda messages, model: '```\nshow "Hi"\n```')
+    monkeypatch.setattr("alankar.tools.cli.shutil.which", lambda name: "alankar" if name == "alankar" else None)
+    assert cli.main(["write", "say hi", "-o", "my program.alk"]) == 0
+    assert 'To run it:  alankar run "my program.alk"' in capsys.readouterr().err
+
+
+def test_cli_run_option_runs_the_program(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("alankar.ai.writer.chat", lambda messages, model: '```\nshow 6 times 7\n```')
+    ran = []
+    monkeypatch.setattr("alankar.tools.cli._run", lambda source, program: ran.append((source, program)) or 0)
+    assert cli.main(["write", "show the answer", "--run"]) == 0
+    assert ran == [("show 6 times 7\n", Path("show_answer.alk"))]
+
+
+def test_cli_does_not_run_a_program_with_mistakes(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("alankar.ai.writer.chat", lambda messages, model: "shw 1")
+    monkeypatch.setattr("alankar.tools.cli._run", lambda *a: pytest.fail("should not run"))
+    assert cli.main(["write", "x", "--run", "--attempts", "1"]) == 1
 
 
 def test_missing_key_is_explained(monkeypatch):
