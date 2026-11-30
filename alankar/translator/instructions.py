@@ -252,6 +252,12 @@ class StopIfFailed:
 
 
 @dataclass(frozen=True)
+class Stop:
+    """Stop the program with a message."""
+    message: str
+
+
+@dataclass(frozen=True)
 class LeaveFailed:
     """Leave this taught sentence because something failed (its answer is unused)."""
 
@@ -283,7 +289,7 @@ class Branch:
 Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
-               | ClearFailure | StopIfFailed | LeaveFailed)
+               | ClearFailure | StopIfFailed | LeaveFailed | Stop)
 
 
 @dataclass

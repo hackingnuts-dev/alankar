@@ -163,3 +163,8 @@ fail:
     means: Says that something has gone wrong, with a message. A "try to ...; if that fails:" around it (here, or where the taught sentence was used) handles it; otherwise the program stops and shows the message.
     example: fail with "Not enough money"
     fail with {value}
+
+make:
+    means: Checks that something is true while the program runs. If it isn't, the program stops and says which line. Use it for things that should always be true, to catch mistakes early.
+    example: make sure total is more than 0
+    make sure {value}

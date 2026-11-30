@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
-                           RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, ForEach, If, Item, Length, ListLiteral, Logic,
+                           RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
@@ -176,6 +176,13 @@ class _Translator:
                 self.out.append(ins.ClearFailure())
                 self.steps(body)
                 self.out.append(ins.Label(done))
+            case MakeSure(condition=condition, line=line):
+                fine, wrong = self.label(), self.label()
+                self.out.append(ins.Branch(self.value(condition), fine, wrong))
+                self.out.append(ins.Label(wrong))
+                self.out.append(ins.Stop(f"Line {line.number}: '{line.text}'. This isn't true, so the program "
+                                         f"stopped here."))
+                self.out.append(ins.Label(fine))
             case FailWith(message=message):
                 self.out.append(ins.Fail(self.as_text(self.text_or_value(message))))
                 self.after_risky()

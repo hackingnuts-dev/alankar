@@ -270,6 +270,13 @@ class FailWith:
 
 
 @dataclass
+class MakeSure:
+    """'make sure total is more than 0': stop the program if it isn't true."""
+    line: SourceLine
+    condition: Expr
+
+
+@dataclass
 class Teach:
     """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
     line: SourceLine
@@ -299,7 +306,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure)
 
 
 @dataclass

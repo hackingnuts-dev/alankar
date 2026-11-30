@@ -97,3 +97,11 @@ def test_a_failure_nothing_handles_stops_with_where_and_why(tmp_path):
     assert result.returncode == 1
     assert result.stdout.decode().replace("\r\n", "\n") == "before\n"
     assert result.stderr.decode().strip() == "Line 5: 'pay 50'. Not enough money"
+
+
+def test_make_sure_stops_the_program_when_it_isnt_true(tmp_path):
+    result = run("total is 0\nshow total\nmake sure total is more than 0\nshow \"after\"\n", tmp_path)
+    assert result.returncode == 1
+    assert result.stdout.decode().replace("\r\n", "\n") == "0\n"
+    assert result.stderr.decode().strip() == (
+        "Line 3: 'make sure total is more than 0'. This isn't true, so the program stopped here.")

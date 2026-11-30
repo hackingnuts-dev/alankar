@@ -19,7 +19,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import Choices, Depending, FailWith, Try, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import Choices, Depending, FailWith, MakeSure, Try, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, read_value
 
 Captured = dict[str, list[Token]]
@@ -391,6 +391,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line)),
     "try": lambda line, captured, patterns: Try(line, match_line(_part_of(line, captured["sentence"]), patterns)),
     "fail": lambda line, captured, patterns: FailWith(line, read_value(captured["value"], line)),
+    "make": lambda line, captured, patterns: MakeSure(line, read_value(captured["value"], line)),
     "choices": lambda line, captured, patterns: Choices(
         line, captured["name"][0].value, read_names(captured["names"], line)),
     "depending": lambda line, captured, patterns: Depending(line, read_value(captured["value"], line)),

@@ -25,7 +25,8 @@ from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, R
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
-                           RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try)
+                           RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
+                           MakeSure)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -301,6 +302,8 @@ class Checker:
                 given_if_it_worked, self.given = self.given, set(before)
                 self.check_steps(body)
                 self.given = before | (given_if_it_worked & self.given)
+            case MakeSure(condition=condition):
+                self.condition(condition, "make sure")
             case FailWith(message=message):
                 self.kind_of(message, may_be_nothing=True)
             case When(line=line):
