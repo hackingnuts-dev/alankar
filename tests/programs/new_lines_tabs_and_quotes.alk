@@ -1,0 +1,5 @@
+show "first line" joined with a new line joined with "second line"
+show "a" joined with a tab joined with "b"
+show "She said " joined with a quote mark joined with "hi" joined with a quote mark
+report is "Name: Asha" joined with a new line joined with "Age: 20"
+show the length of split report by lines

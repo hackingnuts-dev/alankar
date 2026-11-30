@@ -122,6 +122,8 @@ OPERATORS = (
     OperatorHelp("x rounded", "The nearest whole number (halves go away from zero). Also 'rounded up', 'rounded "
                  "down', and 'rounded to 2 decimal places' (a number; 'with 2 decimal places' gives text).",
                  "show 2.5 rounded"),
+    OperatorHelp("a new line", "Text that starts a new line. Also 'a tab', and 'a quote mark' (a \" inside text).",
+                 'show "first line" joined with a new line joined with "second line"'),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -481,6 +483,11 @@ class _Parser:
             case TokenKind.WORD if token.value == "an" and self.at("empty", "set"):
                 self.i += 2
                 return SetLiteral(self.line, [], span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and (self.at("new", "line") or self.at("tab")
+                                                          or self.at("quote", "mark")):
+                special = {"new": "\n", "tab": "\t", "quote": '"'}[self.word()]
+                self.i += 1 if self.at("tab") else 2
+                return TextLiteral(self.line, special, span=self.span(start))
             case TokenKind.WORD if token.value == "a" and self.at("table", "of"):
                 self.i += 2
                 entries = []
