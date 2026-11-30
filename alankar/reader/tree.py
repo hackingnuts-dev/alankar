@@ -92,6 +92,13 @@ class FieldRef(Expr):
 
 
 @dataclass
+class ChoiceLiteral(Expr):
+    """'red', where 'light is one of red, amber, green'."""
+    choice: str
+    option: str
+
+
+@dataclass
 class Call(Expr):
     """Using a taught sentence: 'double 21' (argument 21), or 'say hello' (no argument)."""
     name: str
@@ -223,6 +230,31 @@ class ForEach:
 
 
 @dataclass
+class Choices:
+    """'light is one of red, amber, green': a new kind with these choices."""
+    line: SourceLine
+    name: str
+    options: list[tuple[str, tuple[int, int]]]
+
+
+@dataclass
+class Depending:
+    """'depending on day:' followed by 'when it is ...:' cases and maybe 'otherwise:'."""
+    line: SourceLine
+    subject: Expr
+    body: list = field(default_factory=list)  # When sentences, the last may be an otherwise (values None)
+
+
+@dataclass
+class When:
+    """'when it is 3:', 'when it is 6 or 7:', 'when it is from 90 to 100:'; values None means 'otherwise:'."""
+    line: SourceLine
+    values: list[Expr] | None
+    ranges: list[tuple[Expr, Expr]] = field(default_factory=list)
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class Teach:
     """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
     line: SourceLine
@@ -252,7 +284,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence)
+            | CallSentence | Choices | Depending | When)
 
 
 @dataclass

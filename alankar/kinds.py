@@ -56,7 +56,21 @@ class RecordKind:
         return self.type_name
 
 
-AnyKind = Kind | ListKind | RecordKind
+@dataclass(frozen=True)
+class ChoiceKind:
+    """One of a fixed set of choices: 'light is one of red, amber, green' makes the kind 'light'."""
+    name: str
+    options: tuple[str, ...]
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+    def __str__(self) -> str:
+        return self.name
+
+
+AnyKind = Kind | ListKind | RecordKind | ChoiceKind
 
 WHOLE_MIN = -(2**63)
 WHOLE_MAX = 2**63 - 1

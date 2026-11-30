@@ -1,0 +1,15 @@
+light is one of red, amber, green
+colour is amber
+show colour
+show "Light: " joined with colour
+show colour is amber
+change colour to green
+depending on colour:
+    when it is red:
+        action is "stop"
+    when it is amber:
+        action is "wait"
+    when it is green:
+        action is "go"
+note: every choice is handled, so action is certain to have a value here
+show action

@@ -3,19 +3,43 @@
     "lineComment": "note:"
   },
   "brackets": [
-    ["(", ")"]
+    [
+      "(",
+      ")"
+    ]
   ],
   "autoClosingPairs": [
-    { "open": "(", "close": ")" },
-    { "open": "\"", "close": "\"", "notIn": ["string"] },
-    { "open": "“", "close": "”", "notIn": ["string"] }
+    {
+      "open": "(",
+      "close": ")"
+    },
+    {
+      "open": "\"",
+      "close": "\"",
+      "notIn": [
+        "string"
+      ]
+    },
+    {
+      "open": "“",
+      "close": "”",
+      "notIn": [
+        "string"
+      ]
+    }
   ],
   "surroundingPairs": [
-    ["(", ")"],
-    ["\"", "\""]
+    [
+      "(",
+      ")"
+    ],
+    [
+      "\"",
+      "\""
+    ]
   ],
   "indentationRules": {
     "increaseIndentPattern": "^(?!\\s*[Nn][Oo][Tt][Ee]:).*:\\s*$",
-    "decreaseIndentPattern": "^\\s*[Oo][Tt][Hh][Ee][Rr][Ww][Ii][Ss][Ee]\\b.*:\\s*$"
+    "decreaseIndentPattern": "^\\s*([Oo][Tt][Hh][Ee][Rr][Ww][Ii][Ss][Ee]|[Ww][Hh][Ee][Nn])\\b.*:\\s*$"
   }
 }

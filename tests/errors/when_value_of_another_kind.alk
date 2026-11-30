@@ -1,0 +1,4 @@
+x is 1
+depending on x:
+    when it is "one":
+        show 1

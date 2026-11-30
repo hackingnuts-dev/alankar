@@ -1,0 +1,6 @@
+x is 1
+depending on x:
+    otherwise:
+        show "other"
+    when it is 1:
+        show "one"

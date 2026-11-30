@@ -10,7 +10,7 @@ from __future__ import annotations
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import AnyKind, Kind, ListKind, RecordKind
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
@@ -25,7 +25,9 @@ _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.D
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
 def machine_type(kind: AnyKind) -> ir.Type:
-    return PTR if isinstance(kind, (ListKind, RecordKind)) or kind is Kind.NOTHING else _MACHINE_TYPE[kind]
+    if isinstance(kind, (ListKind, RecordKind, ChoiceKind)) or kind is Kind.NOTHING:
+        return PTR  # a choice is kept as its own word, like text
+    return _MACHINE_TYPE[kind]
 
 
 _TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text"}
@@ -57,7 +59,7 @@ class _FunctionBuilder:
 
     def value(self, operand: Operand) -> ir.Value:
         match operand:
-            case Constant(kind=Kind.TEXT, value=text):
+            case Constant(kind=Kind.TEXT, value=text) | Constant(kind=ChoiceKind(), value=text):
                 return self.rt.text(text)
             case Constant(kind=kind, value=number):
                 return ir.Constant(machine_type(kind), int(number) if kind is Kind.YES_NO else number)
@@ -98,7 +100,7 @@ class _FunctionBuilder:
 
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
-        if isinstance(kind, (ListKind, RecordKind)):
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind)) or kind is Kind.TEXT:
             return self.b.ptrtoint(value, I64)
         match kind:
             case Kind.DECIMAL:
@@ -110,7 +112,7 @@ class _FunctionBuilder:
         return value
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
-        if isinstance(kind, (ListKind, RecordKind)):
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind)) or kind is Kind.TEXT:
             return self.b.inttoptr(bits, PTR)
         match kind:
             case Kind.DECIMAL:
@@ -150,7 +152,7 @@ class _FunctionBuilder:
         match left_operand.kind:
             case Kind.DECIMAL:
                 return self.b.fcmp_ordered(_COMPARE[op], left, right)
-            case Kind.TEXT:
+            case Kind.TEXT | ChoiceKind():
                 strcmp = self.rt.outside_function("strcmp", I32, [PTR, PTR])
                 order = self.b.call(strcmp, [left, right])
                 return self.b.icmp_signed(_COMPARE[op], order, ir.Constant(I32, 0))
@@ -173,6 +175,8 @@ class _FunctionBuilder:
         match instruction:
             case StoreName(name=name, operand=operand):
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
+            case ShowValue(operand=operand) if isinstance(operand.kind, ChoiceKind):
+                self.call("alk_show_text", self.value(operand))
             case ShowValue(operand=operand) if isinstance(operand.kind, ListKind):
                 self.call("alk_show_text", self.call(list_text_helper(operand.kind), self.value(operand)))
             case ShowValue(operand=operand):

@@ -1,0 +1,1 @@
+Line 3: 'when it is "one":'. I can't compare a whole number with text. 'x' is a whole number and '"one"' is text. Compare values of the same kind: numbers with numbers, text with text.

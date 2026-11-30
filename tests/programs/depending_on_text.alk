@@ -1,0 +1,7 @@
+name is "Ravi"
+depending on name:
+    when it is "Asha":
+        show "hello Asha"
+    when it is "Ravi" or "Dev":
+        show "hello friend"
+show "done"

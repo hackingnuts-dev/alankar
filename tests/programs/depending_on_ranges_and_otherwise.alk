@@ -1,0 +1,8 @@
+for each marks in a list of 95, 80, 40, 75:
+    depending on marks:
+        when it is from 90 to 100:
+            show "A"
+        when it is from 75 to 89:
+            show "B"
+        otherwise:
+            show "C"

@@ -37,6 +37,11 @@ show:
     display {value}
     say {value}
 
+choices:
+    means: Makes a new kind of value that is always one of the choices listed. The choices are then used as values, and 'depending on' checks that every choice is handled.
+    example: light is one of red, amber, green
+    {name} is one of {names}
+
 set:
     means: Gives a name a value, to remember and use later. A name keeps one kind of value (text or number) for its whole life.
     example: total is 5
@@ -136,3 +141,15 @@ give:
     means: Inside a taught sentence: finishes it and hands back an answer to wherever the sentence was used.
     example: give back number times 2
     give back {value}
+
+depending:
+    means: Chooses steps by comparing one value with several cases, each written as "when it is ...:" below it. An "otherwise:" at the end handles every other value. For choices and yes/no, every case must be handled.
+    example: depending on day:
+    depending on {value}:
+
+when:
+    means: Inside "depending on": the steps for when the value is this one ("when it is 3:"), any of several ("when it is 6 or 7:"), or within a range ("when it is from 90 to 100:").
+    example: when it is 3:
+    example: when it is from 90 to 100:
+    when it is from {value} to {value}:
+    when it is {value}:

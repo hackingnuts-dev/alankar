@@ -19,8 +19,8 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import FieldRef, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
-from .values import TAUGHT, read_value
+from .tree import Choices, Depending, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .values import CHOICES, TAUGHT, read_value
 
 Captured = dict[str, list[Token]]
 
@@ -58,6 +58,7 @@ def read_program(
         for words, (name, takes_input, line_number) in taught.items())
     items: list[tuple[SourceLine, Sentence | None]] = []
     reading = TAUGHT.set({words: (name, takes_input) for words, (name, takes_input, _) in taught.items()})
+    choosing = CHOICES.set(_declared_choices(lines, patterns, found))
     try:
         for line in lines:
             try:
@@ -70,6 +71,7 @@ def read_program(
                 items.append((line, None))  # keep its place, so the lines moved in below it are still grouped
     finally:
         TAUGHT.reset(reading)
+        CHOICES.reset(choosing)
     sentences, _ = _group(items, 0, 0, found)
     found.sort(key=lambda p: (p.line or 0, (p.span or (0, 0))[0]))
     if problems is None:
@@ -94,11 +96,34 @@ def _taught_sentences(lines, patterns) -> dict[tuple[str, ...], tuple[str, bool,
     return taught
 
 
+def _declared_choices(lines, patterns, problems) -> dict[str, str]:
+    """Every 'light is one of red, amber, green', read first: each choice word -> its kind."""
+    options: dict[str, str] = {}
+    for line in lines:
+        words = [t.value if t.kind is TokenKind.WORD else None for t in line.tokens[:4]]
+        if len(words) < 4 or words[1:4] != ["is", "one", "of"]:
+            continue
+        found = find_match(line, patterns)
+        if not found or found[0].sentence != "choices":
+            continue
+        for token in found[1]["names"]:
+            if token.kind is TokenKind.WORD and token.value != "and":
+                if token.value in options and options[token.value] != words[0]:
+                    problems.append(AlankarError(
+                        f"'{token.value}' is already a choice of '{options[token.value]}'.", at=line,
+                        why="Each choice word belongs to one kind, so it is always clear what it means.",
+                        fix="Use a different word for this choice.", span=token.span))
+                    continue
+                options[token.value] = words[0]
+    return options
+
+
 def opens_block(line: SourceLine) -> bool:
     return bool(line.tokens) and line.tokens[-1].kind is TokenKind.COLON
 
 
-def _group(items, start: int, indent: int, problems: list[AlankarError]) -> tuple[list[Sentence], int]:
+def _group(items, start: int, indent: int, problems: list[AlankarError],
+           in_depending: bool = False) -> tuple[list[Sentence], int]:
     """The sentences from items[start:] that are moved in by exactly `indent`, with their own steps
     gathered into them. Stops at the first line that is moved in less."""
     out: list[Sentence] = []
@@ -114,7 +139,7 @@ def _group(items, start: int, indent: int, problems: list[AlankarError]) -> tupl
         i += 1
         if opens_block(line):
             if i < len(items) and items[i][0].indent > indent:
-                body, i = _group(items, i, items[i][0].indent, problems)
+                body, i = _group(items, i, items[i][0].indent, problems, isinstance(sentence, Depending))
             else:
                 body = []
                 if sentence is not None:
@@ -129,14 +154,24 @@ def _group(items, start: int, indent: int, problems: list[AlankarError]) -> tupl
         if sentence is None:
             continue
         if isinstance(sentence, Otherwise):
-            _attach_otherwise(sentence, out, problems)
+            _attach_otherwise(sentence, out, problems, in_depending)
         else:
             out.append(sentence)
     return out, i
 
 
-def _attach_otherwise(otherwise: Otherwise, out: list[Sentence], problems: list[AlankarError]) -> None:
+def _attach_otherwise(otherwise: Otherwise, out: list[Sentence], problems: list[AlankarError],
+                      in_depending: bool = False) -> None:
     """Put 'otherwise' (or 'otherwise if') on the end of the if just above it."""
+    if in_depending:  # 'otherwise:' as the last case of 'depending on'
+        if otherwise.condition is not None:
+            problems.append(AlankarError(
+                "'otherwise if' can't be used inside 'depending on'.", at=otherwise.line,
+                why="Each case of 'depending on' is a 'when it is ...:' line.",
+                fix="Write another 'when it is ...:' case instead."))
+        else:
+            out.append(When(otherwise.line, None, body=otherwise.body))
+        return
     target = out[-1] if out and isinstance(out[-1], If) else None
     while target is not None and target.otherwise is not None:
         nested = target.otherwise
@@ -303,6 +338,16 @@ def _build_otherwise(line: SourceLine, captured: Captured, patterns) -> Otherwis
     return Otherwise(line, read_value(captured["value"], line) if "value" in captured else None)
 
 
+def _build_when(line: SourceLine, captured: Captured, patterns) -> When:
+    if "value2" in captured:  # when it is from 90 to 100
+        return When(line, [], ranges=[(read_value(captured["value"], line), read_value(captured["value2"], line))])
+    values, value = [], read_value(captured["value"], line)
+    while isinstance(value, Logic) and value.op == "or":  # when it is 6 or 7
+        values.insert(0, value.right)
+        value = value.left
+    return When(line, [value] + values)
+
+
 def read_names(tokens: list[Token], line: SourceLine) -> list[tuple[str, tuple[int, int]]]:
     """'a', 'a and b', 'a, b and c' -> the names, each with where it is written."""
     names, expect_name = [], True
@@ -344,6 +389,10 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "append": _build_append,
     "for": lambda line, captured, patterns: ForEach(
         line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line)),
+    "choices": lambda line, captured, patterns: Choices(
+        line, captured["name"][0].value, read_names(captured["names"], line)),
+    "depending": lambda line, captured, patterns: Depending(line, read_value(captured["value"], line)),
+    "when": _build_when,
     "teach": lambda line, captured, patterns: Teach(
         line, " ".join(t.value for t in captured["words"]),
         captured["name"][0].value if "name" in captured else None,

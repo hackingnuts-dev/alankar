@@ -21,11 +21,11 @@ import difflib
 from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
-from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, Kind, ListKind, RecordKind
+from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
-                           RecordLiteral)
+                           RecordLiteral, ChoiceLiteral, Choices, Depending, When)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -80,6 +80,7 @@ class Checker:
             self.something, self._guessed = set(), set()
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             self.record_types = {}
+            self.choices: dict[str, ChoiceKind] = {}
             found = self._found = []
             try:
                 self._find_taught(program.sentences)
@@ -283,6 +284,17 @@ class Checker:
                 pass
             case Teach():
                 pass  # its steps are checked where it is used
+            case Choices(name=name, options=options, line=line):
+                if name in self.choices or name in self.names:
+                    raise AlankarError(f"'{name}' already has a meaning.", at=line,
+                                       why="A kind of choice needs a name of its own.", fix="Use another name.")
+                self.choices[name] = ChoiceKind(name, tuple(option for option, _ in options))
+            case Depending():
+                self._depending(sentence)
+            case When(line=line):
+                raise AlankarError("'when it is' is only used inside 'depending on'.", at=line,
+                                   why="It gives the steps for one case of the value 'depending on' looks at.",
+                                   fix="Put it below a 'depending on ...:' line, moved in.")
             case GiveBack(value=value, line=line):
                 if self._current is None:
                     raise AlankarError(
@@ -472,6 +484,12 @@ class Checker:
                 expr.kind = self._number(operand, "minus")
             case YesNoLiteral():
                 expr.kind = Kind.YES_NO
+            case ChoiceLiteral(choice=choice, option=option):
+                if choice not in self.choices:
+                    raise AlankarError(f"'{option}' is used before '{choice} is one of ...' says what it is.",
+                                       at=expr.line, fix=f"Move the '{choice} is one of ...' line above this one.",
+                                       span=expr.span)
+                expr.kind = self.choices[choice]
             case RecordLiteral():
                 expr.kind = self._record(expr)
             case FieldRef(record=record, field=field):
@@ -589,6 +607,68 @@ class Checker:
             span=expr.span, fixes=fixes,
         )
 
+    def _depending(self, sentence: Depending) -> None:
+        subject = sentence.subject
+        kind = self.kind_of(subject)
+        written = sentence.line.text_at(subject.span)
+        covered: set = set()
+        has_otherwise = False
+        before = set(self.given)
+        after: set | None = None
+        for index, case in enumerate(sentence.body):
+            if not isinstance(case, When):
+                self._found.append(AlankarError(
+                    "Only 'when it is ...:' cases and 'otherwise:' go inside 'depending on'.", at=case.line,
+                    why="Each case gives the steps for some values.",
+                    fix="Put these steps inside a 'when it is ...:' case."))
+                continue
+            if case.values is None:
+                if index != len(sentence.body) - 1:
+                    self._found.append(AlankarError(
+                        "'otherwise:' must be the last case.", at=case.line,
+                        why="It handles every value the cases above it don't, so cases after it could never run.",
+                        fix="Move it to the end."))
+                has_otherwise = True
+            else:
+                try:
+                    for value in case.values:
+                        self._case_matches(case, subject, kind, value, "is")
+                        if isinstance(value, (ChoiceLiteral, YesNoLiteral)):
+                            covered.add(value.option if isinstance(value, ChoiceLiteral) else value.value)
+                    for low, high in case.ranges:
+                        if kind not in NUMBERS and kind is not Kind.TEXT:
+                            raise AlankarError(
+                                f"'{written}' is {a(kind)}, which has no 'from ... to ...'.", at=case.line,
+                                why="Ranges only work for numbers (and text, in alphabetical order).",
+                                fix="List the values instead: 'when it is a or b:'.")
+                        self._case_matches(case, subject, kind, low, "at least")
+                        self._case_matches(case, subject, kind, high, "at most")
+                except AlankarError as mistake:
+                    self._found.append(mistake)
+            self.given = set(before)
+            self.check_steps(case.body)
+            after = self.given if after is None else after & self.given
+        if isinstance(kind, ChoiceKind):
+            missing = [o for o in kind.options if o not in covered]
+        elif kind is Kind.YES_NO:
+            missing = [w for v, w in ((True, "yes"), (False, "no")) if v not in covered]
+        else:
+            missing = None  # numbers and text can't all be listed: cases that don't match do nothing
+        complete = has_otherwise or missing == []
+        self.given = before | (after or set()) if complete and after is not None else before
+        if missing and not has_otherwise:
+            listed = " or ".join(missing) if len(missing) <= 2 else ", ".join(missing[:-1]) + " or " + missing[-1]
+            cases = [f"'when it is {m}:'" for m in missing]
+            add = " and ".join(cases) if len(cases) <= 2 else ", ".join(cases[:-1]) + " and " + cases[-1]
+            raise AlankarError(
+                f"These steps don't say what to do when {written} is {listed}.", at=sentence.line,
+                fix=f"Add {add}, or an 'otherwise:'.",
+            )
+
+    def _case_matches(self, sentence, subject: Expr, kind, value: Expr, op: str) -> None:
+        """A case's value must be comparable with the value 'depending on' looks at."""
+        self._compare(Compare(sentence.line, op, subject, value, f"is {op}", span=value.span))
+
     def _record(self, expr: RecordLiteral) -> RecordKind:
         """The kind of a new record; every record of one type (every person) has the same fields."""
         values: dict[str, AnyKind] = {}
@@ -701,6 +781,14 @@ class Checker:
             return
         if left is right is Kind.YES_NO and expr.op in ("is", "is not"):
             return
+        if isinstance(left, ChoiceKind) and left == right and expr.op in ("is", "is not"):
+            return
+        if isinstance(left, ChoiceKind) and left == right:
+            raise AlankarError(
+                f"I can't tell whether one {left} '{expr.word}' another.", at=expr.line,
+                why=f"Choices have no order, so they are only compared with 'is' and 'is not'.",
+                fix="Use 'is' or 'is not'.", span=expr.span,
+            )
         if left is right is Kind.YES_NO:
             raise AlankarError(
                 f"I can't tell whether one yes-or-no value '{expr.word}' another.", at=expr.line,
@@ -719,8 +807,8 @@ class Checker:
                 break
         raise AlankarError(
             f"I can't compare {a(left)} with {a(right)}.", at=expr.line,
-            why=f"'{expr.line.text_at(expr.left.span)}' is {a(left)} and "
-                f"'{expr.line.text_at(expr.right.span)}' is {a(right)}.",
+            why=f"'{expr.left.line.text_at(expr.left.span)}' is {a(left)} and "
+                f"'{expr.right.line.text_at(expr.right.span)}' is {a(right)}.",
             fix=fix, span=expr.span, fixes=fixes,
         )
 
@@ -804,6 +892,8 @@ def a(kind: Kind) -> str:
     """'a whole number', 'a decimal number', 'a yes or no value', 'an address', but just 'text'."""
     if isinstance(kind, RecordKind):
         return ("an " if kind.type_name[:1] in "aeiou" else "a ") + kind.type_name
+    if isinstance(kind, ChoiceKind):
+        return ("an " if kind.name[:1] in "aeiou" else "a ") + kind.name
     return {Kind.TEXT: "text", Kind.YES_NO: "a yes-or-no value"}.get(kind, f"a {kind}")
 
 

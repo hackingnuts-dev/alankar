@@ -1,0 +1,4 @@
+done is yes
+depending on done:
+    when it is yes:
+        show 1

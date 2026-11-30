@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, Compare, Expr, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Compare, Expr, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -97,6 +97,10 @@ def operator_help(word: str) -> OperatorHelp | None:
 
 # The sentences this program teaches, while it is being read: their words -> (name, takes an input).
 TAUGHT: contextvars.ContextVar[dict[tuple[str, ...], tuple[str, bool]]] = contextvars.ContextVar("taught", default={})
+
+
+# The choices this program declares, while it is being read: option -> the choice it belongs to.
+CHOICES: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("choices", default={})
 
 
 class _Stuck(Exception):
@@ -310,6 +314,8 @@ class _Parser:
                 return NameRef(self.line, name.value, span=self.span(start))
             case TokenKind.WORD if token.value == "nothing":
                 return NothingLiteral(self.line, span=token.span)
+            case TokenKind.WORD if token.value in CHOICES.get():
+                return ChoiceLiteral(self.line, CHOICES.get()[token.value], token.value, span=token.span)
             case TokenKind.WORD if token.value in YES_NO_WORDS:
                 return YesNoLiteral(self.line, YES_NO_WORDS[token.value], span=token.span)
             case TokenKind.WORD:

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from ..kinds import AnyKind, Kind, ListKind, RecordKind
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
-                           RecordLiteral, Teach, ForEach, If, Item, Length, ListLiteral, Logic,
+                           RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
@@ -162,8 +162,34 @@ class _Translator:
                 self.out.append(ins.StoreName(position, added))
                 self.out.append(ins.Jump(top))
                 self.out.append(ins.Label(end))
-            case Teach():
-                pass  # becomes a function of its own (see translate)
+            case Teach() | Choices():
+                pass  # a taught sentence becomes a function of its own (see translate); choices need no code
+            case Depending(subject=subject, body=cases):
+                looked_at = self.hidden_name("subject")
+                value = self.value(subject)
+                self.out.append(ins.StoreName(looked_at, value))
+                subject_value = NamedValue(looked_at, value.kind)
+                end = self.label()
+                for case in cases:
+                    run, next_case = self.label(), self.label()
+                    if case.values is None:
+                        self.out.append(ins.Jump(run))
+                    for option in case.values or []:
+                        try_next = self.label()
+                        self.out.append(ins.Branch(self.compared("is", subject_value, option), run, try_next))
+                        self.out.append(ins.Label(try_next))
+                    for low, high in case.ranges:
+                        high_check, try_next = self.label(), self.label()
+                        self.out.append(ins.Branch(self.compared("at least", subject_value, low), high_check, try_next))
+                        self.out.append(ins.Label(high_check))
+                        self.out.append(ins.Branch(self.compared("at most", subject_value, high), run, try_next))
+                        self.out.append(ins.Label(try_next))
+                    self.out.append(ins.Jump(next_case))
+                    self.out.append(ins.Label(run))
+                    self.steps(case.body)
+                    self.out.append(ins.Jump(end))
+                    self.out.append(ins.Label(next_case))
+                self.out.append(ins.Label(end))
             case GiveBack(value=value):
                 self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
             case CallSentence(call=call):
@@ -207,6 +233,8 @@ class _Translator:
                 return target
             case Call():
                 return self.call(expr)
+            case ChoiceLiteral(option=option):
+                return Constant(kind, option)  # a choice is kept as its own word
             case RecordLiteral(fields=fields):
                 given = {name: value for name, value, _ in fields}
                 target = self.temporary(kind)
@@ -315,6 +343,16 @@ class _Translator:
         self.out.append(ins.Call(target, call.name, argument))
         return target
 
+    def compared(self, op: str, subject: Operand, value: Expr) -> Temporary:
+        """subject <op> value, for a case of 'depending on'."""
+        other = self.value(value)
+        left, right = subject, other
+        if Kind.DECIMAL in (left.kind, right.kind):
+            left, right = self.as_kind(left, Kind.DECIMAL), self.as_kind(right, Kind.DECIMAL)
+        target = self.temporary(Kind.YES_NO)
+        self.out.append(ins.Compare(target, op, left, right))
+        return target
+
     def owned(self, operand: Operand) -> Operand:
         """A list or record that belongs to a name or a field is copied before it is stored elsewhere,
         so two names never share one."""
@@ -387,6 +425,8 @@ class _Translator:
     def as_text(self, operand: Operand) -> Operand:
         if operand.kind is Kind.TEXT:
             return operand
+        if isinstance(operand.kind, ChoiceKind):  # a choice is kept as its own word
+            return Constant(Kind.TEXT, operand.value) if isinstance(operand, Constant) else _retyped(operand, Kind.TEXT)
         if isinstance(operand.kind, RecordKind):
             return self.record_text(operand)
         if isinstance(operand, Constant):
@@ -394,6 +434,13 @@ class _Translator:
         target = self.temporary(Kind.TEXT)
         self.out.append(ins.ToText(target, operand))
         return target
+
+
+def _retyped(operand: Operand, kind) -> Operand:
+    """The same value, seen as another kind with the same machine form (a choice is its word, as text)."""
+    if isinstance(operand, NamedValue):
+        return NamedValue(operand.name, kind)
+    return Temporary(operand.number, kind)
 
 
 def line_of(expr: Expr):

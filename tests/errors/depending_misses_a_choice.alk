@@ -1,0 +1,5 @@
+light is one of red, amber, green
+colour is red
+depending on colour:
+    when it is red:
+        show "stop"
