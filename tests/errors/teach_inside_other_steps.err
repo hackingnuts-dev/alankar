@@ -1,0 +1,1 @@
+Line 2: 'to double a number:'. A new sentence is taught at the top of the program, not inside other steps. Then it can be used anywhere in the program. Move it (with its steps) to the left edge, outside the other steps.

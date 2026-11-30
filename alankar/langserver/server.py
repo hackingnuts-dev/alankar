@@ -168,6 +168,19 @@ def completion(ls: LanguageServer, params: lsp.CompletionParams) -> lsp.Completi
                 sort_text=("2" if typing_first_word else "0") + info.name,
             ))
 
+    # Sentences this program teaches, usable as a sentence or inside a value.
+    for name, teach in analyse(doc.source).taught.items():
+        written = teach.line.text.rstrip(":")
+        items.append(lsp.CompletionItem(
+            label=name,
+            label_details=lsp.CompletionItemLabelDetails(description="taught here"),
+            kind=lsp.CompletionItemKind.Function,
+            detail=f"taught on line {teach.line.number}: {written}",
+            insert_text=f"{name} ${{1:{teach.param}}}" if teach.param else name,
+            insert_text_format=lsp.InsertTextFormat.Snippet,
+            sort_text="05" + name,
+        ))
+
     if typing_first_word:
         table = load_table()
         for order, sentence in enumerate(table.sentences):
@@ -226,6 +239,20 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
     if found and (op := operator_help(token.value)):
         text = f"**{op.written}**: {op.meaning}\n\n```alankar\n{op.example}\n```"
         return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)
+
+    # A sentence this program teaches.
+    analysis = analyse(doc.source)
+    for name, teach in analysis.taught.items():
+        words = name.split()
+        starts = [i for i, t in enumerate(line.tokens) if t.kind is TokenKind.WORD and t.value == words[0]]
+        for i in starts:
+            covered = line.tokens[i : i + len(words)]
+            if [t.value for t in covered] == words and token in covered:
+                takes = f", given a {teach.param_kind or 'value'} called '{teach.param}'" if teach.param else ""
+                gives = f" and gives back a {teach.result_kind}" if teach.result_kind is not None else ""
+                text = (f"**{name}**: a sentence taught on line {teach.line.number}{takes}{gives}.\n\n"
+                        f"```alankar\n{teach.line.text}\n```")
+                return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)
 
     # A name.
     info = analyse(doc.source).names.get(token.value)

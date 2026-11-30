@@ -1,0 +1,7 @@
+to grow a group:
+    add 99 to the end of group
+    give back the length of group
+
+scores is a list of 1, 2
+show grow scores
+show scores

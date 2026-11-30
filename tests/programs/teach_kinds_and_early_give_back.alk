@@ -1,0 +1,18 @@
+to describe a number:
+    if number is less than 0:
+        give back "negative"
+    give back "not negative"
+
+to half a number:
+    give back number divided by 2
+
+to total up a group:
+    sum is 0
+    for each score in group:
+        add score to sum
+    give back sum
+
+show describe minus 5
+show half 5
+show total up a list of 70, 85, 90
+show "Twice: " joined with half 8 times 4

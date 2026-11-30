@@ -17,6 +17,7 @@
 #   * {value}  captures a value: quoted text, a number, or a name
 #   * {name}   captures a single name
 #   * {names}  captures one or more names, separated by "and" or commas
+#   * {words}  captures one or more plain words (the name of a taught sentence)
 #   * {sentence} captures a whole sentence, e.g. the 'show total' in 'if total is more than 100, show total'
 #   * a colon at the end means the line starts a group of steps, written below it and moved in
 #   A slot used twice in one form is told apart by order ({value}, then {value2}).
@@ -120,3 +121,16 @@ for:
     means: Does the steps moved in below it once for every item of a list, in order, with the item under the name given.
     example: for each score in scores:
     for each {name} in {value}:
+
+teach:
+    means: Teaches Alankar a new sentence. The steps moved in below it say what the sentence does; the word after "a" names the value it is given. Use it anywhere by writing its words, for example "show double 21".
+    example: to double a number:
+    example: to greet a person:
+    to {words} a {name}:
+    to {words} an {name}:
+    to {words}:
+
+give:
+    means: Inside a taught sentence: finishes it and hands back an answer to wherever the sentence was used.
+    example: give back number times 2
+    give back {value}

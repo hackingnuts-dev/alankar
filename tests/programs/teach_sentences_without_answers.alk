@@ -1,0 +1,10 @@
+note: a taught sentence can be used on its own line, and can take no value at all
+to greet a person:
+    show "Hello, " joined with person
+
+to cheer:
+    show "hooray"
+
+greet "Ravi"
+greet "Asha"
+cheer

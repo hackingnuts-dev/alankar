@@ -367,11 +367,21 @@ def _text_length(rt: Runtime, fn: ir.Function) -> None:
 
 # --- Maths -----------------------------------------------------------------------
 
-@_helper("alk_power_whole", I64, I64, I64)
+def _times_checked(rt: Runtime, b: ir.IRBuilder, a: ir.Value, c: ir.Value) -> tuple[ir.Value, ir.Value]:
+    """a times c, and whether the answer was too big for a whole number."""
+    pair = ir.LiteralStructType([I64, ir.IntType(1)])
+    multiply = rt.outside_function("llvm.smul.with.overflow.i64", pair, [I64, I64])
+    both = b.call(multiply, [a, c])
+    return b.extract_value(both, 0), b.extract_value(both, 1)
+
+
+@_helper("alk_power_whole", I64, I64, I64, PTR)
 def _power_whole(rt: Runtime, fn: ir.Function) -> None:
-    """base to the power of exponent (0 or more), by repeated squaring: 2^10 takes 4 steps, not 10."""
-    entry, loop, odd, next_step, done = (fn.append_basic_block(n) for n in ("entry", "loop", "odd", "next", "done"))
-    base, exponent = fn.args
+    """base to the power of exponent (0 or more), by repeated squaring: 2^10 takes 4 steps, not 10.
+    If the answer is too big for a whole number, stop with the message instead of giving a wrong one."""
+    entry, loop, odd, next_step, done, too_big = (fn.append_basic_block(n) for n in
+                                                  ("entry", "loop", "odd", "next", "done", "too_big"))
+    base, exponent, message = fn.args
     b = ir.IRBuilder(entry)
     b.branch(loop)
 
@@ -386,17 +396,27 @@ def _power_whole(rt: Runtime, fn: ir.Function) -> None:
 
     b.position_at_end(odd)  # if the lowest bit is set, multiply this square in
     is_odd = b.icmp_signed("!=", b.and_(left, ir.Constant(I64, 1)), ir.Constant(I64, 0))
-    with_square = b.select(is_odd, b.mul(result, square), result)
-    b.branch(next_step)
+    multiplied, multiply_too_big = _times_checked(rt, b, result, square)
+    with_square = b.select(is_odd, multiplied, result)
+    rest = b.ashr(left, ir.Constant(I64, 1))
+    squared, square_too_big = _times_checked(rt, b, square, square)
+    # The next square only matters if there are bits left to use it.
+    overflow = b.or_(b.and_(is_odd, multiply_too_big),
+                     b.and_(b.icmp_signed("!=", rest, ir.Constant(I64, 0)), square_too_big))
+    b.cbranch(overflow, too_big, next_step)
 
     b.position_at_end(next_step)
     result.add_incoming(with_square, next_step)
-    square.add_incoming(b.mul(square, square), next_step)
-    left.add_incoming(b.ashr(left, ir.Constant(I64, 1)), next_step)
+    square.add_incoming(squared, next_step)
+    left.add_incoming(rest, next_step)
     b.branch(loop)
 
     b.position_at_end(done)
     b.ret(result)
+
+    b.position_at_end(too_big)
+    b.call(rt.helper("alk_stop"), [message])
+    b.unreachable()
 
 
 # --- Ask ------------------------------------------------------------------------

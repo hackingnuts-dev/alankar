@@ -77,6 +77,13 @@ class Item(Expr):
 
 
 @dataclass
+class Call(Expr):
+    """Using a taught sentence: 'double 21' (argument 21), or 'say hello' (no argument)."""
+    name: str
+    argument: Expr | None
+
+
+@dataclass
 class NothingLiteral(Expr):
     """nothing: no value at all."""
 
@@ -198,7 +205,37 @@ class ForEach:
     item_kind: Kind | None = field(default=None, kw_only=True)  # from the Checker
 
 
-Sentence = Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach
+@dataclass
+class Teach:
+    """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
+    line: SourceLine
+    name: str                       # the sentence's words, e.g. "double" or "say hello to"
+    param: str | None               # the name its input goes by inside, or None if it takes none
+    param_span: tuple[int, int] | None
+    body: list = field(default_factory=list)
+    # Filled in by the Checker:
+    param_kind: AnyKind | None = field(default=None, kw_only=True)
+    result_kind: AnyKind | None = field(default=None, kw_only=True)  # None: it gives nothing back
+    maybe_nothing: set[str] = field(default_factory=set, kw_only=True)
+    called: bool = field(default=False, kw_only=True)
+
+
+@dataclass
+class GiveBack:
+    """'give back number times 2': leave the taught sentence, handing back an answer."""
+    line: SourceLine
+    value: Expr
+
+
+@dataclass
+class CallSentence:
+    """A taught sentence used on its own line: 'greet "Ravi"'."""
+    line: SourceLine
+    call: Call
+
+
+Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
+            | CallSentence)
 
 
 @dataclass

@@ -11,7 +11,7 @@ from llvmlite import binding as llvm
 from llvmlite import ir
 
 from ..kinds import AnyKind, Kind, ListKind
-from ..runtime import F64, I32, I64, PTR, Runtime
+from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
                                       ShowValue, StoreName, Temporary, ToDecimal, ToText)
@@ -35,10 +35,13 @@ _WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "sre
 _DECIMAL_MATHS = {"plus": "fadd", "minus": "fsub", "times": "fmul", "divide": "fdiv", "remainder": "frem"}
 
 
-class _MainBuilder:
-    def __init__(self, module: ir.Module):
-        self.rt = Runtime(module)
-        self.main = ir.Function(module, ir.FunctionType(I32, []), name="main")
+class _FunctionBuilder:
+    """Writes the machine code of one function: main, or a taught sentence."""
+
+    def __init__(self, rt: Runtime, function: ir.Function, functions: dict[str, ir.Function]):
+        self.rt = rt
+        self.main = function
+        self.functions = functions  # every taught sentence, so any can be used from anywhere
         self.b = ir.IRBuilder(self.main.append_basic_block("start"))
         self.slots: dict[str, ir.AllocaInstr] = {}  # one memory slot per name
         self.temporaries: dict[int, ir.Value] = {}  # answers worked out by earlier steps
@@ -76,7 +79,7 @@ class _MainBuilder:
                 return self.b.call(self.rt.outside_function("pow", F64, [F64, F64]), [left, right])
             if not (isinstance(step.right, Constant) and step.right.value >= 0):
                 self.stop_unless(self.b.icmp_signed(">=", right, ir.Constant(I64, 0)), step.stop_message)
-            return self.call("alk_power_whole", left, right)
+            return self.call("alk_power_whole", left, right, self.rt.text(step.too_big_message))
         if step.stop_message and not (isinstance(step.right, Constant) and step.right.value != 0):
             self.stop_if_zero(right, step.target.kind, step.stop_message)
         table = _DECIMAL_MATHS if step.target.kind is Kind.DECIMAL else _WHOLE_MATHS
@@ -189,6 +192,13 @@ class _MainBuilder:
             case ins.ListItem(target=target, items=items, position=position, stop_message=message):
                 bits = self.call("alk_list_get", self.value(items), self.value(position), self.rt.text(message))
                 self.temporaries[target.number] = self.decode(bits, target.kind)
+            case ins.Call(target=target, function=name, argument=argument):
+                answer = self.b.call(self.functions[name], [self.value(argument)] if argument is not None else [])
+                if target is not None:
+                    self.temporaries[target.number] = answer
+            case ins.GiveBack(value=value):
+                self.b.ret(self.value(value))
+                self.after_jump()
             case ins.CopyList(target=target, items=items):
                 self.temporaries[target.number] = self.call("alk_list_copy", self.value(items))
             case ins.ListToDecimal(target=target, items=items):
@@ -223,21 +233,43 @@ def build_module(program: InstructionList, triple: str | None = None) -> ir.Modu
     """Write the program as LLVM IR: a `main` function that runs each instruction in order."""
     module = ir.Module(name="alankar_program")
     module.triple = triple or llvm.get_process_triple()
-    m = _MainBuilder(module)
+    rt = Runtime(module)
 
+    # Every taught sentence first, so main and the sentences themselves can use any of them.
+    functions: dict[str, ir.Function] = {}
+    for f in program.functions:
+        returns = machine_type(f.result_kind) if f.result_kind is not None else VOID
+        params = [machine_type(f.param_kind)] if f.param else []
+        made = ir.Function(module, ir.FunctionType(returns, params), name="taught." + f.name.replace(" ", "_"))
+        made.linkage = "internal"
+        functions[f.name] = made
+
+    m = _FunctionBuilder(rt, ir.Function(module, ir.FunctionType(I32, []), name="main"), functions)
     if _needs_utf8_console(program):
         m.call("alk_use_utf8_console")
-
     for instruction in program.instructions:
         m.step(instruction)
-
     m.b.ret(ir.Constant(I32, 0))  # exit code 0 means "finished without problems"
+
+    for f in program.functions:
+        body = _FunctionBuilder(rt, functions[f.name], functions)
+        if f.param:
+            body.b.store(functions[f.name].args[0], body.slot(f.param, f.param_kind))
+        for instruction in f.instructions:
+            body.step(instruction)
+        if not body.b.block.is_terminated:
+            if f.result_kind is not None:
+                body.call("alk_stop", rt.text(f.no_answer_message))
+                body.b.unreachable()
+            else:
+                body.b.ret_void()
     return module
 
 
 def _needs_utf8_console(program: InstructionList) -> bool:
     """Text in other languages, or answers typed by a person (which could be in any language)."""
-    return any(isinstance(i, AskFor) for i in program.instructions) or any(
+    every = program.instructions + [i for f in program.functions for i in f.instructions]
+    return any(isinstance(i, AskFor) for i in every) or any(
         c.kind is Kind.TEXT and not str(c.value).isascii() for c in program.constants())
 
 

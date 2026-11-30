@@ -1,0 +1,4 @@
+to greet a person:
+    show person
+
+show greet "Ravi"

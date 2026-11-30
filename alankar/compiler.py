@@ -10,7 +10,7 @@ from .backend import build_module, compile_to_object, link
 from .checker import Checker, NameInfo, check
 from .errors import AlankarError
 from .reader import read_program
-from .reader.tree import Program
+from .reader.tree import Program, Teach
 from .translator import InstructionList, translate
 
 
@@ -28,6 +28,11 @@ class Analysis:
     program: Program                 # every sentence that could be read
     problems: list[AlankarError]     # every mistake found, in line order
     names: dict[str, NameInfo]       # every name given a value, and where
+
+    @property
+    def taught(self) -> dict[str, Teach]:
+        """Every sentence this program teaches, by its words."""
+        return {s.name: s for s in self.program.sentences if isinstance(s, Teach)}
 
 
 def analyse(source: str) -> Analysis:

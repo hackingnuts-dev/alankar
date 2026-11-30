@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, Kind, ListKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
-                           Set, Show, TextLiteral, YesNoLiteral)
+                           Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -59,15 +59,29 @@ class Checker:
         self._nothing_lines: dict[str, int] = {}
         self._guessed: set[str] = set()       # names whose kind is still a guess this read
         self._found: list[AlankarError] = []
+        # Taught sentences. Each has its own names, so learned facts are kept per sentence ("" = the program).
+        self._facts = {"": (self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
+                            self._nothing_lines)}
+        self.param_kinds: dict[str, Kind] = {}     # the kind of value each taught sentence is given (learned)
+        self.result_kinds: dict[str, Kind | None] = {}  # what each gives back; None: nothing (learned)
+        self.teach: dict[str, Teach] = {}
+        self._current: str | None = None      # the taught sentence being checked, if any
+        self._outer: set[str] = set()         # names of the program around it
+        self._checked_bodies: set[str] = set()
+        self._results: dict[str, list[tuple[Kind, int]]] = {}
 
     def check_program(self, program: Program, problems: list[AlankarError] | None = None) -> None:
         """Without `problems`, stop at the first mistake; with it, collect them all."""
         while True:
             self.names, self._asked, self.given, self.loops = {}, set(), set(), 0
             self.something, self._guessed = set(), set()
+            self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             found = self._found = []
             try:
+                self._find_taught(program.sentences)
                 self.check_steps(program.sentences)
+                for name in self.teach:  # a taught sentence that is never used is still checked
+                    self._check_body(name)
             except _Learned:
                 continue
             program.maybe_nothing = set(self.maybe)
@@ -76,6 +90,96 @@ class Checker:
             if problems is not None:
                 problems.extend(found)
             return
+
+    # --- Taught sentences -------------------------------------------------------
+
+    def _find_taught(self, sentences: list[Sentence], top: bool = True) -> None:
+        for sentence in sentences:
+            if isinstance(sentence, Teach):
+                if not top:
+                    self._found.append(AlankarError(
+                        "A new sentence is taught at the top of the program, not inside other steps.",
+                        at=sentence.line, why="Then it can be used anywhere in the program.",
+                        fix="Move it (with its steps) to the left edge, outside the other steps.",
+                    ))
+                elif sentence.name in self.teach:
+                    self._found.append(AlankarError(
+                        f"'{sentence.name}' is already taught on line {self.teach[sentence.name].line.number}.",
+                        at=sentence.line, why="Each taught sentence needs its own words, so it is clear which one is meant.",
+                        fix="Use different words for this one.",
+                    ))
+                else:
+                    self.teach[sentence.name] = sentence
+            for inner in (getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []):
+                self._find_taught(inner, top=False)
+
+    def _enter(self, scope: str) -> tuple:
+        """Start checking a taught sentence's steps: it has its own names, and its own learned facts."""
+        saved = (self.names, self._asked, self.given, self.loops, self.something, self._guessed, self._current,
+                 self._outer, self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
+                 self._nothing_lines)
+        self._outer = set(self.names) | self._outer
+        facts = self._facts.setdefault(scope, (set(), set(), set(), {}, {}))
+        self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds, self._nothing_lines = facts
+        self.names, self._asked, self.given, self.loops, self.something, self._guessed = {}, set(), set(), 0, set(), set()
+        self._current = scope
+        return saved
+
+    def _leave(self, saved: tuple) -> None:
+        (self.names, self._asked, self.given, self.loops, self.something, self._guessed, self._current,
+         self._outer, self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
+         self._nothing_lines) = saved
+
+    def _check_body(self, name: str) -> None:
+        """Check a taught sentence's steps (once per read), then learn what it gives back."""
+        if name in self._checked_bodies:
+            return  # already checked, or being checked right now (it uses itself)
+        self._checked_bodies.add(name)
+        teach = self.teach[name]
+        saved = self._enter(name)
+        try:
+            if teach.param:
+                kind = self.param_kinds.get(name)
+                if kind is None:  # never given a value: guess from how its steps use it, like an answer
+                    kind = Kind.DECIMAL if teach.param in self.number_answers else Kind.TEXT
+                    self._asked.add(teach.param)
+                self.give(teach.param, kind, teach.line, teach.param_span)
+                self.something.add(teach.param)
+                teach.param_kind = self.names[teach.param].kind
+            self.check_steps(teach.body)
+            teach.maybe_nothing = set(self.maybe)
+        finally:
+            self._leave(saved)
+        kinds = [kind for kind, _ in self._results.get(name, [])]
+        result = None if not kinds else Kind.DECIMAL if Kind.DECIMAL in kinds else kinds[0]
+        if name not in self.result_kinds or self.result_kinds[name] != result:
+            self.result_kinds[name] = result
+            raise _Learned
+        teach.result_kind = result
+
+    def _call(self, call: Call):
+        """Check a use of a taught sentence; the kind of what it gives back (None: nothing)."""
+        teach = self.teach.get(call.name)
+        if teach is None:  # its 'to ...:' line had a mistake
+            raise AlankarError(f"'{call.name}' couldn't be taught, so it can't be used yet.", at=call.line,
+                               fix=f"Fix the line that teaches '{call.name}' first.", span=call.span)
+        teach.called = True
+        if call.argument is not None:
+            kind = self.kind_of(call.argument)
+            known = self.param_kinds.get(call.name)
+            if known is None or (known != kind and widens(kind, known)):
+                self.param_kinds[call.name] = kind  # first use (or whole numbers that turn out to be decimals)
+                raise _Learned
+            if not widens(known, kind):
+                raise AlankarError(
+                    f"I can't give '{call.name}' {a(kind)}.", at=call.line,
+                    why=f"'{call.name}' is used with {a(known)} elsewhere, and its '{teach.param}' keeps one kind.",
+                    fix=f"Give it {a(known)}, or teach another sentence for {a(kind)}.", span=call.argument.span,
+                )
+        self._check_body(call.name)
+        if call.name in self.result_kinds:
+            return self.result_kinds[call.name]
+        return Kind.WHOLE  # it uses itself before its answer's kind is known; the next read knows it
 
     def _learn(self, facts: set[str], name: str) -> None:
         facts.add(name)
@@ -171,6 +275,33 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case Teach():
+                pass  # its steps are checked where it is used
+            case GiveBack(value=value, line=line):
+                if self._current is None:
+                    raise AlankarError(
+                        "'give back' is only used inside a taught sentence.", at=line,
+                        why="It hands an answer back to wherever the taught sentence was used.",
+                        fix="To show a value, write 'show ...'.",
+                    )
+                kind = self.kind_of(value)
+                earlier = self._results.setdefault(self._current, [])
+                for other, number in earlier:
+                    if not (other == kind or {other, kind} <= set(NUMBERS)):
+                        raise AlankarError(
+                            f"'{self._current}' gives back {a(other)} on line {number}, but {a(kind)} here.",
+                            at=line, why="A taught sentence always gives back the same kind of answer.",
+                            fix="Give back the same kind of value everywhere.", span=value.span,
+                        )
+                earlier.append((kind, line.number))
+            case CallSentence(call=call, line=line):
+                if self._call(call) is not None:
+                    raise AlankarError(
+                        f"'{line.text}' works out an answer, but nothing uses it.", at=line,
+                        why=f"'{call.name}' gives back an answer.",
+                        fix=f"Did you mean 'show {line.text}'?", fixes=[Fix("Show the answer", f"show {line.text}")],
+                        span=(line.tokens[0].span[0], line.tokens[-1].span[1]),
+                    )
             case AddToEnd(name=name, value=value, line=line):
                 known = self.names.get(name)
                 if known is None:
@@ -278,6 +409,15 @@ class Checker:
         """The kind of a value. `may_be_nothing`: the value is only shown, joined or copied, so a name
         that may hold nothing is fine here; anywhere else it must be checked first."""
         match expr:
+            case Call(name=name):
+                result = self._call(expr)
+                if result is None:
+                    raise AlankarError(
+                        f"'{name}' gives nothing back, so it can't be used as a value.", at=expr.line,
+                        why="Its steps have no 'give back'.",
+                        fix=f"Use it on its own line, or add 'give back ...' to its steps.", span=expr.span,
+                    )
+                expr.kind = result
             case NothingLiteral():
                 if not may_be_nothing:
                     raise AlankarError(
@@ -496,6 +636,15 @@ class Checker:
         )
 
     def _unknown_name(self, ref: NameRef) -> AlankarError:
+        if self._current is not None and ref.name in self._outer:
+            teach = self.teach[self._current]
+            given = f"the value it is given ('{teach.param}')" if teach.param else "nothing from outside"
+            return AlankarError(
+                f"'{ref.name}' belongs to the program, and a taught sentence can't see it.", at=ref.line,
+                why=f"A taught sentence only knows {given} and the names it gives a value itself.",
+                fix=f"Give '{ref.name}' to the sentence as its value, or give it a value inside the sentence.",
+                span=ref.span,
+            )
         quoted = f'"{ref.name}"'
         quote_fix = Fix(f"Put {quoted} in double quotes", quoted)
         close = difflib.get_close_matches(ref.name, self.names, n=1, cutoff=0.6)

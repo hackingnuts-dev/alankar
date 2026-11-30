@@ -1,0 +1,3 @@
+total is 10
+to add tax to a price:
+    give back price plus total

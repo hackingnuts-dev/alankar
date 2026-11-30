@@ -1,0 +1,12 @@
+to factorial a number:
+    if number is at most 1:
+        give back 1
+    give back number times factorial (number minus 1)
+
+to fib a number:
+    if number is less than 2, give back number
+    give back fib (number minus 1) plus fib (number minus 2)
+
+show factorial 5
+show factorial 20
+show fib 20

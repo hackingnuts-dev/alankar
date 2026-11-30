@@ -1,0 +1,1 @@
+Line 3: 'give back price plus total'. 'total' belongs to the program, and a taught sentence can't see it. A taught sentence only knows the value it is given ('price') and the names it gives a value itself. Give 'total' to the sentence as its value, or give it a value inside the sentence.

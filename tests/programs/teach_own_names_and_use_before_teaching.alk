@@ -1,0 +1,8 @@
+note: a taught sentence's names are its own, and it can be used above the line that teaches it
+total is 10
+double and show 4
+show total
+
+to double and show a number:
+    total is number times 2
+    show total

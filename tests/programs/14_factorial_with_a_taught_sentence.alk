@@ -1,0 +1,9 @@
+to factorial a number:
+    result is 1
+    count is 1
+    while count is at most number:
+        multiply result by count
+        add 1 to count
+    give back result
+
+show factorial 5

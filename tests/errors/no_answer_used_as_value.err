@@ -1,0 +1,1 @@
+Line 4: 'show greet "Ravi"'. 'greet' gives nothing back, so it can't be used as a value. Its steps have no 'give back'. Use it on its own line, or add 'give back ...' to its steps.

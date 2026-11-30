@@ -18,7 +18,7 @@ converted with ToDecimal), so the back end never has to decide anything.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..kinds import AnyKind, Kind, ListKind
 
@@ -68,7 +68,8 @@ class Calculate:
     op: str
     left: Operand
     right: Operand
-    stop_message: str = ""  # divide and remainder: what to say if right is zero
+    stop_message: str = ""  # divide and remainder: what to say if right is zero; power: if it is negative
+    too_big_message: str = ""  # power of whole numbers: what to say if the answer is too big
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,22 @@ class ListToDecimal:
     items: Operand
 
 
+# --- Taught sentences ----------------------------------------------------------
+
+@dataclass(frozen=True)
+class Call:
+    """Use a taught sentence; target gets its answer (None if it gives nothing back)."""
+    target: Temporary | None
+    function: str
+    argument: Operand | None
+
+
+@dataclass(frozen=True)
+class GiveBack:
+    """Leave the taught sentence, handing back the value."""
+    value: Operand
+
+
 # --- Control flow -------------------------------------------------------------
 # Decisions and loops become numbered labels and jumps between them. A
 # temporary is only used between two labels; anything that must survive a
@@ -202,12 +219,24 @@ class Branch:
 
 Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
-               | ListToDecimal)
+               | ListToDecimal | Call | GiveBack)
+
+
+@dataclass
+class Function:
+    """A taught sentence: its own instructions, run when it is used."""
+    name: str
+    param: str | None
+    param_kind: AnyKind | None
+    result_kind: AnyKind | None
+    instructions: list[Instruction]
+    no_answer_message: str  # if it reaches its end without 'give back' but must give an answer
 
 
 @dataclass
 class InstructionList:
     instructions: list[Instruction]
+    functions: list[Function] = field(default_factory=list)
 
     def __str__(self) -> str:
         return "\n".join(str(i) for i in self.instructions)
@@ -215,7 +244,7 @@ class InstructionList:
     def constants(self) -> list[Constant]:
         """Every constant any instruction uses."""
         found = []
-        for instruction in self.instructions:
+        for instruction in self.instructions + [i for f in self.functions for i in f.instructions]:
             for value in vars(instruction).values():
                 for one in value if isinstance(value, tuple) else (value,):
                     if isinstance(one, Constant):

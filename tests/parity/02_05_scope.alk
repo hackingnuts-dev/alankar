@@ -10,9 +10,9 @@ note: source: [Java spec ch. 6: Names](https://docs.oracle.com/javase/specs/jls/
 note: source: [Rust reference: Names](https://doc.rust-lang.org/reference/names.html)
 
 total is 10
-to show a doubled number:
+to double and show a number:
     result is number times 2
     show result
 
-show a doubled 4
+double and show 4
 show total

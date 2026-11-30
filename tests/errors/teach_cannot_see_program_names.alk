@@ -1,0 +1,5 @@
+total is 10
+to taxed a price:
+    give back price plus total
+
+show taxed 5

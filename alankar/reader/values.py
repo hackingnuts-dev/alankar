@@ -21,11 +21,12 @@ not, and, or. Round brackets go first.
 
 from __future__ import annotations
 
+import contextvars
 from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Compare, Expr, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, Compare, Expr, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -88,6 +89,10 @@ def operator_help(word: str) -> OperatorHelp | None:
     """The help for an operator word, e.g. 'divided' -> 'a divided by b'."""
     word = {"with": "joined", "by": "divided"}.get(word, word)
     return next((o for o in OPERATORS if word in o.written.split()), None)
+
+
+# The sentences this program teaches, while it is being read: their words -> (name, takes an input).
+TAUGHT: contextvars.ContextVar[dict[tuple[str, ...], tuple[str, bool]]] = contextvars.ContextVar("taught", default={})
 
 
 class _Stuck(Exception):
@@ -225,6 +230,11 @@ class _Parser:
         start = self.i
         if self.i >= len(self.tokens):
             raise _Stuck(self.i, "a value")
+        for words, (name, takes_input) in sorted(TAUGHT.get().items(), key=lambda kv: -len(kv[0])):
+            if self.at(*words):  # a taught sentence, e.g. 'double 21'
+                self.i += len(words)
+                argument = self.unary() if takes_input else None
+                return Call(self.line, name, argument, span=self.span(start))
         token = self.tokens[self.i]
         self.i += 1
         match token.kind:

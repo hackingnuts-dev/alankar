@@ -76,3 +76,17 @@ def test_reading_past_the_end_of_a_list_stops_with_a_message(tmp_path):
     assert result.stderr.decode().strip() == (
         "Line 3: 'show item which of scores'. There is no item 3: the list has 2 items. "
         "Check the length first, with 'the length of'.")
+
+
+def test_a_taught_sentence_that_ends_without_its_answer_stops_with_a_message(tmp_path):
+    result = run("to pick a number:\n    if number is 1:\n        give back 10\n\nshow pick 1\nshow pick 2\n", tmp_path)
+    assert result.returncode == 1
+    assert result.stdout.decode().replace("\r\n", "\n") == "10\n"
+    assert "'pick' (taught on line 1) finished without giving back an answer" in result.stderr.decode()
+
+
+def test_a_whole_power_too_big_to_hold_stops_instead_of_giving_a_wrong_answer(tmp_path):
+    result = run("show 3 to the power of 39\nshow 2.0 to the power of 100\nshow 2 to the power of 100\n", tmp_path)
+    assert result.returncode == 1
+    assert result.stdout.decode().replace("\r\n", "\n") == "4052555153018976267\n1.26765060022823e+30\n"
+    assert "The answer is too big for a whole number" in result.stderr.decode()

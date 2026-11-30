@@ -45,7 +45,11 @@ Alankar is still growing, so you must use ONLY the sentences and maths listed be
 listed (for example a kind of sentence other languages have) does not exist in Alankar yet.
 
 Rules:
-- One sentence per line. No indentation.
+- One sentence per line. A sentence that ends with a colon (if, otherwise, the loops, teaching a sentence)
+  owns the steps below it, moved in by four spaces. Nothing else is moved in.
+- A taught sentence ("to double a number:") only sees the value it is given and its own names; it hands
+  back an answer with "give back". Teach sentences at the top level, and never start one with a word
+  Alankar already uses (show, say, add, set, ...).
 - Text values go in double quotes: "like this". Numbers are written plainly: 5, 3.75.
 - Maths is written in words, never with symbols: use plus, minus, times, divided by (not + - * /).
 - A name is one word (letters, digits, underscores; starts with a letter). Give a name a value before using it.

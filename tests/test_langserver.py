@@ -139,3 +139,25 @@ def test_completion_snippets_keep_the_colon_of_block_sentences():
     forms = {f.written: _snippet(f) for f in load_table().sentence("if").forms}
     assert forms["if {value}:"] == "if ${1:value}:"
     assert forms["if {value}, {sentence}"] == "if ${1:value}, ${2:sentence}"
+
+
+TAUGHT = "to double a number:\n    give back number times 2\n\nshow double 21\n"
+
+
+def test_completion_offers_the_programs_own_taught_sentences():
+    async def ask(client):
+        return await client.text_document_completion_async(lsp.CompletionParams(
+            text_document=doc(), position=lsp.Position(4, 0)))
+    _, answer = run(TAUGHT, ask)
+    [double] = [i for i in answer.items if i.label == "double"]
+    assert double.insert_text == "double ${1:number}"
+    assert "taught on line 1" in double.detail
+
+
+def test_hover_on_a_taught_sentence_says_where_it_was_taught():
+    async def ask(client):
+        return await client.text_document_hover_async(lsp.HoverParams(
+            text_document=doc(), position=lsp.Position(3, 7)))
+    _, answer = run(TAUGHT, ask)
+    assert "taught on line 1" in answer.contents.value
+    assert "gives back a whole number" in answer.contents.value

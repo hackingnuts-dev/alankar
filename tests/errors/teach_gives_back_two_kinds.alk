@@ -1,0 +1,6 @@
+to label a number:
+    if number is 1:
+        give back "one"
+    give back number
+
+show label 2

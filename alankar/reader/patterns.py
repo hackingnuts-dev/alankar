@@ -14,7 +14,7 @@ from functools import cache
 from pathlib import Path
 
 PATTERNS_DIR = Path(__file__).resolve().parent.parent / "patterns"
-SLOT_KINDS = {"value", "name", "names", "sentence"}
+SLOT_KINDS = {"value", "name", "names", "sentence", "words"}
 
 
 @dataclass(frozen=True)

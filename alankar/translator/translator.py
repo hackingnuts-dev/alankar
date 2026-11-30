@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, Kind, ListKind
-from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, GiveBack, Teach, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
@@ -11,10 +11,21 @@ from .instructions import Constant, Instruction, InstructionList, NamedValue, Op
 
 
 def translate(program: Program) -> InstructionList:
-    t = _Translator(program.maybe_nothing)
+    taught = {s.name: s for s in program.sentences if isinstance(s, Teach)}
+    t = _Translator(program.maybe_nothing, taught)
     for sentence in program.sentences:
         t.sentence(sentence)
-    return InstructionList(t.out)
+    functions = []
+    for teach in taught.values():
+        if not teach.called:
+            continue  # never used, so it needs no machine code
+        inside = _Translator(teach.maybe_nothing, taught, teach.result_kind)
+        inside.steps(teach.body)
+        functions.append(ins.Function(
+            teach.name, teach.param, teach.param_kind, teach.result_kind, inside.out,
+            f"'{teach.name}' (taught on line {teach.line.number}) finished without giving back an answer. "
+            f"Make sure every way through its steps ends with 'give back'."))
+    return InstructionList(t.out, functions)
 
 
 def number_as_text(kind: Kind, value: int | float | bool) -> str:
@@ -30,8 +41,11 @@ def has_value(name: str) -> str:
 
 
 class _Translator:
-    def __init__(self, maybe_nothing: set[str] = frozenset()) -> None:
+    def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
+                 result_kind: AnyKind | None = None) -> None:
         self.maybe = set(maybe_nothing)
+        self.taught = taught or {}
+        self.result_kind = result_kind  # inside a taught sentence: the kind of what it gives back
         self.out: list[Instruction] = []
         self.count = 0
         self.labels = 0
@@ -140,6 +154,12 @@ class _Translator:
                 self.out.append(ins.StoreName(position, added))
                 self.out.append(ins.Jump(top))
                 self.out.append(ins.Label(end))
+            case Teach():
+                pass  # becomes a function of its own (see translate)
+            case GiveBack(value=value):
+                self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
+            case CallSentence(call=call):
+                self.call(call)
             case Stop():
                 self.out.append(ins.Jump(self.loops[-1][1]))
             case Skip():
@@ -177,6 +197,8 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.Negate(target, self.as_kind(self.value(operand), kind)))
                 return target
+            case Call():
+                return self.call(expr)
             case ListLiteral(items=items):
                 target = self.temporary(kind)
                 item_kind = kind.item
@@ -248,16 +270,34 @@ class _Translator:
                 left_value = self.as_kind(self.value(left), kind)
                 right_value = self.as_kind(self.value(right), kind)
                 stop = ""
+                too_big = ""
                 if op == "power" and kind is Kind.WHOLE:
                     stop = (f"Line {line_of(expr).number}: '{line_of(expr).text}'. A whole number to a negative "
                             f"power isn't a whole number. Write the first number as a decimal, for example 2.0, "
                             f"if you want a decimal answer.")
+                    too_big = (f"Line {line_of(expr).number}: '{line_of(expr).text}'. The answer is too big for a "
+                               f"whole number, which can go up to 9223372036854775807. Write the first number as a "
+                               f"decimal, for example 2.0, for an approximate answer.")
                 if op in ("divide", "remainder"):
                     line = expr.line
                     stop = (f"Line {line.number}: '{line.text}'. I can't divide by zero: "
                             f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing.")
-                return self.calculate(op, left_value, right_value, kind, stop)
+                return self.calculate(op, left_value, right_value, kind, stop, too_big)
         raise TypeError(f"Translator has no rule for {type(expr).__name__}")
+
+    def call(self, call: Call) -> Temporary | None:
+        teach = self.taught[call.name]
+        argument = None
+        if call.argument is not None:
+            argument = self.value(call.argument)
+            if isinstance(argument.kind, ListKind) and isinstance(argument, NamedValue):
+                copy = self.temporary(argument.kind)  # the sentence gets its own copy of a list
+                self.out.append(ins.CopyList(copy, argument))
+                argument = copy
+            argument = self.as_kind(argument, teach.param_kind)
+        target = self.temporary(teach.result_kind) if teach.result_kind is not None else None
+        self.out.append(ins.Call(target, call.name, argument))
+        return target
 
     def text_or_value(self, expr: Expr) -> Operand:
         """For show and joined with: the value, or the text 'nothing' when there is none."""
@@ -276,9 +316,10 @@ class _Translator:
         self.out.append(ins.Label(done))
         return NamedValue(shown, Kind.TEXT)
 
-    def calculate(self, op: str, left: Operand, right: Operand, kind: Kind, stop: str = "") -> Temporary:
+    def calculate(self, op: str, left: Operand, right: Operand, kind: Kind, stop: str = "",
+                  too_big: str = "") -> Temporary:
         target = self.temporary(kind)
-        self.out.append(ins.Calculate(target, op, left, right, stop))
+        self.out.append(ins.Calculate(target, op, left, right, stop, too_big))
         return target
 
     def as_kind(self, operand: Operand, kind: AnyKind) -> Operand:

@@ -1,0 +1,8 @@
+to double a number:
+    give back number times 2
+
+show double 21
+to triple a number:
+    give back number times 3
+
+show triple 7
