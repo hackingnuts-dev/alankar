@@ -1,0 +1,16 @@
+show the day of the week of 15 March 2024
+d is 15 March 2024
+show d
+show d plus 20 days
+show d minus 2 weeks
+show the day of the week of 1 January 1970
+show the day of the week of 29 February 2000
+show the year of d
+show the month of d
+show the day of d
+show the number of days from 1 January 2024 to 1 January 2025
+show 1 March 2024 is after 29 February 2024
+show d is before 1 January 2000
+show "Date: " joined with d
+dates is a list of 2 May 2024, 1 January 2024
+show dates sorted from smallest to largest

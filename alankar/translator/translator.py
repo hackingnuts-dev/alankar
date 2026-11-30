@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, MathsFunction, Round,
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -436,6 +436,21 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
                 return target
+            case DateLiteral(days=days):
+                return Constant(Kind.DATE, days)
+            case DateNow(what=what):
+                return self.text_tool("today" if what == "today" else "time_now", kind)
+            case DatePart(part=part, date=date):
+                return self.text_tool(f"date_{part}", kind, self.value(date))
+            case Days(count=count, per=per):
+                days = self.value(count)
+                return days if per == 1 else self.calculate("times", days, Constant(Kind.WHOLE, per), Kind.WHOLE)
+            case DaysBetween(first=first, last=last):
+                start_day, end_day = self.value(first), self.value(last)
+                return self.calculate("minus", _retyped(end_day, Kind.WHOLE), _retyped(start_day, Kind.WHOLE), Kind.WHOLE)
+            case BinaryOp(op=op, left=left, right=right) if kind is Kind.DATE:
+                day, moved = self.value(left), self.value(right)
+                return self.calculate(op, day, moved, Kind.DATE)
             case MathsFunction(name=name, operand=operand, radians=radians):
                 number = self.value(operand)
                 if name == "abs":
@@ -766,7 +781,10 @@ class _Translator:
 
 
 def _retyped(operand: Operand, kind) -> Operand:
-    """The same value, seen as another kind with the same machine form (a choice is its word, as text)."""
+    """The same value, seen as another kind with the same machine form (a choice is its word, as text;
+    a date is its day number)."""
+    if isinstance(operand, Constant):
+        return Constant(kind, operand.value)
     if isinstance(operand, NamedValue):
         return NamedValue(operand.name, kind)
     return Temporary(operand.number, kind)

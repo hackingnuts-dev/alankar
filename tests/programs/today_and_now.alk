@@ -1,0 +1,4 @@
+note: today and the time change, so this checks only what is always true
+show the year of today is at least 2024
+show today plus 1 day is after today
+show the length of the time now

@@ -178,6 +178,39 @@ class Every(Expr):
 
 
 @dataclass
+class DateLiteral(Expr):
+    """'15 March 2024', as days since 1 January 1970."""
+    days: int
+
+
+@dataclass
+class DateNow(Expr):
+    """'today' (a date) or 'the time now' (text, '14:05')."""
+    what: str
+
+
+@dataclass
+class DatePart(Expr):
+    """'the day of the week of d', 'the day of d', 'the month of d', 'the year of d' (part: weekday, day, month, year)."""
+    part: str
+    date: Expr
+
+
+@dataclass
+class Days(Expr):
+    """'3 days' or '2 weeks' after a date: a number of days (per is 1 or 7)."""
+    count: Expr
+    per: int = 1
+
+
+@dataclass
+class DaysBetween(Expr):
+    """'the number of days from a to b'."""
+    first: Expr
+    last: Expr
+
+
+@dataclass
 class MathsFunction(Expr):
     """'the square root of 16', 'the sine of 30 degrees', 'the logarithm of 100', ... (name: sqrt, sin, ...)."""
     name: str

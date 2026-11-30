@@ -26,7 +26,8 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days,
+                   DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -124,6 +125,9 @@ OPERATORS = (
                  "show 2.5 rounded"),
     OperatorHelp("a new line", "Text that starts a new line. Also 'a tab', and 'a quote mark' (a \" inside text).",
                  'show "first line" joined with a new line joined with "second line"'),
+    OperatorHelp("15 March 2024", "A date. Also 'today' and 'the time now' (text: 14:05). 'the day of the week "
+                 "of d', 'the day of d', 'the month of d', 'the year of d'; 'd plus 3 days' (or weeks); 'the number of "
+                 "days from a to b'; 'a is before b', 'a is after b'.", "show the day of the week of 15 March 2024"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -137,6 +141,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "degrees", "radians"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
+    (("before",), "less", "is before"), (("after",), "more", "is after"),
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
     (("at", "least"), "at least", "is at least"), (("at", "most"), "at most", "is at most"),
 ]
@@ -158,11 +163,19 @@ TAUGHT: contextvars.ContextVar[dict[tuple[str, ...], tuple[str, bool]]] = contex
 CHOICES: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("choices", default={})
 
 
+_DATE_PARTS = [  # 'the <words> of a date', longest first
+    (("day", "of", "the", "week"), "weekday"), (("day",), "day"), (("month",), "month"), (("year",), "year"),
+]
+
 # 'the <words> of x': the maths functions, longest first.
 _FUNCTIONS = [
     (("natural", "logarithm"), "ln"), (("square", "root"), "sqrt"), (("absolute", "value"), "abs"),
     (("sine",), "sin"), (("cosine",), "cos"), (("tangent",), "tan"), (("logarithm",), "log10"),
 ]
+
+
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+          "november", "december"]
 
 
 class _Stuck(Exception):
@@ -191,6 +204,19 @@ class _Parser:
 
     def span(self, start: int) -> tuple[int, int]:
         return self.tokens[start].span[0], self.tokens[self.i - 1].span[1]
+
+    def date(self, start: int, day: Token) -> Expr:
+        import datetime
+        month = MONTHS.index(self.word()) + 1
+        year = self.tokens[self.i + 1]
+        self.i += 2
+        try:
+            when = datetime.date(int(year.value), month, int(day.value))
+        except (ValueError, TypeError):
+            raise AlankarError(f"There is no such date as {self.line.span(self.tokens[start:self.i])}.", at=self.line,
+                               why="That month doesn't have that many days (or the numbers aren't whole).",
+                               fix="Check the day and the month.", span=self.span(start)) from None
+        return DateLiteral(self.line, when.toordinal() - datetime.date(1970, 1, 1).toordinal(), span=self.span(start))
 
     def binary(self, start: int, op: str, left: Expr, right: Expr, word: str) -> BinaryOp:
         return BinaryOp(self.line, op, left, right, word, span=self.span(start))
@@ -375,6 +401,11 @@ class _Parser:
             return Negate(self.line, operand, span=self.span(start))
         return self.power()
 
+    def dates_allowed(self, base: Expr) -> bool:
+        """'3 days' only straight after 'plus' or 'minus' (so 'the number of days from' is unaffected)."""
+        return isinstance(base, (NumberLiteral, NameRef, BinaryOp, Call)) and self.i >= 2 and \
+            self.tokens[self.i - 2].kind is TokenKind.WORD and self.tokens[self.i - 2].value in ("plus", "minus")
+
     def power(self) -> Expr:
         """'a to the power of b', 'a squared', 'a cubed': before times, and before 'minus' in front."""
         start, base = self.i, self.primary()
@@ -390,6 +421,10 @@ class _Parser:
                 self.i += 1  # prices for "pen"
                 base = Lookup(self.line, base, self.unary(), span=None)
                 base.span = self.span(start)
+            elif (self.at("days") or self.at("day") or self.at("weeks") or self.at("week")) and self.dates_allowed(base):
+                per = 7 if self.word().startswith("week") else 1  # 3 days, 2 weeks (after a date's plus/minus)
+                self.i += 1
+                base = Days(self.line, base, per, span=self.span(start))
             elif self.at("to", "the", "power", "of"):
                 self.i += 4
                 exponent = self.unary()  # 2 to the power of minus 1; 2 to the power of 3 to the power of 2
@@ -413,6 +448,9 @@ class _Parser:
                 return Call(self.line, name, argument, span=self.span(start))
         token = self.tokens[self.i]
         self.i += 1
+        if (token.kind is TokenKind.NUMBER and self.word() in MONTHS and self.i + 1 < len(self.tokens)
+                and self.tokens[self.i + 1].kind is TokenKind.NUMBER):
+            return self.date(start, token)  # 15 March 2024
         match token.kind:
             case TokenKind.TEXT:
                 return TextLiteral(self.line, token.value, span=token.span)
@@ -535,6 +573,20 @@ class _Parser:
                     elif self.at("degrees") or self.at("degree"):
                         self.i += 1
                 return MathsFunction(self.line, name, operand, radians, span=self.span(start))
+            case TokenKind.WORD if token.value == "today":
+                return DateNow(self.line, "today", span=token.span)
+            case TokenKind.WORD if token.value == "the" and self.at("time", "now"):
+                self.i += 2
+                return DateNow(self.line, "time", span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("number", "of", "days", "from"):
+                self.i += 4
+                first = self.sum()
+                self.expect("to")
+                return DaysBetween(self.line, first, self.sum(), span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and any(self.at(*w, "of") for w, _ in _DATE_PARTS):
+                words, part = next((w, p) for w, p in _DATE_PARTS if self.at(*w, "of"))
+                self.i += len(words) + 1
+                return DatePart(self.line, part, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "count" and self.at("each") and self.word(1) is not None:
                 self.i += 2  # count each word in words
                 self.expect("in")

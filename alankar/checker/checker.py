@@ -29,7 +29,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
                            SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach,
-                           MathsFunction, Round)
+                           MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -764,6 +764,31 @@ class Checker:
                         fix="Use a list or a text here.", span=operand.span,
                     )
                 expr.kind = Kind.WHOLE
+            case DateLiteral():
+                expr.kind = Kind.DATE
+            case DateNow(what=what):
+                expr.kind = Kind.DATE if what == "today" else Kind.TEXT
+            case DatePart(part=part, date=date):
+                self._date(date, "the " + part + " of")
+                expr.kind = Kind.TEXT if part in ("weekday", "month") else Kind.WHOLE
+            case Days(count=count):
+                if self._number(count, "days") is not Kind.WHOLE:
+                    raise AlankarError("Days are counted in whole numbers.", at=expr.line,
+                                       fix="Use a whole number of days.", span=count.span)
+                expr.kind = Kind.WHOLE
+            case DaysBetween(first=first, last=last):
+                self._date(first, "the number of days from")
+                self._date(last, "the number of days from")
+                expr.kind = Kind.WHOLE
+            case BinaryOp(op=op, left=left, right=right) if op in ("plus", "minus") and self._is_date(left):
+                if not isinstance(right, Days):
+                    raise AlankarError(
+                        f"To move a date, say how many days: '{expr.line.text_at(left.span)} {op} 3 days'.",
+                        at=expr.line, why="A date changes by days or weeks.",
+                        fix="Add 'days' or 'weeks' after the number. For the days between two dates, write 'the "
+                            "number of days from a to b'.", span=right.span)
+                self.kind_of(right)
+                expr.kind = Kind.DATE
             case MathsFunction(name=name, operand=operand):
                 self._number(operand, {"sqrt": "the square root of", "abs": "the absolute value of"}.get(name, "the " + name))
                 expr.kind = self.kind_of(operand) if name == "abs" else Kind.DECIMAL
@@ -826,9 +851,9 @@ class Checker:
                     if found is None:
                         raise self._no_field(by, field, expr.line, expr.span)
                     by = found[1]
-                if not (by in NUMBERS or by is Kind.TEXT or by is Kind.NOTHING):
+                if not (by in NUMBERS or by in (Kind.TEXT, Kind.DATE, Kind.NOTHING)):
                     raise AlankarError(f"I can't put {_PLURAL_OF(by)} in order.", at=expr.line,
-                                       why="Sorting puts numbers from smallest to largest, and text in alphabetical order.",
+                                       why="Sorting puts numbers from smallest to largest, dates from earliest to latest, and text in alphabetical order.",
                                        fix="Sort numbers or text (for records, say which field: 'sorted by name').",
                                        span=expr.span)
                 expr.kind = ListKind(kind.item)
@@ -918,6 +943,18 @@ class Checker:
             at=line, why=f"'{written}' is {a(kind)}, and '{word}' needs numbers.", fix=fix,
             span=expr.span, fixes=fixes,
         )
+
+    def _is_date(self, expr: Expr) -> bool:
+        try:
+            return self.kind_of(expr) is Kind.DATE
+        except AlankarError:
+            return False
+
+    def _date(self, expr: Expr, word: str) -> None:
+        kind = self.kind_of(expr)
+        if kind is not Kind.DATE:
+            raise AlankarError(f"'{word}' needs a date, but '{expr.line.text_at(expr.span)}' is {a(kind)}.",
+                               at=expr.line, fix="Use a date, such as 15 March 2024 or today.", span=expr.span)
 
     def _is_set(self, target: Expr) -> bool:
         try:
@@ -1125,7 +1162,7 @@ class Checker:
         if expr.op in ("in", "not in"):
             self._membership(expr, left, right)
             return
-        if left in NUMBERS and right in NUMBERS or left is right is Kind.TEXT:
+        if left in NUMBERS and right in NUMBERS or left is right is Kind.TEXT or left is right is Kind.DATE:
             return
         if left is right is Kind.YES_NO and expr.op in ("is", "is not"):
             return

@@ -1,1 +1,1 @@
-Line 2: 'show flags sorted'. I can't put yes-or-no values in order. Sorting puts numbers from smallest to largest, and text in alphabetical order. Sort numbers or text (for records, say which field: 'sorted by name').
+Line 2: 'show flags sorted'. I can't put yes-or-no values in order. Sorting puts numbers from smallest to largest, dates from earliest to latest, and text in alphabetical order. Sort numbers or text (for records, say which field: 'sorted by name').

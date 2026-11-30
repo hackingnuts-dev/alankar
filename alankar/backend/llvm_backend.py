@@ -19,9 +19,9 @@ from ..translator.instructions import (AskFor, Calculate, Constant, InstructionL
 
 # How each kind of value is held in the machine.
 BOOL = ir.IntType(1)
-_MACHINE_TYPE = {Kind.TEXT: PTR, Kind.WHOLE: I64, Kind.DECIMAL: F64, Kind.YES_NO: BOOL}
+_MACHINE_TYPE = {Kind.TEXT: PTR, Kind.WHOLE: I64, Kind.DECIMAL: F64, Kind.YES_NO: BOOL, Kind.DATE: I64}
 _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.DECIMAL: "alk_show_decimal",
-                Kind.YES_NO: "alk_show_yes_no"}
+                Kind.YES_NO: "alk_show_yes_no", Kind.DATE: "alk_show_date"}
 # How each comparison is asked of the machine: signed whole numbers, ordered decimals, and
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
@@ -31,7 +31,7 @@ def machine_type(kind: AnyKind) -> ir.Type:
     return _MACHINE_TYPE[kind]
 
 
-_TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text"}
+_TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text", Kind.DATE: "alk_date_text"}
 _ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number"}
 # LLVM's instruction for each kind of maths (whole numbers, decimal numbers).
 _WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "srem", "whole_divide": "sdiv"}
@@ -418,6 +418,8 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(rt.helper("alk_decimal_to_text"), [value])
     if kind is Kind.YES_NO:
         return b.select(value, rt.text("yes"), rt.text("no"))
+    if kind is Kind.DATE:
+        return b.call(rt.helper("alk_date_text"), [value])
     if isinstance(kind, ListKind):
         return b.call(_made_once(rt, "list_text", kind, lambda fn: _make_list_text(rt, fn, kind)), [value])
     if isinstance(kind, RecordKind):

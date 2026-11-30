@@ -910,6 +910,123 @@ def _round_places(rt: Runtime, fn: ir.Function) -> None:
     b.ret(b.fdiv(rounded, scale))
 
 
+# --- Dates (Howard Hinnant's day-number arithmetic) ----------------------------------
+
+_MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+                "October", "November", "December"]
+_WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+
+def _names(rt: Runtime, name: str, words: list[str]) -> ir.GlobalVariable:
+    if name in rt.module.globals:
+        return rt.module.globals[name]
+    kind = ir.ArrayType(PTR, len(words))
+    table = ir.GlobalVariable(rt.module, kind, name=name)
+    table.linkage = "internal"
+    table.global_constant = True
+    table.initializer = ir.Constant(kind, [rt.text(w) for w in words])
+    return table
+
+
+def _pick_name(rt: Runtime, b: ir.IRBuilder, name: str, words: list[str], index: ir.Value) -> ir.Value:
+    table = _names(rt, name, words)
+    return b.load(b.gep(table, [ir.Constant(I32, 0), index], source_etype=table.value_type), typ=PTR)
+
+
+def _civil(b: ir.IRBuilder, days: ir.Value) -> tuple[ir.Value, ir.Value, ir.Value]:
+    """Day number -> (year, month 1-12, day 1-31)."""
+    c = lambda n: ir.Constant(I64, n)
+    z = b.add(days, c(719468))
+    era = b.sdiv(b.select(b.icmp_signed(">=", z, c(0)), z, b.sub(z, c(146096))), c(146097))
+    doe = b.sub(z, b.mul(era, c(146097)))
+    yoe = b.sdiv(b.sub(b.add(b.sub(doe, b.sdiv(doe, c(1460))), b.sdiv(doe, c(36524))), b.sdiv(doe, c(146096))), c(365))
+    year = b.add(yoe, b.mul(era, c(400)))
+    doy = b.sub(doe, b.sub(b.add(b.mul(c(365), yoe), b.sdiv(yoe, c(4))), b.sdiv(yoe, c(100))))
+    mp = b.sdiv(b.add(b.mul(c(5), doy), c(2)), c(153))
+    day = b.add(b.sub(doy, b.sdiv(b.add(b.mul(c(153), mp), c(2)), c(5))), c(1))
+    month = b.add(mp, b.select(b.icmp_signed("<", mp, c(10)), c(3), c(-9)))
+    year = b.add(year, b.zext(b.icmp_signed("<=", month, c(2)), I64))
+    return year, month, day
+
+
+def _days_from_civil(b: ir.IRBuilder, year: ir.Value, month: ir.Value, day: ir.Value) -> ir.Value:
+    c = lambda n: ir.Constant(I64, n)
+    year = b.sub(year, b.zext(b.icmp_signed("<=", month, c(2)), I64))
+    era = b.sdiv(b.select(b.icmp_signed(">=", year, c(0)), year, b.sub(year, c(399))), c(400))
+    yoe = b.sub(year, b.mul(era, c(400)))
+    shifted = b.add(month, b.select(b.icmp_signed(">", month, c(2)), c(-3), c(9)))
+    doy = b.add(b.sdiv(b.add(b.mul(c(153), shifted), c(2)), c(5)), b.sub(day, c(1)))
+    doe = b.add(b.sub(b.add(b.mul(yoe, c(365)), b.sdiv(yoe, c(4))), b.sdiv(yoe, c(100))), doy)
+    return b.sub(b.add(b.mul(era, c(146097)), doe), c(719468))
+
+
+def _local_time(rt: Runtime, b: ir.IRBuilder) -> list[ir.Value]:
+    """Windows' SYSTEMTIME for now: year, month, day of week, day, hour, minute, second, ms (as whole numbers)."""
+    parts = ir.ArrayType(ir.IntType(16), 8)
+    now = b.alloca(parts)
+    b.call(rt.outside_function("GetLocalTime", VOID, [PTR]), [now])
+    return [b.zext(b.load(b.gep(now, [ir.Constant(I32, 0), ir.Constant(I32, i)], source_etype=parts),
+                          typ=ir.IntType(16)), I64) for i in range(8)]
+
+
+@_helper("alk_today", I64)
+def _today(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    year, month, _, day, *_ = _local_time(rt, b)
+    b.ret(_days_from_civil(b, year, month, day))
+
+
+@_helper("alk_time_now", PTR)
+def _time_now(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    parts = _local_time(rt, b)
+    text = _malloc(rt, b, ir.Constant(I64, 8))
+    sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
+    b.call(sprintf, [text, rt.text("%02d:%02d"), b.trunc(parts[4], I32), b.trunc(parts[5], I32)])
+    b.ret(text)
+
+
+@_helper("alk_date_text", PTR, I64)
+def _date_text(rt: Runtime, fn: ir.Function) -> None:
+    """'15 March 2024'."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    year, month, day = _civil(b, fn.args[0])
+    name = _pick_name(rt, b, "alk.months", _MONTH_NAMES, b.sub(month, ir.Constant(I64, 1)))
+    text = _malloc(rt, b, ir.Constant(I64, 48))
+    sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
+    b.call(sprintf, [text, rt.text("%lld %s %lld"), day, name, year])
+    b.ret(text)
+
+
+@_helper("alk_show_date", VOID, I64)
+def _show_date(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.call(rt.outside_function("puts", I32, [PTR]), [b.call(rt.helper("alk_date_text"), [fn.args[0]])])
+    b.ret_void()
+
+
+def _date_part(which: str):
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        b = ir.IRBuilder(fn.append_basic_block())
+        days = fn.args[0]
+        if which == "weekday":  # 1 January 1970 was a Thursday
+            index = b.srem(b.add(b.srem(days, ir.Constant(I64, 7)), ir.Constant(I64, 11)), ir.Constant(I64, 7))
+            b.ret(_pick_name(rt, b, "alk.weekdays", _WEEKDAY_NAMES, index))
+            return
+        year, month, day = _civil(b, days)
+        if which == "month":
+            b.ret(_pick_name(rt, b, "alk.months", _MONTH_NAMES, b.sub(month, ir.Constant(I64, 1))))
+        else:
+            b.ret({"year": year, "day": day}[which])
+    return body
+
+
+_helper("alk_date_weekday", PTR, I64)(_date_part("weekday"))
+_helper("alk_date_month", PTR, I64)(_date_part("month"))
+_helper("alk_date_year", I64, I64)(_date_part("year"))
+_helper("alk_date_day", I64, I64)(_date_part("day"))
+
+
 @_helper("alk_wait", VOID, F64)
 def _wait(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
