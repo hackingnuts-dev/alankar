@@ -1,0 +1,10 @@
+note: concept: Splitting and joining
+note: means: Cutting text into pieces, and putting pieces back together.
+note: languages: Python, Java, Rust
+note: alankar: split line by commas
+note: wording: plan
+note: source: [Checklist part 1: 15. Text](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+line is "a,b,c"
+parts is split line by commas
+show the length of parts

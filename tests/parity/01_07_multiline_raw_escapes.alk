@@ -1,0 +1,12 @@
+note: concept: Multi-line text, raw text, text blocks and escape characters
+note: means: Text that spans lines or contains special characters.
+note: languages: Python, Java, Rust
+note: alankar: show "first line" joined with a new line joined with "second line"
+note: wording: proposed
+note: source: [Checklist part 1: 1. Basics and syntax](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: source: [Java spec ch. 3: Lexical structure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html)
+note: source: [Rust reference: Lexical structure](https://doc.rust-lang.org/reference/lexical-structure.html)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+show "first line" joined with a new line joined with "second line"

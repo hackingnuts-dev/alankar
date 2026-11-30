@@ -1,0 +1,14 @@
+note: concept: Lambdas and closures that capture variables; Fn, FnMut, FnOnce and move closures
+note: means: A small unnamed function that remembers names around it.
+note: languages: Python, Java, Rust
+note: alankar: show every number in numbers that is more than limit
+note: wording: proposed
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+
+limit is 2
+numbers is a list of 1, 2, 3, 4
+show every number in numbers that is more than limit

@@ -1,0 +1,9 @@
+note: concept: WebAssembly output
+note: means: Building programs that run in a web browser.
+note: languages: Rust
+note: alankar: alankar build for web
+note: wording: plan
+note: source: [Checklist part 1: 18. Low level and other languages](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: command: alankar build for web
+
+show "in a browser"

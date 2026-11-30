@@ -1,0 +1,13 @@
+note: concept: Duck typing
+note: means: Using any value that has the needed abilities.
+note: languages: Python
+note: alankar: (checked while compiling)
+note: wording: plan
+note: source: [Checklist part 1: 8. Generics and advanced types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Like duck typing, any record with the right fields is accepted, but the compiler checks it before the program runs instead of failing while it runs.
+
+to describe a thing:
+    show thing's name
+
+describe a person with name "Asha" and age 20
+describe a pet with name "Rex"

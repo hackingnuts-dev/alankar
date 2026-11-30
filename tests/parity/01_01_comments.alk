@@ -1,0 +1,12 @@
+note: concept: Comments and documentation comments
+note: means: Notes for people that the computer ignores, including notes that document a program.
+note: languages: Python, Java, Rust
+note: alankar: note: this is ignored
+note: wording: plan
+note: source: [Checklist part 1: 1. Basics and syntax](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: source: [Java spec ch. 3: Lexical structure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html)
+note: source: [Rust reference: Lexical structure](https://doc.rust-lang.org/reference/lexical-structure.html)
+
+note: this line is for people, not the computer
+show "after the note"

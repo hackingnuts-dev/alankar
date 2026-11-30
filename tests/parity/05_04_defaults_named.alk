@@ -1,0 +1,14 @@
+note: concept: Default parameter values, named arguments, keyword-only and positional-only parameters
+note: means: Optional inputs with a value used when they are left out.
+note: languages: Python
+note: alankar: to greet a person with greeting "Hello":
+note: wording: proposed
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+
+to greet a person with greeting "Hello":
+    show greeting joined with ", " joined with person
+
+greet "Ravi"
+greet "Asha" with greeting "Hi"

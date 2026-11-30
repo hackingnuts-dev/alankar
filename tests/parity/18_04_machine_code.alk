@@ -1,0 +1,9 @@
+note: concept: Compiled to machine code (versus bytecode on a virtual machine, or interpreted)
+note: means: How a program is turned into something the computer runs.
+note: languages: Rust, Java, Python
+note: alankar: alankar build program.alk
+note: wording: plan
+note: source: [Checklist part 1: 18. Low level and other languages](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: command: alankar build
+
+show "a real Windows program"

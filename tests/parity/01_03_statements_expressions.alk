@@ -1,0 +1,15 @@
+note: concept: Statements versus expressions; blocks that give back a value
+note: means: Some languages let a whole block of steps produce a value.
+note: languages: Rust, Python, Java
+note: alankar: to double a number: ... give back number times 2
+note: wording: plan
+note: source: [Checklist part 1: 1. Basics and syntax](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: by design: Every line is one sentence that does one step. A value that needs several steps comes from a taught sentence with 'give back', so blocks never quietly produce values.
+
+to double a number:
+    give back number times 2
+
+show double 21

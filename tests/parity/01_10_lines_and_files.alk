@@ -1,0 +1,13 @@
+note: concept: Source lines and files: line joining, blank lines, encoding declarations, shebang lines
+note: means: How program text is split into lines and read from a file.
+note: languages: Python, Java, Rust
+note: alankar: (one sentence per line)
+note: wording: plan
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: source: [Java spec ch. 3: Lexical structure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html)
+note: source: [Rust reference: Lexical structure](https://doc.rust-lang.org/reference/lexical-structure.html)
+note: by design: One sentence per line, always in UTF-8. There is no way to join lines or declare an encoding, so a program always reads the same way.
+
+show "one"
+
+show "two"

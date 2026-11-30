@@ -1,0 +1,15 @@
+note: concept: Bitwise operators and bit manipulation: and, or, xor, not, shifts, >>>
+note: means: Working with the individual bits of a number.
+note: languages: Python, Java, Rust
+note: alankar: 12 bitwise and 10
+note: wording: proposed
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 18. Low level and other languages](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+show 12 bitwise and 10
+show 12 bitwise or 3
+show 1 shifted left by 4

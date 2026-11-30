@@ -1,0 +1,10 @@
+note: concept: Complex numbers
+note: means: Numbers with an imaginary part.
+note: languages: Python
+note: alankar: the square root of minus 1
+note: wording: plan
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+
+show the square root of minus 1

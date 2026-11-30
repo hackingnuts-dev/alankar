@@ -1,0 +1,13 @@
+note: concept: Text builders: StringBuilder, StringBuffer, String
+note: means: Building up text piece by piece efficiently.
+note: languages: Java, Rust
+note: alankar: joined with
+note: wording: plan
+note: source: [Checklist part 1: 15. Text](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Text is built with 'joined with'. Making that fast is the compiler's job, so there is no builder kind to choose.
+
+line is "a"
+change line to line joined with "b"
+change line to line joined with "c"
+show line

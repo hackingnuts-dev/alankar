@@ -1,0 +1,12 @@
+note: concept: Assertions
+note: means: Checking that something is true while the program runs.
+note: languages: Python, Java, Rust
+note: alankar: make sure total is more than 0
+note: wording: proposed
+note: source: [Checklist part 1: 9. Errors and exceptions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+
+total is 5
+make sure total is more than 0
+show total

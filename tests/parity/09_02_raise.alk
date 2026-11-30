@@ -1,0 +1,16 @@
+note: concept: raise and throw; raise from
+note: means: Reporting that something went wrong.
+note: languages: Python, Java
+note: alankar: fail with "Not enough money"
+note: wording: proposed
+note: source: [Checklist part 1: 9. Errors and exceptions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+
+balance is 5
+try to pay 10; if that fails:
+    show "payment failed"
+
+to pay an amount:
+    if amount is more than balance:
+        fail with "Not enough money"

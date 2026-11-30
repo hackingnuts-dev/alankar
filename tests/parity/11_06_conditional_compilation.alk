@@ -1,0 +1,10 @@
+note: concept: Conditional compilation and feature flags: cfg, cfg_attr
+note: means: Including code only for some builds.
+note: languages: Rust
+note: alankar: if building for arduino:
+note: wording: proposed
+note: source: [Checklist part 1: 11. Organising code](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Conditional compilation](https://doc.rust-lang.org/reference/conditional-compilation.html)
+
+if building for windows:
+    show "windows"

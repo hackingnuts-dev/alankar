@@ -1,0 +1,17 @@
+note: concept: async and await, futures and promises, event loops, async generators, Pin
+note: means: Waiting for slow work without freezing the program.
+note: languages: Python, Rust, Java
+note: alankar: start ..., and meanwhile:
+note: wording: plan
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+start waiting 1 second, and meanwhile:
+    show "working"
+show "done"

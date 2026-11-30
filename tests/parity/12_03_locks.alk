@@ -1,0 +1,13 @@
+note: concept: Locks, mutexes, RwLock, synchronized, atomics, wait and notify, latches and semaphores
+note: means: Stopping threads from changing the same value at once.
+note: languages: Python, Java, Rust
+note: alankar: (arranged by the compiler)
+note: wording: plan
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Java spec ch. 17: Threads and locks](https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html)
+note: by design: Steps running side by side never change the same name unsafely; the compiler arranges any locking needed, so there are no locks to forget.
+
+show "no data races"

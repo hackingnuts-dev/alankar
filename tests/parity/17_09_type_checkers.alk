@@ -1,0 +1,10 @@
+note: concept: Type checkers: mypy
+note: means: Checking kinds without running the program.
+note: languages: Python
+note: alankar: alankar check program.alk
+note: wording: plan
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: command: alankar check
+
+total is 5
+show total

@@ -1,0 +1,10 @@
+note: concept: Regular expressions
+note: means: Searching text with patterns.
+note: languages: Python, Java, Rust
+note: alankar: if email matches the pattern "*@*.*":
+note: wording: proposed
+note: source: [Checklist part 1: 15. Text](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+email is "a@b.com"
+if email matches the pattern "*@*.*":
+    show "looks like an email"

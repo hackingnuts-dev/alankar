@@ -1,0 +1,14 @@
+note: concept: Type hints and annotations (NamedTuple, TypedDict, Literal, Union, annotation scopes)
+note: means: Writing the kind of a value next to it.
+note: languages: Python
+note: alankar: (kinds are never written)
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Python reference: Execution model](https://docs.python.org/3/reference/executionmodel.html)
+note: by design: Kinds are always worked out by the compiler from the values themselves, so there is nothing to write and nothing that can disagree with the real value.
+
+age is 12
+show age

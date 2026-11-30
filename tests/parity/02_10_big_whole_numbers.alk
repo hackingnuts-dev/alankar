@@ -1,0 +1,10 @@
+note: concept: Arbitrary-size whole numbers: int, BigInteger
+note: means: Whole numbers with no upper limit.
+note: languages: Python, Java
+note: alankar: x is 2 to the power of 100
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+
+x is 2 to the power of 100
+show x

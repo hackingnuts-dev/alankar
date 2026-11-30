@@ -1,0 +1,17 @@
+note: concept: Variables and assignment
+note: means: Give a name a value and use it later.
+note: languages: Python, Java, Rust
+note: alankar: total is 5
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 4: Types, values and variables](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+total is 5
+set greeting to "Hello"
+let price be 3.75
+change total to 6
+show total
+show greeting
+show price

@@ -1,0 +1,9 @@
+note: concept: Just-in-time compilation
+note: means: Compiling code while it runs.
+note: languages: Java
+note: alankar: (compiled ahead of time)
+note: wording: plan
+note: source: [Checklist part 1: 18. Low level and other languages](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Programs are compiled ahead of time through LLVM, so they start fast with no warm-up.
+
+show "ahead of time"

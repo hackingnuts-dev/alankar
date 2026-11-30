@@ -1,0 +1,10 @@
+note: concept: Mocking
+note: means: Replacing a real part with a pretend one during a test.
+note: languages: Python, Java
+note: alankar: while testing, pretend the file notes.txt says "hi"
+note: wording: proposed
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: command: alankar test
+
+while testing, pretend the file notes.txt says "hi"
+show "ready"

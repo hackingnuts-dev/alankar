@@ -1,0 +1,15 @@
+note: concept: try, except or catch, finally; multi-catch; Result and the ? operator
+note: means: Handling things that can go wrong.
+note: languages: Python, Java, Rust
+note: alankar: try to ...; if that fails:
+note: wording: plan
+note: source: [Checklist part 1: 9. Errors and exceptions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Python reference: Execution model](https://docs.python.org/3/reference/executionmodel.html)
+note: source: [Java spec ch. 11: Exceptions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+try to read the file missing.txt; if that fails:
+    show "could not read it"

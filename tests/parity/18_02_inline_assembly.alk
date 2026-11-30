@@ -1,0 +1,11 @@
+note: concept: Inline assembly: asm!, global_asm!
+note: means: Writing processor instructions directly.
+note: languages: Rust
+note: alankar: run these machine instructions:
+note: wording: proposed
+note: source: [Checklist part 1: 18. Low level and other languages](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Inline assembly](https://doc.rust-lang.org/reference/inline-assembly.html)
+
+run these machine instructions:
+    nop
+show "done"

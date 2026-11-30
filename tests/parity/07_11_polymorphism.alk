@@ -1,0 +1,19 @@
+note: concept: Polymorphism and dynamic dispatch; trait objects, dyn Trait and impl Trait
+note: means: One call that does the right thing for different kinds.
+note: languages: Python, Java, Rust
+note: alankar: to speak a dog: / to speak a cat:
+note: wording: proposed
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+
+rex is a dog with name "Rex"
+tom is a cat with name "Tom"
+to speak a dog:
+    show "Woof"
+
+to speak a cat:
+    show "Meow"
+
+speak rex
+speak tom

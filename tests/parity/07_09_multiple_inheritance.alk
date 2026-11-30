@@ -1,0 +1,10 @@
+note: concept: Multiple inheritance and mixins
+note: means: A class built on several others.
+note: languages: Python
+note: alankar: (records contain records)
+note: wording: plan
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: by design: Alankar has no inheritance. A record can contain other records, and taught sentences work on any record that has the fields they use, so behaviour is shared without class trees.
+
+show "shared by taught sentences"

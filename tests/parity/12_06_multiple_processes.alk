@@ -1,0 +1,9 @@
+note: concept: Multiple processes and parallel streams or iterators
+note: means: Spreading work across processor cores.
+note: languages: Python, Java, Rust
+note: alankar: show the average of scores
+note: wording: plan
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+scores is a list of 70, 80, 90
+show the average of scores

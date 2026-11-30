@@ -1,0 +1,11 @@
+note: concept: Orphan rule, coherence, blanket implementations and auto traits
+note: means: Rust's rules for which trait implementations may exist.
+note: languages: Rust
+note: alankar: (no traits)
+note: wording: plan
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: source: [Rust reference: Special types and traits](https://doc.rust-lang.org/reference/special-types-and-traits.html)
+note: by design: There are no traits, so none of these rules are needed.
+
+show "no traits"

@@ -1,0 +1,12 @@
+note: concept: Ranges: range(), .. and ..=
+note: means: A run of numbers from one value to another.
+note: languages: Python, Rust
+note: alankar: for each number from 1 to 5:
+note: wording: proposed
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+note: source: [Rust reference: Patterns](https://doc.rust-lang.org/reference/patterns.html)
+
+for each number from 1 to 3:
+    show number

@@ -1,0 +1,12 @@
+note: concept: Tuples
+note: means: A small fixed group of values of different kinds.
+note: languages: Python, Rust
+note: alankar: (a record with named fields)
+note: wording: plan
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: Records with named fields replace tuples, so each value says what it is (student's age, not item 1).
+
+student is a person with name "Asha" and age 20
+show student's name

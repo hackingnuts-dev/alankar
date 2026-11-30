@@ -1,0 +1,11 @@
+note: concept: Associated types, associated constants and generic associated types
+note: means: Types and constants that belong to a trait.
+note: languages: Rust
+note: alankar: (no traits)
+note: wording: plan
+note: source: [Checklist part 1: 8. Generics and advanced types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: by design: There are no traits to attach types or constants to.
+
+show "no traits"

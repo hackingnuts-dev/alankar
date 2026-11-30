@@ -1,0 +1,13 @@
+note: concept: Raw pointers, unsafe code, unsafe traits and unions
+note: means: Turning off the compiler's safety checks.
+note: languages: Rust
+note: alankar: (expert access through the native bridge)
+note: wording: plan
+note: source: [Checklist part 1: 10. Memory and resources](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Unsafety](https://doc.rust-lang.org/reference/unsafety.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: by design: Alankar code is always checked. Experts reach raw memory and registers through the native bridge and the hardware pillar's escape hatches, kept apart from ordinary programs.
+
+show "safe by default"

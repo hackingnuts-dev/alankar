@@ -1,0 +1,15 @@
+note: concept: Copy versus clone; shallow versus deep copy
+note: means: Whether copying a value copies what is inside it.
+note: languages: Rust, Python
+note: alankar: b is a
+note: wording: plan
+note: source: [Checklist part 1: 10. Memory and resources](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Special types and traits](https://doc.rust-lang.org/reference/special-types-and-traits.html)
+note: by design: Giving a name another name's value always gives it its own copy, so changing one never changes the other.
+
+a is a list of 1, 2
+b is a
+add 3 to the end of b
+show a
+show b

@@ -1,0 +1,16 @@
+note: concept: Visibility and access control: public, private, protected, package-private, pub(crate), name mangling
+note: means: Deciding which code may use a name.
+note: languages: Java, Rust, Python
+note: alankar: keep total private to this file
+note: wording: proposed
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 11. Organising code](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Java spec ch. 6: Names](https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html)
+note: source: [Rust reference: Names](https://doc.rust-lang.org/reference/names.html)
+
+total is 5
+keep total private to this file
+show total

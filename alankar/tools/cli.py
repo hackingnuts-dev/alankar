@@ -6,6 +6,7 @@
     alankar write "..."         describe a program in English; the AI writes it,
                                 the compiler checks it, and it is saved as a .alk file
                                 (add --run to run it straight away)
+    alankar parity              which Python, Java and Rust concepts Alankar can do yet
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from ..compiler import analyse, build, read_source
 from ..errors import AlankarError, BuildError
 
 
-def main(argv: list[str] | None = None) -> int:
+def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="alankar", description="Alankar: programs written in plain English.")
     parser.add_argument("--version", action="version", version=f"alankar {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -46,9 +47,27 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", default=None, help="the OpenRouter model to use")
     p.add_argument("--run", action="store_true", help="run the program straight after saving it")
 
-    args = parser.parse_args(argv)
+    p = commands.add_parser("parity", help="compare Alankar with Python, Java and Rust, concept by concept")
+    p.add_argument("--details", action="store_true", help="say why each concept isn't working")
+    p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown (CONCEPTS.md)")
+
+    return parser
+
+
+def command_names() -> set[str]:
+    """Every command that exists, e.g. {'check', 'build', ...}."""
+    parser = make_parser()
+    return {name for action in parser._actions if isinstance(action, argparse._SubParsersAction)
+            for name in action.choices}
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = make_parser().parse_args(argv)
     if args.command == "write":
         return _write(args)
+    if args.command == "parity":
+        from .parity import main as parity
+        return parity(details=args.details, markdown=args.markdown)
     try:
         if not args.program.exists():
             raise AlankarError(f"I can't find the file '{args.program}'.",

@@ -1,0 +1,10 @@
+note: concept: Ready-made collection tools: Counter, defaultdict, OrderedDict, ChainMap, EnumMap, EnumSet
+note: means: Handy specialised collections.
+note: languages: Python, Java
+note: alankar: count each word in words
+note: wording: proposed
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+words is a list of "a", "b", "a"
+show count each word in words

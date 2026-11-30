@@ -1,0 +1,12 @@
+note: concept: Inheritance, super and hiding
+note: means: Building a class on top of another.
+note: languages: Python, Java
+note: alankar: (records contain records)
+note: wording: plan
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: by design: Alankar has no inheritance. A record can contain other records, and taught sentences work on any record that has the fields they use, so behaviour is shared without class trees.
+
+home is a place with city "Pune"
+student is a person with name "Asha" and home home
+show student's home's city

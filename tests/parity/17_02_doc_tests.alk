@@ -1,0 +1,14 @@
+note: concept: Documentation tests
+note: means: Examples in documentation that are run as tests.
+note: languages: Python, Rust
+note: alankar: test that double 21 is 42
+note: wording: plan
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Tests are ordinary 'test that' sentences next to the code, so a separate documentation-test system isn't needed.
+note: command: alankar test
+
+to double a number:
+    give back number times 2
+
+test that double 21 is 42
+show double 2

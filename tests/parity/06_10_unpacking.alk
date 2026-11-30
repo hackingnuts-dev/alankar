@@ -1,0 +1,14 @@
+note: concept: Unpacking and destructuring, including star expressions (a, *rest = items)
+note: means: Splitting a collection into separate names in one step.
+note: languages: Python, Rust
+note: alankar: first and rest are the parts of numbers
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Rust reference: Patterns](https://doc.rust-lang.org/reference/patterns.html)
+
+numbers is a list of 1, 2, 3
+first and rest are the parts of numbers
+show first
+show rest

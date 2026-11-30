@@ -1,0 +1,12 @@
+note: concept: Boxing primitives into objects; wrapper classes and autoboxing
+note: means: Wrapping simple values so they can be used as objects.
+note: languages: Java
+note: alankar: (no boxing)
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 5: Conversions and contexts](https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html)
+note: by design: Every value is just a value. There is no separate object version of a number to convert to and from.
+
+total is 5
+show total

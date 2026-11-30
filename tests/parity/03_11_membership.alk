@@ -1,0 +1,11 @@
+note: concept: Membership: in
+note: means: Checking whether a value is in a collection.
+note: languages: Python
+note: alankar: if 85 is in scores:
+note: wording: proposed
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+
+scores is a list of 70, 85
+if 85 is in scores:
+    show "found"

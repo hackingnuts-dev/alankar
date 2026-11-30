@@ -1,0 +1,12 @@
+note: concept: Type inference: var, let
+note: means: The compiler works out kinds without them being written.
+note: languages: Java, Rust
+note: alankar: price is 2.5
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Java spec ch. 18: Type inference](https://docs.oracle.com/javase/specs/jls/se25/html/jls-18.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+
+price is 2.5
+show price times 2

@@ -1,0 +1,16 @@
+note: concept: Modules, packages, imports and namespaces (relative imports, __init__.py, __all__, module-info, use, paths, extern crates)
+note: means: Splitting a program across files and using code from other files.
+note: languages: Python, Java, Rust
+note: alankar: use the sentences from shapes.alk
+note: wording: proposed
+note: source: [Checklist part 1: 11. Organising code](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: The import system](https://docs.python.org/3/reference/import.html)
+note: source: [Java spec ch. 7: Packages and modules](https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: source: [Rust reference: Names](https://doc.rust-lang.org/reference/names.html)
+note: source: [Rust reference: Crates and source files](https://doc.rust-lang.org/reference/crates-and-source-files.html)
+
+use the sentences from lib/shapes.alk
+show square 4

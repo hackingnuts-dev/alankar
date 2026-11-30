@@ -1,0 +1,10 @@
+note: concept: SIMD vector instructions
+note: means: One instruction working on several numbers at once.
+note: languages: Java, Rust
+note: alankar: (used automatically)
+note: wording: plan
+note: source: [Checklist part 1: 18. Low level and other languages](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Whole-list sentences use the processor's vector instructions automatically; there is no vector kind to learn.
+
+numbers is a list of 1, 2, 3, 4
+show the sum of numbers

@@ -1,0 +1,18 @@
+note: concept: break and continue; labelled break
+note: means: Leaving a loop early, or skipping to its next round.
+note: languages: Python, Java, Rust
+note: alankar: stop / skip
+note: wording: plan
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+note: source: [Rust reference: Lexical structure](https://doc.rust-lang.org/reference/lexical-structure.html)
+
+numbers is a list of 1, 2, 3, 4
+for each number in numbers:
+    if number is 2:
+        skip
+    if number is 4:
+        stop
+    show number

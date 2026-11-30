@@ -1,0 +1,11 @@
+note: concept: Comprehensions for lists, dictionaries and sets; generator expressions
+note: means: Building a collection from another in one expression.
+note: languages: Python
+note: alankar: squares is a list of number times number for each number in numbers
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+
+numbers is a list of 1, 2, 3
+squares is a list of number times number for each number in numbers
+show squares

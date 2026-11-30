@@ -1,0 +1,12 @@
+note: concept: Lifetimes, lifetime elision, 'static and temporary lifetime extension
+note: means: Proving that a reference never outlives its value.
+note: languages: Rust
+note: alankar: (worked out by the compiler)
+note: wording: plan
+note: source: [Checklist part 1: 10. Memory and resources](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: source: [Rust reference: Lexical structure](https://doc.rust-lang.org/reference/lexical-structure.html)
+note: by design: The compiler keeps every value alive as long as it is used, so lifetimes are never written.
+
+show "always valid"

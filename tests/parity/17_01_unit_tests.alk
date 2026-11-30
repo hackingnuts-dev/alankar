@@ -1,0 +1,14 @@
+note: concept: Unit tests: pytest, JUnit, #[test], #[should_panic]
+note: means: Small checks that a program works, run automatically.
+note: languages: Python, Java, Rust
+note: alankar: test that double 21 is 42
+note: wording: plan
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Attributes](https://doc.rust-lang.org/reference/attributes.html)
+note: command: alankar test
+
+to double a number:
+    give back number times 2
+
+test that double 21 is 42
+show double 2

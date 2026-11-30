@@ -1,0 +1,13 @@
+note: concept: Counting for loop
+note: means: Repeating steps a set number of times with a counter.
+note: languages: Java
+note: alankar: do this 10 times:
+note: wording: plan
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+
+ask for n
+count is 1
+do this 10 times:
+    show n times count
+    add 1 to count

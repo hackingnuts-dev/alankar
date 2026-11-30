@@ -1,0 +1,13 @@
+note: concept: Annotations and attributes: custom annotations, retention, predefined annotations, #[derive], #[inline]
+note: means: Labels attached to code that tools and the compiler read.
+note: languages: Java, Rust
+note: alankar: use strict mode
+note: wording: plan
+note: source: [Checklist part 1: 14. Metaprogramming and reflection](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 9: Interfaces](https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html)
+note: source: [Rust reference: Attributes](https://doc.rust-lang.org/reference/attributes.html)
+note: by design: Settings are plain sentences at the top of a program, such as 'use strict mode', instead of symbols attached to code.
+
+use strict mode
+show "settings are sentences"

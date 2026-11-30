@@ -1,0 +1,12 @@
+note: concept: pass, empty statements and ... placeholders
+note: means: A statement that does nothing.
+note: languages: Python, Java
+note: alankar: (a group of steps can't be empty)
+note: wording: plan
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: by design: Every group of steps needs at least one real step, so nothing is left half-written by accident.
+
+show "done"

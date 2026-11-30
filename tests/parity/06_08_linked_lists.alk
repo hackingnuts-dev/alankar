@@ -1,0 +1,10 @@
+note: concept: Linked lists
+note: means: A list made of linked cells.
+note: languages: Java, Rust
+note: alankar: (one kind of list)
+note: wording: plan
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Lists are stored in whichever way is fastest, chosen by the compiler; there's no separate linked list to pick.
+
+numbers is a list of 1, 2
+show numbers

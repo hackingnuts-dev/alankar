@@ -1,0 +1,10 @@
+note: concept: Nested collections
+note: means: Collections inside collections.
+note: languages: Python, Java, Rust
+note: alankar: grid is a list of (a list of 1, 2), (a list of 3, 4)
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 10: Arrays](https://docs.oracle.com/javase/specs/jls/se25/html/jls-10.html)
+
+grid is a list of (a list of 1, 2), (a list of 3, 4)
+show the length of grid

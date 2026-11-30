@@ -1,0 +1,14 @@
+note: concept: Overloading by parameter types
+note: means: Several functions with one name, chosen by the kinds passed in.
+note: languages: Java
+note: alankar: (one meaning per sentence)
+note: wording: plan
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: by design: One wording has one meaning. Different jobs get different wording, so a reader never has to work out which version runs.
+
+to double a number:
+    give back number times 2
+
+show double 4

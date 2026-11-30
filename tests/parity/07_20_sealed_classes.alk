@@ -1,0 +1,13 @@
+note: concept: Sealed classes, sealed interfaces and permits
+note: means: Limiting which classes may extend a class.
+note: languages: Java
+note: alankar: (no inheritance; use 'one of')
+note: wording: plan
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: source: [Java spec ch. 9: Interfaces](https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html)
+note: by design: Alankar has no inheritance. A record can contain other records, and taught sentences work on any record that has the fields they use, so behaviour is shared without class trees. A closed set of choices is written with 'one of'.
+
+light is one of red, amber, green
+show "closed set"

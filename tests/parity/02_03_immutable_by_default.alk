@@ -1,0 +1,14 @@
+note: concept: Immutable by default and mut; final; mutable versus immutable values
+note: means: Whether a name's value may change, and whether values themselves can be changed.
+note: languages: Rust, Java, Python
+note: alankar: change total to 6
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 4: Types, values and variables](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+note: by design: Names can always be given a new value of the same kind, which beginners expect; a value that must never change is written with 'is always'.
+
+total is 5
+change total to 6
+show total

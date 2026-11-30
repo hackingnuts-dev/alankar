@@ -1,0 +1,10 @@
+note: concept: panic, unwrap and expect; unwinding versus aborting
+note: means: Stopping the program with a message when something is badly wrong.
+note: languages: Rust, Python, Java
+note: alankar: (the program stops with a clear message)
+note: wording: plan
+note: source: [Checklist part 1: 9. Errors and exceptions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Panic](https://doc.rust-lang.org/reference/panic.html)
+
+x is 0
+show 10 divided by x

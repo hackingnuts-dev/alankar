@@ -1,0 +1,16 @@
+note: concept: Partial application: partial
+note: means: Fixing some of a function's inputs to make a new function.
+note: languages: Python
+note: alankar: (teach a new sentence)
+note: wording: plan
+note: source: [Checklist part 1: 13. Functional programming](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: A sentence with some values filled in is just a new taught sentence, named for what it does.
+
+to add a number to another:
+    give back number plus another
+
+to add ten to a number:
+    give back add number to 10
+
+show add ten to 5

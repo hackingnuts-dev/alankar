@@ -1,0 +1,12 @@
+note: concept: Calling C code: ctypes, JNI, the Foreign Function and Memory API, extern "C", external blocks, ABI attributes
+note: means: Using code written in C from another language.
+note: languages: Python, Java, Rust
+note: alankar: use the C function abs
+note: wording: proposed
+note: source: [Checklist part 1: 18. Low level and other languages](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: source: [Rust reference: Application binary interface](https://doc.rust-lang.org/reference/abi.html)
+
+use the C function abs
+show abs of minus 5

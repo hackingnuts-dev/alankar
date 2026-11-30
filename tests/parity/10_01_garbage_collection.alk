@@ -1,0 +1,11 @@
+note: concept: Garbage collection and garbage collector choices
+note: means: Freeing unused memory automatically while the program runs.
+note: languages: Python, Java
+note: alankar: (memory is freed by the compiler's plan)
+note: wording: plan
+note: source: [Checklist part 1: 10. Memory and resources](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: by design: Memory is managed by the compiler, which works out who owns each value and frees it when it is no longer used: no garbage collector, no pauses, and nothing for the programmer to manage.
+
+show "no pauses"

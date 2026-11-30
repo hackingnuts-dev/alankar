@@ -1,0 +1,9 @@
+note: concept: Formatting numbers in text: f-string format specifications
+note: means: Choosing decimal places, padding and separators.
+note: languages: Python, Java, Rust
+note: alankar: price with 2 decimal places
+note: wording: proposed
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+price is 3.5
+show price with 2 decimal places

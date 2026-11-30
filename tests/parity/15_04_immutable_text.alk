@@ -1,0 +1,13 @@
+note: concept: Immutable text and the string pool
+note: means: Text values that are never changed in place.
+note: languages: Python, Java
+note: alankar: (text is a value)
+note: wording: plan
+note: source: [Checklist part 1: 15. Text](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Text is just a value: changing one name never changes another, and how text is stored is the compiler's job.
+
+a is "hi"
+b is a
+change b to "bye"
+show a

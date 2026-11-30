@@ -1,0 +1,14 @@
+note: concept: Higher-order functions and chained steps: map, filter, reduce, fold, streams, iterator chains, collectors
+note: means: Working on a whole collection with one step.
+note: languages: Python, Java, Rust
+note: alankar: show every student whose marks are more than 80, sorted by name
+note: wording: plan
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 13. Functional programming](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+remember a student with name "Ravi" and marks 75
+remember a student with name "Asha" and marks 88
+remember a student with name "Dev" and marks 91
+show every student whose marks are more than 80, sorted by name

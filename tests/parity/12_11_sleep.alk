@@ -1,0 +1,9 @@
+note: concept: Sleeping, yielding and interrupting
+note: means: Pausing a thread for a while.
+note: languages: Python, Java, Rust
+note: alankar: wait 1 second
+note: wording: plan
+note: source: [Java spec ch. 17: Threads and locks](https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html)
+
+wait 0.1 seconds
+show "awake"

@@ -1,0 +1,14 @@
+note: concept: Program entry point: main, top-level script, if __name__ == "__main__"
+note: means: Where a program starts running.
+note: languages: Python, Java, Rust
+note: alankar: (a program starts at its first sentence)
+note: wording: plan
+note: source: [Checklist part 1: 1. Basics and syntax](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Top-level components](https://docs.python.org/3/reference/toplevel_components.html)
+note: source: [Java spec ch. 12: Execution](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html)
+note: source: [Rust reference: Crates and source files](https://doc.rust-lang.org/reference/crates-and-source-files.html)
+note: source: [Rust reference: Special types and traits](https://doc.rust-lang.org/reference/special-types-and-traits.html)
+note: by design: There is no main function: an Alankar program starts at its first sentence and runs to its last.
+
+show "starts here"

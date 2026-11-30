@@ -1,0 +1,17 @@
+note: concept: Classes, objects, structs, data classes, records and derive (named, tuple and unit structs)
+note: means: Grouping named values into one thing.
+note: languages: Python, Java, Rust
+note: alankar: a person with name "Asha" and age 20
+note: wording: plan
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+student is a person with name "Asha" and age 20
+show student's name
+add 1 to student's age
+show student's age

@@ -1,0 +1,11 @@
+note: concept: Metaclasses
+note: means: Classes that build classes.
+note: languages: Python
+note: alankar: (no classes)
+note: wording: plan
+note: source: [Checklist part 1: 14. Metaprogramming and reflection](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: by design: There are no classes to customise; records are described directly.
+
+show "no metaclasses"

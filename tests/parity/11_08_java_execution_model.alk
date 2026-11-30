@@ -1,0 +1,10 @@
+note: concept: Class loading, linking, initialisation and class loaders
+note: means: How a virtual machine finds and starts classes while running.
+note: languages: Java
+note: alankar: (no virtual machine)
+note: wording: plan
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 12: Execution](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html)
+note: by design: Programs are compiled ahead of time to machine code, so there is nothing to load or link while running.
+
+show "already machine code"

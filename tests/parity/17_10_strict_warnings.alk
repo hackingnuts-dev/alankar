@@ -1,0 +1,11 @@
+note: concept: Warnings and diagnostics settings: allow, warn, deny, #[deprecated], #[must_use]
+note: means: Choosing how strict the compiler is about likely mistakes.
+note: languages: Rust, Java, Python
+note: alankar: use strict mode
+note: wording: plan
+note: source: [Rust reference: Attributes](https://doc.rust-lang.org/reference/attributes.html)
+note: source: [Java spec ch. 9: Interfaces](https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html)
+
+use strict mode
+total is 5
+show total

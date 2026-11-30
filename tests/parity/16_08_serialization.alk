@@ -1,0 +1,10 @@
+note: concept: Saving data as JSON and other formats: pickle, Serializable, serde
+note: means: Turning values into text or bytes to store or send, and back.
+note: languages: Python, Java, Rust
+note: alankar: student as JSON
+note: wording: proposed
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+student is a person with name "Asha" and age 20
+show student as JSON

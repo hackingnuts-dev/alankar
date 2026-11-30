@@ -1,0 +1,12 @@
+note: concept: Unreachable code
+note: means: The compiler reports steps that can never run.
+note: languages: Java, Rust
+note: alankar: (steps after stop are reported)
+note: wording: proposed
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+
+to greet a person:
+    give back "hi"
+    show "never shown"
+
+show greet "Ravi"

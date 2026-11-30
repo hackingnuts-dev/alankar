@@ -1,0 +1,11 @@
+note: concept: Unicode and UTF-8, including Unicode escapes
+note: means: Text in every language's letters.
+note: languages: Python, Java, Rust
+note: alankar: show "नमस्ते"
+note: wording: plan
+note: source: [Checklist part 1: 15. Text](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 3: Lexical structure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html)
+note: source: [Rust reference: Lexical structure](https://doc.rust-lang.org/reference/lexical-structure.html)
+
+show "नमस्ते, दुनिया"
+show "こんにちは"

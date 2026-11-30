@@ -1,0 +1,10 @@
+note: concept: Properties, getters and setters
+note: means: Running code when a field is read or changed.
+note: languages: Python, Java
+note: alankar: (fields are read and changed directly)
+note: wording: plan
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Fields are read with 's and changed with the usual sentences. Nothing runs behind a plain read, so reading a field never surprises.
+
+student is a person with name "Asha" and age 20
+show student's name

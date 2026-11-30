@@ -1,0 +1,13 @@
+note: concept: Bytes and byte arrays: bytes, bytearray, memoryview, byte literals, the buffer protocol
+note: means: Raw data as a sequence of bytes.
+note: languages: Python, Java, Rust
+note: alankar: the bytes of "hi"
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: source: [Rust reference: Lexical structure](https://doc.rust-lang.org/reference/lexical-structure.html)
+
+data is the bytes of "hi"
+show data

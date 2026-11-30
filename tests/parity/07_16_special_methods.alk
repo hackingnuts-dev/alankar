@@ -1,0 +1,12 @@
+note: concept: Special methods: __str__, __repr__, __eq__, toString, equals, hashCode, clone, Display, Debug, Default
+note: means: Built-in hooks for showing, comparing and copying objects.
+note: languages: Python, Java, Rust
+note: alankar: show student
+note: wording: proposed
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+
+student is a person with name "Asha" and age 20
+show student

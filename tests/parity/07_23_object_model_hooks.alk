@@ -1,0 +1,10 @@
+note: concept: Object-model hooks: descriptors, __slots__, __getattr__, __call__, container methods, __init_subclass__, metaclass hooks
+note: means: Low-level ways to change how attribute access and built-in operations work.
+note: languages: Python
+note: alankar: (no hooks)
+note: wording: plan
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: by design: Reading a field, calling a sentence and looping over a list always mean the same thing, so a program can be understood by reading it.
+
+show "fields are fields"

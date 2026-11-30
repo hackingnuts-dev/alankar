@@ -1,0 +1,13 @@
+note: concept: Checked versus unchecked exceptions; throws; Error versus Exception
+note: means: Whether the compiler forces you to handle an error.
+note: languages: Java
+note: alankar: (every risky sentence has an 'if that fails' form)
+note: wording: plan
+note: source: [Checklist part 1: 9. Errors and exceptions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: source: [Java spec ch. 11: Exceptions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html)
+note: by design: Instead of declaring exceptions, every risky sentence has an 'if that fails' form, and strict mode requires it to be used.
+
+try to read the file missing.txt; if that fails:
+    show "handled"

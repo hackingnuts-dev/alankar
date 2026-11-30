@@ -1,0 +1,12 @@
+note: concept: Dictionaries and maps: dict, HashMap, TreeMap, BTreeMap
+note: means: Looking values up by a key.
+note: languages: Python, Java, Rust
+note: alankar: prices is a table of "pen" to 15, "book" to 120
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+
+prices is a table of "pen" to 15, "book" to 120
+show prices for "pen"

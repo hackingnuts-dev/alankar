@@ -1,0 +1,12 @@
+note: concept: Slices and slicing like list[1:3]
+note: means: Taking part of a list or text.
+note: languages: Python, Rust
+note: alankar: items 2 to 3 of numbers
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+
+numbers is a list of 10, 20, 30, 40
+show items 2 to 3 of numbers

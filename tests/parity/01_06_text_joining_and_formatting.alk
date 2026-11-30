@@ -1,0 +1,14 @@
+note: concept: Joining text and putting values into text (f-strings, format!, String.format, concatenation)
+note: means: Build text out of pieces and values.
+note: languages: Python, Java, Rust
+note: alankar: "Hello, " joined with name
+note: wording: plan
+note: source: [Checklist part 1: 1. Basics and syntax](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Macros](https://doc.rust-lang.org/reference/macros.html)
+
+name is "Asha"
+age is 12
+show "Hello, " joined with name joined with ". You are " joined with age joined with "."

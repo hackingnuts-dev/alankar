@@ -1,0 +1,15 @@
+note: concept: Compound assignment: +=, -=, ++ and --
+note: means: Changing a name's value using its old value.
+note: languages: Python, Java, Rust
+note: alankar: add 10 to total
+note: wording: plan
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+total is 5
+add 10 to total
+subtract 3 from total
+multiply total by 2
+show total

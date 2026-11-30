@@ -1,0 +1,20 @@
+note: concept: Generators, yield, lazy iterators and the iterator protocol (__iter__, Iterator, Iterable)
+note: means: Producing values one at a time, only when they are asked for.
+note: languages: Python, Java, Rust
+note: alankar: give each count
+note: wording: proposed
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 13. Functional programming](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+
+to count up to a limit:
+    count is 1
+    while count is at most limit:
+        give each count
+        add 1 to count
+
+for each number in count up to 3:
+    show number

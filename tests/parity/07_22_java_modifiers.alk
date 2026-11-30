@@ -1,0 +1,10 @@
+note: concept: Modifiers: static, final, transient, volatile, native, synchronized, strictfp
+note: means: Keywords that change how a class, field or method behaves.
+note: languages: Java
+note: alankar: (plain sentences instead)
+note: wording: plan
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: by design: Alankar has no modifier keywords. Each of these jobs is either automatic (memory, threads) or its own plain sentence.
+
+show "no modifiers"

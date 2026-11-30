@@ -1,0 +1,11 @@
+note: concept: Const generics
+note: means: Generic code parameterised by a number.
+note: languages: Rust
+note: alankar: (lists know their length)
+note: wording: plan
+note: source: [Checklist part 1: 8. Generics and advanced types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: by design: Lists know their own length, and the compiler specialises code itself, so sizes are never written as parameters.
+
+numbers is a list of 1, 2, 3
+show the length of numbers

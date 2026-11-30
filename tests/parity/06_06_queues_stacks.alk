@@ -1,0 +1,14 @@
+note: concept: Queues, double-ended queues and stacks
+note: means: Collections you add to and take from at the ends.
+note: languages: Python, Java, Rust
+note: alankar: take the first item from queue
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+queue is a list of 1, 2, 3
+add 4 to the end of queue
+next is take the first item from queue
+show next
+show queue

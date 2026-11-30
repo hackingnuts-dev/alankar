@@ -1,0 +1,16 @@
+note: concept: Growable lists: list, ArrayList, Vec
+note: means: A collection that can grow.
+note: languages: Python, Java, Rust
+note: alankar: add count times count to the end of squares
+note: wording: plan
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+
+squares is an empty list
+count is 1
+do this 5 times:
+    add count times count to the end of squares
+    add 1 to count
+show squares

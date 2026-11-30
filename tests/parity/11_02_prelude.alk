@@ -1,0 +1,10 @@
+note: concept: The prelude and built-ins: what is available without importing
+note: means: Names every program can use straight away.
+note: languages: Python, Rust
+note: alankar: show
+note: wording: plan
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Execution model](https://docs.python.org/3/reference/executionmodel.html)
+note: source: [Rust reference: Names](https://doc.rust-lang.org/reference/names.html)
+
+show "show needs no import"

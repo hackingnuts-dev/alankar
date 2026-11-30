@@ -1,0 +1,10 @@
+note: concept: Runtime hooks: global allocator, panic handler, windows subsystem, type layout and repr
+note: means: Replacing parts of the language runtime.
+note: languages: Rust
+note: alankar: (expert access only)
+note: wording: plan
+note: source: [Rust reference: The Rust runtime](https://doc.rust-lang.org/reference/runtime.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: Every program gets the same small runtime; experts change hardware-level details through the hardware pillar's escape hatches, not in ordinary programs.
+
+show "standard runtime"

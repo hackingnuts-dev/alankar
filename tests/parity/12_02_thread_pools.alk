@@ -1,0 +1,10 @@
+note: concept: Thread pools and executors; ExecutorService
+note: means: Reusing a set of threads for many jobs.
+note: languages: Java, Rust
+note: alankar: (the compiler spreads work across cores)
+note: wording: plan
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Whole-list sentences and 'do these at the same time' are spread across cores automatically, so there are no pools to size.
+
+show "spread for you"

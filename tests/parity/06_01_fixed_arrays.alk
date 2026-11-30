@@ -1,0 +1,12 @@
+note: concept: Fixed-size arrays and multi-dimensional arrays
+note: means: A collection whose length never changes.
+note: languages: Java, Rust
+note: alankar: (one kind of list)
+note: wording: plan
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 10: Arrays](https://docs.oracle.com/javase/specs/jls/se25/html/jls-10.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: There is one kind of list. The compiler stores a list that never grows as a fixed array by itself.
+
+numbers is a list of 1, 2, 3
+show the length of numbers

@@ -1,0 +1,14 @@
+note: concept: while and do-while
+note: means: Repeating steps while something stays true.
+note: languages: Python, Java, Rust
+note: alankar: while count is at most 5:
+note: wording: plan
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+count is 1
+while count is at most 5:
+    show count
+    add 1 to count

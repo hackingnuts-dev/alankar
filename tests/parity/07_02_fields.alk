@@ -1,0 +1,13 @@
+note: concept: Fields and attributes
+note: means: The named values inside an object.
+note: languages: Python, Java, Rust
+note: alankar: student's name
+note: wording: plan
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+student is a person with name "Asha" and age 20
+change student's name to "Asha R"
+show student's name

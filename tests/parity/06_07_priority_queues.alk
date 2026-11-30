@@ -1,0 +1,11 @@
+note: concept: Priority queues and heaps
+note: means: Always taking the smallest (or largest) item next.
+note: languages: Python, Java, Rust
+note: alankar: take the smallest item from jobs
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+jobs is a list of 5, 1, 3
+next is take the smallest item from jobs
+show next

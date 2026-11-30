@@ -1,0 +1,11 @@
+note: concept: Language versions and compatibility: editions, future statements, binary compatibility
+note: means: Keeping old programs working as the language changes.
+note: languages: Rust, Python, Java
+note: alankar: (a promise, not a setting)
+note: wording: plan
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 13: Binary compatibility](https://docs.oracle.com/javase/specs/jls/se25/html/jls-13.html)
+note: by design: Alankar promises that a program that compiles today compiles in every later version, so there are no editions or future switches to choose.
+
+show "still compiles next year"

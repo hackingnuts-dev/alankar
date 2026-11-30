@@ -1,0 +1,14 @@
+note: concept: Number formats: hexadecimal, binary, octal, underscores in long numbers
+note: means: Writing numbers in other bases, or with separators for readability.
+note: languages: Python, Java, Rust
+note: alankar: show hexadecimal ff
+note: wording: proposed
+note: source: [Checklist part 1: 1. Basics and syntax](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: source: [Java spec ch. 3: Lexical structure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html)
+note: source: [Rust reference: Lexical structure](https://doc.rust-lang.org/reference/lexical-structure.html)
+
+show hexadecimal ff
+show binary 1010
+show octal 17
+show 1_000_000

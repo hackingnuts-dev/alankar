@@ -1,0 +1,10 @@
+note: concept: Text methods: upper, lower, trim, replace, find
+note: means: Everyday changes to text.
+note: languages: Python, Java, Rust
+note: alankar: "hello" in capitals
+note: wording: proposed
+note: source: [Checklist part 1: 15. Text](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+show "hello" in capitals
+show "  hi  " without the spaces around it
+show "cat" with "c" replaced by "b"

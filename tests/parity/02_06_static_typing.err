@@ -1,0 +1,1 @@
+Line 11: 'age is "twelve"'. I can't give 'age' a text value. 'age' was given a whole number on line 10, and a name keeps one kind of value for its whole life. Use a new name for the text.

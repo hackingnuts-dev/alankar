@@ -1,0 +1,9 @@
+note: concept: Random numbers
+note: means: Numbers picked by chance.
+note: languages: Python, Java, Rust
+note: alankar: a random whole number from 1 to 6
+note: wording: proposed
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+n is a random whole number from 1 to 1
+show n

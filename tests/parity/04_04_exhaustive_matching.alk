@@ -1,0 +1,14 @@
+note: concept: Exhaustive matching checked by the compiler
+note: means: The compiler makes sure every possible case is handled.
+note: languages: Rust, Java
+note: alankar: (every case must be handled)
+note: wording: proposed
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Rust reference: Patterns](https://doc.rust-lang.org/reference/patterns.html)
+
+light is one of red, amber, green
+colour is red
+depending on colour:
+    when it is red:
+        show "stop"

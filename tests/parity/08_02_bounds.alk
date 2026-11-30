@@ -1,0 +1,16 @@
+note: concept: Bounds on generics, trait bounds, where clauses, intersection types, higher-ranked bounds
+note: means: Limits on which kinds a generic piece of code accepts.
+note: languages: Java, Rust
+note: alankar: (checked from use)
+note: wording: plan
+note: source: [Checklist part 1: 8. Generics and advanced types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 4: Types, values and variables](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: What a taught sentence needs is worked out from how it uses its values, so bounds are never written.
+
+to describe a person:
+    show person's name
+
+describe a person with name "Asha" and age 20

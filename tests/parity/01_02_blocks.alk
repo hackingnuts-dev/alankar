@@ -1,0 +1,15 @@
+note: concept: Blocks of steps by indentation or braces
+note: means: Group steps that belong together.
+note: languages: Python, Java, Rust
+note: alankar: if age is at least 18: (steps moved in by four spaces)
+note: wording: plan
+note: source: [Checklist part 1: 1. Basics and syntax](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+age is 20
+if age is at least 18:
+    show "adult"
+    show "may vote"

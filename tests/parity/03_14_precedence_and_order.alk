@@ -1,0 +1,13 @@
+note: concept: Operator precedence and evaluation order
+note: means: Which part of a calculation is worked out first.
+note: languages: Python, Java, Rust
+note: alankar: show (2 plus 3) times 4
+note: wording: plan
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+show 2 plus 3 times 4
+show (2 plus 3) times 4
+show 10 minus 4 minus 3

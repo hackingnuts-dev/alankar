@@ -1,0 +1,11 @@
+note: concept: Linters and formatters: black, rustfmt, Clippy; warnings and lint settings
+note: means: Tools that tidy code and warn about likely mistakes.
+note: languages: Python, Java, Rust
+note: alankar: alankar tidy
+note: wording: plan
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Attributes](https://doc.rust-lang.org/reference/attributes.html)
+note: command: alankar tidy
+
+show "tidy"

@@ -1,0 +1,14 @@
+note: concept: Identity (is) versus equality
+note: means: Whether two values are the same object, or just equal.
+note: languages: Python, Java
+note: alankar: if a is b:
+note: wording: plan
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: by design: 'is' always compares values. There are no object identities to compare, so the two can't be confused.
+
+a is "hi"
+b is "hi"
+if a is b:
+    show "same"

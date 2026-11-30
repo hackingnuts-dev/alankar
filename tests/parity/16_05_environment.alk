@@ -1,0 +1,8 @@
+note: concept: Environment variables
+note: means: Settings the operating system passes to every program.
+note: languages: Python, Java, Rust
+note: alankar: the setting NAME from the environment
+note: wording: proposed
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+show the setting ALANKAR_PARITY_MISSING from the environment, or "not set"

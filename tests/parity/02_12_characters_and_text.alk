@@ -1,0 +1,14 @@
+note: concept: Characters versus text; str versus String
+note: means: A separate kind for one letter, and owned versus borrowed text.
+note: languages: Java, Rust
+note: alankar: letter is "A"
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 3: Lexical structure](https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html)
+note: source: [Java spec ch. 4: Types, values and variables](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: There is only text. One letter is just text that is one letter long, and the compiler decides how text is stored.
+
+letter is "A"
+show letter

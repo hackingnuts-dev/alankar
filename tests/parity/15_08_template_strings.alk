@@ -1,0 +1,10 @@
+note: concept: Template strings (t-strings)
+note: means: Text with holes to fill in later.
+note: languages: Python
+note: alankar: "Hello, " joined with name
+note: wording: plan
+note: source: [Python reference: Lexical analysis](https://docs.python.org/3/reference/lexical_analysis.html)
+note: by design: 'joined with' builds text where it is needed, so a separate template kind isn't needed.
+
+name is "Ravi"
+show "Hello, " joined with name

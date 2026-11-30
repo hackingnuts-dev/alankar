@@ -1,0 +1,16 @@
+note: concept: Borrowing and references
+note: means: Using a value without taking ownership.
+note: languages: Rust
+note: alankar: (worked out by the compiler)
+note: wording: plan
+note: source: [Checklist part 1: 10. Memory and resources](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: References are worked out by the compiler; programs just use names.
+
+to double a number:
+    give back number times 2
+
+total is 4
+show double total
+show total

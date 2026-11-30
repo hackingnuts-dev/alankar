@@ -1,0 +1,16 @@
+note: concept: else on loops
+note: means: Steps that run only if a loop finished without break.
+note: languages: Python
+note: alankar: (use a yes/no name)
+note: wording: plan
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: by design: 'else' after a loop is widely misunderstood. Alankar records the finding in a yes/no name instead, which says what it means.
+
+numbers is a list of 1, 3, 5
+found is no
+for each number in numbers:
+    if number is 4:
+        change found to yes
+if found is no:
+    show "not found"

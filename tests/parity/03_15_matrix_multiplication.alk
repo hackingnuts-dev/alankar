@@ -1,0 +1,11 @@
+note: concept: Matrix multiplication (@)
+note: means: Multiplying grids of numbers.
+note: languages: Python
+note: alankar: multiply matrix a by matrix b
+note: wording: plan
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+
+a is a matrix of (1, 2), (3, 4)
+b is a matrix of (1, 0), (0, 1)
+multiply matrix a by matrix b
+show a

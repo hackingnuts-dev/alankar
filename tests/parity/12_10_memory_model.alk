@@ -1,0 +1,10 @@
+note: concept: Memory model: happens-before order, final field rules, word tearing
+note: means: Rules for what one thread can see of another's changes.
+note: languages: Java, Rust
+note: alankar: (no data races possible)
+note: wording: plan
+note: source: [Java spec ch. 17: Threads and locks](https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html)
+note: source: [Rust reference: Memory model](https://doc.rust-lang.org/reference/memory-model.html)
+note: by design: Because the compiler prevents data races, a program never needs to reason about memory ordering.
+
+show "always consistent"

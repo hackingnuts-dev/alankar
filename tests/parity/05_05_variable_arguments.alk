@@ -1,0 +1,17 @@
+note: concept: Variable numbers of arguments: *args, **kwargs, ...
+note: means: A function that takes any number of inputs.
+note: languages: Python, Java
+note: alankar: (pass a list)
+note: wording: plan
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: by design: A sentence that needs any number of values takes a list, which reads plainly and is checked like any value.
+
+to add up some numbers:
+    total is 0
+    for each number in numbers:
+        add number to total
+    give back total
+
+show add up a list of 1, 2, 3

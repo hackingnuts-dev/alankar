@@ -1,0 +1,11 @@
+note: concept: The global interpreter lock and free-threaded mode; interpreters and threads
+note: means: Python's lock that lets only one thread run Python code at a time.
+note: languages: Python
+note: alankar: (no interpreter)
+note: wording: plan
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Execution model](https://docs.python.org/3/reference/executionmodel.html)
+note: by design: Alankar compiles to machine code, so there is no interpreter lock to work around.
+
+show "all cores"

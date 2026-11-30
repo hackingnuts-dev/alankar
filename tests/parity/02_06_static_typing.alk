@@ -1,0 +1,11 @@
+note: concept: Static typing versus dynamic typing
+note: means: Whether the kind of every value is checked before the program runs.
+note: languages: Java, Rust, Python
+note: alankar: (kinds are checked while compiling)
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 4: Types, values and variables](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+
+age is 12
+age is "twelve"

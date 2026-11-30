@@ -1,0 +1,13 @@
+note: concept: Chained errors, stack traces, exception groups (except*) and exception notes
+note: means: Keeping the history of what went wrong and why.
+note: languages: Python, Java, Rust
+note: alankar: (the report names the sentence)
+note: wording: plan
+note: source: [Checklist part 1: 9. Errors and exceptions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: by design: Instead of a stack trace, a stopped program says which sentence failed and why, in plain English.
+
+x is 0
+show 10 divided by x

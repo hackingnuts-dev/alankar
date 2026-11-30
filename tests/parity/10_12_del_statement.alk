@@ -1,0 +1,10 @@
+note: concept: del statement
+note: means: Removing a name.
+note: languages: Python
+note: alankar: (names last until the end)
+note: wording: plan
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: by design: Names last until the end of the program or taught sentence that made them, so a name can never vanish while code below still uses it.
+
+show "kept"

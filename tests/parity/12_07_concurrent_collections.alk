@@ -1,0 +1,10 @@
+note: concept: Concurrent collections: ConcurrentHashMap and others
+note: means: Collections that several threads can change safely.
+note: languages: Java
+note: alankar: (every collection is safe)
+note: wording: plan
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Every collection is safe to use from steps running side by side, so there is no separate kind to choose.
+
+show "safe collections"

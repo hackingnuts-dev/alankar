@@ -1,0 +1,15 @@
+note: concept: Converting between kinds: casting, coercions, widening and narrowing, From/Into, text to numbers and back
+note: means: Turning a value of one kind into another.
+note: languages: Python, Java, Rust
+note: alankar: the number in "42"
+note: wording: proposed
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 15. Text](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 5: Conversions and contexts](https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+
+show the number in "42" plus 1
+show "Score: " joined with 7

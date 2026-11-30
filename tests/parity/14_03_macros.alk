@@ -1,0 +1,14 @@
+note: concept: Macros: macro_rules!, procedural, attribute and derive macros, hygiene
+note: means: Code that writes code.
+note: languages: Rust
+note: alankar: to greet a person: (teach a new sentence)
+note: wording: plan
+note: source: [Checklist part 1: 14. Metaprogramming and reflection](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Macros](https://doc.rust-lang.org/reference/macros.html)
+note: by design: Teach is Alankar's way to add new sentences to the language, checked like any other code, so no separate macro language is needed.
+
+to greet a person:
+    show "Hello, " joined with person
+
+greet "Ravi"

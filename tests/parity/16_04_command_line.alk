@@ -1,0 +1,8 @@
+note: concept: Command-line arguments
+note: means: Values typed after the program's name when it is started.
+note: languages: Python, Java, Rust
+note: alankar: the words typed after the program's name
+note: wording: proposed
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+show the number of words typed after the program's name

@@ -1,0 +1,10 @@
+note: concept: Exit codes and program exit
+note: means: The number a program hands back when it finishes.
+note: languages: Python, Java, Rust
+note: alankar: stop the program with code 3
+note: wording: proposed
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 12: Execution](https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html)
+
+show "stopping"
+stop the program with code 0

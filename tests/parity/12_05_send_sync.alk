@@ -1,0 +1,10 @@
+note: concept: Send and Sync safety checks
+note: means: Rust's proof that values are safe to share between threads.
+note: languages: Rust
+note: alankar: (checked by the compiler)
+note: wording: plan
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Special types and traits](https://doc.rust-lang.org/reference/special-types-and-traits.html)
+note: by design: The compiler checks what runs side by side itself; there are no marker traits to understand.
+
+show "checked for you"

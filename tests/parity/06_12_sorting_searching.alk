@@ -1,0 +1,11 @@
+note: concept: Sorting with custom rules and searching; Comparable and Comparator
+note: means: Putting items in order, and finding them.
+note: languages: Python, Java, Rust
+note: alankar: sorted by name
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+numbers is a list of 3, 1, 2
+show numbers sorted from smallest to largest
+show the position of 2 in numbers

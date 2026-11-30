@@ -1,0 +1,13 @@
+note: concept: Unit type and never type
+note: means: Kinds for 'no useful value' and 'never finishes'.
+note: languages: Rust
+note: alankar: (a taught sentence may give nothing back)
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: A taught sentence that gives nothing back simply does its steps. There are no special kinds for 'nothing useful' or 'never returns'.
+
+to greet a person:
+    show "Hello, " joined with person
+
+greet "Ravi"

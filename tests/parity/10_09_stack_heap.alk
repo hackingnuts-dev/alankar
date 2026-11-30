@@ -1,0 +1,10 @@
+note: concept: Stack versus heap; memory allocation
+note: means: Where in memory values live.
+note: languages: Java, Rust
+note: alankar: (the compiler decides)
+note: wording: plan
+note: source: [Checklist part 1: 10. Memory and resources](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Memory model](https://doc.rust-lang.org/reference/memory-model.html)
+note: by design: Where a value lives is decided by the compiler for speed.
+
+show "decided by the compiler"

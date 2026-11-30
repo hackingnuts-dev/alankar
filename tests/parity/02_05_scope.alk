@@ -1,0 +1,18 @@
+note: concept: Scope: local, global, nonlocal and block scope
+note: means: Where in a program a name can be used.
+note: languages: Python, Java, Rust
+note: alankar: names inside a taught sentence belong to it
+note: wording: proposed
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Execution model](https://docs.python.org/3/reference/executionmodel.html)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 6: Names](https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html)
+note: source: [Rust reference: Names](https://doc.rust-lang.org/reference/names.html)
+
+total is 10
+to show a doubled number:
+    result is number times 2
+    show result
+
+show a doubled 4
+show total

@@ -1,0 +1,11 @@
+note: concept: Number types by size: 8 to 128-bit, signed and unsigned, usize and isize
+note: means: Choosing exactly how much memory a number uses.
+note: languages: Java, Rust
+note: alankar: (one whole number kind, 64-bit)
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 4: Types, values and variables](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: Beginners get one whole-number kind (64-bit) and one decimal kind. Exact sizes belong to the hardware pillar, where a pin or register needs them.
+
+show 9223372036854775807

@@ -1,0 +1,19 @@
+note: concept: Patterns: destructuring, guards, ranges, or-patterns, @ bindings, record and instanceof patterns, if let, let-else
+note: means: Matching the shape of a value and pulling it apart in one step.
+note: languages: Python, Java, Rust
+note: alankar: when it is from 90 to 100:
+note: wording: proposed
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Rust reference: Patterns](https://doc.rust-lang.org/reference/patterns.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+marks is 95
+depending on marks:
+    when it is from 90 to 100:
+        show "A"
+    otherwise:
+        show "B"

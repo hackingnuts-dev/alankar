@@ -1,0 +1,11 @@
+note: concept: Reading and writing files
+note: means: Saving text to a file and reading it back.
+note: languages: Python, Java, Rust
+note: alankar: read the file notes.txt / write total to the file result.txt
+note: wording: plan
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+total is 42
+write total to the file result.txt
+read the file result.txt and call it saved
+show saved

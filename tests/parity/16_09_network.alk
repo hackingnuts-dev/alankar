@@ -1,0 +1,9 @@
+note: concept: Network sockets and HTTP
+note: means: Talking to other computers.
+note: languages: Python, Java, Rust
+note: alankar: get the page at this address
+note: wording: plan
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+try to get the page at "http://127.0.0.1:1/"; if that fails:
+    show "no connection"

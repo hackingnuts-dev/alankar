@@ -1,0 +1,10 @@
+note: concept: Exact decimals: Decimal, BigDecimal
+note: means: Decimals for money, with no rounding surprises.
+note: languages: Python, Java
+note: alankar: use exact decimals
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+use exact decimals
+price is 0.10
+show price times 3

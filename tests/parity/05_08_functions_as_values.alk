@@ -1,0 +1,15 @@
+note: concept: Functions as values, function pointers, method references (::), callable objects
+note: means: Passing a function around like any other value.
+note: languages: Python, Java, Rust
+note: alankar: apply double to each number in numbers
+note: wording: proposed
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+
+to double a number:
+    give back number times 2
+
+numbers is a list of 1, 2, 3
+show apply double to each number in numbers

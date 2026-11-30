@@ -1,0 +1,17 @@
+note: concept: Decorators
+note: means: Wrapping a function to add behaviour.
+note: languages: Python
+note: alankar: (teach a new sentence that uses the old one)
+note: wording: plan
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: by design: Extra behaviour is a new taught sentence that uses the old one, which is visible where it is used.
+
+to double a number:
+    give back number times 2
+
+to double and report a number:
+    show "doubling"
+    give back double number
+
+show double and report 5

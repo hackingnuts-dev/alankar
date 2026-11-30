@@ -1,0 +1,9 @@
+note: concept: Paths and folders
+note: means: Finding, naming and listing files and folders.
+note: languages: Python, Java, Rust
+note: alankar: every file in this folder
+note: wording: proposed
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+write "x" to the file a.txt
+show the number of files in this folder whose name ends with ".txt"

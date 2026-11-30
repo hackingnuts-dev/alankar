@@ -1,0 +1,9 @@
+note: concept: Console input and output
+note: means: Showing text and reading what the person types.
+note: languages: Python, Java, Rust
+note: alankar: ask "What is your name?" and call it name
+note: wording: plan
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+ask "What is your name?" and call it name
+show "Hello, " joined with name

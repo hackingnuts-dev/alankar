@@ -1,0 +1,9 @@
+note: concept: Virtual environments
+note: means: Keeping each project's libraries separate.
+note: languages: Python
+note: alankar: (nothing to install for core abilities)
+note: wording: plan
+note: source: [Checklist part 1: 11. Organising code](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Core abilities are built in, and each build is one self-contained program, so there is nothing to keep apart.
+
+show "nothing to install"

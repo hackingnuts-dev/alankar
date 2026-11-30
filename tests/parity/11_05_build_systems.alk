@@ -1,0 +1,10 @@
+note: concept: Build systems: Maven, Gradle, Cargo; crate types and linkage
+note: means: Tools that compile and package a project.
+note: languages: Java, Rust
+note: alankar: alankar build program.alk
+note: wording: plan
+note: source: [Checklist part 1: 11. Organising code](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Linkage](https://doc.rust-lang.org/reference/linkage.html)
+note: command: alankar build
+
+show "built by one command"

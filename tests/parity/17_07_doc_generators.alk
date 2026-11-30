@@ -1,0 +1,13 @@
+note: concept: Documentation generators: docstrings, Javadoc, rustdoc
+note: means: Making documentation from notes in the code.
+note: languages: Python, Java, Rust
+note: alankar: alankar docs
+note: wording: plan
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: command: alankar docs
+
+note: doubles a number
+to double a number:
+    give back number times 2
+
+show double 1

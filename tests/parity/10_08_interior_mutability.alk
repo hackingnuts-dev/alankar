@@ -1,0 +1,12 @@
+note: concept: Interior mutability: Cell, RefCell, UnsafeCell
+note: means: Changing a value through a shared reference.
+note: languages: Rust
+note: alankar: (no shared references)
+note: wording: plan
+note: source: [Checklist part 1: 10. Memory and resources](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: source: [Rust reference: Special types and traits](https://doc.rust-lang.org/reference/special-types-and-traits.html)
+note: by design: There are no shared references, so a name's value is simply changed.
+
+show "names can change"

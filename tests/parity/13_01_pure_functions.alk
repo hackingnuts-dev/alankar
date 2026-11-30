@@ -1,0 +1,12 @@
+note: concept: Pure functions and immutability
+note: means: Functions that only compute, and values that never change.
+note: languages: Python, Java, Rust
+note: alankar: days is always 7
+note: wording: proposed
+note: source: [Checklist part 1: 13. Functional programming](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+days is always 7
+to double a number:
+    give back number times 2
+
+show double days

@@ -1,0 +1,8 @@
+note: concept: Dates, times and time zones
+note: means: Working with calendar dates and clock times.
+note: languages: Python, Java, Rust
+note: alankar: the day of the week of 15 March 2024
+note: wording: proposed
+note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+show the day of the week of 15 March 2024

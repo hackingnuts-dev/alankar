@@ -1,0 +1,14 @@
+note: concept: Infinite loop, and a loop that gives back a value
+note: means: A loop with no end condition, left with break.
+note: languages: Rust
+note: alankar: repeat forever:
+note: wording: proposed
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+count is 0
+repeat forever:
+    add 1 to count
+    if count is 3:
+        stop
+show count

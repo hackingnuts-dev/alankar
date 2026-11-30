@@ -1,0 +1,10 @@
+note: concept: Composition instead of inheritance
+note: means: Building objects out of other objects.
+note: languages: Python, Java, Rust
+note: alankar: a person with name "Asha" and home home
+note: wording: plan
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+home is a place with city "Pune"
+student is a person with name "Asha" and home home
+show student's home's city

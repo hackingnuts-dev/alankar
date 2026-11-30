@@ -1,0 +1,14 @@
+note: concept: Enums carrying data, algebraic data types (sum and product types), unions
+note: means: A choice where each option can carry its own values.
+note: languages: Rust, Python
+note: alankar: a shape is a circle with radius, or a square with side
+note: wording: proposed
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 8. Generics and advanced types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+
+a shape is a circle with radius, or a square with side
+thing is a circle with radius 2
+show thing's radius

@@ -1,0 +1,14 @@
+note: concept: Nested functions
+note: means: Defining a function inside another.
+note: languages: Python, Rust
+note: alankar: (taught sentences are taught at the top)
+note: wording: plan
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: by design: Sentences are taught once, at the top level, so every taught sentence is visible and usable anywhere in the program.
+
+to square a number:
+    give back number times number
+
+show square 4

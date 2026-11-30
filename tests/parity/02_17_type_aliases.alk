@@ -1,0 +1,12 @@
+note: concept: Type aliases: type, type statement
+note: means: A second name for a kind.
+note: languages: Python, Rust
+note: alankar: (kinds are never written)
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+note: by design: Kinds are never written in Alankar, so there is nothing to give a second name to. Units give numbers their meaning instead.
+
+score is 90
+show score

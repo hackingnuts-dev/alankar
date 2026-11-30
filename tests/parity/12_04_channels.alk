@@ -1,0 +1,10 @@
+note: concept: Channels for message passing
+note: means: Threads sending values to each other.
+note: languages: Rust
+note: alankar: send total to the results channel
+note: wording: proposed
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+results is a channel
+send 5 to results
+show the next message from results

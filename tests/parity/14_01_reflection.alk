@@ -1,0 +1,13 @@
+note: concept: Reflection and introspection: type, dir, getattr, class literals, instance checks
+note: means: Looking at the kinds and fields of values while the program runs.
+note: languages: Python, Java
+note: alankar: show the kind of total
+note: wording: proposed
+note: source: [Checklist part 1: 14. Metaprogramming and reflection](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+
+total is 5
+show the kind of total
+student is a person with name "Asha" and age 20
+show the fields of student

@@ -1,0 +1,12 @@
+note: concept: Debugger and debugger visualisers
+note: means: Pausing a running program to look inside it.
+note: languages: Python, Java, Rust
+note: alankar: pause here / show me the value of total
+note: wording: plan
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Attributes](https://doc.rust-lang.org/reference/attributes.html)
+note: command: alankar debug
+
+total is 5
+pause here
+show total

@@ -1,0 +1,13 @@
+note: concept: Enums, including enums with fields, constructors and methods; discriminants
+note: means: A value that is one of a fixed set of choices.
+note: languages: Python, Java, Rust
+note: alankar: light is one of red, amber, green
+note: wording: proposed
+note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html)
+note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
+
+light is one of red, amber, green
+colour is amber
+show colour

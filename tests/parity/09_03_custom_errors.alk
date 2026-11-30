@@ -1,0 +1,10 @@
+note: concept: Custom error types
+note: means: Your own kinds of error.
+note: languages: Python, Java, Rust
+note: alankar: (a failure carries a message)
+note: wording: plan
+note: source: [Checklist part 1: 9. Errors and exceptions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: A failure carries a plain-English message, not a type to design and import.
+
+try to read the file missing.txt; if that fails:
+    show "could not read it"

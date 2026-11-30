@@ -1,0 +1,13 @@
+note: concept: Shadowing and obscuring: reusing a name for a new value
+note: means: Declaring a name again so it hides the old one.
+note: languages: Rust, Java
+note: alankar: (use a new name)
+note: wording: plan
+note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 6: Names](https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html)
+note: source: [Rust reference: Names](https://doc.rust-lang.org/reference/names.html)
+note: by design: A name keeps one kind for its whole life, so it is never re-declared to hide an older one. Giving it a new value of the same kind is fine; a new kind needs a new name.
+
+age is 5
+age is 6
+show age

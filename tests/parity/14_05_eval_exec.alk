@@ -1,0 +1,10 @@
+note: concept: eval and exec
+note: means: Running program text built while the program runs.
+note: languages: Python
+note: alankar: (an interactive mode instead)
+note: wording: plan
+note: source: [Checklist part 1: 14. Metaprogramming and reflection](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Top-level components](https://docs.python.org/3/reference/toplevel_components.html)
+note: by design: Programs are compiled and checked before they run. Trying sentences one at a time is what the interactive mode is for.
+
+show "compiled ahead of time"

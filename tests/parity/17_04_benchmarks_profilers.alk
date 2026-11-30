@@ -1,0 +1,9 @@
+note: concept: Benchmarks and profilers
+note: means: Measuring how fast code runs and where time goes.
+note: languages: Python, Java, Rust
+note: alankar: measure how long this takes:
+note: wording: proposed
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+measure how long this takes:
+    show "work"

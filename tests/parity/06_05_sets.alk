@@ -1,0 +1,11 @@
+note: concept: Sets
+note: means: A collection with no repeats.
+note: languages: Python, Java, Rust
+note: alankar: colours is a set of "red", "blue", "red"
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+
+colours is a set of "red", "blue", "red"
+show the length of colours

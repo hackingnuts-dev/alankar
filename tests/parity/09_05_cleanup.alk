@@ -1,0 +1,17 @@
+note: concept: Automatic clean-up and destructors: with, try-with-resources, Drop, __del__, finalizers, Cleaner, drop scopes
+note: means: Closing files and freeing resources when they are no longer needed.
+note: languages: Python, Java, Rust
+note: alankar: (closed automatically)
+note: wording: plan
+note: source: [Checklist part 1: 9. Errors and exceptions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 1: 10. Memory and resources](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Rust reference: Special types and traits](https://doc.rust-lang.org/reference/special-types-and-traits.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: by design: Files, connections and memory are closed and freed automatically when they are no longer used, so there is nothing to remember to clean up.
+
+write "hi" to the file note.txt
+show "closed for you"

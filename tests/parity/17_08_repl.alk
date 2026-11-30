@@ -1,0 +1,10 @@
+note: concept: Interactive prompt: Python REPL, jshell; interactive and expression input
+note: means: Typing one line at a time and seeing the result straight away.
+note: languages: Python, Java
+note: alankar: alankar interactive
+note: wording: plan
+note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Top-level components](https://docs.python.org/3/reference/toplevel_components.html)
+note: command: alankar interactive
+
+show "one line at a time"

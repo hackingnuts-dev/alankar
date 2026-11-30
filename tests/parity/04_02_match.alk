@@ -1,0 +1,20 @@
+note: concept: switch, match and match-case; switch expressions
+note: means: Choosing steps by comparing one value against several cases.
+note: languages: Python, Java, Rust
+note: alankar: depending on day: when it is 1:
+note: wording: proposed
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Compound statements](https://docs.python.org/3/reference/compound_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+day is 3
+depending on day:
+    when it is 1:
+        show "Monday"
+    when it is 3:
+        show "Wednesday"
+    otherwise:
+        show "another day"

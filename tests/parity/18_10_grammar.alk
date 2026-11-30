@@ -1,0 +1,8 @@
+note: concept: The full grammar
+note: means: The formal rules for what counts as a valid program.
+note: languages: Java, Python, Rust
+note: alankar: alankar/patterns/core.patterns
+note: wording: plan
+note: source: [Java spec ch. 19: Syntax](https://docs.oracle.com/javase/specs/jls/se25/html/jls-19.html)
+
+show "the pattern table is the grammar"

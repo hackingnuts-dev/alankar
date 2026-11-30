@@ -1,0 +1,10 @@
+note: concept: Whole-number division
+note: means: Dividing and keeping only the whole part.
+note: languages: Python, Java, Rust
+note: alankar: the whole part of 7 divided by 2
+note: wording: proposed
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+
+show the whole part of 7 divided by 2

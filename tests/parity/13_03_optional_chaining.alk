@@ -1,0 +1,9 @@
+note: concept: Optional chaining
+note: means: Reading through values that may be missing, without crashing.
+note: languages: Java, Rust
+note: alankar: student's home's city, or "unknown" if nothing
+note: wording: proposed
+note: source: [Checklist part 1: 13. Functional programming](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+student is a person with name "Asha" and home nothing
+show student's home's city, or "unknown" if nothing

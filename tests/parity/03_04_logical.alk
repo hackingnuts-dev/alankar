@@ -1,0 +1,15 @@
+note: concept: Logical operators: and, or, not
+note: means: Combining yes/no conditions.
+note: languages: Python, Java, Rust
+note: alankar: if age is at least 18 and age is at most 60:
+note: wording: plan
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Expressions](https://docs.python.org/3/reference/expressions.html)
+note: source: [Java spec ch. 15: Expressions](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+age is 70
+if age is at least 18 and age is at most 60:
+    show "full price"
+if age is less than 18 or age is more than 60:
+    show "discount"

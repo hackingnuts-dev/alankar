@@ -1,0 +1,10 @@
+note: concept: Default initial values and definite assignment
+note: means: Every name must have a value before it is read.
+note: languages: Java, Rust
+note: alankar: (a name must be given a value first)
+note: wording: plan
+note: source: [Java spec ch. 4: Types, values and variables](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html)
+note: source: [Java spec ch. 16: Definite assignment](https://docs.oracle.com/javase/specs/jls/se25/html/jls-16.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+show total

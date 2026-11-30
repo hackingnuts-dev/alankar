@@ -1,0 +1,10 @@
+note: concept: ThreadLocal and context variables
+note: means: A value that is different in each thread or task.
+note: languages: Java, Python
+note: alankar: (no shared state between parallel steps)
+note: wording: plan
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: by design: Steps running side by side don't share changeable names, so per-thread copies aren't needed.
+
+show "each step has its own names"

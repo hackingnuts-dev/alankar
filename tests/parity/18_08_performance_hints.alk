@@ -1,0 +1,9 @@
+note: concept: Performance hints: #[inline], #[cold], target_feature, limits
+note: means: Telling the compiler how to optimise.
+note: languages: Rust
+note: alankar: (the compiler decides)
+note: wording: plan
+note: source: [Rust reference: Attributes](https://doc.rust-lang.org/reference/attributes.html)
+note: by design: The speed rules make the compiler optimise automatically; programs don't carry tuning hints.
+
+show "optimised for you"

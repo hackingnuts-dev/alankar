@@ -1,0 +1,12 @@
+note: concept: Crates, libraries, package managers, dependency versions, workspaces, JAR files and the classpath
+note: means: Sharing code with others, and depending on a particular version of it.
+note: languages: Python, Java, Rust
+note: alankar: use the shapes package, version 1
+note: wording: proposed
+note: source: [Checklist part 1: 11. Organising code](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Rust reference: Linkage](https://doc.rust-lang.org/reference/linkage.html)
+
+use the shapes package, version 1
+show square 4

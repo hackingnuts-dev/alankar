@@ -1,0 +1,12 @@
+note: concept: Sized, dynamically sized types, fat pointers, PhantomData, zero-sized types, variance and subtyping
+note: means: How the compiler lays out and relates types in memory.
+note: languages: Rust, Java
+note: alankar: (layout is the compiler's job)
+note: wording: plan
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 4: Types, values and variables](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html)
+note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
+note: source: [Rust reference: Special types and traits](https://doc.rust-lang.org/reference/special-types-and-traits.html)
+note: by design: Memory layout is entirely the compiler's job, so none of it appears in programs.
+
+show "laid out by the compiler"

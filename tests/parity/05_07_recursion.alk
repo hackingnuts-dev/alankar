@@ -1,0 +1,13 @@
+note: concept: Recursion
+note: means: A function that uses itself.
+note: languages: Python, Java, Rust
+note: alankar: give back number times factorial (number minus 1)
+note: wording: plan
+note: source: [Checklist part 1: 5. Functions](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+to factorial a number:
+    if number is at most 1:
+        give back 1
+    give back number times factorial (number minus 1)
+
+show factorial 5

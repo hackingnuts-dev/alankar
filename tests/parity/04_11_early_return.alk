@@ -1,0 +1,16 @@
+note: concept: return and early exit
+note: means: Leaving a function with a value before its end.
+note: languages: Python, Java, Rust
+note: alankar: give back
+note: wording: plan
+note: source: [Checklist part 1: 4. Control flow](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Simple statements](https://docs.python.org/3/reference/simple_stmts.html)
+note: source: [Java spec ch. 14: Blocks, statements and patterns](https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html)
+note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
+
+to describe a number:
+    if number is less than 0:
+        give back "negative"
+    give back "not negative"
+
+show describe minus 5

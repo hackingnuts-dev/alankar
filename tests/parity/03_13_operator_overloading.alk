@@ -1,0 +1,12 @@
+note: concept: Operator overloading and operator traits (Add, Mul, numeric special methods)
+note: means: Giving +, * and friends a meaning for your own kinds.
+note: languages: Python, Rust
+note: alankar: 2 kilometres plus 500 metres
+note: wording: plan
+note: source: [Checklist part 1: 3. Operators](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Python reference: Data model](https://docs.python.org/3/reference/datamodel.html)
+note: source: [Rust reference: Special types and traits](https://doc.rust-lang.org/reference/special-types-and-traits.html)
+note: by design: Maths words always mean maths on numbers and units. New behaviour gets a new taught sentence instead, so 'plus' can never mean something surprising.
+
+show 2 kilometres plus 500 metres

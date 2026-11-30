@@ -1,0 +1,11 @@
+note: concept: Threads and virtual threads
+note: means: Doing several things at the same time.
+note: languages: Python, Java, Rust
+note: alankar: do these at the same time:
+note: wording: plan
+note: source: [Checklist part 1: 12. Concurrency and parallelism](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Java](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Java spec ch. 17: Threads and locks](https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html)
+
+do these at the same time:
+    show "one"

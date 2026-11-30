@@ -1,0 +1,10 @@
+note: concept: Immutable collections: tuple, frozenset, List.of
+note: means: Collections that can't be changed.
+note: languages: Python, Java
+note: alankar: days is always a list of ...
+note: wording: proposed
+note: source: [Checklist part 1: 6. Collections and data structures](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
+
+days is always a list of "Mon", "Tue"
+show days
