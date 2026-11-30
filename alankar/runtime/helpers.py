@@ -350,6 +350,34 @@ def _list_remove_at(rt: Runtime, fn: ir.Function) -> None:
     b.ret_void()
 
 
+@_helper("alk_list_slice", PTR, PTR, I64, I64, PTR)
+def _list_slice(rt: Runtime, fn: ir.Function) -> None:
+    """Items first to last (counting from 1), as a new list. 'items 3 to 2' is empty. Outside the list: stop."""
+    entry, bad, good = (fn.append_basic_block(n) for n in ("entry", "bad", "good"))
+    items, first, last, message = fn.args
+    b = ir.IRBuilder(entry)
+    length = b.load(_field(b, items, LENGTH), typ=I64)
+    count = b.add(b.sub(last, first), ir.Constant(I64, 1))
+    fine = b.and_(b.and_(b.icmp_signed(">=", first, ir.Constant(I64, 1)), b.icmp_signed(">=", count, ir.Constant(I64, 0))),
+                  b.icmp_signed("<=", last, length))
+    b.cbranch(fine, good, bad)
+    b.position_at_end(bad)
+    _flush_all(rt, b)
+    fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
+    stderr = _stream(rt, b, STDERR)
+    b.call(fprintf, [stderr, message, first, last, length])
+    b.call(fprintf, [stderr, rt.text("\n")])
+    b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
+    b.unreachable()
+    b.position_at_end(good)
+    made = b.call(rt.helper("alk_list_new"), [count])
+    memcpy = rt.outside_function("memcpy", PTR, [PTR, PTR, I64])
+    source = _slot(b, b.load(_field(b, items, ITEMS), typ=PTR), b.sub(first, ir.Constant(I64, 1)))
+    b.call(memcpy, [b.load(_field(b, made, ITEMS), typ=PTR), source, b.mul(count, ir.Constant(I64, 8))])
+    b.store(count, _field(b, made, LENGTH))
+    b.ret(made)
+
+
 @_helper("alk_list_set", VOID, PTR, I64, I64)
 def _list_set(rt: Runtime, fn: ir.Function) -> None:
     """Change the item at a position counting from 0 (which must exist)."""

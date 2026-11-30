@@ -28,7 +28,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
-                           SetLiteral, Remove)
+                           SetLiteral, Remove, Slice)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -747,6 +747,15 @@ class Checker:
                         fix="Use a list or a text here.", span=operand.span,
                     )
                 expr.kind = Kind.WHOLE
+            case Slice(first=first, last=last, items=items):
+                for edge in (first, last):
+                    self._number(edge, "items ... to ... of")
+                kind = self.kind_of(items)
+                if not isinstance(kind, ListKind):
+                    raise AlankarError(f"'{expr.line.text_at(items.span)}' has no items to take: it is {a(kind)}.",
+                                       at=expr.line, why="'items 2 to 3 of scores' takes some items of a list.",
+                                       fix="Use a list here.", span=items.span)
+                expr.kind = ListKind(kind.item)
             case Item(position=position, items=items):
                 self._number(position, "item")
                 kind = self.kind_of(items)

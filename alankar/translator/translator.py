@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
                            RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -427,6 +427,23 @@ class _Translator:
             case KeysOf(table=table, values=values):
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
+                return target
+            case Slice(first=first, last=last, items=items):
+                line = expr.line
+                edges = []
+                for edge in (first, last):
+                    value = self.value(edge)
+                    if value.kind is Kind.DECIMAL:
+                        whole = self.temporary(Kind.WHOLE)
+                        said = line.text.replace("{", "{{").replace("}", "}}")
+                        self.out.append(ins.ToWhole(whole, value, f"Line {line.number}: '{said}'. There is no item {{}}: "
+                                                    f"items are counted in whole numbers."))
+                        value = whole
+                    edges.append(value)
+                target = self.temporary(kind)
+                self.out.append(ins.ListSlice(target, self.value(items), edges[0], edges[1],
+                                              f"Line {line.number}: '{line.text.replace('%', '%%')}'. Items %lld to %lld "
+                                              f"aren't all in the list, which has %lld items."))
                 return target
             case SetLiteral(items=items):
                 target = self.temporary(kind)

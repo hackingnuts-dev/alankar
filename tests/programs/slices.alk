@@ -1,0 +1,11 @@
+numbers is a list of 10, 20, 30, 40
+show items 2 to 3 of numbers
+show items 1 to 4 of numbers
+show items 3 to 2 of numbers
+first_two is items 1 to 2 of numbers
+add 99 to the end of first_two
+show first_two
+show numbers
+grid is a list of (a list of 1), (a list of 2)
+top is items 1 to 1 of grid
+show top

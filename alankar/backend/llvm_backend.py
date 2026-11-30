@@ -306,6 +306,12 @@ class _FunctionBuilder:
                 self.temporaries[target.number] = self.decode(bits, target.kind)
             case ins.SetField(record=record, index=index, value=value):
                 self.b.store(self.encode(self.value(value), value.kind), self.field_slot(self.value(record), index))
+            case ins.ListSlice(target=target, items=items, first=first, last=last, stop_message=message):
+                part = self.call("alk_list_slice", self.value(items), self.value(first), self.value(last),
+                                 self.rt.text(message))
+                if _is_container(target.kind.item):  # the items inside must not be shared either
+                    part = copy_value(self.rt, self.b, part, target.kind)
+                self.temporaries[target.number] = part
             case ins.CopyRecord(target=target, record=record):
                 self.temporaries[target.number] = copy_value(self.rt, self.b, self.value(record), target.kind)
             case ins.CopyList(target=target, items=items):

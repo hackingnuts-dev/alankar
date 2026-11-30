@@ -22,3 +22,10 @@ def test_a_missing_key_nothing_handles_stops_with_a_message(tmp_path):
     result = run('prices is a table of "pen" to 15\nshow prices for "pencil"\n', tmp_path)
     assert result.returncode == 1
     assert result.stderr.decode().strip() == "Line 2: 'show prices for \"pencil\"'. There is no \"pencil\" in prices."
+
+
+def test_a_slice_outside_the_list_stops_with_a_message(tmp_path):
+    result = run("numbers is a list of 10, 20\nshow items 2 to 5 of numbers\n", tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == (
+        "Line 2: 'show items 2 to 5 of numbers'. Items 2 to 5 aren't all in the list, which has 2 items.")

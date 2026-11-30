@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -103,6 +103,8 @@ OPERATORS = (
                  "show a random item of names"),
     OperatorHelp("a if condition, otherwise b", "a when the condition is yes, b when it is no. Only that one "
                  "is worked out.", 'label is "adult" if age is at least 18, otherwise "minor"'),
+    OperatorHelp("items 2 to 3 of scores", "A new list of some items of a list, counting from 1 (both ends "
+                 "included).", "show items 1 to 3 of scores"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -110,7 +112,7 @@ OPERATORS = (
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
                   "power", "squared", "cubed", "list", "length", "item", "empty", "capitals", "replaced",
-                  "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values"}
+                  "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -438,6 +440,12 @@ class _Parser:
             case TokenKind.WORD if token.value == "an" and self.at("empty", "list"):
                 self.i += 2
                 return ListLiteral(self.line, [], span=self.span(start))
+            case TokenKind.WORD if token.value == "items" and self.i < len(self.tokens) and self.word() != "of":
+                first = self.power()
+                self.expect("to")
+                last = self.power()
+                self.expect("of")
+                return Slice(self.line, first, last, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "item" and self.i < len(self.tokens):
                 position = self.power()
                 self.expect("of")

@@ -180,6 +180,16 @@ class ListItem:
 
 
 @dataclass(frozen=True)
+class ListSlice:
+    """target = a new list of the items from first to last (counting from 1); outside the list: stop."""
+    target: Temporary
+    items: Operand
+    first: Operand
+    last: Operand
+    stop_message: str
+
+
+@dataclass(frozen=True)
 class CopyList:
     target: Temporary
     items: Operand
@@ -348,7 +358,7 @@ Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole 
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
                | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains | MakeTable | TableGet
-               | TablePut | TableKeys | Remove)
+               | TablePut | TableKeys | Remove | ListSlice)
 
 
 @dataclass

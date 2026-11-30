@@ -169,6 +169,14 @@ class Compare(Expr):
 
 
 @dataclass
+class Slice(Expr):
+    """'items 2 to 3 of numbers': a new list of those items (counting from 1, both ends included)."""
+    first: Expr
+    last: Expr
+    items: Expr
+
+
+@dataclass
 class SetLiteral(Expr):
     """'a set of "red", "blue"' (repeats are left out), or 'an empty set'."""
     items: list[Expr]
