@@ -320,6 +320,8 @@ class _FunctionBuilder:
                                                 source_etype=ir.LiteralStructType([I64, I64, PTR])), typ=PTR)
                 self.b.call(qsort, [memory, self.call("alk_list_length", copy), ir.Constant(I64, 8), compare])
                 self.temporaries[target.number] = copy
+            case ins.CountItems(target=target, items=items):
+                self.temporaries[target.number] = self.call("alk_count_items", self.value(items), _how(target.kind.key))
             case ins.Position(target=target, items=items, item=item):
                 at = self.call("alk_list_find", self.value(items), self.encode(self.value(item), item.kind), _how(item.kind))
                 self.temporaries[target.number] = self.b.add(at, ir.Constant(I64, 1))  # -1 (not there) becomes 0

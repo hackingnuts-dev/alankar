@@ -178,6 +178,12 @@ class Every(Expr):
 
 
 @dataclass
+class CountEach(Expr):
+    """'count each word in words': a table from each different item to how many times it is there."""
+    items: Expr
+
+
+@dataclass
 class BuildList(Expr):
     """'a list of number times number for each number in numbers': one new item for each item."""
     each: Expr

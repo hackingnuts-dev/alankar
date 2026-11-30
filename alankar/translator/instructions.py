@@ -244,6 +244,13 @@ class TablePut:
 
 
 @dataclass(frozen=True)
+class CountItems:
+    """target = a table from each different item of the list to how many times it is there."""
+    target: Temporary
+    items: Operand
+
+
+@dataclass(frozen=True)
 class TableKeys:
     """target = a copy of the table's keys (or values) as a list."""
     target: Temporary
@@ -374,7 +381,7 @@ Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole 
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
                | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains | MakeTable | TableGet
-               | TablePut | TableKeys | Remove | ListSlice | SortList | Position)
+               | TablePut | TableKeys | Remove | ListSlice | SortList | Position | CountItems)
 
 
 @dataclass

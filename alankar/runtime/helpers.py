@@ -416,6 +416,34 @@ def _table_put(rt: Runtime, fn: ir.Function) -> None:
     b.ret_void()
 
 
+@_helper("alk_count_items", PTR, PTR, I64)
+def _count_items(rt: Runtime, fn: ir.Function) -> None:
+    """A table from each different item to how many times it is in the list."""
+    start = fn.append_basic_block("start")
+    b = ir.IRBuilder(start)
+    items, how = fn.args
+    table = b.call(rt.helper("alk_table_new"), [])
+    keys = b.load(b.gep(table, [ir.Constant(I64, 0)], source_etype=PTR), typ=PTR)
+    counts = b.load(b.gep(table, [ir.Constant(I64, 1)], source_etype=PTR), typ=PTR)
+
+    def step(b, bits, at):
+        found = b.call(rt.helper("alk_list_find"), [keys, bits, how])
+        seen, new, after = (fn.append_basic_block(n) for n in ("seen", "new", "after"))
+        b.cbranch(b.icmp_signed(">=", found, ir.Constant(I64, 0)), seen, new)
+        b.position_at_end(seen)
+        count = b.call(rt.helper("alk_list_get"), [counts, b.add(found, ir.Constant(I64, 1)), rt.text("")])
+        b.call(rt.helper("alk_list_set"), [counts, found, b.add(count, ir.Constant(I64, 1))])
+        b.branch(after)
+        b.position_at_end(new)
+        b.call(rt.helper("alk_list_push"), [keys, bits])
+        b.call(rt.helper("alk_list_push"), [counts, ir.Constant(I64, 1)])
+        b.branch(after)
+        b.position_at_end(after)
+
+    _each_item(rt, fn, items, step, lambda b, length: b.ret(table))
+    b.branch(fn.blocks[1])
+
+
 @_helper("alk_list_copy", PTR, PTR)
 def _list_copy(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())

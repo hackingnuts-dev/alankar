@@ -28,7 +28,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
-                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList)
+                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -763,6 +763,15 @@ class Checker:
                         fix="Use a list or a text here.", span=operand.span,
                     )
                 expr.kind = Kind.WHOLE
+            case CountEach(items=items):
+                kind = self.kind_of(items)
+                if not isinstance(kind, ListKind):
+                    raise AlankarError(f"'count each' goes through a list, but '{expr.line.text_at(items.span)}' is "
+                                       f"{a(kind)}.", at=expr.line, fix="Use a list after 'in'.", span=items.span)
+                if isinstance(kind.item, (ListKind, RecordKind, TableKind)):
+                    raise AlankarError(f"'count each' counts simple values, but these items are {_PLURAL_OF(kind.item)}.",
+                                       at=expr.line, fix="Count a list of words, numbers or choices.", span=items.span)
+                expr.kind = TableKind(Kind.WHOLE if kind.item is Kind.NOTHING else kind.item, Kind.WHOLE)
             case BuildList(each=each, name=name, source=source):
                 kind = self.kind_of(source)
                 if not isinstance(kind, (ListKind, TableKind)):

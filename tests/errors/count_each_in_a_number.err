@@ -1,0 +1,1 @@
+Line 1: 'show count each x in 5'. 'count each' goes through a list, but '5' is a whole number. Use a list after 'in'.

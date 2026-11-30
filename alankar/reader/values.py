@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -114,6 +114,8 @@ OPERATORS = (
                  "there.", "show the position of 85 in scores"),
     OperatorHelp("a list of x times 2 for each x in numbers", "A new list with one item worked out from each "
                  "item of another list.", "squares is a list of n times n for each n in numbers"),
+    OperatorHelp("count each word in words", "A table from each different item of a list to how many times it "
+                 "is there: a: 2, b: 1.", "show count each word in words"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -484,6 +486,10 @@ class _Parser:
             case TokenKind.WORD if token.value == "an" and self.at("empty", "list"):
                 self.i += 2
                 return ListLiteral(self.line, [], span=self.span(start))
+            case TokenKind.WORD if token.value == "count" and self.at("each") and self.word(1) is not None:
+                self.i += 2  # count each word in words
+                self.expect("in")
+                return CountEach(self.line, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "every" and self.word() is not None:
                 name = self.word()  # every score in scores that is more than 50
                 self.i += 1
