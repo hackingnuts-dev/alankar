@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from alankar.ai import AIError, file_name_for, write_program
-from alankar.ai.writer import extract_program, system_prompt
+from alankar.ai.writer import extract_program, system_prompt, unlabelled_shows
 from alankar.tools import cli
 
 
@@ -43,7 +43,7 @@ def test_a_clean_program_is_accepted_first_time():
 
 
 def test_mistakes_are_sent_back_in_the_compilers_words_and_fixed():
-    ai = ScriptedAI("```\nshow totl\n```", '```alankar\ntotal is 5\nshow total\n```')
+    ai = ScriptedAI("```\nshow totl\n```", '```alankar\ntotal is 5\nshow "Total: " joined with total\n```')
     result = write_program("show five", ask=ai)
     assert result.clean and result.attempts == 2
     feedback = ai.asked[1][-1]["content"]
@@ -113,3 +113,35 @@ def test_missing_key_is_explained(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     with pytest.raises(AIError, match="OPENROUTER_API_KEY"):
         openrouter.chat([{"role": "user", "content": "hi"}])
+
+
+def test_the_ai_is_taught_to_label_output_and_use_the_newer_sentences():
+    prompt = system_prompt()
+    assert 'show "Total: " joined with total' in prompt
+    for sentence in ("depending on {value}:", "try to {sentence}; if that fails:", "make sure {value}",
+                     "write {value} to the file {file}", "read the file {file} and call it {name}",
+                     "wait {value} seconds"):
+        assert sentence in prompt
+    for value in ("a random whole number from 1 to 6", "x with 2 decimal places", "the number in x",
+                  "a person with name"):
+        assert value in prompt
+
+
+def test_a_program_that_shows_bare_numbers_is_sent_back_once_to_be_labelled():
+    ai = ScriptedAI("```\ntotal is 5\nshow total\nshow \"done\"\n```",
+                    '```\ntotal is 5\nshow "Total: " joined with total\nshow "done"\n```')
+    result = write_program("add things", ask=ai)
+    assert result.clean and result.attempts == 2
+    assert "- show total" in ai.asked[1][-1]["content"]
+    assert result.program == 'total is 5\nshow "Total: " joined with total\nshow "done"\n'
+
+
+def test_labels_are_asked_for_only_once():
+    ai = ScriptedAI("```\nshow 5\n```", "```\nshow 5\n```")
+    result = write_program("show five", ask=ai)
+    assert result.clean and result.attempts == 2 and result.program == "show 5\n"
+
+
+def test_unlabelled_shows_are_found_inside_steps_too():
+    program = 'x is 3\nif x is 3:\n    show x\nshow "x is " joined with x\nshow x is 3\nshow "label"\n'
+    assert unlabelled_shows(program) == ["show x", "show x is 3"]

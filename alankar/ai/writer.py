@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from ..compiler import analyse
+from ..kinds import Kind
+from ..reader.tree import Show, TextLiteral
 from ..reader.patterns import PatternTable, load_table
 from ..reader.values import OPERATORS
 from .openrouter import DEFAULT_MODEL, AIError, chat
@@ -66,6 +68,24 @@ Information from the person using the program:
 - Ask a clear question: ask "What is your name?" and call it name
 - An answer the program does maths with is a number; any other answer is text.
 
+Showing results:
+- Label everything the program shows, so the person knows what each line means:
+  show "Total: " joined with total   (not just: show total)
+  show "Average mark: " joined with average with 2 decimal places
+- Show money and other decimals with "with 2 decimal places".
+
+Choosing sentences:
+- Something with several parts (a person, a product, an order): a record,
+  'student is a person with name "Asha" and age 20', read with student's name.
+- Many values of one kind: a list, gone through with 'for each'.
+- Several cases of one value: 'depending on ...:' with 'when it is ...:' (ranges: 'when it is from 90 to 100:').
+  A fixed set of options: 'size is one of small, medium, large'.
+- Things that can go wrong (reading a file, turning typed text into a number with 'the number in'):
+  'try to ...; if that fails:' with a friendly message in the steps below it.
+- Something that must always be true: 'make sure ...'.
+- Files: 'write ... to the file name.txt', 'add ... to the end of the file name.txt',
+  'read the file name.txt and call it text'. Chance: 'a random whole number from 1 to 6'. Pauses: 'wait 1 second'.
+
 The sentences:
 
 {language_guide(table)}
@@ -109,6 +129,7 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
         {"role": "user", "content": f"Write an Alankar program that does this:\n{description}"},
     ]
     program, problems = "", []
+    labels_asked = False
     for attempt in range(1, attempts + 1):
         say("Asking the AI to write the program..." if attempt == 1 else
             f"Asking the AI to fix {len(problems)} mistake{'s' if len(problems) != 1 else ''} (try {attempt} of {attempts})...")
@@ -121,7 +142,19 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
         else:
             problems = [str(p) for p in analyse(program).problems]
         if not problems:
-            return WriteResult(program, attempt, True)
+            unlabelled = [] if labels_asked or attempt == attempts else unlabelled_shows(program)
+            if not unlabelled:
+                return WriteResult(program, attempt, True)
+            labels_asked = True  # ask once: a clean program that shows bare numbers gets a chance to label them
+            say("Asking the AI to label what the program shows...")
+            messages += [
+                {"role": "assistant", "content": reply},
+                {"role": "user", "content": "The program works, but these lines show a value without saying what it is:\n"
+                                            + "\n".join(f"- {line}" for line in unlabelled)
+                                            + "\nLabel each one, for example: show \"Total: \" joined with total. "
+                                              "Send the whole program, in one ```alankar code block."},
+            ]
+            continue
         messages += [
             {"role": "assistant", "content": reply},
             {"role": "user", "content": "The Alankar compiler found these mistakes:\n"
@@ -129,6 +162,30 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
                                         + "\nFix them and send the whole corrected program, in one ```alankar code block."},
         ]
     return WriteResult(program, attempts, False, problems)
+
+
+def unlabelled_shows(program: str) -> list[str]:
+    """Lines that show a number or yes/no on its own, with no words to say what it is."""
+    found: list[str] = []
+
+    def has_text(expr) -> bool:
+        if isinstance(expr, TextLiteral):
+            return True
+        return any(has_text(v) for v in vars(expr).values() if hasattr(v, "line") and hasattr(v, "span"))
+
+    def walk(sentences) -> None:
+        for sentence in sentences:
+            if isinstance(sentence, Show):
+                value = sentence.value
+                if value.kind in (Kind.WHOLE, Kind.DECIMAL, Kind.YES_NO) and not has_text(value):
+                    found.append(sentence.line.text)
+            for inner in ("body", "otherwise"):
+                walk(getattr(sentence, inner, None) or [])
+            if hasattr(sentence, "attempt"):
+                walk([sentence.attempt])
+
+    walk(analyse(program).program.sentences)
+    return found
 
 
 def file_name_for(description: str) -> str:
