@@ -127,6 +127,16 @@ class Contains:
 
 
 @dataclass(frozen=True)
+class MathsFunction:
+    """target = a maths function of the operand (decimal, or whole for abs of a whole number).
+    sqrt and logarithms stop with stop_message (a printf form given the operand) outside where they work."""
+    target: Temporary
+    name: str
+    operand: Operand
+    stop_message: str = ""
+
+
+@dataclass(frozen=True)
 class Not:
     target: Temporary
     operand: Operand
@@ -381,7 +391,7 @@ Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole 
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
                | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains | MakeTable | TableGet
-               | TablePut | TableKeys | Remove | ListSlice | SortList | Position | CountItems)
+               | TablePut | TableKeys | Remove | ListSlice | SortList | Position | CountItems | MathsFunction)
 
 
 @dataclass

@@ -344,6 +344,18 @@ class _FunctionBuilder:
                         inside = self.table_part(inside, 0)
                     answer = self.call("alk_list_contains", inside, self.encode(looked_for, item.kind), _how(item.kind))
                 self.temporaries[target.number] = answer
+            case ins.MathsFunction(target=target, name=name, operand=operand, stop_message=message):
+                number = self.value(operand)
+                if name == "abs" and operand.kind is Kind.WHOLE:
+                    answer = self.b.select(self.b.icmp_signed("<", number, ir.Constant(I64, 0)), self.b.neg(number), number)
+                else:
+                    if name == "sqrt":
+                        self.stop_unless(self.b.fcmp_ordered(">=", number, ir.Constant(F64, 0)), message, number)
+                    elif name in ("ln", "log10"):
+                        self.stop_unless(self.b.fcmp_ordered(">", number, ir.Constant(F64, 0)), message, number)
+                    c_name = {"ln": "log", "abs": "fabs"}.get(name, name)
+                    answer = self.b.call(self.rt.outside_function(c_name, F64, [F64]), [number])
+                self.temporaries[target.number] = answer
             case ins.Not(target=target, operand=operand):
                 self.temporaries[target.number] = self.b.not_(self.value(operand))
             case ins.Label(number=number):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach,
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, MathsFunction, Round,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -436,6 +436,30 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
                 return target
+            case MathsFunction(name=name, operand=operand, radians=radians):
+                number = self.value(operand)
+                if name == "abs":
+                    target = self.temporary(kind)
+                    self.out.append(ins.MathsFunction(target, "abs", number))
+                    return target
+                number = self.as_kind(number, Kind.DECIMAL)
+                if name in ("sin", "cos", "tan") and not radians:  # degrees to radians
+                    number = self.calculate("times", number, Constant(Kind.DECIMAL, 3.141592653589793 / 180), Kind.DECIMAL)
+                line = expr.line
+                said = line.text.replace("%", "%%")
+                stop = {"sqrt": f"Line {line.number}: '{said}'. A negative number (%g) has no square root.",
+                        "log10": f"Line {line.number}: '{said}'. Only a number more than 0 has a logarithm (not %g).",
+                        "ln": f"Line {line.number}: '{said}'. Only a number more than 0 has a logarithm (not %g)."}
+                target = self.temporary(Kind.DECIMAL)
+                self.out.append(ins.MathsFunction(target, name, number, stop.get(name, "")))
+                return target
+            case Round(operand=operand, how=how, places=places):
+                number = self.as_kind(self.value(operand), Kind.DECIMAL)
+                if how == "places":
+                    return self.text_tool("round_places", Kind.DECIMAL, number, self.value(places))
+                target = self.temporary(Kind.DECIMAL)
+                self.out.append(ins.MathsFunction(target, {"nearest": "round", "up": "ceil", "down": "floor"}[how], number))
+                return self.text_tool("whole_part", Kind.WHOLE, target)
             case CountEach(items=items):
                 target = self.temporary(kind)
                 self.out.append(ins.CountItems(target, self.value(items)))

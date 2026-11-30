@@ -28,7 +28,8 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
-                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach)
+                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach,
+                           MathsFunction, Round)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -763,6 +764,15 @@ class Checker:
                         fix="Use a list or a text here.", span=operand.span,
                     )
                 expr.kind = Kind.WHOLE
+            case MathsFunction(name=name, operand=operand):
+                self._number(operand, {"sqrt": "the square root of", "abs": "the absolute value of"}.get(name, "the " + name))
+                expr.kind = self.kind_of(operand) if name == "abs" else Kind.DECIMAL
+            case Round(operand=operand, how=how, places=places):
+                self._number(operand, "rounded")
+                if places is not None and self._number(places, "decimal places") is not Kind.WHOLE:
+                    raise AlankarError("The number of decimal places must be a whole number.", at=expr.line,
+                                       fix="For example 'rounded to 2 decimal places'.", span=places.span)
+                expr.kind = Kind.DECIMAL if how == "places" else Kind.WHOLE
             case CountEach(items=items):
                 kind = self.kind_of(items)
                 if not isinstance(kind, ListKind):

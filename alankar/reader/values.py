@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -116,6 +116,12 @@ OPERATORS = (
                  "item of another list.", "squares is a list of n times n for each n in numbers"),
     OperatorHelp("count each word in words", "A table from each different item of a list to how many times it "
                  "is there: a: 2, b: 1.", "show count each word in words"),
+    OperatorHelp("the square root of x", "Also: the sine / cosine / tangent of x (in degrees; add 'radians' for "
+                 "radians), the logarithm of x (base 10), the natural logarithm of x, the absolute value of x.",
+                 "show the square root of 16"),
+    OperatorHelp("x rounded", "The nearest whole number (halves go away from zero). Also 'rounded up', 'rounded "
+                 "down', and 'rounded to 2 decimal places' (a number; 'with 2 decimal places' gives text).",
+                 "show 2.5 rounded"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -124,7 +130,9 @@ OPERATORS = (
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
                   "power", "squared", "cubed", "list", "length", "item", "empty", "capitals", "replaced",
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
-                  "whose", "sorted", "smallest", "largest", "position"}
+                  "whose", "sorted", "smallest", "largest", "position",
+                  "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
+                  "degrees", "radians"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -146,6 +154,13 @@ TAUGHT: contextvars.ContextVar[dict[tuple[str, ...], tuple[str, bool]]] = contex
 
 # The choices this program declares, while it is being read: option -> the choice it belongs to.
 CHOICES: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("choices", default={})
+
+
+# 'the <words> of x': the maths functions, longest first.
+_FUNCTIONS = [
+    (("natural", "logarithm"), "ln"), (("square", "root"), "sqrt"), (("absolute", "value"), "abs"),
+    (("sine",), "sin"), (("cosine",), "cos"), (("tangent",), "tan"), (("logarithm",), "log10"),
+]
 
 
 class _Stuck(Exception):
@@ -289,6 +304,21 @@ class _Parser:
         while True:
             if self.at("sorted") and not self.in_every_condition:
                 value = self.sorting(start, value)
+            elif self.at("rounded"):
+                self.i += 1
+                if self.at("up") or self.at("down"):
+                    how = self.word()
+                    self.i += 1
+                    value = Round(self.line, value, how, span=self.span(start))
+                elif self.at("to"):
+                    self.i += 1
+                    places = self.sum()
+                    if not (self.at("decimal", "places") or self.at("decimal", "place")):
+                        raise _Stuck(self.i, "decimal places")
+                    self.i += 2
+                    value = Round(self.line, value, "places", places, span=self.span(start))
+                else:
+                    value = Round(self.line, value, "nearest", span=self.span(start))
             elif self.at("in", "capitals"):
                 self.i += 2
                 value = TextChange(self.line, "upper", value, span=self.span(start))
@@ -486,6 +516,18 @@ class _Parser:
             case TokenKind.WORD if token.value == "an" and self.at("empty", "list"):
                 self.i += 2
                 return ListLiteral(self.line, [], span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and any(self.at(*w, "of") for w, _ in _FUNCTIONS):
+                words, name = next((w, n) for w, n in _FUNCTIONS if self.at(*w, "of"))
+                self.i += len(words) + 1  # the square root of 16
+                operand = self.unary()
+                radians = False
+                if name in ("sin", "cos", "tan"):
+                    if self.at("radians"):
+                        self.i += 1
+                        radians = True
+                    elif self.at("degrees") or self.at("degree"):
+                        self.i += 1
+                return MathsFunction(self.line, name, operand, radians, span=self.span(start))
             case TokenKind.WORD if token.value == "count" and self.at("each") and self.word(1) is not None:
                 self.i += 2  # count each word in words
                 self.expect("in")

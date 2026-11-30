@@ -178,6 +178,22 @@ class Every(Expr):
 
 
 @dataclass
+class MathsFunction(Expr):
+    """'the square root of 16', 'the sine of 30 degrees', 'the logarithm of 100', ... (name: sqrt, sin, ...)."""
+    name: str
+    operand: Expr
+    radians: bool = False
+
+
+@dataclass
+class Round(Expr):
+    """'x rounded' (nearest whole number), 'x rounded up', 'x rounded down', 'x rounded to 2 decimal places'."""
+    operand: Expr
+    how: str  # nearest, up, down, places
+    places: Expr | None = None
+
+
+@dataclass
 class CountEach(Expr):
     """'count each word in words': a table from each different item to how many times it is there."""
     items: Expr

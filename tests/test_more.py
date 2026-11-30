@@ -29,3 +29,9 @@ def test_a_slice_outside_the_list_stops_with_a_message(tmp_path):
     assert result.returncode == 1
     assert result.stderr.decode().strip() == (
         "Line 2: 'show items 2 to 5 of numbers'. Items 2 to 5 aren't all in the list, which has 2 items.")
+
+
+def test_the_square_root_of_a_negative_number_stops_with_a_message(tmp_path):
+    result = run("ask for n\nshow the square root of n\n", tmp_path, "-4\n")
+    assert result.returncode == 1
+    assert "A negative number (-4) has no square root." in result.stderr.decode()

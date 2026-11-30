@@ -1,0 +1,10 @@
+show 2.5 rounded
+show 2.4 rounded
+show minus 2.5 rounded
+show 2.1 rounded up
+show 2.9 rounded down
+show 3.14159 rounded to 2 decimal places
+show 10 divided by 3 rounded to 1 decimal place
+total is 7 rounded
+add 1 to total
+show total

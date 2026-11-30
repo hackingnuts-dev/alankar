@@ -900,6 +900,16 @@ def _whole_part(rt: Runtime, fn: ir.Function) -> None:
     b.ret(b.fptosi(fn.args[0], I64))  # towards zero: the whole part of -3.5 is -3
 
 
+@_helper("alk_round_places", F64, F64, I64)
+def _round_places(rt: Runtime, fn: ir.Function) -> None:
+    """The number rounded to that many decimal places (as a number)."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    number, places = fn.args
+    scale = b.call(rt.outside_function("pow", F64, [F64, F64]), [ir.Constant(F64, 10), b.sitofp(places, F64)])
+    rounded = b.call(rt.outside_function("round", F64, [F64]), [b.fmul(number, scale)])
+    b.ret(b.fdiv(rounded, scale))
+
+
 @_helper("alk_wait", VOID, F64)
 def _wait(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
