@@ -1,0 +1,7 @@
+note: a name given a value on every path can be used after the if
+score is 72
+if score is at least 50:
+    grade is "pass"
+otherwise:
+    grade is "fail"
+show grade

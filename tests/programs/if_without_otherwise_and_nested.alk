@@ -1,0 +1,10 @@
+x is 7
+if x is more than 5:
+    show "more than 5"
+    if x is more than 10:
+        show "more than 10"
+    otherwise:
+        show "not more than 10"
+if x is 0:
+    show "zero"
+show "end"

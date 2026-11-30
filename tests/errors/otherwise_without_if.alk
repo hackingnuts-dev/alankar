@@ -1,0 +1,3 @@
+x is 1
+otherwise:
+    show "no"

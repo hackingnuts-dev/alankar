@@ -1,0 +1,4 @@
+x is 1
+if x is 1:
+    show "a"
+      show "b"

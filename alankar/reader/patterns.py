@@ -9,11 +9,12 @@ language, so there is one source of truth.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from functools import cache
 from pathlib import Path
 
 PATTERNS_DIR = Path(__file__).resolve().parent.parent / "patterns"
-SLOT_KINDS = {"value", "name", "names"}
+SLOT_KINDS = {"value", "name", "names", "sentence"}
 
 
 @dataclass(frozen=True)
@@ -34,9 +35,15 @@ class Slot:
 
 
 @dataclass(frozen=True)
+class Punct:
+    """A punctuation mark that must appear exactly: ':' ends a line that starts a group of steps."""
+    mark: str
+
+
+@dataclass(frozen=True)
 class Pattern:
     sentence: str                  # which kind of sentence this builds, e.g. "show"
-    parts: tuple[Word | Slot, ...]
+    parts: tuple[Word | Slot | Punct, ...]
     written: str                   # the form as written in the table, e.g. "show {value}"
     origin: str                    # "core.patterns:20", for messages about the table itself
 
@@ -81,9 +88,11 @@ class PatternTableError(Exception):
 
 
 def parse_form(text: str, sentence: str, origin: str) -> Pattern:
-    parts: list[Word | Slot] = []
-    for piece in text.split():
-        if piece.startswith("{") and piece.endswith("}"):
+    parts: list[Word | Slot | Punct] = []
+    for piece in re.findall(r"\{[^}]*\}|[:,]|[^\s:,{]+", text):
+        if piece in (":", ","):
+            parts.append(Punct(piece))
+        elif piece.startswith("{") and piece.endswith("}"):
             slot = piece[1:-1]
             if slot not in SLOT_KINDS:
                 raise PatternTableError(f"{origin}: unknown slot {piece}; known slots are {sorted(SLOT_KINDS)}")

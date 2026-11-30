@@ -1,0 +1,5 @@
+total is 150
+if total is more than 100, show total
+if total is less than 100, show "small"
+if total is 150, add 1 to total
+show total

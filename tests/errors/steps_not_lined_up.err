@@ -1,0 +1,1 @@
+Line 4: 'show "b"'. This line is moved in, but nothing above it starts a group of steps. The steps around it are moved in by 4 spaces, and nothing above it ends with a colon to start a new group. Line it up with the steps around it (4 spaces).

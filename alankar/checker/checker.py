@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, Kind
-from ..reader.tree import (Ask, BinaryOp, Compare, Expr, Logic, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
+from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
@@ -50,18 +50,16 @@ class Checker:
         self.decimal_names: set[str] = set()  # names that must hold decimal numbers
         self.number_answers: set[str] = set() # asked-for names the program does maths with
         self._asked: set[str] = set()         # names whose value (so far) came from 'ask'
+        self.given: set[str] = set()          # names certain to have a value at this point
+        self._found: list[AlankarError] = []
 
     def check_program(self, program: Program, problems: list[AlankarError] | None = None) -> None:
         """Without `problems`, stop at the first mistake; with it, collect them all."""
         while True:
-            self.names, self._asked = {}, set()
-            found: list[AlankarError] = []
+            self.names, self._asked, self.given = {}, set(), set()
+            found = self._found = []
             try:
-                for sentence in program.sentences:
-                    try:
-                        self.check_sentence(sentence)
-                    except AlankarError as mistake:
-                        found.append(mistake)  # a later line may still teach us something
+                self.check_steps(program.sentences)
             except _Learned:
                 continue
             if problems is None and found:
@@ -75,6 +73,13 @@ class Checker:
         raise _Learned
 
     # --- Sentences ------------------------------------------------------------
+
+    def check_steps(self, sentences: list[Sentence]) -> None:
+        for sentence in sentences:
+            try:
+                self.check_sentence(sentence)
+            except AlankarError as mistake:
+                self._found.append(mistake)  # a later line may still teach us something
 
     def check_sentence(self, sentence: Sentence) -> None:
         match sentence:
@@ -99,14 +104,27 @@ class Checker:
                     self.give(name, Kind.DECIMAL if wants_number else Kind.TEXT, line, span)
                     self._asked.add(name)
                     sentence.kinds.append(self.names[name].kind)
+            case If(condition=condition, body=body, otherwise=otherwise):
+                self.condition(condition, "if")
+                before = set(self.given)
+                self.check_steps(body)
+                given_if_yes, self.given = self.given, set(before)
+                self.check_steps(otherwise or [])
+                # After the if, a name is certain to have a value only if both ways gave it one.
+                self.given = before | (given_if_yes & self.given)
             case _:
                 raise TypeError(f"Checker has no rule for {type(sentence).__name__}")
+
+    def condition(self, expr: Expr, word: str) -> None:
+        """The condition of an if or a loop: yes or no."""
+        self._yes_no(expr, word)
 
     def give(self, name: str, kind: Kind, line, span) -> None:
         """Give a name a value of this kind, keeping to 'one kind for a whole life'."""
         if kind is Kind.WHOLE and name in self.decimal_names:
             kind = Kind.DECIMAL  # a whole number is stored as a decimal in a decimal name
         known = self.names.get(name)
+        self.given.add(name)
         if known is None:
             self.names[name] = NameInfo(name, kind, line.number)
         elif known.kind is kind or (known.kind is Kind.DECIMAL and kind is Kind.WHOLE):
@@ -144,6 +162,8 @@ class Checker:
             case NameRef(name=name):
                 if name not in self.names:
                     raise self._unknown_name(expr)
+                if name not in self.given:
+                    raise self._maybe_no_value(expr)
                 expr.kind = self.names[name].kind
             case Negate(operand=operand):
                 expr.kind = self._number(operand, "minus")
@@ -249,6 +269,16 @@ class Checker:
             why=f"'{expr.line.text_at(expr.left.span)}' is {a(left)} and "
                 f"'{expr.line.text_at(expr.right.span)}' is {a(right)}.",
             fix=fix, span=expr.span, fixes=fixes,
+        )
+
+    def _maybe_no_value(self, ref: NameRef) -> AlankarError:
+        info = self.names[ref.name]
+        start = {Kind.TEXT: '""', Kind.DECIMAL: "0.0", Kind.YES_NO: "no"}.get(info.kind, "0")
+        return AlankarError(
+            f"'{ref.name}' might not have a value here.", at=ref.line,
+            why=f"It is given one on line {info.line}, but only when the steps there run.",
+            fix=f"Give it a value before those steps, for example '{ref.name} is {start}'.",
+            span=ref.span,
         )
 
     def _unknown_name(self, ref: NameRef) -> AlankarError:

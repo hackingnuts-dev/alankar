@@ -1,0 +1,5 @@
+ask "How old are you?" and call it age
+if age is at least 18:
+    show "adult"
+otherwise:
+    show "minor"

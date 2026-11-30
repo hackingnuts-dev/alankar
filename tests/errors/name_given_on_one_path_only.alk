@@ -1,0 +1,4 @@
+x is 3
+if x is 3:
+    message is "three"
+show message

@@ -1,0 +1,5 @@
+ask for number
+if the remainder of number divided by 2 is 0:
+    show "even"
+otherwise:
+    show "odd"

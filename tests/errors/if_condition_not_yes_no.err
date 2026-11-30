@@ -1,0 +1,1 @@
+Line 2: 'if age:'. 'age' is a whole number, not yes or no. 'if' works on yes-or-no values, such as 'age is at least 18'. Compare it with something, for example 'total is more than 10'.

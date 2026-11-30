@@ -1,0 +1,3 @@
+age is 20
+if age:
+    show "yes"

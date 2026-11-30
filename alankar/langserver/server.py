@@ -29,7 +29,7 @@ from ..compiler import analyse
 from ..errors import AlankarError
 from ..reader.lexer import Token, TokenKind, is_comment, read_line
 from ..reader.matcher import find_match
-from ..reader.patterns import Pattern, SentenceInfo, Slot, load_table
+from ..reader.patterns import Pattern, Punct, SentenceInfo, Slot, load_table
 from ..reader.values import operator_help
 
 server = LanguageServer("alankar-language-server", __version__)
@@ -130,6 +130,9 @@ def sentence_help(sentence: SentenceInfo) -> str:
 def _snippet(form: Pattern) -> str:
     pieces, n = [], 0
     for part in form.parts:
+        if isinstance(part, Punct):
+            pieces[-1] += part.mark  # 'if ${1:value}:'
+            continue
         if isinstance(part, Slot):
             n += 1
             pieces.append(f"${{{n}:{part.name}}}")

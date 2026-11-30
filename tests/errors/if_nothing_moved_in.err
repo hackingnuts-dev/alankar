@@ -1,0 +1,1 @@
+Line 2: 'if x is 1:'. Nothing is moved in below this line. A line that ends with a colon starts a group of steps, and those steps are written below it, moved in by four spaces. Add the steps below it, each starting with four spaces.

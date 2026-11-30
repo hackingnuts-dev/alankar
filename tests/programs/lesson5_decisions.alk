@@ -1,0 +1,5 @@
+ask for marks
+if marks is at least 40:
+    show "pass"
+otherwise:
+    show "fail"

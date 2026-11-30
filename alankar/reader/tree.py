@@ -106,7 +106,26 @@ class Ask:
     kinds: list[Kind] = field(default_factory=list, kw_only=True)  # each answer's kind, from the Checker
 
 
-Sentence = Show | Set | Ask
+@dataclass
+class If:
+    """Do `body` when the condition is yes; otherwise do `otherwise` (if there is one).
+    'otherwise if' becomes an If inside `otherwise`, marked `chained`."""
+    line: SourceLine
+    condition: Expr
+    body: list = field(default_factory=list)
+    otherwise: list | None = None
+    chained: bool = False
+
+
+@dataclass
+class Otherwise:
+    """'otherwise:' or 'otherwise if ...:'. Only the Reader sees this: it is attached to the If above it."""
+    line: SourceLine
+    condition: Expr | None
+    body: list = field(default_factory=list)
+
+
+Sentence = Show | Set | Ask | If
 
 
 @dataclass

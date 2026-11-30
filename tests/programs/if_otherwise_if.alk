@@ -1,0 +1,10 @@
+age is 15
+if age is at least 18:
+    show "adult"
+otherwise if age is at least 13:
+    show "teen"
+otherwise if age is at least 5:
+    show "child"
+otherwise:
+    show "little one"
+show "done"

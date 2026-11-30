@@ -131,3 +131,11 @@ def test_positions_count_utf16_like_editors_do():
     # so the '$' at character 9 must be underlined at editor column 10.
     found, _ = run('show "😀" $\n')
     assert (found[0].range.start.character, found[0].range.end.character) == (10, 11)
+
+
+def test_completion_snippets_keep_the_colon_of_block_sentences():
+    from alankar.langserver.server import _snippet
+    from alankar.reader.patterns import load_table
+    forms = {f.written: _snippet(f) for f in load_table().sentence("if").forms}
+    assert forms["if {value}:"] == "if ${1:value}:"
+    assert forms["if {value}, {sentence}"] == "if ${1:value}, ${2:sentence}"

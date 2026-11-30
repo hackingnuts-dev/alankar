@@ -17,6 +17,8 @@
 #   * {value}  captures a value: quoted text, a number, or a name
 #   * {name}   captures a single name
 #   * {names}  captures one or more names, separated by "and" or commas
+#   * {sentence} captures a whole sentence, e.g. the 'show total' in 'if total is more than 100, show total'
+#   * a colon at the end means the line starts a group of steps, written below it and moved in
 #   A slot used twice in one form is told apart by order ({value}, then {value2}).
 #
 # Maths inside a value (plus, minus, times, divided by, joined with, ...) is
@@ -72,3 +74,17 @@ divide:
     means: Divides the value a name holds by a number. The answer is a decimal number.
     example: divide total by 2
     divide {name} by {value}
+
+if:
+    means: Does the steps moved in below it only when the condition is yes. An "otherwise:" lined up with it gives the steps for when it is no. A short form does one sentence after a comma.
+    example: if age is at least 18:
+    example: if total is more than 100, show "big"
+    if {value}:
+    if {value}, {sentence}
+
+otherwise:
+    means: Comes straight after the steps of an if, lined up with it, and gives the steps for when the if's condition is no. "otherwise if" checks another condition first.
+    example: otherwise:
+    example: otherwise if age is at least 13:
+    otherwise:
+    otherwise if {value}:

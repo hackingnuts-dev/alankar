@@ -1,0 +1,1 @@
+Line 2: 'otherwise:'. This 'otherwise' has no 'if' to belong to. 'otherwise' gives the steps for when the condition of the if just above it is no, so it must come straight after that if's steps, as far from the left as the if itself. Move it to just below the steps of an if, lined up with the if.

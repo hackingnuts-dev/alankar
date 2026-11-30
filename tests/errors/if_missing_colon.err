@@ -1,0 +1,1 @@
+Line 2: 'if x is 1'. This line starts a group of steps, so it needs a colon at the end. The colon shows that the lines moved in below it belong to it. Add a : at the end of the line.

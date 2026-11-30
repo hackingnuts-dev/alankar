@@ -1,0 +1,1 @@
+Line 4: 'show message'. 'message' might not have a value here. It is given one on line 3, but only when the steps there run. Give it a value before those steps, for example 'message is ""'.

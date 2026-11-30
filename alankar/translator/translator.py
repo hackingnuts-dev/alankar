@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import Kind
-from ..reader.tree import (Ask, BinaryOp, Compare, Expr, Logic, NameRef, Negate, Not, NumberLiteral, Program,
+from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
@@ -53,8 +53,21 @@ class _Translator:
                     answer = self.temporary(kind)
                     self.out.append(ins.AskFor(answer, self.prompt(name, question)))
                     self.out.append(ins.StoreName(name, answer))
+            case If(condition=condition, body=body, otherwise=otherwise):
+                yes, no, done = self.label(), self.label(), self.label()
+                self.out.append(ins.Branch(self.value(condition), yes, no))
+                self.out.append(ins.Label(yes))
+                self.steps(body)
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(no))
+                self.steps(otherwise or [])
+                self.out.append(ins.Label(done))
             case _:
                 raise TypeError(f"Translator has no rule for {type(sentence).__name__}")
+
+    def steps(self, sentences) -> None:
+        for sentence in sentences:
+            self.sentence(sentence)
 
     def prompt(self, name: str, question: Expr | None) -> Operand:
         """'ask for first_name' asks 'first name? '; a question gets a space after it."""
