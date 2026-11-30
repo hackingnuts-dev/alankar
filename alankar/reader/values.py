@@ -25,7 +25,8 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Compare, Expr, Logic, Negate, NameRef, Not, NothingLiteral, NumberLiteral, TextLiteral,
+from .tree import (BinaryOp, Compare, Expr, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+                   NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
 
@@ -62,13 +63,18 @@ OPERATORS = (
                  "if day is 6 or day is 7:"),
     OperatorHelp("not a", "Turns yes into no, and no into yes.", "if not finished:"),
     OperatorHelp("yes, no", "The two yes-or-no values. true and false mean the same.", "finished is no"),
+    OperatorHelp("a list of 70, 85, 90", "A list holds many values of one kind, in order. 'an empty list' starts "
+                 "one with nothing in it.", "scores is a list of 70, 85, 90"),
+    OperatorHelp("the length of scores", "How many items a list has (or how many letters a text has).",
+                 "show the length of scores"),
+    OperatorHelp("item 2 of scores", "One item of a list, counting from 1.", "show item 1 of scores"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
-                  "power", "squared", "cubed"}
+                  "power", "squared", "cubed", "list", "length", "item", "empty"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -238,6 +244,25 @@ class _Parser:
                 left = self.sum()
                 self.expect("and")
                 return self.binary(start, "plus", left, self.sum(), "the sum of")
+            case TokenKind.WORD if token.value == "the" and self.at("length", "of"):
+                self.i += 2
+                operand = self.unary()
+                return Length(self.line, operand, span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and self.at("list", "of"):
+                self.i += 2
+                items = [self.join()]
+                while self.i < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")):
+                    self.i += 1
+                    items.append(self.join())
+                return ListLiteral(self.line, items, span=self.span(start))
+            case TokenKind.WORD if token.value == "an" and self.at("empty", "list"):
+                self.i += 2
+                return ListLiteral(self.line, [], span=self.span(start))
+            case TokenKind.WORD if token.value == "item" and self.i < len(self.tokens):
+                position = self.power()
+                self.expect("of")
+                items = self.unary()
+                return Item(self.line, position, items, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("remainder", "of"):
                 self.i += 2
                 left = self.unary()

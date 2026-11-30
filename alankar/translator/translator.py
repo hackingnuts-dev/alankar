@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from ..kinds import Kind
-from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
+from ..kinds import AnyKind, Kind, ListKind
+from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+                           NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
@@ -60,7 +61,12 @@ class _Translator:
                     copied = isinstance(value, NameRef) and value.name in self.maybe
                     self.out.append(ins.StoreName(has_value(name), NamedValue(has_value(value.name), Kind.YES_NO)
                                                   if copied else Constant(Kind.YES_NO, True)))
-                self.out.append(ins.StoreName(name, self.as_kind(self.value(value), _checked(kind))))
+                stored = self.value(value)
+                if isinstance(kind, ListKind) and isinstance(stored, NamedValue):
+                    copy = self.temporary(stored.kind)  # 'b is a' gives b its own copy of the list
+                    self.out.append(ins.CopyList(copy, stored))
+                    stored = copy
+                self.out.append(ins.StoreName(name, self.as_kind(stored, _checked(kind))))
             case Ask(names=names, question=question, kinds=kinds):
                 for (name, _span), kind in zip(names, kinds, strict=True):
                     answer = self.temporary(kind)
@@ -108,6 +114,32 @@ class _Translator:
                 self.loop_steps(body, top, end)
                 self.out.append(ins.Jump(top))
                 self.out.append(ins.Label(end))
+            case AddToEnd(name=name, value=value, kind=kind):
+                self.out.append(ins.ListAdd(NamedValue(name, kind), self.as_kind(self.value(value), kind.item)))
+            case ForEach(name=name, items=items, body=body, item_kind=item_kind):
+                kind = _checked(items.kind)
+                each = self.hidden_name("list")
+                self.out.append(ins.StoreName(each, self.value(items)))
+                length, position = self.hidden_name("length"), self.hidden_name("position")
+                counted = self.temporary(Kind.WHOLE)
+                self.out.append(ins.ListLength(counted, NamedValue(each, kind)))
+                self.out.append(ins.StoreName(length, counted))
+                self.out.append(ins.StoreName(position, Constant(Kind.WHOLE, 1)))
+                top, inside, next_round, end = self.label(), self.label(), self.label(), self.label()
+                self.out.append(ins.Label(top))
+                more = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Compare(more, "at most", NamedValue(position, Kind.WHOLE), NamedValue(length, Kind.WHOLE)))
+                self.out.append(ins.Branch(more, inside, end))
+                self.out.append(ins.Label(inside))
+                item = self.temporary(Kind.WHOLE if kind.item is Kind.NOTHING else kind.item)
+                self.out.append(ins.ListItem(item, NamedValue(each, kind), NamedValue(position, Kind.WHOLE), ""))
+                self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))
+                self.loop_steps(body, next_round, end)
+                self.out.append(ins.Label(next_round))
+                added = self.calculate("plus", NamedValue(position, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
+                self.out.append(ins.StoreName(position, added))
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end))
             case Stop():
                 self.out.append(ins.Jump(self.loops[-1][1]))
             case Skip():
@@ -144,6 +176,33 @@ class _Translator:
             case Negate(operand=operand):
                 target = self.temporary(kind)
                 self.out.append(ins.Negate(target, self.as_kind(self.value(operand), kind)))
+                return target
+            case ListLiteral(items=items):
+                target = self.temporary(kind)
+                item_kind = kind.item
+                self.out.append(ins.MakeList(target, tuple(self.as_kind(self.value(i), item_kind) for i in items)))
+                return target
+            case Length(operand=operand):
+                target = self.temporary(Kind.WHOLE)
+                measured = self.value(operand)
+                if measured.kind is Kind.TEXT:
+                    self.out.append(ins.TextLength(target, measured))
+                else:
+                    self.out.append(ins.ListLength(target, measured))
+                return target
+            case Item(position=position, items=items):
+                line = expr.line
+                said = line.text.replace("%", "%%")
+                where = self.value(position)
+                if where.kind is Kind.DECIMAL:
+                    whole = self.temporary(Kind.WHOLE)
+                    self.out.append(ins.ToWhole(whole, where, f"Line {line.number}: '{said.replace('{', '{{').replace('}', '}}')}'"
+                                                f". There is no item {{}}: items are counted in whole numbers."))
+                    where = whole
+                target = self.temporary(kind)
+                self.out.append(ins.ListItem(target, self.value(items), where,
+                                             f"Line {line.number}: '{said}'. There is no item %lld: the list has %lld "
+                                             f"items. Check the length first, with 'the length of'."))
                 return target
             case Not(operand=operand):
                 target = self.temporary(Kind.YES_NO)
@@ -222,10 +281,16 @@ class _Translator:
         self.out.append(ins.Calculate(target, op, left, right, stop))
         return target
 
-    def as_kind(self, operand: Operand, kind: Kind) -> Operand:
-        """The operand as this kind; only whole number -> decimal number is ever needed."""
-        if operand.kind is kind:
+    def as_kind(self, operand: Operand, kind: AnyKind) -> Operand:
+        """The operand as this kind; only whole number -> decimal number is ever needed (for lists too)."""
+        if operand.kind == kind:
             return operand
+        if isinstance(operand.kind, ListKind) and isinstance(kind, ListKind):
+            if operand.kind.item is Kind.NOTHING and isinstance(operand, Temporary):  # an empty list
+                return Temporary(operand.number, kind)
+            target = self.temporary(kind)
+            self.out.append(ins.ListToDecimal(target, operand))
+            return target
         if operand.kind is Kind.WHOLE and kind is Kind.DECIMAL:
             if isinstance(operand, Constant):
                 return Constant(Kind.DECIMAL, float(operand.value))

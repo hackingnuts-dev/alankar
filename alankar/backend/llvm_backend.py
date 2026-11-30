@@ -10,7 +10,7 @@ from __future__ import annotations
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import Kind
+from ..kinds import AnyKind, Kind, ListKind
 from ..runtime import F64, I32, I64, PTR, Runtime
 from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
@@ -24,6 +24,10 @@ _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.D
 # How each comparison is asked of the machine: signed whole numbers, ordered decimals, and
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
+def machine_type(kind: AnyKind) -> ir.Type:
+    return PTR if isinstance(kind, ListKind) or kind is Kind.NOTHING else _MACHINE_TYPE[kind]
+
+
 _TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text"}
 _ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number"}
 # LLVM's instruction for each kind of maths (whole numbers, decimal numbers).
@@ -45,7 +49,7 @@ class _MainBuilder:
             # Slots go at the very start of main, where LLVM turns them into registers.
             with self.b.goto_entry_block():
                 self.b.position_at_start(self.main.entry_basic_block)
-                self.slots[name] = self.b.alloca(_MACHINE_TYPE[kind], name=name)
+                self.slots[name] = self.b.alloca(machine_type(kind), name=name)
         return self.slots[name]
 
     def value(self, operand: Operand) -> ir.Value:
@@ -53,7 +57,7 @@ class _MainBuilder:
             case Constant(kind=Kind.TEXT, value=text):
                 return self.rt.text(text)
             case Constant(kind=kind, value=number):
-                return ir.Constant(_MACHINE_TYPE[kind], int(number) if kind is Kind.YES_NO else number)
+                return ir.Constant(machine_type(kind), int(number) if kind is Kind.YES_NO else number)
             case NamedValue(name=name, kind=kind):
                 return self.b.load(self.slot(name, kind), name=name)
             case Temporary(number=number):
@@ -80,7 +84,7 @@ class _MainBuilder:
 
     def stop_if_zero(self, value: ir.Value, kind: Kind, message: str) -> None:
         """Dividing by zero stops the program with a message, instead of crashing."""
-        zero = ir.Constant(_MACHINE_TYPE[kind], 0)
+        zero = ir.Constant(machine_type(kind), 0)
         is_zero = self.b.fcmp_ordered("==", value, zero) if kind is Kind.DECIMAL else self.b.icmp_signed("==", value, zero)
         stop, go_on = self.main.append_basic_block("divide_by_zero"), self.main.append_basic_block("go_on")
         self.b.cbranch(is_zero, stop, go_on)
@@ -88,6 +92,27 @@ class _MainBuilder:
         self.call("alk_stop", self.rt.text(message))
         self.b.unreachable()
         self.b.position_at_end(go_on)
+
+    def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
+        """Every list item is kept in 8 bytes, whatever its kind."""
+        match kind:
+            case Kind.DECIMAL:
+                return self.b.bitcast(value, I64)
+            case Kind.TEXT:
+                return self.b.ptrtoint(value, I64)
+            case Kind.YES_NO:
+                return self.b.zext(value, I64)
+        return value
+
+    def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
+        match kind:
+            case Kind.DECIMAL:
+                return self.b.bitcast(bits, F64)
+            case Kind.TEXT:
+                return self.b.inttoptr(bits, PTR)
+            case Kind.YES_NO:
+                return self.b.trunc(bits, BOOL)
+        return bits
 
     def block(self, label: int) -> ir.Block:
         if label not in self.blocks:
@@ -126,6 +151,8 @@ class _MainBuilder:
         match instruction:
             case StoreName(name=name, operand=operand):
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
+            case ShowValue(operand=operand) if isinstance(operand.kind, ListKind):
+                self.call("alk_show_text", self.call(list_text_helper(operand.kind), self.value(operand)))
             case ShowValue(operand=operand):
                 self.call(_SHOW_HELPER[operand.kind], self.value(operand))
             case Calculate(target=target):
@@ -144,8 +171,28 @@ class _MainBuilder:
             case ToText(target=target, operand=operand) if operand.kind is Kind.YES_NO:
                 self.temporaries[target.number] = self.b.select(
                     self.value(operand), self.rt.text("yes"), self.rt.text("no"))
+            case ToText(target=target, operand=operand) if isinstance(operand.kind, ListKind):
+                self.temporaries[target.number] = self.call(list_text_helper(operand.kind), self.value(operand))
             case ToText(target=target, operand=operand):
                 self.temporaries[target.number] = self.call(_TEXT_HELPER[operand.kind], self.value(operand))
+            case ins.MakeList(target=target, items=items):
+                made = self.call("alk_list_new", ir.Constant(I64, len(items)))
+                for item in items:
+                    self.call("alk_list_push", made, self.encode(self.value(item), item.kind))
+                self.temporaries[target.number] = made
+            case ins.ListAdd(items=items, item=item):
+                self.call("alk_list_push", self.value(items), self.encode(self.value(item), item.kind))
+            case ins.ListLength(target=target, items=items):
+                self.temporaries[target.number] = self.call("alk_list_length", self.value(items))
+            case ins.TextLength(target=target, text=text):
+                self.temporaries[target.number] = self.call("alk_text_length", self.value(text))
+            case ins.ListItem(target=target, items=items, position=position, stop_message=message):
+                bits = self.call("alk_list_get", self.value(items), self.value(position), self.rt.text(message))
+                self.temporaries[target.number] = self.decode(bits, target.kind)
+            case ins.CopyList(target=target, items=items):
+                self.temporaries[target.number] = self.call("alk_list_copy", self.value(items))
+            case ins.ListToDecimal(target=target, items=items):
+                self.temporaries[target.number] = self.call("alk_list_to_decimal", self.value(items))
             case ins.Compare(target=target, op=op, left=left, right=right):
                 self.temporaries[target.number] = self.compare(op, left, right)
             case ins.Not(target=target, operand=operand):
@@ -164,6 +211,12 @@ class _MainBuilder:
                 self.temporaries[target.number] = self.call(_ASK_HELPER[target.kind], self.value(prompt))
             case _:
                 raise TypeError(f"Back end has no rule for {instruction}")
+
+
+def list_text_helper(kind: ListKind) -> str:
+    """The runtime helper that writes a list of this kind as text: 1, 2, 3"""
+    item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
+    return f"alk_list_to_text_{item.name.lower()}"
 
 
 def build_module(program: InstructionList, triple: str | None = None) -> ir.Module:

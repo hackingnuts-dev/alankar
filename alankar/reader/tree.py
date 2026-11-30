@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..kinds import Kind
+from ..kinds import AnyKind, Kind
 from .lexer import SourceLine
 
 
@@ -17,7 +17,7 @@ from .lexer import SourceLine
 @dataclass
 class Expr:
     line: SourceLine
-    kind: Kind | None = field(default=None, kw_only=True)            # filled in by the Checker
+    kind: AnyKind | None = field(default=None, kw_only=True)         # filled in by the Checker
     span: tuple[int, int] | None = field(default=None, kw_only=True)  # columns in the line
 
 
@@ -55,6 +55,25 @@ class Negate(Expr):
 class YesNoLiteral(Expr):
     """yes, no (or true, false)."""
     value: bool
+
+
+@dataclass
+class ListLiteral(Expr):
+    """'a list of 70, 85, 90', or 'an empty list' (no items)."""
+    items: list[Expr]
+
+
+@dataclass
+class Length(Expr):
+    """'the length of scores': how many items a list has, or how many letters a text has."""
+    operand: Expr
+
+
+@dataclass
+class Item(Expr):
+    """'item 2 of scores': one item of a list, counting from 1."""
+    position: Expr
+    items: Expr
 
 
 @dataclass
@@ -99,7 +118,7 @@ class Set:
     name: str
     name_span: tuple[int, int]
     value: Expr
-    kind: Kind | None = field(default=None, kw_only=True)  # the name's kind, filled in by the Checker
+    kind: AnyKind | None = field(default=None, kw_only=True)  # the name's kind, filled in by the Checker
 
 
 @dataclass
@@ -158,7 +177,28 @@ class Skip:
     line: SourceLine
 
 
-Sentence = Show | Set | Ask | If | Repeat | While | Stop | Skip
+@dataclass
+class AddToEnd:
+    """'add 5 to the end of scores': the list grows by one item."""
+    line: SourceLine
+    name: str
+    name_span: tuple[int, int]
+    value: Expr
+    kind: AnyKind | None = field(default=None, kw_only=True)  # the list's kind, from the Checker
+
+
+@dataclass
+class ForEach:
+    """'for each score in scores:': do `body` once for every item, with the item under `name`."""
+    line: SourceLine
+    name: str
+    name_span: tuple[int, int]
+    items: Expr
+    body: list = field(default_factory=list)
+    item_kind: Kind | None = field(default=None, kw_only=True)  # from the Checker
+
+
+Sentence = Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach
 
 
 @dataclass

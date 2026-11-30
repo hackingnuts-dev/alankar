@@ -21,8 +21,9 @@ import difflib
 from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
-from ..kinds import WHOLE_MAX, WHOLE_MIN, Kind
-from ..reader.tree import (Ask, BinaryOp, Compare, Expr, If, Logic, NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
+from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, Kind, ListKind
+from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+                           NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
@@ -170,6 +171,48 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case AddToEnd(name=name, value=value, line=line):
+                known = self.names.get(name)
+                if known is None:
+                    raise self._unknown_name(NameRef(line, name, span=sentence.name_span))
+                if not isinstance(known.kind, ListKind):
+                    raise AlankarError(
+                        f"I can't add something to the end of '{name}', because it isn't a list.", at=line,
+                        why=f"'{name}' is {a(known.kind)}.",
+                        fix=f"To add to a number, write 'add ... to {name}'. To start a list, write "
+                            f"'{name} is an empty list'.", span=sentence.name_span,
+                    )
+                kind = self.kind_of(value)
+                item = known.kind.item
+                sentence.kind = known.kind
+                if kind == item or widens(item, kind):
+                    pass
+                elif name in self._guessed:  # an empty list: now we know what it holds
+                    self.nothing_kinds[name] = ListKind(kind)
+                    raise _Learned
+                elif widens(kind, item):
+                    self._learn(self.decimal_names, name)
+                else:
+                    raise AlankarError(
+                        f"I can't add {a(kind)} to '{name}'.", at=line,
+                        why=f"'{name}' is a {known.kind}, and every item of a list has the same kind.",
+                        fix="Add a value of the same kind, or use a new list.", span=value.span,
+                    )
+            case ForEach(name=name, items=items, body=body, line=line):
+                kind = self.kind_of(items)
+                if not isinstance(kind, ListKind):
+                    raise AlankarError(
+                        f"'for each' goes through a list, but '{line.text_at(items.span)}' is {a(kind)}.",
+                        at=line, why="It does the steps once for every item of a list.",
+                        fix="Use a list, for example 'for each score in scores:'.", span=items.span,
+                    )
+                item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
+                before = set(self.given)
+                self.give(name, item, line, sentence.name_span)
+                self.something.add(name)
+                sentence.item_kind = self.names[name].kind
+                self.loop(body)
+                self.given = before
             case _:
                 raise TypeError(f"Checker has no rule for {type(sentence).__name__}")
 
@@ -195,21 +238,29 @@ class Checker:
         """The condition of an if or a loop: yes or no."""
         self._yes_no(expr, word)
 
-    def give(self, name: str, kind: Kind, line, span) -> None:
+    def give(self, name: str, kind: AnyKind, line, span) -> None:
         """Give a name a value of this kind, keeping to 'one kind for a whole life'."""
-        if kind is Kind.WHOLE and name in self.decimal_names:
-            kind = Kind.DECIMAL  # a whole number is stored as a decimal in a decimal name
+        if kind == ListKind(Kind.NOTHING):  # an empty list: its items' kind comes from what is added later
+            known = self.names.get(name)
+            if known is not None and isinstance(known.kind, ListKind):
+                kind = known.kind
+            else:
+                kind = self.nothing_kinds.get(name, ListKind(Kind.WHOLE))
+                if known is None:
+                    self._guessed.add(name)
+        if name in self.decimal_names:  # whole numbers are stored as decimals in a decimal name
+            kind = {Kind.WHOLE: Kind.DECIMAL, ListKind(Kind.WHOLE): ListKind(Kind.DECIMAL)}.get(kind, kind)
         known = self.names.get(name)
         self.given.add(name)
-        if known is not None and name in self._guessed and known.kind is not kind:
-            if not (known.kind is Kind.DECIMAL and kind is Kind.WHOLE):
-                self.nothing_kinds[name] = Kind.DECIMAL if kind is Kind.WHOLE and name in self.decimal_names else kind
-                raise _Learned  # the guess for a name first given nothing was wrong; read again
+        if known is not None and name in self._guessed and known.kind != kind:
+            if not widens(known.kind, kind):
+                self.nothing_kinds[name] = kind
+                raise _Learned  # the guess for a name first given nothing (or an empty list) was wrong
         if known is None:
             self.names[name] = NameInfo(name, kind, line.number)
-        elif known.kind is kind or (known.kind is Kind.DECIMAL and kind is Kind.WHOLE):
-            pass  # same kind, or a whole number stored in a decimal name (5 becomes 5.0)
-        elif known.kind is Kind.WHOLE and kind is Kind.DECIMAL:
+        elif widens(known.kind, kind):
+            pass  # same kind, or whole numbers stored in a decimal name (5 becomes 5.0)
+        elif widens(kind, known.kind):  # a whole-number name given a decimal: it holds decimals all along
             self._learn(self.decimal_names, name)
         else:
             raise AlankarError(
@@ -262,6 +313,46 @@ class Checker:
                 expr.kind = self._number(operand, "minus")
             case YesNoLiteral():
                 expr.kind = Kind.YES_NO
+            case ListLiteral(items=[]):
+                expr.kind = ListKind(Kind.NOTHING)
+            case ListLiteral(items=items):
+                kinds = [self.kind_of(item) for item in items]
+                for item, kind in zip(items, kinds):
+                    if isinstance(kind, ListKind):
+                        raise AlankarError(
+                            "A list can't hold other lists yet.", at=expr.line,
+                            why="Lists of lists are planned for a later version.",
+                            fix="Use separate lists for now.", span=item.span,
+                        )
+                    if kind is Kind.NOTHING or not (kind == kinds[0] or {kind, kinds[0]} == set(NUMBERS)):
+                        raise AlankarError(
+                            f"Every item of a list must have the same kind, but '{expr.line.text_at(item.span)}' "
+                            f"is {a(kind)} and '{expr.line.text_at(items[0].span)}' is {a(kinds[0])}.",
+                            at=expr.line, why="A list holds values of one kind, so 'for each' can treat them all alike.",
+                            fix="Make all the items the same kind, for example all numbers or all text.",
+                            span=item.span,
+                        )
+                expr.kind = ListKind(Kind.DECIMAL if Kind.DECIMAL in kinds else kinds[0])
+            case Length(operand=operand):
+                kind = self.kind_of(operand)
+                if kind is not Kind.TEXT and not isinstance(kind, ListKind):
+                    raise AlankarError(
+                        f"'{expr.line.text_at(operand.span)}' has no length: it is {a(kind)}.", at=expr.line,
+                        why="'the length of' counts the items of a list, or the letters of a text.",
+                        fix="Use a list or a text here.", span=operand.span,
+                    )
+                expr.kind = Kind.WHOLE
+            case Item(position=position, items=items):
+                self._number(position, "item")
+                kind = self.kind_of(items)
+                if not isinstance(kind, ListKind) or kind.item is Kind.NOTHING:
+                    raise AlankarError(
+                        f"'{expr.line.text_at(items.span)}' has no items to take: it is "
+                        f"{a(kind) if not isinstance(kind, ListKind) else 'always empty'}.", at=expr.line,
+                        why="'item 2 of scores' takes one item from a list.",
+                        fix="Use a list here.", span=items.span,
+                    )
+                expr.kind = kind.item
             case Not(operand=operand):
                 self._yes_no(operand, "not")
                 expr.kind = Kind.YES_NO
@@ -313,13 +404,15 @@ class Checker:
         if isinstance(expr, TextLiteral) and _looks_like_number(expr.value):
             fix = f"If you meant the number, remove the quotes: {expr.value.strip()}."
             fixes = [Fix("Remove the quotes", expr.value.strip())]
+        elif isinstance(kind, ListKind):
+            fix = "To work with every item, go through the list with 'for each', for example 'for each score in scores:'."
         elif word in ("plus", "add", "the sum of") or isinstance(expr, TextLiteral):
             fix = "To put text together, use 'joined with', for example: show \"Hello, \" joined with name."
         else:
             fix = "Use a number here."
         raise AlankarError(
-            "I can't do maths with text.",
-            at=line, why=f"'{written}' is text, and '{word}' needs numbers.", fix=fix,
+            f"I can't do maths with {'text' if kind is Kind.TEXT else a(kind)}.",
+            at=line, why=f"'{written}' is {a(kind)}, and '{word}' needs numbers.", fix=fix,
             span=expr.span, fixes=fixes,
         )
 
@@ -438,6 +531,15 @@ def _given_nothing_in(sentences) -> dict[str, int]:
         for inner in (getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []):
             found = {**_given_nothing_in(inner), **found}
     return found
+
+
+def widens(old: AnyKind, new: AnyKind) -> bool:
+    """Can a value of kind `new` be stored where `old` is kept? Same kind, or whole into decimal."""
+    if old == new:
+        return True
+    if isinstance(old, ListKind) and isinstance(new, ListKind):
+        return old.item is Kind.DECIMAL and new.item is Kind.WHOLE
+    return old is Kind.DECIMAL and new is Kind.WHOLE
 
 
 def a(kind: Kind) -> str:

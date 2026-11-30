@@ -1,0 +1,1 @@
+Line 2: 'for each x in n:'. 'for each' goes through a list, but 'n' is a whole number. It does the steps once for every item of a list. Use a list, for example 'for each score in scores:'.

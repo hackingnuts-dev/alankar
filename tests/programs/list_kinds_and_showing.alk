@@ -1,0 +1,8 @@
+names is a list of "Asha", "Ravi" and "Dev"
+show names
+prices is a list of 2.5, 3
+show prices
+flags is a list of yes, no
+show flags
+show "Names: " joined with names
+show an empty list

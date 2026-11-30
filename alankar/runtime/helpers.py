@@ -171,6 +171,200 @@ def _stop_with_value(rt: Runtime, fn: ir.Function) -> None:
 _helper("alk_stop_with", VOID, PTR, F64)(_stop_with_value)
 
 
+# --- Lists -------------------------------------------------------------------------
+# A list is {length, capacity, items}: items is room for `capacity` 8-byte values.
+
+LIST = ir.LiteralStructType([I64, I64, PTR])
+LENGTH, CAPACITY, ITEMS = 0, 1, 2
+
+
+def _field(b: ir.IRBuilder, items: ir.Value, which: int) -> ir.Value:
+    return b.gep(items, [ir.Constant(I32, 0), ir.Constant(I32, which)], source_etype=LIST)
+
+
+def _slot(b: ir.IRBuilder, memory: ir.Value, index: ir.Value) -> ir.Value:
+    return b.gep(memory, [index], source_etype=I64)
+
+
+@_helper("alk_list_new", PTR, I64)
+def _list_new(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    wanted = fn.args[0]
+    capacity = b.select(b.icmp_signed("<", wanted, ir.Constant(I64, 4)), ir.Constant(I64, 4), wanted)
+    made = _malloc(rt, b, ir.Constant(I64, 24))
+    b.store(ir.Constant(I64, 0), _field(b, made, LENGTH))
+    b.store(capacity, _field(b, made, CAPACITY))
+    b.store(_malloc(rt, b, b.mul(capacity, ir.Constant(I64, 8))), _field(b, made, ITEMS))
+    b.ret(made)
+
+
+@_helper("alk_list_push", VOID, PTR, I64)
+def _list_push(rt: Runtime, fn: ir.Function) -> None:
+    entry, grow, put = (fn.append_basic_block(n) for n in ("entry", "grow", "put"))
+    items, value = fn.args
+    b = ir.IRBuilder(entry)
+    length = b.load(_field(b, items, LENGTH), typ=I64)
+    capacity = b.load(_field(b, items, CAPACITY), typ=I64)
+    memory = b.load(_field(b, items, ITEMS), typ=PTR)
+    b.cbranch(b.icmp_signed("==", length, capacity), grow, put)
+
+    b.position_at_end(grow)  # full: double the room
+    bigger = b.mul(capacity, ir.Constant(I64, 2))
+    realloc = rt.outside_function("realloc", PTR, [PTR, I64])
+    moved = b.call(realloc, [memory, b.mul(bigger, ir.Constant(I64, 8))])
+    b.store(bigger, _field(b, items, CAPACITY))
+    b.store(moved, _field(b, items, ITEMS))
+    b.branch(put)
+
+    b.position_at_end(put)
+    room = b.phi(PTR)
+    room.add_incoming(memory, entry)
+    room.add_incoming(moved, grow)
+    b.store(value, _slot(b, room, length))
+    b.store(b.add(length, ir.Constant(I64, 1)), _field(b, items, LENGTH))
+    b.ret_void()
+
+
+@_helper("alk_list_length", I64, PTR)
+def _list_length(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.ret(b.load(_field(b, fn.args[0], LENGTH), typ=I64))
+
+
+@_helper("alk_list_get", I64, PTR, I64, PTR)
+def _list_get(rt: Runtime, fn: ir.Function) -> None:
+    """The item at a position counting from 1; outside the list, stop with the message."""
+    entry, missing, found = (fn.append_basic_block(n) for n in ("entry", "missing", "found"))
+    items, position, message = fn.args
+    b = ir.IRBuilder(entry)
+    length = b.load(_field(b, items, LENGTH), typ=I64)
+    inside = b.and_(b.icmp_signed(">=", position, ir.Constant(I64, 1)), b.icmp_signed("<=", position, length))
+    b.cbranch(inside, found, missing)
+
+    b.position_at_end(missing)
+    _flush_all(rt, b)
+    fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
+    stderr = _stream(rt, b, STDERR)
+    b.call(fprintf, [stderr, message, position, length])
+    b.call(fprintf, [stderr, rt.text("\n")])
+    b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
+    b.unreachable()
+
+    b.position_at_end(found)
+    memory = b.load(_field(b, items, ITEMS), typ=PTR)
+    b.ret(b.load(_slot(b, memory, b.sub(position, ir.Constant(I64, 1))), typ=I64))
+
+
+@_helper("alk_list_copy", PTR, PTR)
+def _list_copy(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    original = fn.args[0]
+    length = b.load(_field(b, original, LENGTH), typ=I64)
+    copy = b.call(rt.helper("alk_list_new"), [length])
+    memcpy = rt.outside_function("memcpy", PTR, [PTR, PTR, I64])
+    b.call(memcpy, [b.load(_field(b, copy, ITEMS), typ=PTR), b.load(_field(b, original, ITEMS), typ=PTR),
+                    b.mul(length, ir.Constant(I64, 8))])
+    b.store(length, _field(b, copy, LENGTH))
+    b.ret(copy)
+
+
+def _each_item(rt: Runtime, fn: ir.Function, items: ir.Value, step, finish) -> None:
+    """Emit: for every item, call step(builder, item bits, position from 0); then finish(builder)."""
+    entry, loop, body, done = (fn.append_basic_block(n) for n in ("entry", "loop", "body", "done"))
+    b = ir.IRBuilder(entry)
+    counter = b.alloca(I64)
+    b.store(ir.Constant(I64, 0), counter)
+    length = b.load(_field(b, items, LENGTH), typ=I64)
+    memory = b.load(_field(b, items, ITEMS), typ=PTR)
+    b.branch(loop)
+    b.position_at_end(loop)
+    at = b.load(counter, typ=I64)
+    b.cbranch(b.icmp_signed("<", at, length), body, done)
+    b.position_at_end(body)
+    step(b, b.load(_slot(b, memory, at), typ=I64), at)
+    b.store(b.add(at, ir.Constant(I64, 1)), counter)
+    b.branch(loop)
+    b.position_at_end(done)
+    finish(b, length)
+
+
+@_helper("alk_list_to_decimal", PTR, PTR)
+def _list_to_decimal(rt: Runtime, fn: ir.Function) -> None:
+    made = []
+
+    def step(b, bits, at):
+        b.call(rt.helper("alk_list_push"), [made[0], b.bitcast(b.sitofp(bits, F64), I64)])
+
+    def finish(b, length):
+        b.ret(made[0])
+
+    # make the new list first, in a block of its own before the loop
+    start = fn.append_basic_block("start")
+    b = ir.IRBuilder(start)
+    length = b.load(_field(b, fn.args[0], LENGTH), typ=I64)
+    made.append(b.call(rt.helper("alk_list_new"), [length]))
+    _each_item(rt, fn, fn.args[0], step, finish)
+    b.branch(fn.blocks[1])
+
+
+def _list_to_text(item: str):
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        """'1, 2, 3', or 'an empty list'."""
+        start = fn.append_basic_block("start")
+        b = ir.IRBuilder(start)
+        written = b.alloca(PTR)
+        b.store(rt.text(""), written)
+        join = rt.helper("alk_join")
+
+        def step(b, bits, at):
+            match item:
+                case "whole":
+                    text = b.call(rt.helper("alk_whole_to_text"), [bits])
+                case "decimal":
+                    text = b.call(rt.helper("alk_decimal_to_text"), [b.bitcast(bits, F64)])
+                case "text":
+                    text = b.inttoptr(bits, PTR)
+                case _:
+                    text = b.select(b.trunc(bits, ir.IntType(1)), rt.text("yes"), rt.text("no"))
+            so_far = b.load(written, typ=PTR)
+            so_far = b.select(b.icmp_signed("==", at, ir.Constant(I64, 0)), so_far, b.call(join, [so_far, rt.text(", ")]))
+            b.store(b.call(join, [so_far, text]), written)
+
+        def finish(b, length):
+            b.ret(b.select(b.icmp_signed("==", length, ir.Constant(I64, 0)), rt.text("an empty list"),
+                           b.load(written, typ=PTR)))
+
+        _each_item(rt, fn, fn.args[0], step, finish)
+        b.branch(fn.blocks[1])
+    return body
+
+
+for _item in ("whole", "decimal", "text", "yes_no"):
+    _helper(f"alk_list_to_text_{_item}", PTR, PTR)(_list_to_text(_item))
+
+
+@_helper("alk_text_length", I64, PTR)
+def _text_length(rt: Runtime, fn: ir.Function) -> None:
+    """How many letters: every byte except the follow-on bytes of a UTF-8 letter (10xxxxxx)."""
+    entry, loop, count, done = (fn.append_basic_block(n) for n in ("entry", "loop", "count", "done"))
+    b = ir.IRBuilder(entry)
+    at, letters = b.alloca(I64), b.alloca(I64)
+    b.store(ir.Constant(I64, 0), at)
+    b.store(ir.Constant(I64, 0), letters)
+    b.branch(loop)
+    b.position_at_end(loop)
+    here = b.load(at, typ=I64)
+    byte = b.load(b.gep(fn.args[0], [here], source_etype=I8), typ=I8)
+    b.cbranch(b.icmp_unsigned("==", byte, ir.Constant(I8, 0)), done, count)
+    b.position_at_end(count)
+    starts_letter = b.icmp_unsigned("!=", b.and_(byte, ir.Constant(I8, 0xC0)), ir.Constant(I8, 0x80))
+    b.store(b.add(b.load(letters, typ=I64), b.zext(starts_letter, I64)), letters)
+    b.store(b.add(here, ir.Constant(I64, 1)), at)
+    b.branch(loop)
+    b.position_at_end(done)
+    b.ret(b.load(letters, typ=I64))
+
+
 # --- Maths -----------------------------------------------------------------------
 
 @_helper("alk_power_whole", I64, I64, I64)

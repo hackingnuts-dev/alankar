@@ -1,0 +1,10 @@
+scores is a list of 70, 85, 90
+show item 1 of scores
+show item the length of scores of scores
+show the length of scores
+show the length of "hello"
+show the length of "नमस्ते"
+position is 1
+while position is at most the length of scores:
+    show item position of scores times 2
+    add 1 to position

@@ -53,6 +53,11 @@ ask:
     ask for {names}
     ask the user for {names}
 
+append:
+    means: Puts a value on the end of a list, so the list grows by one item.
+    example: add 5 to the end of scores
+    add {value} to the end of {name}
+
 add:
     means: Adds a number to the value a name holds. "add a and b" adds two values and remembers the answer as result.
     example: add 10 to total
@@ -110,3 +115,8 @@ skip:
     means: Skips the rest of the steps this time round the loop, and goes on to the next time round.
     example: skip
     skip
+
+for:
+    means: Does the steps moved in below it once for every item of a list, in order, with the item under the name given.
+    example: for each score in scores:
+    for each {name} in {value}:

@@ -1,0 +1,1 @@
+Line 1: 'xs is a list of 1, "two"'. Every item of a list must have the same kind, but '"two"' is text and '1' is a whole number. A list holds values of one kind, so 'for each' can treat them all alike. Make all the items the same kind, for example all numbers or all text.

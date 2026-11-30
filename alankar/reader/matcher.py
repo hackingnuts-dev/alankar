@@ -19,7 +19,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Word, load_patterns
-from .tree import Ask, BinaryOp, If, NameRef, Otherwise, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import AddToEnd, Ask, BinaryOp, ForEach, If, NameRef, Otherwise, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import read_value
 
 Captured = dict[str, list[Token]]
@@ -274,6 +274,10 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "otherwise": _build_otherwise,
     "repeat": lambda line, captured, patterns: Repeat(line, read_value(captured["value"], line)),
     "while": lambda line, captured, patterns: While(line, read_value(captured["value"], line)),
+    "append": lambda line, captured, patterns: AddToEnd(
+        line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line)),
+    "for": lambda line, captured, patterns: ForEach(
+        line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line)),
     "stop": lambda line, captured, patterns: Stop(line),
     "skip": lambda line, captured, patterns: Skip(line),
 }

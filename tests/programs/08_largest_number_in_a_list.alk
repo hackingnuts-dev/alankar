@@ -1,0 +1,6 @@
+numbers is a list of 4, 19, 7
+largest is 4
+for each number in numbers:
+    if number is more than largest:
+        change largest to number
+show largest

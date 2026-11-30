@@ -1,0 +1,5 @@
+numbers is a list of 12, 48, 73, 95
+for each number in numbers:
+    if number is more than 50:
+        show number
+        stop

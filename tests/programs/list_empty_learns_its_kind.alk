@@ -1,0 +1,9 @@
+note: an empty list's items take the kind of what is added to it
+prices is an empty list
+add 2.5 to the end of prices
+add 3 to the end of prices
+show prices
+words is an empty list
+show words
+add "hi" to the end of words
+show words

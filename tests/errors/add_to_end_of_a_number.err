@@ -1,0 +1,1 @@
+Line 2: 'add 1 to the end of n'. I can't add something to the end of 'n', because it isn't a list. 'n' is a whole number. To add to a number, write 'add ... to n'. To start a list, write 'n is an empty list'.

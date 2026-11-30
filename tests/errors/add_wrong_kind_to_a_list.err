@@ -1,0 +1,1 @@
+Line 2: 'add "three" to the end of scores'. I can't add text to 'scores'. 'scores' is a list of whole numbers, and every item of a list has the same kind. Add a value of the same kind, or use a new list.

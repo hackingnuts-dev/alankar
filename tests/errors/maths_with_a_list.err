@@ -1,0 +1,1 @@
+Line 2: 'show scores plus 1'. I can't do maths with a list of whole numbers. 'scores' is a list of whole numbers, and 'plus' needs numbers. To work with every item, go through the list with 'for each', for example 'for each score in scores:'.

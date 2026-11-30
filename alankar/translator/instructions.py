@@ -20,13 +20,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..kinds import Kind
+from ..kinds import AnyKind, Kind, ListKind
 
 
 @dataclass(frozen=True)
 class Constant:
     """A value known while compiling, e.g. the text "Hello, world"."""
-    kind: Kind
+    kind: AnyKind
     value: str | int | float
 
 
@@ -34,14 +34,14 @@ class Constant:
 class NamedValue:
     """The current value of a name, e.g. total."""
     name: str
-    kind: Kind
+    kind: AnyKind
 
 
 @dataclass(frozen=True)
 class Temporary:
     """An answer worked out by an earlier step, e.g. #1."""
     number: int
-    kind: Kind
+    kind: AnyKind
 
 
 Operand = Constant | NamedValue | Temporary
@@ -123,6 +123,59 @@ class Not:
     operand: Operand
 
 
+# --- Lists ---------------------------------------------------------------------
+# A list lives in memory owned by the program; a name holds where it is.
+# Giving one name another's list makes a copy (CopyList), so names never share.
+
+@dataclass(frozen=True)
+class MakeList:
+    target: Temporary
+    items: tuple[Operand, ...]  # each already of the list's item kind
+
+
+@dataclass(frozen=True)
+class ListAdd:
+    """Put item on the end of the list (changes the list in place)."""
+    items: Operand
+    item: Operand
+
+
+@dataclass(frozen=True)
+class ListLength:
+    target: Temporary
+    items: Operand
+
+
+@dataclass(frozen=True)
+class TextLength:
+    """How many letters (not bytes) a text has."""
+    target: Temporary
+    text: Operand
+
+
+@dataclass(frozen=True)
+class ListItem:
+    """target = the item at a position counting from 1. If there is no such item, stop with the message
+    (a printf form given the position and the length), unless the message is empty."""
+    target: Temporary
+    items: Operand
+    position: Operand
+    stop_message: str
+
+
+@dataclass(frozen=True)
+class CopyList:
+    target: Temporary
+    items: Operand
+
+
+@dataclass(frozen=True)
+class ListToDecimal:
+    """A new list with every whole number turned into a decimal number."""
+    target: Temporary
+    items: Operand
+
+
 # --- Control flow -------------------------------------------------------------
 # Decisions and loops become numbered labels and jumps between them. A
 # temporary is only used between two labels; anything that must survive a
@@ -148,7 +201,8 @@ class Branch:
 
 
 Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
-               | Label | Jump | Branch)
+               | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
+               | ListToDecimal)
 
 
 @dataclass
@@ -163,6 +217,7 @@ class InstructionList:
         found = []
         for instruction in self.instructions:
             for value in vars(instruction).values():
-                if isinstance(value, Constant):
-                    found.append(value)
+                for one in value if isinstance(value, tuple) else (value,):
+                    if isinstance(one, Constant):
+                        found.append(one)
         return found

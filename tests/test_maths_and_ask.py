@@ -68,3 +68,11 @@ def test_a_negative_whole_power_found_while_running_stops_with_a_message(tmp_pat
     result = run("ask for n\nwhole is 3\nwhole is whole minus 5\nshow 2 to the power of whole\n", tmp_path, "1\n")
     assert result.returncode == 1
     assert "A whole number to a negative power isn't a whole number" in result.stderr.decode()
+
+
+def test_reading_past_the_end_of_a_list_stops_with_a_message(tmp_path):
+    result = run("scores is a list of 70, 85\nask for which\nshow item which of scores\n", tmp_path, "3\n")
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == (
+        "Line 3: 'show item which of scores'. There is no item 3: the list has 2 items. "
+        "Check the length first, with 'the length of'.")

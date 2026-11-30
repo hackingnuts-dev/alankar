@@ -1,0 +1,6 @@
+squares is an empty list
+count is 1
+do this 5 times:
+    add count times count to the end of squares
+    add 1 to count
+show squares

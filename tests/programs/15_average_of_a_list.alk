@@ -1,0 +1,5 @@
+scores is a list of 70, 80, 90
+total is 0
+for each score in scores:
+    add score to total
+show total divided by the length of scores

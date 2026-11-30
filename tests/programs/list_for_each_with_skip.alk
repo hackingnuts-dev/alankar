@@ -1,0 +1,6 @@
+numbers is a list of 1, 2, 3, 4, 5, 6
+evens is an empty list
+for each number in numbers:
+    if the remainder of number divided by 2 is 1, skip
+    add number to the end of evens
+show evens
