@@ -1,0 +1,6 @@
+remember a student with name "Ravi" and marks 75
+remember a student with name "Asha" and marks 88
+remember a student with name "Dev" and marks 91
+show every student whose marks are more than 80, sorted by name
+show every student whose marks are more than 80, sorted by marks from largest to smallest
+show the length of every student

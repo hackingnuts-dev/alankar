@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember,
+                           AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
                            RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -17,6 +18,10 @@ def translate(program: Program) -> InstructionList:
     taught = {s.name: s for s in program.sentences if isinstance(s, Teach)}
     t = _Translator(program.maybe_nothing, taught)
     t.constants = program.constants
+    for hidden, kind in program.remembered.items():  # 'remember' adds to these: they start empty
+        empty = t.temporary(kind)
+        t.out.append(ins.MakeList(empty, ()))
+        t.out.append(ins.StoreName(hidden, empty))
     t.steps(program.sentences)
     functions = []
     for teach in taught.values():
@@ -81,6 +86,9 @@ class _Translator:
                 self.out.append(ins.ShowValue(self.as_text(shown) if isinstance(shown.kind, RecordKind) else shown))
             case Set(value=BinaryOp(left=target, right=item), kind=kind, into_set=True):
                 self.out.append(ins.ListAdd(self.value(target), self.as_kind(self.owned(self.value(item)), kind.item)))
+            case Remember(value=value):
+                kept = self.owned(self.value(value))
+                self.out.append(ins.ListAdd(NamedValue(f"remembered {kept.kind.type_name}", ListKind(kept.kind)), kept))
             case Remove(target=target, value=value, kind=kind):
                 self.out.append(ins.Remove(self.value(target), self.as_kind(self.value(value), kind.item)))
             case Set(name=name, value=NothingLiteral()):
@@ -427,6 +435,51 @@ class _Translator:
             case KeysOf(table=table, values=values):
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
+                return target
+            case Every(name=name, source=source, condition=condition):
+                found = self.temporary(kind)
+                self.out.append(ins.MakeList(found, ()))
+                kept = self.hidden_name("found")
+                self.out.append(ins.StoreName(kept, found))
+                looked_through = (self.value(source) if source is not None else
+                                  NamedValue(f"remembered {kind.item.type_name}", ListKind(kind.item)))
+                each = self.hidden_name("list")
+                self.out.append(ins.StoreName(each, looked_through))
+                length, position = self.hidden_name("length"), self.hidden_name("position")
+                counted = self.temporary(Kind.WHOLE)
+                self.out.append(ins.ListLength(counted, NamedValue(each, looked_through.kind)))
+                self.out.append(ins.StoreName(length, counted))
+                self.out.append(ins.StoreName(position, Constant(Kind.WHOLE, 1)))
+                top, inside, keep, next_round, end = (self.label() for _ in range(5))
+                self.out.append(ins.Label(top))
+                more = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Compare(more, "at most", NamedValue(position, Kind.WHOLE), NamedValue(length, Kind.WHOLE)))
+                self.out.append(ins.Branch(more, inside, end))
+                self.out.append(ins.Label(inside))
+                item = self.temporary(looked_through.kind.item if looked_through.kind.item is not Kind.NOTHING else Kind.WHOLE)
+                self.out.append(ins.ListItem(item, NamedValue(each, looked_through.kind), NamedValue(position, Kind.WHOLE), ""))
+                self.out.append(ins.StoreName(name, self.owned(self.as_kind(item, kind.item))))
+                if condition is not None:
+                    self.out.append(ins.Branch(self.value(condition), keep, next_round))
+                self.out.append(ins.Label(keep))
+                self.out.append(ins.ListAdd(NamedValue(kept, kind), self.owned(NamedValue(name, kind.item))))
+                self.out.append(ins.Label(next_round))
+                added = self.calculate("plus", NamedValue(position, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
+                self.out.append(ins.StoreName(position, added))
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end))
+                return NamedValue(kept, kind)
+            case Sort(items=items, field=field, largest_first=largest_first):
+                sorted_list = self.temporary(kind)
+                index = kind.item.field(field)[0] if field is not None else None
+                self.out.append(ins.SortList(sorted_list, self.value(items), index, largest_first))
+                return sorted_list
+            case Position(item=item, items=items):
+                looked_in, looked_for = self.value(items), self.value(item)
+                if isinstance(looked_in.kind, ListKind) and looked_in.kind.item is Kind.DECIMAL:
+                    looked_for = self.as_kind(looked_for, Kind.DECIMAL)
+                target = self.temporary(Kind.WHOLE)
+                self.out.append(ins.Position(target, looked_in, looked_for))
                 return target
             case Slice(first=first, last=last, items=items):
                 line = expr.line

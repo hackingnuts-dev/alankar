@@ -190,6 +190,22 @@ class ListSlice:
 
 
 @dataclass(frozen=True)
+class SortList:
+    """target = a sorted copy of the list; by a record field (index) if field is given."""
+    target: Temporary
+    items: Operand
+    field: int | None
+    largest_first: bool
+
+
+@dataclass(frozen=True)
+class Position:
+    target: Temporary
+    items: Operand
+    item: Operand
+
+
+@dataclass(frozen=True)
 class CopyList:
     target: Temporary
     items: Operand
@@ -358,7 +374,7 @@ Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole 
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
                | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains | MakeTable | TableGet
-               | TablePut | TableKeys | Remove | ListSlice)
+               | TablePut | TableKeys | Remove | ListSlice | SortList | Position)
 
 
 @dataclass

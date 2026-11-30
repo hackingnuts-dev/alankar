@@ -70,7 +70,7 @@
       }
     },
     "sentence-word": {
-      "match": "^\\s*(?i:(add|ask|change|depending|display|divide|do|fail|for|give|if|let|make|multiply|otherwise|print|read|remove|repeat|say|set|show|skip|stop|subtract|to|try|wait|when|while|write))\\b",
+      "match": "^\\s*(?i:(add|ask|change|depending|display|divide|do|fail|for|give|if|let|make|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|to|try|wait|when|while|write))\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -79,7 +79,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(a|always|an|and|at|back|be|by|call|capitals|cubed|decimal|divided|down|each|empty|end|fails|file|from|in|is|it|item|items|joined|keys|least|length|less|list|minus|more|most|not|of|on|one|or|part|places|plus|power|random|remainder|replaced|second|seconds|spaces|split|squared|sum|sure|table|than|that|the|this|times|user|values|with|without))\\b"
+      "match": "\\b(?i:(a|always|an|and|at|back|be|by|call|capitals|cubed|decimal|divided|down|each|empty|end|every|fails|file|from|in|is|it|item|items|joined|keys|largest|least|length|less|list|minus|more|most|not|of|on|one|or|part|places|plus|position|power|random|remainder|replaced|second|seconds|smallest|sorted|spaces|split|squared|sum|sure|table|than|that|the|this|times|user|values|whose|with|without))\\b"
     }
   }
 }

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -105,6 +105,13 @@ OPERATORS = (
                  "is worked out.", 'label is "adult" if age is at least 18, otherwise "minor"'),
     OperatorHelp("items 2 to 3 of scores", "A new list of some items of a list, counting from 1 (both ends "
                  "included).", "show items 1 to 3 of scores"),
+    OperatorHelp("every score in scores that is more than 50", "A new list of the items for which it is true. "
+                 "For records: 'every student in class whose marks are more than 80'. Without 'in', the records "
+                 "remembered with 'remember'.", "show every score in scores that is more than 50"),
+    OperatorHelp("scores sorted from smallest to largest", "A sorted copy of a list ('from largest to smallest' "
+                 "for the other way). Records: 'sorted by name'.", "show every student whose marks are more than 80, sorted by name"),
+    OperatorHelp("the position of x in scores", "Where x first is in the list, counting from 1; 0 if it isn't "
+                 "there.", "show the position of 85 in scores"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -112,7 +119,8 @@ OPERATORS = (
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
                   "power", "squared", "cubed", "list", "length", "item", "empty", "capitals", "replaced",
-                  "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items"}
+                  "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
+                  "whose", "sorted", "smallest", "largest", "position"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -216,6 +224,12 @@ class _Parser:
         start, left = self.i, self.join()
         if not self.at("is"):
             return left
+        return self.comparison_rest(start, left)
+
+    def comparison_rest(self, start: int, left: Expr) -> Expr:
+        """'is more than 5' after a value (also 'are', as in 'whose marks are more than 80')."""
+        if not (self.at("is") or self.at("are")):
+            raise _Stuck(self.i, "is")
         self.i += 1
         op, word = "is", "is"
         if self.at("not", "in"):
@@ -246,10 +260,32 @@ class _Parser:
             left = self.binary(start, "join", left, right, "joined with")
         return left
 
+    in_every_condition = 0  # while reading the condition of 'every ...', 'sorted' belongs to the 'every'
+
+    def sorting(self, start: int, value: Expr) -> Expr:
+        """'sorted', 'sorted by name', '... from smallest to largest' / 'from largest to smallest'."""
+        self.expect("sorted")
+        field = None
+        if self.at("by"):
+            self.i += 1
+            if self.word() is None:
+                raise _Stuck(self.i, "a field")
+            field = self.word()
+            self.i += 1
+        largest_first = False
+        if self.at("from", "smallest", "to", "largest"):
+            self.i += 4
+        elif self.at("from", "largest", "to", "smallest"):
+            self.i += 4
+            largest_first = True
+        return Sort(self.line, value, field, largest_first, span=self.span(start))
+
     def text_tools(self, start: int, value: Expr) -> Expr:
-        """Words after a value that change it: in capitals, with 2 decimal places, ..."""
+        """Words after a value that change it: in capitals, with 2 decimal places, sorted by name, ..."""
         while True:
-            if self.at("in", "capitals"):
+            if self.at("sorted") and not self.in_every_condition:
+                value = self.sorting(start, value)
+            elif self.at("in", "capitals"):
                 self.i += 2
                 value = TextChange(self.line, "upper", value, span=self.span(start))
             elif self.at("in", "small", "letters"):
@@ -440,6 +476,45 @@ class _Parser:
             case TokenKind.WORD if token.value == "an" and self.at("empty", "list"):
                 self.i += 2
                 return ListLiteral(self.line, [], span=self.span(start))
+            case TokenKind.WORD if token.value == "every" and self.word() is not None:
+                name = self.word()  # every score in scores that is more than 50
+                self.i += 1
+                source = None
+                if self.at("in"):
+                    self.i += 1
+                    source = self.unary()
+                condition = None
+                self.in_every_condition += 1
+                if self.at("that"):
+                    self.i += 1
+                    left = NameRef(self.line, name, span=self.tokens[start + 1].span)
+                    condition = self.comparison_rest(self.i, left)
+                elif self.at("whose"):
+                    self.i += 1
+                    if self.word() is None:
+                        raise _Stuck(self.i, "a field")
+                    field = self.tokens[self.i]
+                    self.i += 1
+                    owner = NameRef(self.line, name, span=self.tokens[start + 1].span)
+                    left = FieldRef(self.line, owner, field.value, field.span, span=field.span)
+                    condition = self.comparison_rest(self.i, left)
+                while condition is not None and (self.at("and") or self.at("or")):
+                    op = self.word()
+                    self.i += 1
+                    condition = Logic(self.line, op, condition, self.negation(), span=self.span(start))
+                self.in_every_condition -= 1
+                found = Every(self.line, name, source, condition, span=self.span(start))
+                if (self.i + 1 < len(self.tokens) and self.tokens[self.i].kind is TokenKind.COMMA
+                        and self.tokens[self.i + 1].kind is TokenKind.WORD and self.tokens[self.i + 1].value == "sorted"):
+                    self.i += 1  # 'every student whose ..., sorted by name'
+                if self.at("sorted"):
+                    found = self.sorting(start, found)
+                return found
+            case TokenKind.WORD if token.value == "the" and self.at("position", "of"):
+                self.i += 2
+                item = self.unary()
+                self.expect("in")
+                return Position(self.line, item, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "items" and self.i < len(self.tokens) and self.word() != "of":
                 first = self.power()
                 self.expect("to")

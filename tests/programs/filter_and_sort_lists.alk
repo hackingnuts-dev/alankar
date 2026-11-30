@@ -1,0 +1,14 @@
+limit is 2
+numbers is a list of 1, 4, 3, 2
+show every number in numbers that is more than limit
+show numbers sorted from smallest to largest
+show numbers sorted from largest to smallest
+show numbers
+show the position of 3 in numbers
+show the position of 9 in numbers
+names is a list of "Ravi", "asha", "Dev"
+show names sorted
+show every n in a list of 5, 6, 7 that is at least 6 and n is not 7
+class is a list of (a pupil with name "A" and age 9), (a pupil with name "B" and age 7)
+for each young in every pupil in class whose age is less than 8:
+    show young's name

@@ -169,6 +169,30 @@ class Compare(Expr):
 
 
 @dataclass
+class Every(Expr):
+    """'every score in scores that is more than 50', 'every student whose marks are more than 80': the items
+    for which the condition is yes (all of them if there is no condition). Without 'in', the records remembered."""
+    name: str
+    source: Expr | None
+    condition: Expr | None
+
+
+@dataclass
+class Sort(Expr):
+    """'numbers sorted from smallest to largest', 'students sorted by name': a sorted copy."""
+    items: Expr
+    field: str | None
+    largest_first: bool = False
+
+
+@dataclass
+class Position(Expr):
+    """'the position of 2 in numbers': where it first is, counting from 1; 0 if it isn't there."""
+    item: Expr
+    items: Expr
+
+
+@dataclass
 class Slice(Expr):
     """'items 2 to 3 of numbers': a new list of those items (counting from 1, both ends included)."""
     first: Expr
@@ -431,6 +455,13 @@ class ForRange:
 
 
 @dataclass
+class Remember:
+    """'remember a student with name "Asha" and marks 88'."""
+    line: SourceLine
+    value: Expr
+
+
+@dataclass
 class Remove:
     """'remove "red" from colours'."""
     line: SourceLine
@@ -483,7 +514,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember)
 
 
 @dataclass
@@ -491,3 +522,4 @@ class Program:
     sentences: list[Sentence]
     maybe_nothing: set[str] = field(default_factory=set)  # names that may hold nothing (from the Checker)
     constants: dict = field(default_factory=dict)  # name -> its written-out value, usable in taught sentences
+    remembered: dict = field(default_factory=dict)  # 'remember ...': hidden list name -> its kind

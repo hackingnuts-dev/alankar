@@ -312,6 +312,17 @@ class _FunctionBuilder:
                 if _is_container(target.kind.item):  # the items inside must not be shared either
                     part = copy_value(self.rt, self.b, part, target.kind)
                 self.temporaries[target.number] = part
+            case ins.SortList(target=target, items=items, field=field, largest_first=largest_first):
+                copy = copy_value(self.rt, self.b, self.value(items), target.kind)
+                compare = _made_comparer(self.rt, target.kind.item, field, largest_first)
+                qsort = self.rt.outside_function("qsort", VOID, [PTR, I64, I64, PTR])
+                memory = self.b.load(self.b.gep(copy, [ir.Constant(I32, 0), ir.Constant(I32, 2)],
+                                                source_etype=ir.LiteralStructType([I64, I64, PTR])), typ=PTR)
+                self.b.call(qsort, [memory, self.call("alk_list_length", copy), ir.Constant(I64, 8), compare])
+                self.temporaries[target.number] = copy
+            case ins.Position(target=target, items=items, item=item):
+                at = self.call("alk_list_find", self.value(items), self.encode(self.value(item), item.kind), _how(item.kind))
+                self.temporaries[target.number] = self.b.add(at, ir.Constant(I64, 1))  # -1 (not there) becomes 0
             case ins.CopyRecord(target=target, record=record):
                 self.temporaries[target.number] = copy_value(self.rt, self.b, self.value(record), target.kind)
             case ins.CopyList(target=target, items=items):
@@ -472,6 +483,37 @@ def _make_record_text(rt: Runtime, fn: ir.Function, kind: RecordKind) -> None:
         part = value_text(rt, b, _decode(b, bits, field_kind), field_kind)
         text = b.call(join, [b.call(join, [text, rt.text((" and " if index else "") + field + " ")]), part])
     b.ret(text)
+
+
+def _made_comparer(rt: Runtime, item, field: int | None, largest_first: bool) -> ir.Function:
+    """A function qsort can use to put two 8-byte items in order (by a record field if given)."""
+    cache = rt.__dict__.setdefault("made_for_kinds", {})
+    key = ("compare", repr(item), field, largest_first)
+    if key in cache:
+        return cache[key]
+    fn = ir.Function(rt.module, ir.FunctionType(I32, [PTR, PTR]), name=rt.module.get_unique_name("compare"))
+    fn.linkage = "internal"
+    cache[key] = fn
+    b = ir.IRBuilder(fn.append_basic_block())
+    by = item.fields[field][1] if field is not None else item
+    sides = []
+    for pointer in fn.args:
+        bits = b.load(pointer, typ=I64)
+        if field is not None:
+            bits = b.load(_record_slot(b, b.inttoptr(bits, PTR), field), typ=I64)
+        sides.append(_decode(b, bits, by))
+    first, second = sides
+    if by is Kind.TEXT or isinstance(by, ChoiceKind):
+        # Alphabetical whatever the capitals (asha before Dev); capitals only decide between equal words.
+        ignoring_case = b.call(rt.outside_function("_stricmp", I32, [PTR, PTR]), [first, second])
+        exactly = b.call(rt.outside_function("strcmp", I32, [PTR, PTR]), [first, second])
+        order = b.select(b.icmp_signed("==", ignoring_case, ir.Constant(I32, 0)), exactly, ignoring_case)
+    else:
+        less = b.fcmp_ordered("<", first, second) if by is Kind.DECIMAL else b.icmp_signed("<", first, second)
+        more = b.fcmp_ordered(">", first, second) if by is Kind.DECIMAL else b.icmp_signed(">", first, second)
+        order = b.sub(b.zext(more, I32), b.zext(less, I32))
+    b.ret(b.neg(order) if largest_first else order)
+    return fn
 
 
 def copy_value(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:

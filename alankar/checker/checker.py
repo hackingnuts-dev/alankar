@@ -28,7 +28,7 @@ from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, 
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
                            RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry,
-                           SetLiteral, Remove, Slice)
+                           SetLiteral, Remove, Slice, Every, Sort, Position, Remember)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -86,6 +86,7 @@ class Checker:
             self.choices: dict[str, ChoiceKind] = {}
             self.constants: dict[str, tuple[int, str]] = {}  # name -> (line, the sentence that fixes it)
             self.constant_values: dict[str, Expr] = {}       # those whose value is written out
+            self.remembered: dict[str, ListKind] = {}        # 'remember ...': hidden list -> its kind
             found = self._found = []
             try:
                 self._find_taught(program.sentences)
@@ -96,6 +97,7 @@ class Checker:
                 continue
             program.maybe_nothing = set(self.maybe)
             program.constants = dict(self.constant_values)
+            program.remembered = dict(self.remembered)
             if problems is None and found:
                 raise found[0]
             if problems is not None:
@@ -254,6 +256,20 @@ class Checker:
                         f"I can't add {a(given)} to '{line.text_at(target.span)}', a {kind}.", at=line,
                         why="Every item of a set has the same kind.", fix="Add a value of the same kind.",
                         span=item.span)
+            case Remember(value=value, line=line):
+                kind = self.kind_of(value)
+                if not isinstance(kind, RecordKind):
+                    raise AlankarError("'remember' keeps a record, such as 'a student with name \"Asha\" and marks 88'.",
+                                       at=line, why=f"'{line.text_at(value.span)}' is {a(kind)}.",
+                                       fix="Remember a record.", span=value.span)
+                hidden = remembered_name(kind.type_name)
+                if hidden in self.remembered and self.remembered[hidden] != ListKind(kind):
+                    raise AlankarError(f"Every remembered {kind.type_name} must have the same fields.", at=line,
+                                       fix=f"Give this {kind.type_name} the same fields as the others.", span=value.span)
+                self.remembered[hidden] = ListKind(kind)
+                self.names.setdefault(hidden, NameInfo(hidden, ListKind(kind), line.number))
+                self.given.add(hidden)
+                self.something.add(hidden)
             case Remove(name=name, line=line) if name in self.constants:
                 raise self._fixed(name, line, sentence.name_span)
             case Remove(target=target, value=value, line=line):
@@ -747,6 +763,51 @@ class Checker:
                         fix="Use a list or a text here.", span=operand.span,
                     )
                 expr.kind = Kind.WHOLE
+            case Every(name=name, source=source, condition=condition):
+                if source is None:
+                    hidden = remembered_name(name)
+                    if hidden not in self.remembered:
+                        raise AlankarError(f"No {name} is remembered (yet).", at=expr.line,
+                                           why=f"'every {name}' without 'in' means every {name} kept with 'remember'.",
+                                           fix=f"Remember some first ('remember a {name} with ...'), or say which list: "
+                                               f"'every {name} in ...'.", span=expr.span)
+                    kind = self.remembered[hidden]
+                else:
+                    kind = self.kind_of(source)
+                    if not isinstance(kind, ListKind):
+                        raise AlankarError(f"'every' goes through a list, but '{expr.line.text_at(source.span)}' is "
+                                           f"{a(kind)}.", at=expr.line, fix="Use a list after 'in'.", span=source.span)
+                item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
+                self.give(name, item, expr.line, expr.span)
+                self.something.add(name)
+                if condition is not None:
+                    self._yes_no(condition, "that" if not isinstance(item, RecordKind) else "whose")
+                expr.kind = ListKind(item)
+            case Sort(items=items, field=field):
+                kind = self.kind_of(items)
+                if not isinstance(kind, ListKind):
+                    raise AlankarError(f"Only a list can be sorted, but '{expr.line.text_at(items.span)}' is {a(kind)}.",
+                                       at=expr.line, fix="Sort a list.", span=items.span)
+                by = kind.item
+                if field is not None:
+                    if not isinstance(by, RecordKind):
+                        raise AlankarError(f"'sorted by {field}' sorts records by a field, but these items are "
+                                           f"{_PLURAL_OF(by)}.", at=expr.line,
+                                           fix="Use 'sorted from smallest to largest' for these.", span=expr.span)
+                    found = by.field(field)
+                    if found is None:
+                        raise self._no_field(by, field, expr.line, expr.span)
+                    by = found[1]
+                if not (by in NUMBERS or by is Kind.TEXT or by is Kind.NOTHING):
+                    raise AlankarError(f"I can't put {_PLURAL_OF(by)} in order.", at=expr.line,
+                                       why="Sorting puts numbers from smallest to largest, and text in alphabetical order.",
+                                       fix="Sort numbers or text (for records, say which field: 'sorted by name').",
+                                       span=expr.span)
+                expr.kind = ListKind(kind.item)
+            case Position(item=item, items=items):
+                compare = Compare(expr.line, "in", item, items, "is in", span=expr.span)
+                self._compare(compare)
+                expr.kind = Kind.WHOLE
             case Slice(first=first, last=last, items=items):
                 for edge in (first, last):
                     self._number(edge, "items ... to ... of")
@@ -1154,6 +1215,11 @@ def _given_nothing_in(sentences) -> dict[str, int]:
         for inner in (getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []):
             found = {**_given_nothing_in(inner), **found}
     return found
+
+
+def remembered_name(type_name: str) -> str:
+    """The hidden list 'remember a student ...' adds to (a space keeps it apart from real names)."""
+    return f"remembered {type_name}"
 
 
 def _PLURAL_OF(kind) -> str:

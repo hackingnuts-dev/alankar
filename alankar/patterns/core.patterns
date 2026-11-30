@@ -208,3 +208,8 @@ remove:
     means: Takes a value out: an item of a list or set (the first one that matches), or a key (and its value) of a table. If it isn't there, nothing changes.
     example: remove "red" from colours
     remove {value} from {target}
+
+remember:
+    means: Keeps a record, to ask questions of later with "every": "remember a student with name "Asha" and marks 88", then "show every student whose marks are more than 80, sorted by name".
+    example: remember a student with name "Asha" and marks 88
+    remember {value}
