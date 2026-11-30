@@ -185,6 +185,39 @@ class ListToDecimal:
     items: Operand
 
 
+# --- Tables ------------------------------------------------------------------------
+# A table is two lists side by side: its keys, and the value for each key.
+
+@dataclass(frozen=True)
+class MakeTable:
+    target: Temporary
+    entries: tuple[tuple[Operand, Operand], ...]
+
+
+@dataclass(frozen=True)
+class TableGet:
+    """target = the table's value for the key; if it has none, fail with 'There is no ... in <name>.'"""
+    target: Temporary
+    table: Operand
+    key: Operand
+    name: str
+
+
+@dataclass(frozen=True)
+class TablePut:
+    table: Operand
+    key: Operand
+    value: Operand
+
+
+@dataclass(frozen=True)
+class TableKeys:
+    """target = a copy of the table's keys (or values) as a list."""
+    target: Temporary
+    table: Operand
+    values: bool = False
+
+
 # --- Records -------------------------------------------------------------------
 # A record lives in memory like a list: one 8-byte slot per field, in its kind's field order.
 
@@ -307,7 +340,8 @@ class Branch:
 Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole | ToText | AskFor | Compare | Not
                | Label | Jump | Branch | MakeList | ListAdd | ListLength | TextLength | ListItem | CopyList
                | ListToDecimal | Call | GiveBack | MakeRecord | GetField | SetField | CopyRecord | Fail | IfFailed
-               | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains)
+               | ClearFailure | StopIfFailed | LeaveFailed | Stop | TextTool | Contains | MakeTable | TableGet
+               | TablePut | TableKeys)
 
 
 @dataclass

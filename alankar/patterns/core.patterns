@@ -54,10 +54,14 @@ set:
     example: total is 5
     example: set greeting to "Hello"
     example: change student's name to "Asha R"
+    example: set prices for "pen" to 20
     {target} is {value}
     set {target} to {value}
     let {target} be {value}
     change {target} to {value}
+    set {target} for {value} to {value}
+    change {target} for {value} to {value}
+    {target} for {value} is {value}
 
 ask:
     means: Asks the person using the program to type an answer, and remembers it under a name. If the program does maths with the answer it is a number (the program asks again until a number is typed); otherwise it is text.

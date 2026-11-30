@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
+from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
 
@@ -69,6 +69,10 @@ OPERATORS = (
                  "if day is 6 or day is 7:"),
     OperatorHelp("not a", "Turns yes into no, and no into yes.", "if not finished:"),
     OperatorHelp("yes, no", "The two yes-or-no values. true and false mean the same.", "finished is no"),
+    OperatorHelp("a table of \"pen\" to 15, \"book\" to 120", "A table looks a value up by a key. 'an empty "
+                 "table' starts one. 'prices for \"pen\"' is the value for a key (it fails if there is none); "
+                 "'set prices for \"pen\" to 20' changes or adds one; 'the keys of prices' and 'the values of "
+                 "prices' are lists.", 'prices is a table of "pen" to 15, "book" to 120'),
     OperatorHelp("a list of 70, 85, 90", "A list holds many values of one kind, in order. 'an empty list' starts "
                  "one with nothing in it.", "scores is a list of 70, 85, 90"),
     OperatorHelp("the length of scores", "How many items a list has (or how many letters a text has).",
@@ -103,7 +107,7 @@ OPERATORS = (
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
                   "power", "squared", "cubed", "list", "length", "item", "empty", "capitals", "replaced",
-                  "decimal", "places", "split", "spaces", "without", "random", "part"}
+                  "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("more", "than"), "more", "is more than"), (("less", "than"), "less", "is less than"),
@@ -305,6 +309,10 @@ class _Parser:
                 field = self.tokens[self.i]
                 self.i += 1
                 base = FieldRef(self.line, base, field.value, field.span, span=self.span(start))
+            elif self.at("for") and not self.at("for", "each") and self.i + 1 < len(self.tokens):
+                self.i += 1  # prices for "pen"
+                base = Lookup(self.line, base, self.unary(), span=None)
+                base.span = self.span(start)
             elif self.at("to", "the", "power", "of"):
                 self.i += 4
                 exponent = self.unary()  # 2 to the power of minus 1; 2 to the power of 3 to the power of 2
@@ -388,6 +396,25 @@ class _Parser:
             case TokenKind.WORD if token.value == "a" and self.at("random", "item", "of"):
                 self.i += 3
                 return RandomItem(self.line, self.unary(), span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and self.at("table", "of"):
+                self.i += 2
+                entries = []
+                while True:
+                    key = self.sum()
+                    self.expect("to")
+                    entries.append((key, self.join()))
+                    if self.i < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")):
+                        self.i += 1
+                        continue
+                    break
+                return TableLiteral(self.line, entries, span=self.span(start))
+            case TokenKind.WORD if token.value == "an" and self.at("empty", "table"):
+                self.i += 2
+                return TableLiteral(self.line, [], span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and (self.at("keys", "of") or self.at("values", "of")):
+                values = self.word() == "values"
+                self.i += 2
+                return KeysOf(self.line, self.unary(), values, span=self.span(start))
             case TokenKind.WORD if token.value == "a" and self.at("list", "of"):
                 self.i += 2
                 items = [self.join()]

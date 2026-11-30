@@ -1,0 +1,1 @@
+Line 1: 't is a table of "a" to 1, "b" to "two"'. Every value of a table must have the same kind, but '"two"' is text and '1' is a whole number. A table holds keys of one kind and values of one kind. Make all the values the same kind.

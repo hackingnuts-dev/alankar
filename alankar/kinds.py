@@ -72,7 +72,31 @@ class ChoiceKind:
         return self.name
 
 
-AnyKind = Kind | ListKind | RecordKind | ChoiceKind
+@dataclass(frozen=True)
+class TableKind:
+    """A table: looks a value up by a key. 'a table of "pen" to 15' is a table from text to whole numbers."""
+    key: "AnyKind"
+    value: "AnyKind"
+
+    @property
+    def item(self):  # going through a table ('for each') goes through its keys
+        return self.key
+
+    @property
+    def keys(self) -> "ListKind":
+        return ListKind(self.key)
+
+    @property
+    def values(self) -> "ListKind":
+        return ListKind(self.value)
+
+    def __str__(self) -> str:
+        if self.key is Kind.NOTHING:
+            return "table"
+        return f"table from {_PLURAL.get(self.key, str(self.key) + 's')} to {_PLURAL.get(self.value, str(self.value) + 's')}"
+
+
+AnyKind = Kind | ListKind | RecordKind | ChoiceKind | TableKind
 
 WHOLE_MIN = -(2**63)
 WHOLE_MAX = 2**63 - 1

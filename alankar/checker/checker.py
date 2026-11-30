@@ -21,13 +21,13 @@ import difflib
 from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
-from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind
+from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
 from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
                            MakeSure, TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange,
-                           RandomWhole, RandomItem, Choose, WholePart)
+                           RandomWhole, RandomItem, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry)
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 
@@ -369,6 +369,31 @@ class Checker:
                         fix=f"Did you mean 'show {line.text}'?", fixes=[Fix("Show the answer", f"show {line.text}")],
                         span=(line.tokens[0].span[0], line.tokens[-1].span[1]),
                     )
+            case SetEntry(name=name, line=line) if name in self.constants:
+                raise self._fixed(name, line, sentence.name_span)
+            case SetEntry(name=name, table=table, key=key, value=value, line=line):
+                kind = self.kind_of(table)
+                if not isinstance(kind, TableKind):
+                    raise AlankarError(
+                        f"'{line.text_at(table.span)}' isn't a table, so it has nothing 'for' a key.", at=line,
+                        why=f"It is {a(kind)}.", fix=f"To start a table, write '{name} is an empty table'.",
+                        span=table.span)
+                key_kind, value_kind = self.kind_of(key), self.kind_of(value)
+                sentence.kind = kind
+                fits = (key_kind == kind.key or widens(kind.key, key_kind)) and (
+                    value_kind == kind.value or widens(kind.value, value_kind))
+                if fits:
+                    pass
+                elif name in self._guessed and isinstance(table, NameRef):  # an empty table: now we know
+                    self.nothing_kinds[name] = TableKind(key_kind, value_kind)
+                    raise _Learned
+                elif kind.key == key_kind and widens(value_kind, kind.value) and isinstance(table, NameRef):
+                    self._learn(self.decimal_names, name)
+                else:
+                    raise AlankarError(
+                        f"'{name}' is a {kind}, so it can't hold {a(key_kind)} to {a(value_kind)}.", at=line,
+                        why="Every key of a table has one kind, and every value has one kind.",
+                        fix="Use a key and a value of the same kinds as the rest of the table.", span=value.span)
             case AddToEnd(name=name, line=line) if name in self.constants:
                 raise self._fixed(name, line, sentence.name_span)
             case ForEach(name=name, line=line) | ForRange(name=name, line=line) | ReadFile(name=name, line=line) if (
@@ -431,7 +456,7 @@ class Checker:
                 self.given = before
             case ForEach(name=name, items=items, body=body, line=line):
                 kind = self.kind_of(items)
-                if not isinstance(kind, ListKind):
+                if not isinstance(kind, (ListKind, TableKind)):
                     raise AlankarError(
                         f"'for each' goes through a list, but '{line.text_at(items.span)}' is {a(kind)}.",
                         at=line, why="It does the steps once for every item of a list.",
@@ -471,16 +496,20 @@ class Checker:
 
     def give(self, name: str, kind: AnyKind, line, span) -> None:
         """Give a name a value of this kind, keeping to 'one kind for a whole life'."""
-        if kind == ListKind(Kind.NOTHING):  # an empty list: its items' kind comes from what is added later
+        empty = {ListKind(Kind.NOTHING): ListKind(Kind.WHOLE), TableKind(Kind.NOTHING, Kind.NOTHING):
+                 TableKind(Kind.TEXT, Kind.WHOLE)}
+        if kind in empty:  # an empty list or table: what it holds comes from what is put in later
             known = self.names.get(name)
-            if known is not None and isinstance(known.kind, ListKind):
+            if known is not None and type(known.kind) is type(kind):
                 kind = known.kind
             else:
-                kind = self.nothing_kinds.get(name, ListKind(Kind.WHOLE))
+                kind = self.nothing_kinds.get(name, empty[kind])
                 if known is None:
                     self._guessed.add(name)
         if name in self.decimal_names:  # whole numbers are stored as decimals in a decimal name
             kind = {Kind.WHOLE: Kind.DECIMAL, ListKind(Kind.WHOLE): ListKind(Kind.DECIMAL)}.get(kind, kind)
+            if isinstance(kind, TableKind) and kind.value is Kind.WHOLE:
+                kind = TableKind(kind.key, Kind.DECIMAL)
         known = self.names.get(name)
         self.given.add(name)
         if known is not None and name in self._guessed and known.kind != kind:
@@ -622,6 +651,44 @@ class Checker:
                 if found is None:
                     raise self._no_field(kind, field, expr.line, expr.field_span)
                 expr.kind = found[1]
+            case TableLiteral(entries=[]):
+                expr.kind = TableKind(Kind.NOTHING, Kind.NOTHING)
+            case TableLiteral(entries=entries):
+                key_kinds = [self.kind_of(k) for k, _ in entries]
+                value_kinds = [self.kind_of(v) for _, v in entries]
+                kinds = []
+                for which, found, values in (("key", key_kinds, [k for k, _ in entries]),
+                                             ("value", value_kinds, [v for _, v in entries])):
+                    for value, kind in zip(values, found):
+                        if not (kind == found[0] or {kind, found[0]} <= set(NUMBERS)) or kind is Kind.NOTHING:
+                            raise AlankarError(
+                                f"Every {which} of a table must have the same kind, but "
+                                f"'{expr.line.text_at(value.span)}' is {a(kind)} and "
+                                f"'{expr.line.text_at(values[0].span)}' is {a(found[0])}.", at=expr.line,
+                                why="A table holds keys of one kind and values of one kind.",
+                                fix=f"Make all the {which}s the same kind.", span=value.span)
+                    kinds.append(Kind.DECIMAL if Kind.DECIMAL in found else found[0])
+                expr.kind = TableKind(kinds[0], kinds[1])
+            case Lookup(table=table, key=key):
+                kind = self.kind_of(table)
+                if not isinstance(kind, TableKind):
+                    raise AlankarError(
+                        f"'{expr.line.text_at(table.span)}' isn't a table, so it has nothing 'for' a key.",
+                        at=expr.line, why=f"It is {a(kind)}. 'for' looks a value up in a table, like "
+                                          "'prices for \"pen\"'.", fix="Use a table here.", span=table.span)
+                key_kind = self.kind_of(key)
+                if not (key_kind == kind.key or {key_kind, kind.key} <= set(NUMBERS)):
+                    raise AlankarError(
+                        f"The keys of '{expr.line.text_at(table.span)}' are {_PLURAL_OF(kind.key)}, so there is "
+                        f"nothing for {a(key_kind)}.", at=expr.line, fix="Look up a key of the right kind.",
+                        span=key.span)
+                expr.kind = kind.value
+            case KeysOf(table=table, values=values):
+                kind = self.kind_of(table)
+                if not isinstance(kind, TableKind):
+                    raise AlankarError(f"'{expr.line.text_at(table.span)}' isn't a table: it is {a(kind)}.",
+                                       at=expr.line, fix="Use a table here.", span=table.span)
+                expr.kind = kind.values if values else kind.keys
             case ListLiteral(items=[]):
                 expr.kind = ListKind(Kind.NOTHING)
             case ListLiteral(items=items):
@@ -638,7 +705,7 @@ class Checker:
                 expr.kind = ListKind(Kind.DECIMAL if Kind.DECIMAL in kinds else kinds[0])
             case Length(operand=operand):
                 kind = self.kind_of(operand)
-                if kind is not Kind.TEXT and not isinstance(kind, ListKind):
+                if kind is not Kind.TEXT and not isinstance(kind, (ListKind, TableKind)):
                     raise AlankarError(
                         f"'{expr.line.text_at(operand.span)}' has no length: it is {a(kind)}.", at=expr.line,
                         why="'the length of' counts the items of a list, or the letters of a text.",
@@ -723,7 +790,7 @@ class Checker:
         """'85 is in scores' (a list), '"cat" is in sentence' (text in text)."""
         if left is right is Kind.TEXT:
             return
-        if isinstance(right, ListKind):
+        if isinstance(right, (ListKind, TableKind)):
             item = right.item
             if left == item or {left, item} <= set(NUMBERS) or item is Kind.NOTHING:
                 return
@@ -1038,10 +1105,16 @@ def _given_nothing_in(sentences) -> dict[str, int]:
     return found
 
 
+def _PLURAL_OF(kind) -> str:
+    return str(ListKind(kind))[len("list of "):]
+
+
 def widens(old: AnyKind, new: AnyKind) -> bool:
     """Can a value of kind `new` be stored where `old` is kept? Same kind, or whole into decimal."""
     if old == new:
         return True
+    if isinstance(old, TableKind) and isinstance(new, TableKind):
+        return old.key == new.key and widens(old.value, new.value)
     if isinstance(old, ListKind) and isinstance(new, ListKind):
         return old.item is Kind.DECIMAL and new.item is Kind.WHOLE
     return old is Kind.DECIMAL and new is Kind.WHOLE
@@ -1053,6 +1126,8 @@ def a(kind: Kind) -> str:
         return ("an " if kind.type_name[:1] in "aeiou" else "a ") + kind.type_name
     if isinstance(kind, ChoiceKind):
         return ("an " if kind.name[:1] in "aeiou" else "a ") + kind.name
+    if isinstance(kind, TableKind):
+        return f"a {kind}"
     return {Kind.TEXT: "text", Kind.YES_NO: "a yes-or-no value"}.get(kind, f"a {kind}")
 
 

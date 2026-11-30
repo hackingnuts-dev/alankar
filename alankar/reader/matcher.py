@@ -19,7 +19,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, read_value
 
 Captured = dict[str, list[Token]]
@@ -294,7 +294,10 @@ def _build_append(line: SourceLine, captured: Captured, patterns) -> AddToEnd:
 
 
 def _build_set(line: SourceLine, captured: Captured, patterns) -> Set:
-    name, path, span, _ = _target(captured["target"], line)
+    name, path, span, target = _target(captured["target"], line)
+    if "value2" in captured:  # set prices for "pen" to 20
+        return SetEntry(line, name, span, target, read_value(captured["value"], line),
+                        read_value(captured["value2"], line))
     return Set(line, name, span, read_value(captured["value"], line), path=path)
 
 

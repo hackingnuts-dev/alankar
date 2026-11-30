@@ -10,7 +10,7 @@ from __future__ import annotations
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.helpers import I8, _each_item, _field, LENGTH
 from ..translator import instructions as ins
@@ -26,7 +26,7 @@ _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.D
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
 def machine_type(kind: AnyKind) -> ir.Type:
-    if isinstance(kind, (ListKind, RecordKind, ChoiceKind)) or kind is Kind.NOTHING:
+    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind)) or kind is Kind.NOTHING:
         return PTR  # a choice is kept as its own word, like text
     return _MACHINE_TYPE[kind]
 
@@ -101,7 +101,7 @@ class _FunctionBuilder:
 
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind)) or kind is Kind.TEXT:
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind)) or kind is Kind.TEXT:
             return self.b.ptrtoint(value, I64)
         match kind:
             case Kind.DECIMAL:
@@ -113,7 +113,7 @@ class _FunctionBuilder:
         return value
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind)) or kind is Kind.TEXT:
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind)) or kind is Kind.TEXT:
             return self.b.inttoptr(bits, PTR)
         match kind:
             case Kind.DECIMAL:
@@ -123,6 +123,38 @@ class _FunctionBuilder:
             case Kind.YES_NO:
                 return self.b.trunc(bits, BOOL)
         return bits
+
+    def table_part(self, table: ir.Value, which: int) -> ir.Value:
+        """A table's keys (0) or values (1) list."""
+        return self.b.load(self.b.gep(table, [ir.Constant(I64, which)], source_etype=PTR), typ=PTR)
+
+    def table_put(self, table: ir.Value, key: Operand, value: Operand) -> None:
+        self.call("alk_table_put", table, self.encode(self.value(key), key.kind),
+                  self.encode(self.value(value), value.kind), _how(key.kind))
+
+    def table_get(self, table: ir.Value, key: Operand, name: str, kind) -> ir.Value:
+        """The value for the key; if there is none, fail ('There is no "pencil" in prices.') and give 0."""
+        looked_for = self.value(key)
+        at = self.call("alk_list_find", self.table_part(table, 0), self.encode(looked_for, key.kind), _how(key.kind))
+        missing, found, done = (self.main.append_basic_block(n) for n in ("missing", "found", "done"))
+        self.b.cbranch(self.b.icmp_signed("<", at, ir.Constant(I64, 0)), missing, found)
+        self.b.position_at_end(missing)
+        join = self.rt.helper("alk_join")
+        shown = value_text(self.rt, self.b, looked_for, key.kind)
+        if key.kind is Kind.TEXT:
+            shown = self.b.call(join, [self.b.call(join, [self.rt.text('"'), shown]), self.rt.text('"')])
+        message = self.b.call(join, [self.b.call(join, [self.rt.text("There is no "), shown]),
+                                     self.rt.text(f" in {name}.")])
+        self.call("alk_fail", message)
+        self.b.branch(done)
+        self.b.position_at_end(found)
+        bits = self.call("alk_list_get", self.table_part(table, 1), self.b.add(at, ir.Constant(I64, 1)), self.rt.text(""))
+        self.b.branch(done)
+        self.b.position_at_end(done)
+        result = self.b.phi(I64)
+        result.add_incoming(ir.Constant(I64, 0), missing)
+        result.add_incoming(bits, found)
+        return self.decode(result, kind)
 
     def field_slot(self, record: ir.Value, index: int) -> ir.Value:
         return self.b.gep(record, [ir.Constant(I64, index)], source_etype=I64)
@@ -167,7 +199,7 @@ class _FunctionBuilder:
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
             case ShowValue(operand=operand) if isinstance(operand.kind, ChoiceKind):
                 self.call("alk_show_text", self.value(operand))
-            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind)):
+            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind)):
                 self.call("alk_show_text", value_text(self.rt, self.b, self.value(operand), operand.kind))
             case ShowValue(operand=operand):
                 self.call(_SHOW_HELPER[operand.kind], self.value(operand))
@@ -187,7 +219,7 @@ class _FunctionBuilder:
             case ToText(target=target, operand=operand) if operand.kind is Kind.YES_NO:
                 self.temporaries[target.number] = self.b.select(
                     self.value(operand), self.rt.text("yes"), self.rt.text("no"))
-            case ToText(target=target, operand=operand) if isinstance(operand.kind, (ListKind, RecordKind)):
+            case ToText(target=target, operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind)):
                 self.temporaries[target.number] = value_text(self.rt, self.b, self.value(operand), operand.kind)
             case ToText(target=target, operand=operand):
                 self.temporaries[target.number] = self.call(_TEXT_HELPER[operand.kind], self.value(operand))
@@ -199,7 +231,22 @@ class _FunctionBuilder:
             case ins.ListAdd(items=items, item=item):
                 self.call("alk_list_push", self.value(items), self.encode(self.value(item), item.kind))
             case ins.ListLength(target=target, items=items):
-                self.temporaries[target.number] = self.call("alk_list_length", self.value(items))
+                counted = self.value(items)
+                if isinstance(items.kind, TableKind):
+                    counted = self.table_part(counted, 0)
+                self.temporaries[target.number] = self.call("alk_list_length", counted)
+            case ins.MakeTable(target=target, entries=entries):
+                made = self.call("alk_table_new")
+                for key, value in entries:
+                    self.table_put(made, key, value)
+                self.temporaries[target.number] = made
+            case ins.TablePut(table=table, key=key, value=value):
+                self.table_put(self.value(table), key, value)
+            case ins.TableKeys(target=target, table=table, values=values):
+                part = self.table_part(self.value(table), 1 if values else 0)
+                self.temporaries[target.number] = copy_value(self.rt, self.b, part, target.kind)
+            case ins.TableGet(target=target, table=table, key=key, name=name):
+                self.temporaries[target.number] = self.table_get(self.value(table), key, name, target.kind)
             case ins.TextLength(target=target, text=text):
                 self.temporaries[target.number] = self.call("alk_text_length", self.value(text))
             case ins.ListItem(target=target, items=items, position=position, stop_message=message):
@@ -260,8 +307,9 @@ class _FunctionBuilder:
                     found = self.b.call(strstr, [inside, looked_for])
                     answer = self.b.icmp_unsigned("!=", found, ir.Constant(PTR, None))
                 else:
-                    how = 1 if item.kind is Kind.DECIMAL else 2 if item.kind is Kind.TEXT or isinstance(item.kind, ChoiceKind) else 0
-                    answer = self.call("alk_list_contains", inside, self.encode(looked_for, item.kind), ir.Constant(I64, how))
+                    if isinstance(container.kind, TableKind):
+                        inside = self.table_part(inside, 0)
+                    answer = self.call("alk_list_contains", inside, self.encode(looked_for, item.kind), _how(item.kind))
                 self.temporaries[target.number] = answer
             case ins.Not(target=target, operand=operand):
                 self.temporaries[target.number] = self.b.not_(self.value(operand))
@@ -286,7 +334,12 @@ class _FunctionBuilder:
 # lists, ...), so a small function is made for each kind a program uses, once.
 
 def _is_container(kind) -> bool:
-    return isinstance(kind, (ListKind, RecordKind))
+    return isinstance(kind, (ListKind, RecordKind, TableKind))
+
+
+def _how(kind) -> ir.Constant:
+    """How two items of this kind are compared: 0 their 8 bytes, 1 as decimals, 2 as text."""
+    return ir.Constant(I64, 1 if kind is Kind.DECIMAL else 2 if kind is Kind.TEXT or isinstance(kind, ChoiceKind) else 0)
 
 
 def _decode(b: ir.IRBuilder, bits: ir.Value, kind) -> ir.Value:
@@ -324,7 +377,38 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(_made_once(rt, "list_text", kind, lambda fn: _make_list_text(rt, fn, kind)), [value])
     if isinstance(kind, RecordKind):
         return b.call(_made_once(rt, "record_text", kind, lambda fn: _make_record_text(rt, fn, kind)), [value])
+    if isinstance(kind, TableKind):
+        return b.call(_made_once(rt, "table_text", kind, lambda fn: _make_table_text(rt, fn, kind)), [value])
     raise TypeError(f"no text for {kind}")
+
+
+def _table_part(b: ir.IRBuilder, table: ir.Value, which: int) -> ir.Value:
+    return b.load(b.gep(table, [ir.Constant(I64, which)], source_etype=PTR), typ=PTR)
+
+
+def _make_table_text(rt: Runtime, fn: ir.Function, kind: TableKind) -> None:
+    """'pen: 15, book: 120', or 'an empty table'."""
+    start = fn.append_basic_block("start")
+    b = ir.IRBuilder(start)
+    written = b.alloca(PTR)
+    b.store(rt.text(""), written)
+    values = _table_part(b, fn.args[0], 1)
+    join = rt.helper("alk_join")
+
+    def step(b, bits, at):
+        key = value_text(rt, b, _decode(b, bits, kind.key), kind.key)
+        value_bits = b.call(rt.helper("alk_list_get"), [values, b.add(at, ir.Constant(I64, 1)), rt.text("")])
+        value = value_text(rt, b, _decode(b, value_bits, kind.value), kind.value)
+        so_far = b.load(written, typ=PTR)
+        so_far = b.select(b.icmp_signed("==", at, ir.Constant(I64, 0)), so_far, b.call(join, [so_far, rt.text(", ")]))
+        b.store(b.call(join, [b.call(join, [b.call(join, [so_far, key]), rt.text(": ")]), value]), written)
+
+    def finish(b, length):
+        b.ret(b.select(b.icmp_signed("==", length, ir.Constant(I64, 0)), rt.text("an empty table"),
+                       b.load(written, typ=PTR)))
+
+    _each_item(rt, fn, _table_part(b, fn.args[0], 0), step, finish)
+    b.branch(fn.blocks[1])
 
 
 def _make_list_text(rt: Runtime, fn: ir.Function, kind: ListKind) -> None:
@@ -378,6 +462,14 @@ def copy_value(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
 
 
 def _make_copy(rt: Runtime, fn: ir.Function, kind) -> None:
+    if isinstance(kind, TableKind):
+        b = ir.IRBuilder(fn.append_basic_block())
+        copy = b.call(rt.outside_function("malloc", PTR, [I64]), [ir.Constant(I64, 16)])
+        for which, part_kind in ((0, kind.keys), (1, kind.values)):
+            part = copy_value(rt, b, _table_part(b, fn.args[0], which), part_kind)
+            b.store(part, b.gep(copy, [ir.Constant(I64, which)], source_etype=PTR))
+        b.ret(copy)
+        return
     if isinstance(kind, RecordKind):
         b = ir.IRBuilder(fn.append_basic_block())
         malloc = rt.outside_function("malloc", PTR, [I64])

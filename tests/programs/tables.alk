@@ -1,0 +1,12 @@
+prices is a table of "pen" to 15, "book" to 120
+show prices for "pen"
+show prices
+set prices for "pen" to 20
+prices for "ink" is 5.5
+show prices
+show the length of prices
+show the keys of prices
+show the values of prices
+show "pen" is in prices
+for each thing in prices:
+    show thing joined with " costs " joined with prices for thing

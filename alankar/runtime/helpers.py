@@ -267,6 +267,33 @@ def _list_get(rt: Runtime, fn: ir.Function) -> None:
 @_helper("alk_list_contains", ir.IntType(1), PTR, I64, I64)
 def _list_contains(rt: Runtime, fn: ir.Function) -> None:
     """Is the value among the items? how: 0 compare the 8 bytes, 1 as decimals, 2 as text."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    at = b.call(rt.helper("alk_list_find"), list(fn.args))
+    b.ret(b.icmp_signed(">=", at, ir.Constant(I64, 0)))
+
+
+def _same_items(rt: Runtime, fn: ir.Function, b: ir.IRBuilder, item, wanted, how) -> ir.Value:
+    """Are two 8-byte items the same? how: 0 compare the bytes, 1 as decimals, 2 as text."""
+    same_bits = b.icmp_signed("==", item, wanted)
+    same_decimal = b.fcmp_ordered("==", b.bitcast(item, F64), b.bitcast(wanted, F64))
+    before = b.block
+    text_check, text_done = fn.append_basic_block("text_check"), fn.append_basic_block("text_done")
+    b.cbranch(b.icmp_signed("==", how, ir.Constant(I64, 2)), text_check, text_done)
+    b.position_at_end(text_check)
+    strcmp = rt.outside_function("strcmp", I32, [PTR, PTR])
+    same_text = b.icmp_signed("==", b.call(strcmp, [b.inttoptr(item, PTR), b.inttoptr(wanted, PTR)]), ir.Constant(I32, 0))
+    b.branch(text_done)
+    b.position_at_end(text_done)
+    text_answer = b.phi(ir.IntType(1))
+    text_answer.add_incoming(same_text, text_check)
+    text_answer.add_incoming(ir.Constant(ir.IntType(1), 0), before)
+    return b.select(b.icmp_signed("==", how, ir.Constant(I64, 1)), same_decimal,
+                    b.select(b.icmp_signed("==", how, ir.Constant(I64, 2)), text_answer, same_bits))
+
+
+@_helper("alk_list_find", I64, PTR, I64, I64)
+def _list_find(rt: Runtime, fn: ir.Function) -> None:
+    """Where the value first is among the items (counting from 0), or -1. how: as for alk_list_contains."""
     entry, loop, check, found, missing = (fn.append_basic_block(n) for n in ("entry", "loop", "check", "found", "missing"))
     items, wanted, how = fn.args
     b = ir.IRBuilder(entry)
@@ -280,26 +307,51 @@ def _list_contains(rt: Runtime, fn: ir.Function) -> None:
     b.cbranch(b.icmp_signed("<", here, length), check, missing)
     b.position_at_end(check)
     item = b.load(_slot(b, memory, here), typ=I64)
-    same_bits = b.icmp_signed("==", item, wanted)
-    same_decimal = b.fcmp_ordered("==", b.bitcast(item, F64), b.bitcast(wanted, F64))
-    strcmp = rt.outside_function("strcmp", I32, [PTR, PTR])
-    text_check, text_done = fn.append_basic_block("text_check"), fn.append_basic_block("text_done")
-    b.cbranch(b.icmp_signed("==", how, ir.Constant(I64, 2)), text_check, text_done)
-    b.position_at_end(text_check)
-    same_text = b.icmp_signed("==", b.call(strcmp, [b.inttoptr(item, PTR), b.inttoptr(wanted, PTR)]), ir.Constant(I32, 0))
-    b.branch(text_done)
-    b.position_at_end(text_done)
-    text_answer = b.phi(ir.IntType(1))
-    text_answer.add_incoming(same_text, text_check)
-    text_answer.add_incoming(ir.Constant(ir.IntType(1), 0), check)
-    same = b.select(b.icmp_signed("==", how, ir.Constant(I64, 1)), same_decimal,
-                    b.select(b.icmp_signed("==", how, ir.Constant(I64, 2)), text_answer, same_bits))
+    same = _same_items(rt, fn, b, item, wanted, how)
     b.store(b.add(here, ir.Constant(I64, 1)), at)
     b.cbranch(same, found, loop)
     b.position_at_end(found)
-    b.ret(ir.Constant(ir.IntType(1), 1))
+    b.ret(here)
     b.position_at_end(missing)
-    b.ret(ir.Constant(ir.IntType(1), 0))
+    b.ret(ir.Constant(I64, -1))
+
+
+@_helper("alk_list_set", VOID, PTR, I64, I64)
+def _list_set(rt: Runtime, fn: ir.Function) -> None:
+    """Change the item at a position counting from 0 (which must exist)."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    items, at, value = fn.args
+    b.store(value, _slot(b, b.load(_field(b, items, ITEMS), typ=PTR), at))
+    b.ret_void()
+
+
+@_helper("alk_table_new", PTR)
+def _table_new(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    table = _malloc(rt, b, ir.Constant(I64, 16))
+    for which in (0, 1):
+        part = b.call(rt.helper("alk_list_new"), [ir.Constant(I64, 4)])
+        b.store(part, b.gep(table, [ir.Constant(I64, which)], source_etype=PTR))
+    b.ret(table)
+
+
+@_helper("alk_table_put", VOID, PTR, I64, I64, I64)
+def _table_put(rt: Runtime, fn: ir.Function) -> None:
+    """Give the table this value for the key: change it if the key is there, add both if not."""
+    entry, change, add = (fn.append_basic_block(n) for n in ("entry", "change", "add"))
+    table, key, value, how = fn.args
+    b = ir.IRBuilder(entry)
+    keys = b.load(b.gep(table, [ir.Constant(I64, 0)], source_etype=PTR), typ=PTR)
+    values = b.load(b.gep(table, [ir.Constant(I64, 1)], source_etype=PTR), typ=PTR)
+    at = b.call(rt.helper("alk_list_find"), [keys, key, how])
+    b.cbranch(b.icmp_signed(">=", at, ir.Constant(I64, 0)), change, add)
+    b.position_at_end(change)
+    b.call(rt.helper("alk_list_set"), [values, at, value])
+    b.ret_void()
+    b.position_at_end(add)
+    b.call(rt.helper("alk_list_push"), [keys, key])
+    b.call(rt.helper("alk_list_push"), [values, value])
+    b.ret_void()
 
 
 @_helper("alk_list_copy", PTR, PTR)

@@ -1,0 +1,11 @@
+ages is an empty table
+show ages
+set ages for "Asha" to 20
+change ages for "Asha" to 21
+show ages
+try to show ages for "Ravi"; if that fails:
+    show "no age for Ravi"
+copy is ages
+set copy for "Dev" to 9
+show ages
+show copy

@@ -1,0 +1,1 @@
+Line 2: 'show scores for "a"'. 'scores' isn't a table, so it has nothing 'for' a key. It is a list of whole numbers. 'for' looks a value up in a table, like 'prices for "pen"'. Use a table here.

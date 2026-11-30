@@ -16,3 +16,9 @@ def test_whole_division_by_zero_stops_with_a_message(tmp_path):
     result = run("ask for n\nshow the whole part of 7 divided by n\n", tmp_path, "0\n")
     assert result.returncode == 1
     assert "I can't divide by zero" in result.stderr.decode()
+
+
+def test_a_missing_key_nothing_handles_stops_with_a_message(tmp_path):
+    result = run('prices is a table of "pen" to 15\nshow prices for "pencil"\n', tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == "Line 2: 'show prices for \"pencil\"'. There is no \"pencil\" in prices."

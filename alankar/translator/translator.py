@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
-from ..reader.tree import (Choose, WholePart, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
+from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
                            RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -95,6 +95,8 @@ class _Translator:
                     copied = isinstance(value, NameRef) and value.name in self.maybe
                     self.out.append(ins.StoreName(has_value(name), NamedValue(has_value(value.name), Kind.YES_NO)
                                                   if copied else Constant(Kind.YES_NO, True)))
+                if isinstance(value, TableLiteral) and value.entries and kind != value.kind:
+                    value.kind = kind  # a table written out is built with decimals straight away
                 stored = self.owned(self.value(value))  # 'b is a' gives b its own copy of a list or record
                 self.out.append(ins.StoreName(name, self.as_kind(stored, _checked(kind))))
             case Ask(names=names, question=question, kinds=kinds):
@@ -176,10 +178,18 @@ class _Translator:
                 self.out.append(ins.StoreName(counter, step))
                 self.out.append(ins.Jump(top))
                 self.out.append(ins.Label(end_label))
+            case SetEntry(table=table, key=key, value=value, kind=kind):
+                self.out.append(ins.TablePut(self.value(table), self.as_kind(self.value(key), kind.key),
+                                             self.as_kind(self.owned(self.value(value)), kind.value)))
             case ForEach(name=name, items=items, body=body, item_kind=item_kind):
                 kind = _checked(items.kind)
                 each = self.hidden_name("list")
-                self.out.append(ins.StoreName(each, self.value(items)))
+                going_through = self.value(items)
+                if isinstance(kind, TableKind):  # a table: go through its keys
+                    keys = self.temporary(kind.keys)
+                    self.out.append(ins.TableKeys(keys, going_through))
+                    going_through, kind = keys, kind.keys
+                self.out.append(ins.StoreName(each, going_through))
                 length, position = self.hidden_name("length"), self.hidden_name("position")
                 counted = self.temporary(Kind.WHOLE)
                 self.out.append(ins.ListLength(counted, NamedValue(each, kind)))
@@ -397,6 +407,23 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.GetField(target, owner, index))
                 return target
+            case TableLiteral(entries=entries):
+                target = self.temporary(kind)
+                made = tuple((self.as_kind(self.value(k), kind.key), self.as_kind(self.owned(self.value(v)), kind.value))
+                             for k, v in entries)
+                self.out.append(ins.MakeTable(target, made))
+                return target
+            case Lookup(table=table, key=key):
+                looked_in = self.value(table)
+                target = self.temporary(kind)
+                name = expr.line.text_at(table.span)
+                self.out.append(ins.TableGet(target, looked_in, self.as_kind(self.value(key), looked_in.kind.key), name))
+                self.after_risky()  # there may be no value for that key
+                return target
+            case KeysOf(table=table, values=values):
+                target = self.temporary(kind)
+                self.out.append(ins.TableKeys(target, self.value(table), values))
+                return target
             case ListLiteral(items=items):
                 target = self.temporary(kind)
                 item_kind = kind.item
@@ -441,7 +468,9 @@ class _Translator:
                 return target
             case Compare(op=op, left=left, right=right) if op in ("in", "not in"):
                 container, item = self.value(right), self.value(left)
-                if isinstance(container.kind, ListKind) and container.kind.item is Kind.DECIMAL:
+                if isinstance(container.kind, TableKind):
+                    item = self.as_kind(item, container.kind.key) if container.kind.key is Kind.DECIMAL else item
+                elif isinstance(container.kind, ListKind) and container.kind.item is Kind.DECIMAL:
                     item = self.as_kind(item, Kind.DECIMAL)
                 elif isinstance(container.kind, ListKind) and container.kind.item is Kind.WHOLE and item.kind is Kind.DECIMAL:
                     container = self.as_kind(container, ListKind(Kind.DECIMAL))
@@ -525,19 +554,19 @@ class _Translator:
     def owned(self, operand: Operand) -> Operand:
         """A list or record that belongs to something else (a name, a field, an item of a list) is copied
         before it is stored elsewhere, so nothing is ever shared."""
-        if not isinstance(operand.kind, (ListKind, RecordKind)):
+        if not isinstance(operand.kind, (ListKind, RecordKind, TableKind)):
             return operand
         if isinstance(operand, Temporary) and not self.borrowed(operand):
             return operand  # made just now (a new list, a copy, ...): nobody else has it
         copy = self.temporary(operand.kind)
-        self.out.append((ins.CopyList if isinstance(operand.kind, ListKind) else ins.CopyRecord)(copy, operand))
+        self.out.append((ins.CopyRecord if isinstance(operand.kind, RecordKind) else ins.CopyList)(copy, operand))
         return copy
 
     def borrowed(self, operand: Temporary) -> bool:
         """Was this read out of a field or a list, rather than made new?"""
         for instruction in reversed(self.out):
             if getattr(instruction, "target", None) == operand:
-                return isinstance(instruction, (ins.GetField, ins.ListItem))
+                return isinstance(instruction, (ins.GetField, ins.ListItem, ins.TableGet))
         return False
 
     def text_or_value(self, expr: Expr) -> Operand:
@@ -567,6 +596,10 @@ class _Translator:
         """The operand as this kind; only whole number -> decimal number is ever needed (for lists too)."""
         if operand.kind == kind:
             return operand
+        if isinstance(operand.kind, TableKind) and isinstance(kind, TableKind):
+            if operand.kind.key is Kind.NOTHING and isinstance(operand, Temporary):  # an empty table
+                return Temporary(operand.number, kind)
+            raise TypeError(f"Translator can't turn a {operand.kind} into a {kind}")
         if isinstance(operand.kind, ListKind) and isinstance(kind, ListKind):
             if operand.kind.item is Kind.NOTHING and isinstance(operand, Temporary):  # an empty list
                 return Temporary(operand.number, kind)

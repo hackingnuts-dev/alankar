@@ -169,6 +169,26 @@ class Compare(Expr):
 
 
 @dataclass
+class TableLiteral(Expr):
+    """'a table of "pen" to 15, "book" to 120', or 'an empty table' (no entries)."""
+    entries: list[tuple[Expr, Expr]]
+
+
+@dataclass
+class Lookup(Expr):
+    """'prices for "pen"': the value a table has for a key. Fails if it has none."""
+    table: Expr
+    key: Expr
+
+
+@dataclass
+class KeysOf(Expr):
+    """'the keys of prices' (values: False) or 'the values of prices' (values: True), as a list."""
+    table: Expr
+    values: bool = False
+
+
+@dataclass
 class WholePart(Expr):
     """'the whole part of 7 divided by 2' is 3: the number without what comes after the decimal point."""
     operand: Expr
@@ -396,6 +416,18 @@ class ForRange:
 
 
 @dataclass
+class SetEntry:
+    """'set prices for "pen" to 20': give a table a value for a key (a new key is added)."""
+    line: SourceLine
+    name: str
+    name_span: tuple[int, int]
+    table: Expr
+    key: Expr
+    value: Expr
+    kind: AnyKind | None = field(default=None, kw_only=True)  # the table's kind, from the Checker
+
+
+@dataclass
 class Teach:
     """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
     line: SourceLine
@@ -425,7 +457,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry)
 
 
 @dataclass
