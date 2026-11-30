@@ -1,0 +1,1 @@
+Line 2: 'show "b"'. This line is moved in, but nothing above it starts a group of steps. Only steps that belong to an if, repeat or teach sentence are moved in. Remove the spaces at the start of the line.

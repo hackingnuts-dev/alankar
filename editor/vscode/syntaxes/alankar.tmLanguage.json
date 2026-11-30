@@ -1,0 +1,78 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Alankar",
+  "scopeName": "source.alankar",
+  "comment": "Generated from alankar/patterns by `python -m alankar.tools.grammar`. Do not edit by hand.",
+  "patterns": [
+    {
+      "include": "#note"
+    },
+    {
+      "include": "#text"
+    },
+    {
+      "include": "#number"
+    },
+    {
+      "include": "#name-then-word"
+    },
+    {
+      "include": "#word-then-name"
+    },
+    {
+      "include": "#sentence-word"
+    },
+    {
+      "include": "#joining-word"
+    }
+  ],
+  "repository": {
+    "note": {
+      "name": "comment.line.note.alankar",
+      "match": "^\\s*(?i:note:).*$"
+    },
+    "text": {
+      "name": "string.quoted.double.alankar",
+      "begin": "[\"“”]",
+      "end": "[\"“”]|$"
+    },
+    "number": {
+      "name": "constant.numeric.alankar",
+      "match": "\\b\\d+(\\.\\d+)?\\b"
+    },
+    "name-then-word": {
+      "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s+(?i:(is))\\b",
+      "captures": {
+        "1": {
+          "name": "variable.other.definition.alankar"
+        },
+        "2": {
+          "name": "keyword.control.sentence.alankar"
+        }
+      }
+    },
+    "word-then-name": {
+      "match": "^\\s*(?i:(change|let|set))\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.control.sentence.alankar"
+        },
+        "2": {
+          "name": "variable.other.definition.alankar"
+        }
+      }
+    },
+    "sentence-word": {
+      "match": "^\\s*(?i:(change|display|let|print|say|set|show))\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.control.sentence.alankar"
+        }
+      }
+    },
+    "joining-word": {
+      "name": "keyword.operator.word.alankar",
+      "match": "\\b(?i:(be|is|to))\\b"
+    }
+  }
+}

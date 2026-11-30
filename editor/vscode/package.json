@@ -1,0 +1,153 @@
+{
+  "name": "alankar",
+  "displayName": "Alankar",
+  "description": "Plain-English programming: colouring, autocomplete, live plain-English mistakes with quick fixes, hover help, a Run button and a Write-with-AI button for .alk files.",
+  "version": "0.1.0",
+  "publisher": "alankar",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "alankar",
+    "plain english",
+    "beginner"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "alankar",
+        "aliases": [
+          "Alankar",
+          "alankar"
+        ],
+        "extensions": [
+          ".alk"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "alankar",
+        "scopeName": "source.alankar",
+        "path": "./syntaxes/alankar.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "alankar.run",
+        "title": "Run Alankar Program",
+        "category": "Alankar",
+        "icon": "$(play)"
+      },
+      {
+        "command": "alankar.write",
+        "title": "Write Program with AI",
+        "category": "Alankar",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "alankar.restartServer",
+        "title": "Restart Language Server",
+        "category": "Alankar"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "alankar.run",
+          "when": "resourceLangId == alankar",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "alankar.run",
+          "when": "editorLangId == alankar"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "alankar.write",
+          "when": "resourceLangId == alankar",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "alankar.write",
+          "when": "explorerResourceIsFolder",
+          "group": "navigation@9"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "alankar.run",
+        "key": "ctrl+f5",
+        "mac": "cmd+f5",
+        "when": "editorLangId == alankar"
+      }
+    ],
+    "configuration": {
+      "title": "Alankar",
+      "properties": {
+        "alankar.pythonPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Python that has the Alankar compiler installed (`pip install -e \".[langserver]\"`). Leave empty to use a `.venv` in the workspace (or in a folder above the open file), or else `python` on the PATH. `${workspaceFolder}` is allowed."
+        },
+        "alankar.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Log the messages between VS Code and the Alankar language server (for debugging the extension)."
+        },
+        "alankar.aiModel": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "OpenRouter model used by **Write Program with AI**. Leave empty for the free default. The key is read from the `OPENROUTER_API_KEY` environment variable."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[alankar]": {
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4,
+        "editor.detectIndentation": false
+      }
+    },
+    "taskDefinitions": [
+      {
+        "type": "alankar",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The .alk program to run."
+          }
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "package": "vsce package --skip-license --allow-missing-repository"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^12.0.0"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^4.1.1"
+  }
+}

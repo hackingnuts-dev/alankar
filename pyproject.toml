@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alankar"
+version = "0.1.0"
+description = "Alankar: a plain-English programming language compiled to machine code through LLVM."
+requires-python = ">=3.11"
+dependencies = ["llvmlite>=0.50"]
+
+[project.optional-dependencies]
+langserver = ["pygls>=2.1,<3"]
+dev = ["pytest>=8", "pygls>=2.1,<3"]
+
+[project.scripts]
+alankar = "alankar.tools.cli:main"
+alankar-language-server = "alankar.langserver.server:main"
+
+[tool.setuptools.packages.find]
+include = ["alankar*"]
+
+[tool.setuptools.package-data]
+alankar = ["patterns/*.patterns"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore:.asyncio.iscoroutinefunction. is deprecated:DeprecationWarning:pygls"]

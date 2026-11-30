@@ -1,0 +1,64 @@
+"""The whole journey of a program, stage by stage, in one place."""
+
+from __future__ import annotations
+
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from .backend import build_module, compile_to_object, link
+from .checker import Checker, NameInfo, check
+from .errors import AlankarError
+from .reader import read_program
+from .reader.tree import Program
+from .translator import InstructionList, translate
+
+
+def read_source(path: Path) -> str:
+    return Path(path).read_text(encoding="utf-8-sig")  # -sig: ignore the marker Notepad may add
+
+
+def check_source(source: str) -> Program:
+    """Reader + Checker. Stops at the first mistake."""
+    return check(read_program(source))
+
+
+@dataclass
+class Analysis:
+    program: Program                 # every sentence that could be read
+    problems: list[AlankarError]     # every mistake found, in line order
+    names: dict[str, NameInfo]       # every name given a value, and where
+
+
+def analyse(source: str) -> Analysis:
+    """Reader + Checker, finding every mistake instead of stopping at the first.
+    This is what editors (through the language server) and `alankar check` use."""
+    problems: list[AlankarError] = []
+    program = read_program(source, problems=problems)
+    checker = Checker()
+    checker.check_program(program, problems=problems)
+    problems.sort(key=lambda p: (p.line or 0, (p.span or (0, 0))[0]))
+    return Analysis(program, problems, checker.names)
+
+
+def to_instructions(source: str) -> InstructionList:
+    return translate(check_source(source))
+
+
+@dataclass
+class BuildResult:
+    exe: Path
+    llvm_ir: str  # the optimised IR, for anyone curious what LLVM made of the program
+
+
+def build(source: str, exe: Path, optimise: int = 2) -> BuildResult:
+    """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe"""
+    module = build_module(to_instructions(source))
+    object_code, optimised_ir = compile_to_object(module, optimise)
+    exe = Path(exe).resolve()
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="alankar-") as work:
+        obj = Path(work) / (exe.stem + ".obj")
+        obj.write_bytes(object_code)
+        link(obj, exe)
+    return BuildResult(exe, optimised_ir)

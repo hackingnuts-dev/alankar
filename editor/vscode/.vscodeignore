@@ -1,0 +1,6 @@
+*.vsix
+.vscode/**
+.vscode-test/**
+**/*.map
+**/*.ts
+node_modules/@vscode/vsce/**

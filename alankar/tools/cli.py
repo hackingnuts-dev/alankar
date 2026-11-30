@@ -1,0 +1,125 @@
+"""The `alankar` command.
+
+    alankar check hello.alk     report mistakes, build nothing
+    alankar build hello.alk     make hello.exe next to hello.alk (or -o somewhere.exe)
+    alankar run hello.alk       build, then run it straight away
+    alankar write "..."         describe a program in English; the AI writes it,
+                                the compiler checks it, and it is saved as a .alk file
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from .. import __version__
+from ..compiler import analyse, build, read_source
+from ..errors import AlankarError, BuildError
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="alankar", description="Alankar: programs written in plain English.")
+    parser.add_argument("--version", action="version", version=f"alankar {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    p = commands.add_parser("check", help="report mistakes without building")
+    p.add_argument("program", type=Path)
+
+    p = commands.add_parser("build", help="make a program you can run")
+    p.add_argument("program", type=Path)
+    p.add_argument("-o", "--output", type=Path, help="where to put the .exe (default: next to the program)")
+    p.add_argument("--show-ir", action="store_true", help="also print the optimised LLVM IR")
+
+    p = commands.add_parser("run", help="build the program and run it")
+    p.add_argument("program", type=Path)
+
+    p = commands.add_parser("write", help="describe a program in English and let the AI write it")
+    p.add_argument("description", help='what the program should do, e.g. "say hello to the world"')
+    p.add_argument("-o", "--output", type=Path, help="where to save the program (default: a name made from the description)")
+    p.add_argument("--force", action="store_true", help="replace the output file if it already exists")
+    p.add_argument("--attempts", type=int, default=4, help="how many times the AI may try to fix mistakes (default: 4)")
+    p.add_argument("--model", default=None, help="the OpenRouter model to use")
+
+    args = parser.parse_args(argv)
+    if args.command == "write":
+        return _write(args)
+    try:
+        if not args.program.exists():
+            raise AlankarError(f"I can't find the file '{args.program}'.",
+                               fix="Check the name and the folder, then try again.")
+        source = read_source(args.program)
+
+        if args.command == "check":
+            problems = analyse(source).problems
+            for mistake in problems:
+                print(mistake, file=sys.stderr)
+            if problems:
+                return 1
+            print(f"{args.program.name}: no mistakes found.")
+            return 0
+
+        if args.command == "build":
+            result = build(source, args.output or args.program.with_suffix(".exe"))
+            if args.show_ir:
+                print(result.llvm_ir)
+            print(f"Built {result.exe}")
+            return 0
+
+        if args.command == "run":
+            with tempfile.TemporaryDirectory(prefix="alankar-run-") as work:
+                result = build(source, Path(work) / args.program.with_suffix(".exe").name)
+                sys.stdout.flush()
+                return subprocess.run([str(result.exe)]).returncode
+
+    except AlankarError as mistake:
+        print(mistake, file=sys.stderr)
+        return 1
+    except BuildError as problem:
+        print(f"Build problem: {problem}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _write(args) -> int:
+    from ..ai import DEFAULT_MODEL, AIError, file_name_for, write_program
+
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")  # a console that cannot show some letters still works
+
+    output: Path = args.output or Path(file_name_for(args.description))
+    if output.suffix.lower() != ".alk":
+        output = output.with_suffix(".alk")
+    if output.exists() and not args.force:
+        if args.output:
+            print(f"'{output}' already exists. Choose another name, or add --force to replace it.", file=sys.stderr)
+            return 1
+        stem, n = output.stem, 2
+        while output.exists():
+            output, n = output.with_name(f"{stem}_{n}.alk"), n + 1
+
+    try:
+        result = write_program(args.description, attempts=max(1, args.attempts),
+                               model=args.model or DEFAULT_MODEL,
+                               progress=lambda message: print(message, file=sys.stderr, flush=True))
+    except AIError as problem:
+        print(f"AI problem: {problem}", file=sys.stderr)
+        return 3
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(result.program, encoding="utf-8")
+    print(result.program, end="")
+    print("", file=sys.stderr)
+    if result.clean:
+        print(f"Saved {output} (checked by the compiler: no mistakes).", file=sys.stderr)
+        return 0
+    print(f"Saved {output}, but the AI couldn't fix every mistake after {result.attempts} tries:", file=sys.stderr)
+    for problem in result.problems:
+        print(f"  {problem}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

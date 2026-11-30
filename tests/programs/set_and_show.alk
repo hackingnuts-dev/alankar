@@ -1,0 +1,10 @@
+total is 5
+set greeting to "Hello"
+let price be 3.75
+show greeting
+show total
+show price
+copy is total
+change total to 15
+show total
+show copy

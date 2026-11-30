@@ -1,0 +1,38 @@
+# The sentence pattern table: the single source of truth for every sentence.
+#
+# The Reader matches each line of a program against these forms, top to
+# bottom; the first one that fits wins. Editors use the same table for
+# completion, hover help and colouring, so a sentence added here is known
+# everywhere at once. New sentences and synonyms go here, not in code.
+#
+# Format: one block per sentence.
+#
+#     <sentence>:
+#         means: <what it does, in one plain sentence>
+#         example: <a line of Alankar>          (one or more)
+#         <form>                                (one or more; the first is the main one)
+#
+# In a form:
+#   * plain words must appear exactly (capital letters do not matter)
+#   * {value}  captures a value: quoted text, a number, or a name
+#   * {name}   captures a single name
+#
+# Lines starting with # are notes for people and are ignored.
+
+show:
+    means: Writes a value on the screen, then moves to a new line.
+    example: show "Hello, world"
+    example: show total
+    show {value}
+    print {value}
+    display {value}
+    say {value}
+
+set:
+    means: Gives a name a value, to remember and use later. A name keeps one kind of value (text or number) for its whole life.
+    example: total is 5
+    example: set greeting to "Hello"
+    {name} is {value}
+    set {name} to {value}
+    let {name} be {value}
+    change {name} to {value}

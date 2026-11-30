@@ -1,0 +1,133 @@
+"""End to end: start the language server as its own process and talk LSP to it,
+exactly as VS Code (or any other editor) does."""
+
+import asyncio
+import sys
+
+import pytest
+from lsprotocol import types as lsp
+from pygls.lsp.client import LanguageClient
+
+URI = "file:///C:/example/test.alk"
+
+
+async def _session(text: str, ask):
+    """Open `text` in the server, collect its diagnostics, then run `ask(client)`."""
+    client = LanguageClient("alankar-test", "1")
+    diagnostics: asyncio.Queue = asyncio.Queue()
+
+    @client.feature(lsp.TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS)
+    def _diag(params: lsp.PublishDiagnosticsParams):
+        diagnostics.put_nowait(params.diagnostics)
+
+    await client.start_io(sys.executable, "-m", "alankar.langserver")
+    try:
+        await client.initialize_async(lsp.InitializeParams(capabilities=lsp.ClientCapabilities()))
+        client.initialized(lsp.InitializedParams())
+        client.text_document_did_open(lsp.DidOpenTextDocumentParams(
+            lsp.TextDocumentItem(uri=URI, language_id="alankar", version=1, text=text)))
+        found = await asyncio.wait_for(diagnostics.get(), timeout=20)
+        answer = await ask(client) if ask else None
+        await client.shutdown_async(None)
+        client.exit(None)
+        return found, answer
+    finally:
+        await client.stop()
+
+
+def run(text, ask=None):
+    return asyncio.run(_session(text, ask))
+
+
+def doc():
+    return lsp.TextDocumentIdentifier(uri=URI)
+
+
+def test_mistakes_are_underlined_with_plain_english():
+    found, _ = run('total is 5\nshow totl\nshw "hi"\n')
+    assert [(d.range.start.line, d.range.start.character, d.range.end.character) for d in found] == [
+        (1, 5, 9),  # 'totl'
+        (2, 0, 3),  # 'shw'
+    ]
+    assert found[0].message == "I don't know the name 'totl'. Did you mean 'total'?"
+    assert found[0].severity == lsp.DiagnosticSeverity.Error
+
+
+def test_clean_program_has_no_underlines():
+    found, _ = run('show "Hello, world"\n')
+    assert not found
+
+
+def test_did_you_mean_quick_fix():
+    text = "total is 5\nshow totl\n"
+
+    async def ask(client):
+        diag = lsp.Diagnostic(
+            range=lsp.Range(lsp.Position(1, 5), lsp.Position(1, 9)), message="", source="alankar",
+            data={"fixes": [{"title": "Change to 'total'", "replacement": "total"}]})
+        return await client.text_document_code_action_async(lsp.CodeActionParams(
+            text_document=doc(), range=diag.range, context=lsp.CodeActionContext(diagnostics=[diag])))
+
+    found, actions = run(text, ask)
+    assert found[0].data["fixes"][0]["replacement"] == "total"
+    assert actions[0].title == "Change to 'total'"
+    assert actions[0].is_preferred
+    [edit] = actions[0].edit.changes[URI]
+    assert edit.new_text == "total"
+
+
+def test_completion_offers_sentences_from_the_table_and_names_above():
+    text = 'total is 5\n\nprice is 2.5\n'
+
+    async def ask(client):
+        return await client.text_document_completion_async(lsp.CompletionParams(
+            text_document=doc(), position=lsp.Position(1, 0)))
+
+    _, result = run(text, ask)
+    labels = {i.label for i in result.items}
+    assert {"show {value}", "print {value}", "say {value}", "set {name} to {value}"} <= labels
+    assert "total" in labels          # defined above line 2
+    assert "price" not in labels      # defined below it
+    show = next(i for i in result.items if i.label == "show {value}")
+    assert show.insert_text == "show ${1:value}"
+    assert 'show "Hello, world"' in show.documentation.value
+
+
+def test_completion_after_first_word_offers_names_only():
+    async def ask(client):
+        return await client.text_document_completion_async(lsp.CompletionParams(
+            text_document=doc(), position=lsp.Position(1, 5)))
+
+    _, result = run("total is 5\nshow \n", ask)
+    assert [i.label for i in result.items] == ["total"]
+
+
+def test_no_completion_inside_text():
+    async def ask(client):
+        return await client.text_document_completion_async(lsp.CompletionParams(
+            text_document=doc(), position=lsp.Position(0, 8)))
+
+    _, result = run('show "Hel\n', ask)
+    assert not result.items
+
+
+@pytest.mark.parametrize("line,column,expect", [
+    (1, 1, "**Show**: Writes a value on the screen"),        # 'show'
+    (1, 7, "**total**: a name holding a whole number"),       # the name
+    (0, 7, "**Set**: Gives a name a value"),                  # 'is' in 'total is 5'
+    (2, 0, "**Set**"),                                        # 'set' in set ... to ...
+])
+def test_hover_help(line, column, expect):
+    async def ask(client):
+        return await client.text_document_hover_async(lsp.HoverParams(
+            text_document=doc(), position=lsp.Position(line, column)))
+
+    _, hover = run('total is 5\nshow total\nset b to "x"\n', ask)
+    assert hover.contents.value.startswith(expect)
+
+
+def test_positions_count_utf16_like_editors_do():
+    # '😀' is one character to Python but two UTF-16 units to an editor,
+    # so the '$' at character 9 must be underlined at editor column 10.
+    found, _ = run('show "😀" $\n')
+    assert (found[0].range.start.character, found[0].range.end.character) == (10, 11)

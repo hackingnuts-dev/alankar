@@ -1,0 +1,42 @@
+"""The pattern table is data; make sure it loads and that every sentence it names can be built."""
+
+import pytest
+
+from alankar.reader.matcher import _BUILDERS
+from alankar.reader.patterns import PatternTableError, Slot, Word, load_table, parse_pattern_file
+
+
+def test_core_table_loads_and_every_sentence_has_a_builder():
+    table = load_table()
+    assert {s.name for s in table.sentences} == set(_BUILDERS)
+    for sentence in table.sentences:
+        assert sentence.meaning, sentence.name
+        assert sentence.examples, f"{sentence.name} needs at least one example"
+
+
+def test_every_example_in_the_table_is_valid_alankar():
+    from alankar.compiler import analyse
+    for sentence in load_table().sentences:
+        for example in sentence.examples:
+            problems = [p for p in analyse(example).problems if "don't know the name" not in p.what]
+            assert not problems, f"{sentence.name} example {example!r}: {problems}"
+
+
+def test_parse_a_sentence_block():
+    [s] = parse_pattern_file(
+        "show:\n    means: Writes it.\n    example: show 1\n    Show {value}\n    print {value}\n",
+        "x.patterns",
+    )
+    assert s.name == "show" and s.meaning == "Writes it." and s.examples == ("show 1",)
+    assert [f.parts for f in s.forms] == [(Word("show"), Slot("value")), (Word("print"), Slot("value"))]
+
+
+@pytest.mark.parametrize("bad", [
+    "show {value}",                                   # a form outside any sentence
+    "show:\n    means: x\n    show {thing}",          # unknown slot
+    "show:\n    means: x",                            # no forms
+    "show:\n    show {value}",                        # no meaning
+])
+def test_badly_written_tables_are_reported(bad):
+    with pytest.raises(PatternTableError):
+        parse_pattern_file(bad, "x.patterns")

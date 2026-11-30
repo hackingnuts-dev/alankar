@@ -1,0 +1,172 @@
+"""Reader, step 1: split each line of a program into tokens.
+
+A token is the smallest meaningful piece of a sentence: a word, a number,
+a piece of quoted text, or a punctuation mark. For example
+
+    show "Hello, world"
+
+becomes two tokens: the word `show` and the text `Hello, world`.
+
+Rules from the rulebook that live here:
+  * one sentence per line; blank lines are ignored
+  * a line starting with "note:" is a comment
+  * capital letters do not matter in words (but they do inside quoted text)
+  * leading spaces (indentation) are measured, for If/Repeat/Teach blocks later
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from enum import Enum
+
+from ..errors import AlankarError, Fix
+
+
+class TokenKind(Enum):
+    WORD = "word"
+    NUMBER = "number"
+    TEXT = "text"
+    COMMA = ","
+    COLON = ":"
+    LEFT_BRACKET = "("
+    RIGHT_BRACKET = ")"
+
+
+@dataclass(frozen=True)
+class Token:
+    kind: TokenKind
+    text: str      # exactly as written in the program
+    value: object  # words: lower-cased; numbers: int or float; text: the contents
+    column: int    # 1-based position in the line
+
+    @property
+    def span(self) -> tuple[int, int]:
+        """0-based start and end (exclusive) columns of this token in its line."""
+        return self.column - 1, self.column - 1 + len(self.text)
+
+
+@dataclass
+class SourceLine:
+    number: int          # 1-based line number in the file
+    indent: int          # number of leading spaces
+    text: str            # the sentence without surrounding spaces, for error messages
+    tokens: list[Token]
+    raw: str = ""        # the line exactly as written (token columns index into this)
+
+    def span(self, tokens: list[Token]) -> str:
+        """The original characters covered by these tokens, spacing and all."""
+        return self.raw[tokens[0].span[0] : tokens[-1].span[1]]
+
+
+_PUNCTUATION = {
+    ",": TokenKind.COMMA,
+    ":": TokenKind.COLON,
+    "(": TokenKind.LEFT_BRACKET,
+    ")": TokenKind.RIGHT_BRACKET,
+}
+# Editors such as Word turn " into curly quotes; accept those too.
+_OPEN_QUOTES = '"“”'
+_CLOSE_QUOTES = '"”“'
+_NUMBER = re.compile(r"\d+(\.\d+)?")
+_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def is_comment(stripped: str) -> bool:
+    return stripped.lower().startswith("note:")
+
+
+def read_lines(source: str, problems: list[AlankarError] | None = None) -> list[SourceLine]:
+    """Turn a whole program into a list of meaningful lines with their tokens.
+
+    Without `problems`, the first mistake stops reading. With it, each mistake is
+    collected, that line is left out, and reading carries on.
+    """
+    lines: list[SourceLine] = []
+    for number, raw in enumerate(source.splitlines(), start=1):
+        try:
+            line = read_line(number, raw)
+        except AlankarError as mistake:
+            if problems is None:
+                raise
+            problems.append(mistake)
+            continue
+        if line is not None:
+            lines.append(line)
+    return lines
+
+
+def read_line(number: int, raw: str) -> SourceLine | None:
+    """One line of source -> its tokens, or None for a blank line or a note."""
+    stripped = raw.strip()
+    if not stripped or is_comment(stripped):
+        return None
+    line = SourceLine(number, 0, stripped, [], raw)
+    leading = raw[: len(raw) - len(raw.lstrip())]
+    if "\t" in leading:
+        raise AlankarError(
+            "This line is moved in with a tab.",
+            at=line,
+            why="Alankar measures indentation in spaces, and tabs look different in every editor.",
+            fix="Use four spaces instead of the tab.",
+            span=(0, len(leading)),
+            fixes=[Fix("Use spaces instead of the tab", leading.replace("\t", "    "))],
+        )
+    line.indent = len(leading)
+    line.tokens = tokenize(raw, line)
+    return line
+
+
+def tokenize(raw: str, line: SourceLine) -> list[Token]:
+    tokens: list[Token] = []
+    i = 0
+    while i < len(raw):
+        ch = raw[i]
+        column = i + 1
+
+        if ch.isspace():
+            i += 1
+            continue
+
+        if ch in _OPEN_QUOTES:
+            end = next((j for j in range(i + 1, len(raw)) if raw[j] in _CLOSE_QUOTES), -1)
+            if end == -1:
+                unfinished = raw[i:].rstrip()
+                raise AlankarError(
+                    "This text has no closing quote.",
+                    at=line,
+                    why='Text must start and end with a double quote (").',
+                    fix='Add a " at the end of the text.',
+                    span=(i, i + len(unfinished)),
+                    fixes=[Fix("Add the closing quote", unfinished + '"')],
+                )
+            tokens.append(Token(TokenKind.TEXT, raw[i : end + 1], raw[i + 1 : end], column))
+            i = end + 1
+            continue
+
+        if m := _NUMBER.match(raw, i):
+            written = m.group()
+            value = float(written) if "." in written else int(written)
+            tokens.append(Token(TokenKind.NUMBER, written, value, column))
+            i = m.end()
+            continue
+
+        if m := _WORD.match(raw, i):
+            written = m.group()
+            tokens.append(Token(TokenKind.WORD, written, written.lower(), column))
+            i = m.end()
+            continue
+
+        if ch in _PUNCTUATION:
+            tokens.append(Token(_PUNCTUATION[ch], ch, ch, column))
+            i += 1
+            continue
+
+        raise AlankarError(
+            f"I don't understand the character '{ch}'.",
+            at=line,
+            why="Outside of quoted text, a sentence can only contain words, numbers, commas, colons and round brackets.",
+            fix='If it is meant to be shown, put it inside double quotes, like "this".',
+            span=(i, i + 1),
+        )
+    return tokens

@@ -1,0 +1,5 @@
+note: show, print, display and say all mean the same thing
+show "one"
+Print "two"
+DISPLAY "three"
+say "four"

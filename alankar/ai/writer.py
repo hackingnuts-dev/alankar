@@ -1,0 +1,113 @@
+"""`alankar write`: an English description in, a checked Alankar program out.
+
+The AI is taught the language from the pattern table (the same single source
+of truth the Reader and the editor use), so a sentence added there is known
+to the AI too. Every program it writes goes through the real compiler's
+checks; mistakes are sent back, in the compiler's own words, until the
+program is clean or the attempts run out.
+"""
+
+from __future__ import annotations
+
+import re
+import textwrap
+from dataclasses import dataclass, field
+from typing import Callable
+
+from ..compiler import analyse
+from ..reader.patterns import PatternTable, load_table
+from .openrouter import DEFAULT_MODEL, AIError, chat
+
+Chat = Callable[[list[dict]], str]
+CANNOT = "CANNOT:"
+
+
+def language_guide(table: PatternTable | None = None) -> str:
+    """Everything the language can say, described for the AI."""
+    table = table or load_table()
+    parts = []
+    for s in table.sentences:
+        forms = "\n".join(f"    {f.written}" for f in s.forms)
+        examples = "\n".join(f"    {e}" for e in s.examples)
+        parts.append(f"{s.name}: {s.meaning}\n  Forms (the first is the usual one):\n{forms}\n  Examples:\n{examples}")
+    return "\n\n".join(parts)
+
+
+def system_prompt(table: PatternTable | None = None) -> str:
+    return f"""You write programs in Alankar, a programming language made of plain English sentences.
+Alankar is still growing, so you must use ONLY the sentences listed below. Anything not
+listed (for example a kind of sentence other languages have) does not exist in Alankar yet.
+
+Rules:
+- One sentence per line. No indentation.
+- Text values go in double quotes: "like this". Numbers are written plainly: 5, 3.75.
+- A name is one word (letters, digits, underscores; starts with a letter). Give a name a value before using it.
+- A name keeps one kind of value (text or number) for its whole life.
+- A line starting with "note:" is a comment for people. Use a few to explain the program.
+
+The sentences:
+
+{language_guide(table)}
+
+Reply with the complete program only, inside one ```alankar code block, and nothing else.
+If the request truly cannot be done with these sentences, reply with one line starting with
+"{CANNOT}" followed by a short, friendly explanation of what Alankar can't do yet."""
+
+
+@dataclass
+class WriteResult:
+    program: str                      # the final program text, ending with a newline
+    attempts: int                     # how many times the AI was asked
+    clean: bool                       # True if the compiler found no mistakes
+    problems: list[str] = field(default_factory=list)  # mistakes left, if not clean
+
+
+def extract_program(reply: str) -> str:
+    """The code from the AI's reply: the first fenced block if there is one, else the whole reply."""
+    fenced = re.search(r"```[^\n`]*\n(.*?)```", reply, flags=re.DOTALL)
+    text = fenced.group(1) if fenced else reply
+    lines = [line.rstrip() for line in textwrap.dedent(text).strip("\n").splitlines()]
+    return "\n".join(lines).strip("\n") + "\n"
+
+
+def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_MODEL,
+                  ask: Chat | None = None, progress: Callable[[str], None] | None = None) -> WriteResult:
+    """Ask the AI for a program, check it with the compiler, and have it fix any mistakes."""
+    description = description.strip()
+    if not description:
+        raise AIError("Describe the program you want, for example: alankar write \"say hello to the world\".")
+    ask = ask or (lambda messages: chat(messages, model))
+    say = progress or (lambda _message: None)
+
+    messages = [
+        {"role": "system", "content": system_prompt()},
+        {"role": "user", "content": f"Write an Alankar program that does this:\n{description}"},
+    ]
+    program, problems = "", []
+    for attempt in range(1, attempts + 1):
+        say("Asking the AI to write the program..." if attempt == 1 else
+            f"Asking the AI to fix {len(problems)} mistake{'s' if len(problems) != 1 else ''} (try {attempt} of {attempts})...")
+        reply = ask(messages)
+        if reply.strip().upper().startswith(CANNOT):
+            raise AIError("The AI says this can't be written in Alankar yet: " + reply.strip()[len(CANNOT):].strip())
+        program = extract_program(reply)
+        if not program.strip():
+            problems = ["The reply had no program in it."]
+        else:
+            problems = [str(p) for p in analyse(program).problems]
+        if not problems:
+            return WriteResult(program, attempt, True)
+        messages += [
+            {"role": "assistant", "content": reply},
+            {"role": "user", "content": "The Alankar compiler found these mistakes:\n"
+                                        + "\n".join(f"- {p}" for p in problems)
+                                        + "\nFix them and send the whole corrected program, in one ```alankar code block."},
+        ]
+    return WriteResult(program, attempts, False, problems)
+
+
+def file_name_for(description: str) -> str:
+    """A short file name from the description: 'Say hello to the world' -> 'say_hello_world.alk'."""
+    small = {"a", "an", "the", "to", "of", "and", "that", "which", "program", "write", "me", "please", "for"}
+    words = [w for w in re.findall(r"[a-z0-9]+", description.lower()) if w not in small]
+    return "_".join(words[:4] or ["program"]) + ".alk"

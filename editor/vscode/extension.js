@@ -1,0 +1,246 @@
+// Alankar for VS Code.
+//
+// This file is deliberately thin. All knowledge of the language lives in the
+// Alankar language server (python -m alankar.langserver), which reuses the real
+// compiler, so the same server can be used by any other editor. This client:
+//   1. finds a Python that has the Alankar compiler installed,
+//   2. starts the language server and connects VS Code to it,
+//   3. adds the Run button (and Ctrl+F5), which runs `alankar run` on the file,
+//   4. adds the Write-with-AI button, which runs `alankar write "..."` and opens the result.
+
+'use strict';
+
+const vscode = require('vscode');
+const fs = require('fs');
+const path = require('path');
+const { execFile, spawn } = require('child_process');
+const { LanguageClient, TransportKind } = require('vscode-languageclient/node');
+
+/** @type {LanguageClient | undefined} */
+let client;
+/** @type {vscode.OutputChannel} */
+let output;
+
+const VENV_PYTHONS = process.platform === 'win32'
+    ? ['.venv/Scripts/python.exe', 'venv/Scripts/python.exe']
+    : ['.venv/bin/python', 'venv/bin/python'];
+
+/**
+ * Which Python to use: the setting, else a .venv in the workspace or above the
+ * file, else `python` on the PATH.
+ * @param {vscode.TextDocument | undefined} document
+ */
+function findPython(document) {
+    const folders = vscode.workspace.workspaceFolders || [];
+    let configured = vscode.workspace.getConfiguration('alankar').get('pythonPath', '').trim();
+    if (configured) {
+        const folder = (document && vscode.workspace.getWorkspaceFolder(document.uri)) || folders[0];
+        return folder ? configured.replace(/\$\{workspaceFolder\}/g, folder.uri.fsPath) : configured;
+    }
+    const roots = folders.map((f) => f.uri.fsPath);
+    if (document && document.uri.scheme === 'file') {
+        for (let dir = path.dirname(document.uri.fsPath); ; dir = path.dirname(dir)) {
+            roots.push(dir);
+            if (path.dirname(dir) === dir) break;
+        }
+    }
+    for (const root of roots) {
+        for (const candidate of VENV_PYTHONS) {
+            const python = path.join(root, candidate);
+            if (fs.existsSync(python)) return python;
+        }
+    }
+    return process.platform === 'win32' ? 'python' : 'python3';
+}
+
+/** Check that this Python can import the language server, with a readable reason if not. */
+function canRunServer(python) {
+    return new Promise((resolve) => {
+        execFile(python, ['-c', 'import alankar.langserver.server'], { timeout: 20000 }, (error, _out, stderr) => {
+            resolve(error ? (stderr || error.message).trim() : null);
+        });
+    });
+}
+
+async function startClient() {
+    const document = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
+    const python = findPython(document);
+    output.appendLine(`Starting the Alankar language server with: ${python}`);
+
+    const problem = await canRunServer(python);
+    if (problem) {
+        output.appendLine(problem);
+        const choice = await vscode.window.showErrorMessage(
+            `Alankar: "${python}" can't start the language server. Install the compiler into it with ` +
+            `pip install -e ".[langserver]" (from the alankar folder), or choose another Python in the "alankar.pythonPath" setting.`,
+            'Open Settings', 'Show Log');
+        if (choice === 'Open Settings') {
+            vscode.commands.executeCommand('workbench.action.openSettings', 'alankar.pythonPath');
+        } else if (choice === 'Show Log') {
+            output.show();
+        }
+        return;
+    }
+
+    client = new LanguageClient(
+        'alankar',
+        'Alankar Language Server',
+        { command: python, args: ['-m', 'alankar.langserver'], transport: TransportKind.stdio },
+        { documentSelector: [{ language: 'alankar' }], outputChannel: output },
+    );
+    try {
+        await client.start();
+    } catch (error) {
+        output.appendLine(String(error));
+        vscode.window.showErrorMessage('Alankar: the language server stopped unexpectedly. See the "Alankar" output for details.');
+        client = undefined;
+    }
+}
+
+async function stopClient() {
+    if (client) {
+        const stopping = client;
+        client = undefined;
+        await stopping.stop();
+    }
+}
+
+async function runProgram(uri) {
+    let document = uri instanceof vscode.Uri
+        ? await vscode.workspace.openTextDocument(uri)
+        : vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
+    if (!document || document.languageId !== 'alankar') {
+        vscode.window.showWarningMessage('Open an Alankar (.alk) program to run it.');
+        return;
+    }
+    if (document.isUntitled) {
+        vscode.window.showWarningMessage('Save the program as a .alk file first, then run it.');
+        return;
+    }
+    if (document.isDirty && !(await document.save())) {
+        return;
+    }
+
+    const file = document.uri.fsPath;
+    const python = findPython(document);
+    const scope = vscode.workspace.getWorkspaceFolder(document.uri) || vscode.TaskScope.Workspace;
+    // A task runs the program directly (no shell), so paths with spaces need no quoting.
+    const task = new vscode.Task(
+        { type: 'alankar', file },
+        scope,
+        `Run ${path.basename(file)}`,
+        'alankar',
+        new vscode.ProcessExecution(python, ['-m', 'alankar', 'run', file], { cwd: path.dirname(file) }),
+    );
+    task.presentationOptions = {
+        reveal: vscode.TaskRevealKind.Always,
+        panel: vscode.TaskPanelKind.Dedicated,
+        clear: true,
+        echo: false,
+        focus: false,
+        showReuseMessage: false,
+    };
+    await vscode.tasks.executeTask(task);
+}
+
+/** A short file name from a description, the same way `alankar write` makes one. */
+function fileNameFor(description) {
+    const small = new Set(['a', 'an', 'the', 'to', 'of', 'and', 'that', 'which', 'program', 'write', 'me', 'please', 'for']);
+    const words = (description.toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => !small.has(w));
+    return (words.slice(0, 4).join('_') || 'program') + '.alk';
+}
+
+/** Describe a program in English; the AI writes it, the compiler checks it, and it opens here. */
+async function writeWithAI(uri) {
+    const description = await vscode.window.showInputBox({
+        title: 'Write an Alankar program with AI',
+        prompt: 'Describe what the program should do, in plain English.',
+        placeHolder: 'e.g. remember my name and age, then greet me',
+        ignoreFocusOut: true,
+    });
+    if (!description || !description.trim()) return;
+
+    // Save next to: the folder clicked in the Explorer, else the open .alk file, else the workspace.
+    const active = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
+    let folder;
+    if (uri instanceof vscode.Uri && uri.scheme === 'file') {
+        // The Explorer passes the folder; the editor title button passes the open file.
+        folder = fs.existsSync(uri.fsPath) && fs.statSync(uri.fsPath).isDirectory() ? uri.fsPath : path.dirname(uri.fsPath);
+    } else if (active && active.uri.scheme === 'file' && active.languageId === 'alankar') {
+        folder = path.dirname(active.uri.fsPath);
+    } else if (vscode.workspace.workspaceFolders) {
+        folder = vscode.workspace.workspaceFolders[0].uri.fsPath;
+    }
+    const target = await vscode.window.showSaveDialog({
+        title: 'Save the new program as',
+        defaultUri: folder ? vscode.Uri.file(path.join(folder, fileNameFor(description))) : undefined,
+        filters: { 'Alankar programs': ['alk'] },
+    });
+    if (!target) return;
+
+    const python = findPython(active);
+    const args = ['-m', 'alankar', 'write', description.trim(), '-o', target.fsPath, '--force'];
+    const model = vscode.workspace.getConfiguration('alankar').get('aiModel', '').trim();
+    if (model) args.push('--model', model);
+
+    const result = await vscode.window.withProgress({
+        location: vscode.ProgressLocation.Notification,
+        title: 'Alankar AI',
+        cancellable: true,
+    }, (progress, cancel) => new Promise((resolve) => {
+        progress.report({ message: 'Starting...' });
+        const child = spawn(python, args, { cwd: path.dirname(target.fsPath), env: process.env });
+        let stderr = '';
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', (text) => {
+            stderr += text;
+            const last = text.trim().split(/\r?\n/).pop();
+            if (last && last.endsWith('...')) progress.report({ message: last });
+        });
+        cancel.onCancellationRequested(() => child.kill());
+        child.on('error', (error) => resolve({ code: -1, stderr: error.message }));
+        child.on('close', (code) => resolve({ code: cancel.isCancellationRequested ? null : code, stderr }));
+    }));
+
+    if (result.code === null) return; // cancelled
+    output.appendLine(`alankar write: ${description.trim()}`);
+    output.appendLine(result.stderr.trim());
+    if (result.code === 0) {
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
+        vscode.window.setStatusBarMessage('Alankar: the AI wrote this program and the compiler found no mistakes.', 8000);
+    } else if (result.code === 1 && fs.existsSync(target.fsPath)) {
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
+        vscode.window.showWarningMessage("Alankar: the AI couldn't fix every mistake. They are underlined; see the Problems panel.");
+    } else {
+        const reason = (result.stderr.trim().split(/\r?\n/).pop() || 'it stopped unexpectedly.').replace(/^AI problem: /, '');
+        const choice = await vscode.window.showErrorMessage(`Alankar AI: ${reason}`, 'Show Log');
+        if (choice === 'Show Log') output.show();
+    }
+}
+
+/** @param {vscode.ExtensionContext} context */
+async function activate(context) {
+    output = vscode.window.createOutputChannel('Alankar');
+    context.subscriptions.push(
+        output,
+        vscode.commands.registerCommand('alankar.run', runProgram),
+        vscode.commands.registerCommand('alankar.write', writeWithAI),
+        vscode.commands.registerCommand('alankar.restartServer', async () => {
+            await stopClient();
+            await startClient();
+        }),
+        vscode.workspace.onDidChangeConfiguration(async (event) => {
+            if (event.affectsConfiguration('alankar.pythonPath')) {
+                await stopClient();
+                await startClient();
+            }
+        }),
+    );
+    await startClient();
+}
+
+function deactivate() {
+    return stopClient();
+}
+
+module.exports = { activate, deactivate };
