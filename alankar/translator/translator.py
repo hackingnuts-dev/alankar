@@ -146,7 +146,7 @@ class _Translator:
                 self.out.append(ins.Label(end))
             case AddToEnd(name=name, value=value, kind=kind, target=target):
                 items = self.value(target) if isinstance(target, FieldRef) else NamedValue(name, kind)
-                self.out.append(ins.ListAdd(items, self.as_kind(self.value(value), kind.item)))
+                self.out.append(ins.ListAdd(items, self.as_kind(self.owned(self.value(value)), kind.item)))
             case ForRange(name=name, start=start, end=end, down=down, body=body, line=line):
                 edges = []
                 for edge in (start, end):
@@ -193,7 +193,7 @@ class _Translator:
                 self.out.append(ins.Label(inside))
                 item = self.temporary(Kind.WHOLE if kind.item is Kind.NOTHING else kind.item)
                 self.out.append(ins.ListItem(item, NamedValue(each, kind), NamedValue(position, Kind.WHOLE), ""))
-                self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))
+                self.out.append(ins.StoreName(name, self.owned(self.as_kind(item, item_kind))))
                 self.loop_steps(body, next_round, end)
                 self.out.append(ins.Label(next_round))
                 added = self.calculate("plus", NamedValue(position, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
@@ -523,32 +523,22 @@ class _Translator:
         return target
 
     def owned(self, operand: Operand) -> Operand:
-        """A list or record that belongs to a name or a field is copied before it is stored elsewhere,
-        so two names never share one."""
-        if isinstance(operand, Temporary) and not isinstance(operand.kind, (ListKind, RecordKind)):
+        """A list or record that belongs to something else (a name, a field, an item of a list) is copied
+        before it is stored elsewhere, so nothing is ever shared."""
+        if not isinstance(operand.kind, (ListKind, RecordKind)):
             return operand
-        if isinstance(operand.kind, ListKind) and not isinstance(operand, Temporary):
-            copy = self.temporary(operand.kind)
-            self.out.append(ins.CopyList(copy, operand))
-            return copy
-        if isinstance(operand.kind, RecordKind) and not isinstance(operand, Temporary):
-            copy = self.temporary(operand.kind)
-            self.out.append(ins.CopyRecord(copy, operand))
-            return copy
-        return operand
+        if isinstance(operand, Temporary) and not self.borrowed(operand):
+            return operand  # made just now (a new list, a copy, ...): nobody else has it
+        copy = self.temporary(operand.kind)
+        self.out.append((ins.CopyList if isinstance(operand.kind, ListKind) else ins.CopyRecord)(copy, operand))
+        return copy
 
-    def record_text(self, record: Operand) -> Operand:
-        """'a person with name Asha and age 20'."""
-        kind = record.kind
-        article = "an" if kind.type_name[:1] in "aeiou" else "a"
-        text: Operand = Constant(Kind.TEXT, f"{article} {kind.type_name} with ")
-        for index, (field, field_kind) in enumerate(kind.fields):
-            part = self.temporary(field_kind)
-            self.out.append(ins.GetField(part, record, index))
-            label = (" and " if index else "") + field + " "
-            text = self.calculate("join", text, Constant(Kind.TEXT, label), Kind.TEXT)
-            text = self.calculate("join", text, self.as_text(part), Kind.TEXT)
-        return text
+    def borrowed(self, operand: Temporary) -> bool:
+        """Was this read out of a field or a list, rather than made new?"""
+        for instruction in reversed(self.out):
+            if getattr(instruction, "target", None) == operand:
+                return isinstance(instruction, (ins.GetField, ins.ListItem))
+        return False
 
     def text_or_value(self, expr: Expr) -> Operand:
         """For show and joined with: the value, or the text 'nothing' when there is none."""
@@ -596,8 +586,6 @@ class _Translator:
             return operand
         if isinstance(operand.kind, ChoiceKind):  # a choice is kept as its own word
             return Constant(Kind.TEXT, operand.value) if isinstance(operand, Constant) else _retyped(operand, Kind.TEXT)
-        if isinstance(operand.kind, RecordKind):
-            return self.record_text(operand)
         if isinstance(operand, Constant):
             return Constant(Kind.TEXT, number_as_text(operand.kind, operand.value))
         target = self.temporary(Kind.TEXT)

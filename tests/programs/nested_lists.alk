@@ -1,0 +1,12 @@
+grid is a list of (a list of 1, 2), (a list of 3, 4)
+show the length of grid
+show grid
+show item 2 of item 1 of grid
+total is 0
+for each row in grid:
+    for each number in row:
+        add number to total
+show "Total: " joined with total
+rows is an empty list
+add a list of "x", "y" to the end of rows
+show rows

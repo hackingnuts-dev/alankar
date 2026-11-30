@@ -33,7 +33,9 @@ class ListKind:
         return str(self)
 
     def __str__(self) -> str:
-        return f"list of {_PLURAL.get(self.item, str(self.item))}"
+        if isinstance(self.item, ListKind):
+            return f"list of lists"
+        return f"list of {_PLURAL.get(self.item, str(self.item) + 's')}"  # list of persons
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ from llvmlite import ir
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
+from ..runtime.helpers import I8, _each_item, _field, LENGTH
 from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
                                       ShowValue, StoreName, Temporary, ToDecimal, ToText)
@@ -126,17 +127,6 @@ class _FunctionBuilder:
     def field_slot(self, record: ir.Value, index: int) -> ir.Value:
         return self.b.gep(record, [ir.Constant(I64, index)], source_etype=I64)
 
-    def copy_record(self, record: ir.Value, kind: RecordKind) -> ir.Value:
-        """A deep copy, so changing the copy (or anything inside it) never changes the original."""
-        copy = self.b.call(self.rt.outside_function("malloc", PTR, [I64]), [ir.Constant(I64, 8 * len(kind.fields))])
-        for index, (_, field_kind) in enumerate(kind.fields):
-            bits = self.b.load(self.field_slot(record, index), typ=I64)
-            if isinstance(field_kind, RecordKind):
-                bits = self.b.ptrtoint(self.copy_record(self.b.inttoptr(bits, PTR), field_kind), I64)
-            elif isinstance(field_kind, ListKind):
-                bits = self.b.ptrtoint(self.call("alk_list_copy", self.b.inttoptr(bits, PTR)), I64)
-            self.b.store(bits, self.field_slot(copy, index))
-        return copy
 
     def block(self, label: int) -> ir.Block:
         if label not in self.blocks:
@@ -177,8 +167,8 @@ class _FunctionBuilder:
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
             case ShowValue(operand=operand) if isinstance(operand.kind, ChoiceKind):
                 self.call("alk_show_text", self.value(operand))
-            case ShowValue(operand=operand) if isinstance(operand.kind, ListKind):
-                self.call("alk_show_text", self.call(list_text_helper(operand.kind), self.value(operand)))
+            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind)):
+                self.call("alk_show_text", value_text(self.rt, self.b, self.value(operand), operand.kind))
             case ShowValue(operand=operand):
                 self.call(_SHOW_HELPER[operand.kind], self.value(operand))
             case Calculate(target=target):
@@ -197,8 +187,8 @@ class _FunctionBuilder:
             case ToText(target=target, operand=operand) if operand.kind is Kind.YES_NO:
                 self.temporaries[target.number] = self.b.select(
                     self.value(operand), self.rt.text("yes"), self.rt.text("no"))
-            case ToText(target=target, operand=operand) if isinstance(operand.kind, ListKind):
-                self.temporaries[target.number] = self.call(list_text_helper(operand.kind), self.value(operand))
+            case ToText(target=target, operand=operand) if isinstance(operand.kind, (ListKind, RecordKind)):
+                self.temporaries[target.number] = value_text(self.rt, self.b, self.value(operand), operand.kind)
             case ToText(target=target, operand=operand):
                 self.temporaries[target.number] = self.call(_TEXT_HELPER[operand.kind], self.value(operand))
             case ins.MakeList(target=target, items=items):
@@ -256,9 +246,9 @@ class _FunctionBuilder:
             case ins.SetField(record=record, index=index, value=value):
                 self.b.store(self.encode(self.value(value), value.kind), self.field_slot(self.value(record), index))
             case ins.CopyRecord(target=target, record=record):
-                self.temporaries[target.number] = self.copy_record(self.value(record), target.kind)
+                self.temporaries[target.number] = copy_value(self.rt, self.b, self.value(record), target.kind)
             case ins.CopyList(target=target, items=items):
-                self.temporaries[target.number] = self.call("alk_list_copy", self.value(items))
+                self.temporaries[target.number] = copy_value(self.rt, self.b, self.value(items), target.kind)
             case ins.ListToDecimal(target=target, items=items):
                 self.temporaries[target.number] = self.call("alk_list_to_decimal", self.value(items))
             case ins.Compare(target=target, op=op, left=left, right=right):
@@ -291,10 +281,129 @@ class _FunctionBuilder:
                 raise TypeError(f"Back end has no rule for {instruction}")
 
 
-def list_text_helper(kind: ListKind) -> str:
-    """The runtime helper that writes a list of this kind as text: 1, 2, 3"""
+# --- Code made for each kind of container ------------------------------------------
+# Writing a value as text, and copying it, depend on its whole kind (a list of records holding
+# lists, ...), so a small function is made for each kind a program uses, once.
+
+def _is_container(kind) -> bool:
+    return isinstance(kind, (ListKind, RecordKind))
+
+
+def _decode(b: ir.IRBuilder, bits: ir.Value, kind) -> ir.Value:
+    if _is_container(kind) or kind is Kind.TEXT or isinstance(kind, ChoiceKind):
+        return b.inttoptr(bits, PTR)
+    if kind is Kind.DECIMAL:
+        return b.bitcast(bits, F64)
+    if kind is Kind.YES_NO:
+        return b.trunc(bits, BOOL)
+    return bits
+
+
+def _made_once(rt: Runtime, what: str, kind, make) -> ir.Function:
+    cache = rt.__dict__.setdefault("made_for_kinds", {})
+    key = (what, repr(kind))
+    if key not in cache:
+        fn = ir.Function(rt.module, ir.FunctionType(PTR, [PTR]), name=rt.module.get_unique_name(what))
+        fn.linkage = "internal"
+        cache[key] = fn  # before making it, so a kind that holds itself can't loop
+        make(fn)
+    return cache[key]
+
+
+def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
+    """A value written as text, the way 'show' writes it."""
+    if kind is Kind.TEXT or isinstance(kind, ChoiceKind):
+        return value
+    if kind is Kind.WHOLE:
+        return b.call(rt.helper("alk_whole_to_text"), [value])
+    if kind is Kind.DECIMAL:
+        return b.call(rt.helper("alk_decimal_to_text"), [value])
+    if kind is Kind.YES_NO:
+        return b.select(value, rt.text("yes"), rt.text("no"))
+    if isinstance(kind, ListKind):
+        return b.call(_made_once(rt, "list_text", kind, lambda fn: _make_list_text(rt, fn, kind)), [value])
+    if isinstance(kind, RecordKind):
+        return b.call(_made_once(rt, "record_text", kind, lambda fn: _make_record_text(rt, fn, kind)), [value])
+    raise TypeError(f"no text for {kind}")
+
+
+def _make_list_text(rt: Runtime, fn: ir.Function, kind: ListKind) -> None:
+    """'1, 2, 3'; a list inside a list in brackets: '(1, 2), (3, 4)'; records one per line; or 'an empty list'."""
     item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
-    return f"alk_list_to_text_{item.name.lower()}"
+    gap = "\n" if isinstance(item, RecordKind) else ", "
+    start = fn.append_basic_block("start")
+    b = ir.IRBuilder(start)
+    written = b.alloca(PTR)
+    b.store(rt.text(""), written)
+    join = rt.helper("alk_join")
+
+    def step(b, bits, at):
+        text = value_text(rt, b, _decode(b, bits, item), item)
+        if isinstance(item, ListKind):
+            text = b.call(join, [b.call(join, [rt.text("("), text]), rt.text(")")])
+        so_far = b.load(written, typ=PTR)
+        so_far = b.select(b.icmp_signed("==", at, ir.Constant(I64, 0)), so_far, b.call(join, [so_far, rt.text(gap)]))
+        b.store(b.call(join, [so_far, text]), written)
+
+    def finish(b, length):
+        b.ret(b.select(b.icmp_signed("==", length, ir.Constant(I64, 0)), rt.text("an empty list"),
+                       b.load(written, typ=PTR)))
+
+    _each_item(rt, fn, fn.args[0], step, finish)
+    b.branch(fn.blocks[1])
+
+
+def _record_slot(b: ir.IRBuilder, record: ir.Value, index: int) -> ir.Value:
+    return b.gep(record, [ir.Constant(I64, index)], source_etype=I64)
+
+
+def _make_record_text(rt: Runtime, fn: ir.Function, kind: RecordKind) -> None:
+    """'a person with name Asha and age 20'."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    join = rt.helper("alk_join")
+    article = "an" if kind.type_name[:1] in "aeiou" else "a"
+    text = rt.text(f"{article} {kind.type_name} with ")
+    for index, (field, field_kind) in enumerate(kind.fields):
+        bits = b.load(_record_slot(b, fn.args[0], index), typ=I64)
+        part = value_text(rt, b, _decode(b, bits, field_kind), field_kind)
+        text = b.call(join, [b.call(join, [text, rt.text((" and " if index else "") + field + " ")]), part])
+    b.ret(text)
+
+
+def copy_value(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
+    """A deep copy of a list or record: nothing inside it is shared with the original."""
+    if not _is_container(kind):
+        return value
+    return b.call(_made_once(rt, "copy", kind, lambda fn: _make_copy(rt, fn, kind)), [value])
+
+
+def _make_copy(rt: Runtime, fn: ir.Function, kind) -> None:
+    if isinstance(kind, RecordKind):
+        b = ir.IRBuilder(fn.append_basic_block())
+        malloc = rt.outside_function("malloc", PTR, [I64])
+        copy = b.call(malloc, [ir.Constant(I64, 8 * len(kind.fields))])
+        for index, (_, field_kind) in enumerate(kind.fields):
+            bits = b.load(_record_slot(b, fn.args[0], index), typ=I64)
+            if _is_container(field_kind):
+                bits = b.ptrtoint(copy_value(rt, b, b.inttoptr(bits, PTR), field_kind), I64)
+            b.store(bits, _record_slot(b, copy, index))
+        b.ret(copy)
+        return
+    item = kind.item
+    start = fn.append_basic_block("start")
+    b = ir.IRBuilder(start)
+    if not _is_container(item):  # numbers, text, ...: copying the 8-byte items is a full copy
+        b.ret(b.call(rt.helper("alk_list_copy"), [fn.args[0]]))
+        return
+    length = b.load(_field(b, fn.args[0], LENGTH), typ=I64)
+    copy = b.call(rt.helper("alk_list_new"), [length])
+
+    def step(b, bits, at):
+        inner = copy_value(rt, b, b.inttoptr(bits, PTR), item)
+        b.call(rt.helper("alk_list_push"), [copy, b.ptrtoint(inner, I64)])
+
+    _each_item(rt, fn, fn.args[0], step, lambda b, length: b.ret(copy))
+    b.branch(fn.blocks[1])
 
 
 def build_module(program: InstructionList, triple: str | None = None) -> ir.Module:

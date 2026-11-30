@@ -1,0 +1,1 @@
+Line 1: 'grid is a list of (a list of 1, 2), (a list of "a")'. Every item of a list must have the same kind, but '(a list of "a")' is a list of text and '(a list of 1, 2)' is a list of whole numbers. A list holds values of one kind, so 'for each' can treat them all alike. Make all the items the same kind, for example all numbers or all text.

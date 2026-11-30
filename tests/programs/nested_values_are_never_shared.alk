@@ -1,0 +1,11 @@
+grid is a list of (a list of 1, 2), (a list of 3, 4)
+row is item 1 of grid
+add 99 to the end of row
+for each line in grid:
+    add 0 to the end of line
+show row
+show grid
+student is a person with name "Asha" and age 20
+copy is student
+change copy's age to 99
+show student's age

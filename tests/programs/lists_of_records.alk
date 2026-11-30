@@ -1,0 +1,10 @@
+people is a list of (a person with name "Asha" and age 20), (a person with name "Ravi" and age 30)
+show people
+total is 0
+for each one in people:
+    add one's age to total
+show "Total age: " joined with total
+first is item 1 of people
+change first's age to 21
+again is item 1 of people
+show again's age

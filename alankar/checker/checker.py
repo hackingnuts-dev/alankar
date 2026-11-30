@@ -627,12 +627,6 @@ class Checker:
             case ListLiteral(items=items):
                 kinds = [self.kind_of(item) for item in items]
                 for item, kind in zip(items, kinds):
-                    if isinstance(kind, (ListKind, RecordKind)):
-                        raise AlankarError(
-                            f"A list can't hold {'other lists' if isinstance(kind, ListKind) else 'records'} yet.",
-                            at=expr.line, why="That is planned for a later version.",
-                            fix="Use separate lists for now.", span=item.span,
-                        )
                     if kind is Kind.NOTHING or not (kind == kinds[0] or {kind, kinds[0]} == set(NUMBERS)):
                         raise AlankarError(
                             f"Every item of a list must have the same kind, but '{expr.line.text_at(item.span)}' "
