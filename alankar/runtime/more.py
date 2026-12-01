@@ -40,10 +40,16 @@ def _in_base(rt: Runtime, fn: ir.Function) -> None:
 def _setting(rt: Runtime, fn: ir.Function) -> None:
     """An environment setting's text (a copy), or nothing (an empty pointer) if there is no such setting."""
     e = Emit(rt, fn)
-    found = e.outside("getenv", PTR, [PTR], fn.args[0])
+    if rt.target == "web":
+        found = e.outside("getenv", PTR, [PTR], fn.args[0])
+        with e.when(e.b.icmp_unsigned("==", found, ir.Constant(PTR, None))):
+            e.ret(ir.Constant(PTR, None))
+        e.ret(e.outside("_strdup", PTR, [PTR], found))
+        return
+    found = e.outside("_wgetenv", PTR, [PTR], _wide(e, fn.args[0]))  # (getenv turned 'é' into '?')
     with e.when(e.b.icmp_unsigned("==", found, ir.Constant(PTR, None))):
         e.ret(ir.Constant(PTR, None))
-    e.ret(e.outside("_strdup", PTR, [PTR], found))
+    e.ret(_utf8(e, found))
 
 
 def _utf8(e: Emit, wide: ir.Value) -> ir.Value:
@@ -66,6 +72,18 @@ def _wide(e: Emit, text: ir.Value) -> ir.Value:
     e.outside(*convert, e.c(65001, I32), e.c(0, I32), text, e.c(-1, I32), made, size)
     e.store(e.c(0, ir.IntType(16)), made, e.b.zext(size, I64), ir.IntType(16))
     return made
+
+
+@_helper("alk_open_file", PTR, PTR, PTR)
+def _open_file(rt: Runtime, fn: ir.Function) -> None:
+    """fopen, for a file name in any language: on Windows, fopen reads the name in an old code page (so 'été.txt'
+    became 'Ã©tÃ©.txt'), so the name and mode go to _wfopen as UTF-16."""
+    e = Emit(rt, fn)
+    path, mode = fn.args
+    if rt.target == "web":
+        e.ret(e.outside("fopen", PTR, [PTR, PTR], path, mode))
+        return
+    e.ret(e.outside("_wfopen", PTR, [PTR, PTR], _wide(e, path), _wide(e, mode)))
 
 
 @_helper("alk_typed_words", PTR)
@@ -104,6 +122,9 @@ def _text_from_bytes(rt: Runtime, fn: ir.Function) -> None:
         with e.when(e.b.icmp_unsigned(">", byte, e.c(255))):  # (a negative number is a huge unsigned one)
             e.helper("alk_stop_with", message, e.b.sitofp(byte, F64))
             e.b.unreachable()
+        with e.when(e.b.icmp_signed("==", byte, e.c(0))):  # text ends at a 0 byte, so it can't hold one inside
+            e.stop(e.text("Text can't hold the byte 0: text ends where a 0 byte is, so everything after it would "
+                          "be lost. Keep data with 0 bytes in it as a list of numbers instead."))
         e.store(e.b.trunc(byte, I8), made, at, I8)
     e.store(e.c(0, I8), made, length, I8)
     e.ret(made)
@@ -214,7 +235,8 @@ def _run_program(rt: Runtime, fn: ir.Function) -> None:
     code = e.var(I32, 0)
 
     def captured():
-        pipe = e.outside("_popen", PTR, [PTR, PTR], command, e.text("rb"))
+        pipe = (e.outside("_popen", PTR, [PTR, PTR], command, e.text("rb")) if rt.target == "web" else
+                e.outside("_wpopen", PTR, [PTR, PTR], _wide(e, command), _wide(e, e.text("rb"))))
         with e.when(e.b.icmp_unsigned("==", pipe, ir.Constant(PTR, None))):
             e.fail(e.format("I couldn't run the program '%s'.", command, size=4200))
             e.ret(e.text(""))
@@ -246,7 +268,8 @@ def _run_program(rt: Runtime, fn: ir.Function) -> None:
         e.set(printed, memory)
 
     def shown():
-        e.set(code, e.outside("system", I32, [PTR], command))
+        e.set(code, e.outside("system", I32, [PTR], command) if rt.target == "web" else
+              e.outside("_wsystem", I32, [PTR], _wide(e, command)))
         with e.when(e.b.icmp_signed("==", e.get(code), e.c(-1, I32))):
             e.fail(e.format("I couldn't run the program '%s'.", command, size=4200))
             e.ret(e.text(""))
@@ -277,7 +300,7 @@ def _log(rt: Runtime, fn: ir.Function) -> None:
     path = e.b.load(_record_file(rt), typ=PTR)
     with e.when(e.b.icmp_unsigned("==", path, ir.Constant(PTR, None))):
         e.ret(e.c(0, BOOL))
-    handle = e.outside("fopen", PTR, [PTR, PTR], path, e.text("ab"))
+    handle = e.helper("alk_open_file", path, e.text("ab"))
     with e.when(e.b.icmp_unsigned("==", handle, ir.Constant(PTR, None))):
         e.ret(e.c(0, BOOL))  # the record can't be written: the program carries on without it
     year, month, _, day, hour, minute, second, _ = (e.b.trunc(p, I32) for p in _local_time(rt, e.b))
@@ -624,3 +647,63 @@ def _matrix_text(rt: Runtime, fn: ir.Function) -> None:
                      lambda: e.set(written, e.helper("alk_whole_to_text", bits)))
             e.set(text, e.helper("alk_join", e.get(text), e.get(written)))
     e.ret(e.get(text))
+
+
+@_helper("alk_text_slice", PTR, PTR, I64, I64, PTR, I64)
+def _text_slice(rt: Runtime, fn: ir.Function) -> None:
+    """Letters first to last of a text (counting from 1, a letter being one character in any language, as
+    'the length of' counts them), as new text. 'items 3 to 2' is empty. Outside the text: stop, with the message
+    (a printf form for first, last and how many letters there are)."""
+    e = Emit(rt, fn)
+    text, first, last, message, one = fn.args  # one: a single letter ('item 2 of t'), told as one
+    size = e.outside("strlen", I64, [PTR], text)
+    starts_letter = lambda at: e.b.icmp_unsigned(  # a byte that isn't 10xxxxxx starts a character
+        "!=", e.b.and_(e.load(text, at, I8), e.c(0xC0, I8)), e.c(0x80, I8))
+    count = e.var(I64, 0)
+    with e.counting(0, size) as at:
+        with e.when(starts_letter(at)):
+            e.add_to(count)
+    with e.when(e.b.icmp_signed(">", first, last)):
+        e.ret(e.text(""))
+    outside = e.b.or_(e.b.icmp_signed("<", first, e.c(1)), e.b.icmp_signed(">", last, e.get(count)))
+    with e.when(outside):
+        e.choose(e.b.icmp_signed("!=", one, e.c(0)), lambda: e.stop(_filled(e, message, first, e.get(count))),
+                 lambda: e.stop(_filled(e, message, first, last, e.get(count))))
+    start, end, seen = e.var(I64, size), e.var(I64, size), e.var(I64, 0)
+    with e.counting(0, size) as at:
+        with e.when(starts_letter(at)):
+            e.add_to(seen)
+            with e.when(e.b.icmp_signed("==", e.get(seen), first)):
+                e.set(start, at)
+            with e.when(e.b.icmp_signed("==", e.get(seen), e.b.add(last, e.c(1)))):
+                e.set(end, at)
+    length = e.b.sub(e.get(end), e.get(start))
+    made = e.malloc(e.b.add(length, e.c(1)))
+    e.outside("memcpy", PTR, [PTR, PTR, I64], made, e.at(text, e.get(start), I8), length)
+    e.store(e.c(0, I8), made, length, I8)
+    e.ret(made)
+
+
+def _filled(e: Emit, form: ir.Value, *values: ir.Value) -> ir.Value:
+    made = e.malloc(e.c(1024))
+    e.outside("snprintf", I32, [PTR, I64, PTR], made, e.c(1024), form, *values, var_arg=True)
+    return made
+
+
+@_helper("alk_trig_degrees", F64, F64, I64)
+def _trig_degrees(rt: Runtime, fn: ir.Function) -> None:
+    """sine (which 0), cosine (1) or tangent (2) of an angle in degrees. The angle is first brought within one
+    turn exactly (1000000 degrees is 280 degrees; multiplying by pi first lost digits), and at the multiples of
+    90 degrees the answers are exact: the sine of 180 degrees is 0, not 1.22e-16."""
+    e = Emit(rt, fn)
+    degrees, which = fn.args
+    turned = e.b.frem(degrees, ir.Constant(F64, 360.0))
+    radians = e.b.fmul(turned, ir.Constant(F64, 3.141592653589793 / 180))
+    sin = e.outside("sin", F64, [F64], radians)
+    cos = e.outside("cos", F64, [F64], radians)
+    on_quarter = e.b.fcmp_ordered("==", e.b.frem(turned, ir.Constant(F64, 90.0)), ir.Constant(F64, 0.0))
+    exact = lambda value: e.b.select(on_quarter, e.outside("round", F64, [F64], value), value)
+    sin, cos = exact(sin), exact(cos)
+    answer = e.b.select(e.b.icmp_signed("==", which, e.c(0)), sin,
+                        e.b.select(e.b.icmp_signed("==", which, e.c(1)), cos, e.b.fdiv(sin, cos)))
+    e.ret(e.b.fadd(answer, ir.Constant(F64, 0.0)))  # (minus zero is zero)

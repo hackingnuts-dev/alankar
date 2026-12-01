@@ -949,8 +949,7 @@ def _read_file(rt: Runtime, fn: ir.Function) -> None:
     entry, missing, opened = (fn.append_basic_block(n) for n in ("entry", "missing", "opened"))
     path = fn.args[0]
     b = ir.IRBuilder(entry)
-    fopen = rt.outside_function("fopen", PTR, [PTR, PTR])
-    handle = b.call(fopen, [path, rt.text("rb")])
+    handle = b.call(rt.helper("alk_open_file"), [path, rt.text("rb")])
     b.cbranch(b.icmp_unsigned("==", handle, ir.Constant(PTR, None)), missing, opened)
 
     b.position_at_end(missing)
@@ -985,7 +984,7 @@ def _write_file(rt: Runtime, fn: ir.Function) -> None:
     path, text, append = fn.args
     b = ir.IRBuilder(entry)
     mode = b.select(b.icmp_signed("==", append, ir.Constant(I64, 1)), rt.text("ab"), rt.text("wb"))
-    handle = b.call(rt.outside_function("fopen", PTR, [PTR, PTR]), [path, mode])
+    handle = b.call(rt.helper("alk_open_file"), [path, mode])
     b.cbranch(b.icmp_unsigned("==", handle, ir.Constant(PTR, None)), cannot, opened)
 
     b.position_at_end(cannot)
@@ -1328,28 +1327,45 @@ LINE_SIZE = 4096  # the longest answer that can be typed, in bytes
 
 @_helper("alk_read_line", PTR, PTR)
 def _read_line(rt: Runtime, fn: ir.Function) -> None:
-    """Show the prompt, then read one line typed by the person (without its line ending)."""
-    start, missing, done = (fn.append_basic_block(n) for n in ("start", "missing", "done"))
-    b = ir.IRBuilder(start)
+    """Show the prompt, then read one line typed by the person (without its line ending), however long. (It
+    was cut at 4095 bytes, and the rest became the next answer.)"""
+    from .emit import Emit
+    e = Emit(rt, fn)
+    b = e.b
     printf = rt.outside_function("printf", I32, [PTR], var_arg=True)
     b.call(printf, [rt.text("%s"), fn.args[0]])
     _flush_all(rt, b)
-    buffer = _malloc(rt, b, ir.Constant(I64, LINE_SIZE))
+    size = e.var(I64, LINE_SIZE)
+    buffer = e.var(PTR, _malloc(rt, b, ir.Constant(I64, LINE_SIZE)))
     fgets = rt.outside_function("fgets", PTR, [PTR, I32, PTR])
-    got = b.call(fgets, [buffer, ir.Constant(I32, LINE_SIZE), _stream(rt, b, STDIN)])
-    b.cbranch(b.icmp_unsigned("==", got, NULL), missing, done)
+    got = b.call(fgets, [e.get(buffer), ir.Constant(I32, LINE_SIZE), _stream(rt, b, STDIN)])
+    with e.when(b.icmp_unsigned("==", got, NULL)):
+        b.call(rt.helper("alk_stop"), [rt.text(
+            "\nThe program asked a question, but there was no answer to read. "
+            "Run it in a terminal so you can type the answer.")])
+        b.unreachable()
+    strlen = rt.outside_function("strlen", I64, [PTR])
+    used = e.var(I64, b.call(strlen, [e.get(buffer)]))
+    more = e.var(ir.IntType(1), ir.Constant(ir.IntType(1), 1))
 
-    b.position_at_end(missing)
-    b.call(rt.helper("alk_stop"), [rt.text(
-        "\nThe program asked a question, but there was no answer to read. "
-        "Run it in a terminal so you can type the answer.")])
-    b.unreachable()
+    def line_goes_on():  # the buffer filled up before the end of the line: make it bigger, read on
+        full = b.icmp_signed("==", e.get(used), b.sub(e.get(size), ir.Constant(I64, 1)))
+        last = e.load(e.get(buffer), b.sub(e.get(used), ir.Constant(I64, 1)), I8)
+        return b.and_(e.get(more), b.and_(full, b.icmp_unsigned("!=", last, ir.Constant(I8, 10))))
 
-    b.position_at_end(done)
+    def read_more():
+        e.set(size, b.mul(e.get(size), ir.Constant(I64, 2)))
+        e.set(buffer, b.call(rt.outside_function("realloc", PTR, [PTR, I64]), [e.get(buffer), e.get(size)]))
+        room = b.trunc(b.sub(e.get(size), e.get(used)), I32)
+        again = b.call(fgets, [e.at(e.get(buffer), e.get(used), I8), room, _stream(rt, b, STDIN)])
+        e.set(more, b.icmp_unsigned("!=", again, NULL))
+        e.set(used, b.call(strlen, [e.get(buffer)]))
+
+    e.loop(line_goes_on, read_more)
     strcspn = rt.outside_function("strcspn", I64, [PTR, PTR])
-    length = b.call(strcspn, [buffer, rt.text("\r\n")])
-    b.store(ir.Constant(I8, 0), b.gep(buffer, [length], source_etype=I8))
-    b.ret(buffer)
+    length = b.call(strcspn, [e.get(buffer), rt.text("\r\n")])
+    e.store(ir.Constant(I8, 0), e.get(buffer), length, I8)
+    e.ret(e.get(buffer))
 
 
 @_helper("alk_read_number", F64, PTR)

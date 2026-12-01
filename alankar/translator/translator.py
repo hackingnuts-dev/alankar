@@ -1027,8 +1027,9 @@ class _Translator:
                     self.out.append(ins.MathsFunction(target, "abs", number))
                     return target
                 number = self.as_kind(number, Kind.DECIMAL)
-                if name in ("sin", "cos", "tan") and not radians:  # degrees to radians
-                    number = self.calculate("times", number, Constant(Kind.DECIMAL, 3.141592653589793 / 180), Kind.DECIMAL)
+                if name in ("sin", "cos", "tan") and not radians:  # in degrees: exact at 0, 90, 180, ...
+                    return self.text_tool("trig_degrees", Kind.DECIMAL, number,
+                                          Constant(Kind.WHOLE, ("sin", "cos", "tan").index(name)))
                 line = expr.line
                 said = line.text.replace("%", "%%")
                 stop = {"sqrt": f"{line.where}: '{said}'. A negative number (%g) has no square root.",
@@ -1162,6 +1163,10 @@ class _Translator:
                                                     f"items are counted in whole numbers."))
                         value = whole
                     edges.append(value)
+                if items.kind is Kind.TEXT:
+                    return self.text_tool("text_slice", Kind.TEXT, self.value(items), edges[0], edges[1], Constant(
+                        Kind.TEXT, f"{line.where}: '{line.text.replace('%', '%%')}'. Letters %lld to %lld aren't "
+                                   f"all in the text, which has %lld letters."), Constant(Kind.WHOLE, 0))
                 target = self.temporary(kind)
                 self.out.append(ins.ListSlice(target, self.value(items), edges[0], edges[1],
                                               f"{line.where}: '{line.text.replace('%', '%%')}'. Items %lld to %lld "
@@ -1220,6 +1225,10 @@ class _Translator:
                     self.out.append(ins.ToWhole(whole, where, f"{line.where}: '{said.replace('{', '{{').replace('}', '}}')}'"
                                                 f". There is no item {{}}: items are counted in whole numbers."))
                     where = whole
+                if items.kind is Kind.TEXT:  # one letter
+                    return self.text_tool("text_slice", Kind.TEXT, self.value(items), where, where, Constant(
+                        Kind.TEXT, f"{line.where}: '{said}'. There is no letter %lld: the text has %lld letters."),
+                        Constant(Kind.WHOLE, 1))
                 target = self.temporary(items.kind.item if expr.then else kind)
                 self.out.append(ins.ListItem(target, self.value(items), where,
                                              f"{line.where}: '{said}'. There is no item %lld: the list has %lld "

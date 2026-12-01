@@ -1853,6 +1853,9 @@ class Checker:
                 for edge in (first, last):
                     self._number(edge, "items ... to ... of")
                 kind = self.kind_of(items)
+                if kind is Kind.TEXT:  # some letters of a text
+                    expr.kind = Kind.TEXT
+                    return expr.kind
                 if not isinstance(kind, ListKind):
                     raise AlankarError(f"'{expr.line.text_at(items.span)}' has no items to take: it is {a(kind)}.",
                                        at=expr.line, why="'items 2 to 3 of scores' takes some items of a list.",
@@ -1863,6 +1866,9 @@ class Checker:
                 self._item_then_fields(expr)
                 items = expr.items
                 kind = self.kind_of(items)
+                if kind is Kind.TEXT and not expr.then:  # one letter of a text, as text
+                    expr.kind = Kind.TEXT
+                    return expr.kind
                 if not isinstance(kind, ListKind) or kind.item is Kind.NOTHING:
                     raise AlankarError(
                         f"'{expr.line.text_at(items.span)}' has no items to take: it is "
