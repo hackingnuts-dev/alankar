@@ -1910,6 +1910,14 @@ class Checker:
                 expr.left.kind = expr.right.kind = Kind.WHOLE  # 2 to the power of 100: worked out now, as it is huge
                 expr.worked_out = base ** power
                 expr.kind = Kind.HUGE
+            case BinaryOp(op="plus" | "minus" | "times") if (known := _whole_written_out(expr)) is not None and not (
+                    WHOLE_MIN <= known <= WHOLE_MAX):
+                # 9223372036854775807 plus 1, written out: worked out now, exactly; too big for a whole number, it
+                # is a huge one (as 2 to the power of 64 is), instead of wrapping round
+                for side in (expr.left, expr.right):
+                    self.kind_of(side)
+                expr.worked_out = known
+                expr.kind = Kind.HUGE
             case BinaryOp(op=op, left=left, right=right, word=word) if op in ("plus", "minus", "times", "power",
                                                                               "remainder") and (
                     self._is_huge(left) or self._is_huge(right)):
@@ -2215,7 +2223,13 @@ class Checker:
                     and (expr.type_name, field) not in self.field_inner):
                 self.field_inner[(expr.type_name, field)] = given.inner  # the first home says what a home is
                 raise _Learned
-            if widens(given, kind):  # whole numbers in one person, a decimal in another: decimals for all
+            if isinstance(given, VariantKind) and made.variant == given.name:
+                raise AlankarError(f"A {expr.type_name} can't hold a {given.name}, because a {expr.type_name} is a "
+                                   f"{given.name} itself.", at=expr.line, why="It would never end.",
+                                   fix="Use a different kind of record inside.", span=expr.span)
+            if widens(given, kind) and (expr.type_name, field) not in self.decimal_fields and not isinstance(
+                    given, VariantKind):  # whole numbers in one person, a decimal in another: decimals for all
+                # (learned once: learning it again read the program again forever)
                 self._learn(self.decimal_fields, (expr.type_name, field))
             if made.variant is not None and (expr.type_name, field) not in self.option_fields:
                 self.option_fields[(expr.type_name, field)] = given  # the first circle says what a radius is
@@ -2517,6 +2531,24 @@ def _changed_in(sentences) -> set[str]:
         for steps in inner:
             found |= _changed_in([s for s in steps if not isinstance(s, Teach)])
     return found
+
+
+def _whole_written_out(value: Expr) -> int | None:
+    """The whole number a sum written only with whole numbers comes to (9223372036854775807 plus 1), or None."""
+    match value:
+        case NumberLiteral(value=int() as number):
+            return number
+        case Negate(operand=operand):
+            inner = _whole_written_out(operand)
+            return None if inner is None else -inner
+        case BinaryOp(op="plus" | "minus" | "times" as op, left=left, right=right):
+            a, b = _whole_written_out(left), _whole_written_out(right)
+            if a is None or b is None or max(abs(a), abs(b)).bit_length() > 4096:
+                return None
+            return a + b if op == "plus" else a - b if op == "minus" else a * b
+        case BinaryOp(op="power", worked_out=int() as answer):
+            return answer
+    return None
 
 
 def _written_negative(value: Expr) -> bool:

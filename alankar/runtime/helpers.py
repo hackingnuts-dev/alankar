@@ -874,6 +874,12 @@ def _whole_places(rt: Runtime, fn: ir.Function) -> None:
     b.ret(text)
 
 
+def _finite(rt: Runtime, b: ir.IRBuilder, number: ir.Value) -> ir.Value:
+    """Is it an ordinary number: not 'nan' (not a number), not infinity?"""
+    size = b.call(rt.outside_function("fabs", F64, [F64]), [number])
+    return b.fcmp_ordered("<", size, ir.Constant(F64, float("inf")))
+
+
 @_helper("alk_number_in", F64, PTR)
 def _number_in(rt: Runtime, fn: ir.Function) -> None:
     """The number a text holds (spaces around it are fine). If it holds anything else, fail."""
@@ -893,8 +899,8 @@ def _number_in(rt: Runtime, fn: ir.Function) -> None:
     b.position_at_end(check_space)
     here.add_incoming(b.gep(here, [ir.Constant(I64, 1)], source_etype=I8), check_space)
     b.branch(skip)
-    b.position_at_end(after)
-    b.cbranch(b.icmp_unsigned("==", char, ir.Constant(I8, 0)), good, bad)
+    b.position_at_end(after)  # (and 'nan' or 'inf' aren't numbers a person means, nor one too big to hold)
+    b.cbranch(b.and_(b.icmp_unsigned("==", char, ir.Constant(I8, 0)), _finite(rt, b, number)), good, bad)
     b.position_at_end(good)
     b.ret(number)
     b.position_at_end(bad)
@@ -1348,8 +1354,8 @@ def _read_number(rt: Runtime, fn: ir.Function) -> None:
     here.add_incoming(b.gep(here, [ir.Constant(I64, 1)], source_etype=I8), check_space)
     b.branch(skip)
 
-    b.position_at_end(after)  # anything left over means it wasn't only a number
-    b.cbranch(b.icmp_unsigned("==", char, ir.Constant(I8, 0)), good, bad)
+    b.position_at_end(after)  # anything left over means it wasn't only a number (nan and inf aren't numbers)
+    b.cbranch(b.and_(b.icmp_unsigned("==", char, ir.Constant(I8, 0)), _finite(rt, b, number)), good, bad)
 
     b.position_at_end(good)
     b.ret(number)

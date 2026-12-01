@@ -79,7 +79,9 @@ def number_as_text(kind: Kind, value: int | float | bool) -> str:
     """A value written the way 'show' writes it (the runtime uses the same %.15g for decimals)."""
     if kind is Kind.YES_NO:
         return "yes" if value else "no"
-    return str(value) if kind is Kind.WHOLE else f"{value:.15g}"
+    if kind in (Kind.WHOLE, Kind.HUGE):  # (a huge number is written with every digit)
+        return str(value)
+    return f"{value + 0.0:.15g}"  # (minus zero is written 0)
 
 
 PIPE = "pipe.0"  # inside a generator: the hidden name of the pipe its answers go through
@@ -302,6 +304,12 @@ class _Translator:
                 self.out.append(ins.StoreName(name, NamedValue(counter, Kind.WHOLE)))
                 self.loop_steps(body, next_round, end_label)
                 self.out.append(ins.Label(next_round))
+                # The last number done: stop before counting past it (counting to the largest whole number,
+                # 9223372036854775807, one more would wrap round to the smallest and never end).
+                at_last, go_on = self.temporary(Kind.YES_NO), self.label()
+                self.out.append(ins.Compare(at_last, "is", NamedValue(counter, Kind.WHOLE), NamedValue(last, Kind.WHOLE)))
+                self.out.append(ins.Branch(at_last, end_label, go_on))
+                self.out.append(ins.Label(go_on))
                 step = self.calculate("minus" if down else "plus", NamedValue(counter, Kind.WHOLE),
                                       Constant(Kind.WHOLE, 1), Kind.WHOLE)
                 self.out.append(ins.StoreName(counter, step))
@@ -667,7 +675,7 @@ class _Translator:
                 return self.as_kind(self.value(operand), Kind.HUGE)
             case WholePart(operand=BinaryOp(op="divide", left=left, right=right)) if kind is Kind.HUGE:
                 return self.huge_division("huge_whole_divide", kind, left, right, expr)
-            case BinaryOp(op="power", worked_out=int() as answer):
+            case BinaryOp(worked_out=int() as answer):
                 return Constant(Kind.HUGE, answer)
             case BinaryOp(op="remainder", left=left, right=right) if Kind.HUGE in (left.kind, right.kind) and \
                     kind is Kind.WHOLE:
@@ -734,6 +742,9 @@ class _Translator:
             case Negate(operand=operand) if kind is Kind.COMPLEX:
                 return self.text_tool("complex_minus", kind, Constant(Kind.COMPLEX, complex(0, 0)),
                                       self.as_kind(self.value(operand), kind))
+            case Negate(operand=operand) if self.strict and kind is Kind.WHOLE:  # minus the smallest: too big
+                return self.calculate("minus", Constant(Kind.WHOLE, 0), self.value(operand), kind,
+                                      *self.strict_overflow(expr.line))
             case Negate(operand=operand):
                 target = self.temporary(kind)
                 self.out.append(ins.Negate(target, self.as_kind(self.value(operand), kind)))
@@ -801,7 +812,8 @@ class _Translator:
                 line = division.line
                 stop = (f"{line.where}: '{line.text}'. I can't divide by zero: "
                         f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing.")
-                return self.calculate("whole_divide", self.value(left), self.value(right), Kind.WHOLE, stop)
+                too_big = self.strict_overflow(line)[1] if self.strict else ""
+                return self.calculate("whole_divide", self.value(left), self.value(right), Kind.WHOLE, stop, too_big)
             case WholePart(operand=operand) if operand.kind in (Kind.WHOLE, Kind.HUGE):
                 return self.value(operand)  # already whole
             case WholePart(operand=operand):
@@ -988,6 +1000,9 @@ class _Translator:
                 number = self.value(operand)
                 if name == "abs" and kind is Kind.HUGE:
                     return self.text_tool("huge_abs", kind, number)
+                if name == "abs" and kind is Kind.WHOLE and self.strict:  # 0 minus it overflows just when its
+                    self.calculate("minus", Constant(Kind.WHOLE, 0), number, kind,  # absolute value would
+                                   *self.strict_overflow(expr.line))
                 if name == "abs":
                     target = self.temporary(kind)
                     self.out.append(ins.MathsFunction(target, "abs", number))
@@ -1270,11 +1285,7 @@ class _Translator:
                                f"whole number, which can go up to 9223372036854775807. Write the first number as a "
                                f"decimal, for example 2.0, for an approximate answer.")
                 if self.strict and op in ("plus", "minus", "times") and kind is Kind.WHOLE:
-                    line = expr.line  # strict mode: past the largest (or smallest) whole number, stop
-                    stop = (f"{line.where}: '{line.text}'. The answer is too small for a whole number. Whole numbers "
-                            f"can go down to -9223372036854775808.")
-                    too_big = (f"{line.where}: '{line.text}'. The answer is too big for a whole number. Whole numbers "
-                               f"can go up to 9223372036854775807.")
+                    stop, too_big = self.strict_overflow(expr.line)  # past the largest (or smallest): stop
                 if op.startswith("shift_"):
                     stop = (f"{expr.line.where}: '{expr.line.text}'. Bits can only be shifted by 0 to 63 places, not "
                             f"%g.")
@@ -1395,6 +1406,13 @@ class _Translator:
         self.out.append(ins.Jump(top))
         self.out.append(ins.Label(end))
 
+    def strict_overflow(self, line) -> tuple[str, str]:
+        """Strict mode's messages for an answer past the smallest, and past the largest, whole number."""
+        return (f"{line.where}: '{line.text}'. The answer is too small for a whole number. Whole numbers can go "
+                f"down to -9223372036854775808.",
+                f"{line.where}: '{line.text}'. The answer is too big for a whole number. Whole numbers can go up "
+                f"to 9223372036854775807.")
+
     def huge_in_list(self, item: Operand, items: Operand) -> Operand:
         """Is this huge number in a list of them? Compared by value (each is kept in memory of its own)."""
         each, position, found = self.hidden_name("list"), self.hidden_name("position"), self.hidden_name("found")
@@ -1445,7 +1463,9 @@ class _Translator:
         if total_kind is Kind.HUGE:  # (huge numbers are added up by the runtime, not one machine step)
             added = self.text_tool("huge_plus", Kind.HUGE, NamedValue(total, total_kind), item)
         else:
-            added = self.calculate("plus", NamedValue(total, total_kind), self.as_kind(item, total_kind), total_kind)
+            strict = self.strict_overflow(self.line) if self.strict and total_kind is Kind.WHOLE and self.line else ("", "")
+            added = self.calculate("plus", NamedValue(total, total_kind), self.as_kind(item, total_kind), total_kind,
+                                   *strict)
         self.out.append(ins.StoreName(total, added))
         self.out.append(ins.StoreName(position, self.calculate("plus", NamedValue(position, Kind.WHOLE),
                                                                Constant(Kind.WHOLE, 1), Kind.WHOLE)))
@@ -1662,7 +1682,7 @@ class _Translator:
         it would give a meaningless number)."""
         target = self.temporary(Kind.WHOLE)
         said = line.text.replace("%", "%%")
-        self.out.append(ins.WholeOf(target, number, f"{line.where}: '{said}'. %g is too big to be a whole number "
+        self.out.append(ins.WholeOf(target, number, f"{line.where}: '{said}'. %g doesn't fit in a whole number "
                                                     f"(they go from -9223372036854775808 to 9223372036854775807)."))
         return target
 

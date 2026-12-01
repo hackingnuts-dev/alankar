@@ -131,6 +131,20 @@ class _FunctionBuilder:
         if step.stop_message and not (isinstance(step.right, Constant) and step.right.value != 0):
             self.stop_if_zero(right, step.target.kind, step.stop_message)
         table = _DECIMAL_MATHS if step.target.kind is Kind.DECIMAL else _WHOLE_MATHS
+        if step.op in ("remainder", "whole_divide") and step.target.kind is not Kind.DECIMAL and not (
+                isinstance(step.right, Constant) and step.right.value != -1):
+            # The smallest whole number divided by minus 1 is one past the largest, which the processor can't
+            # give (it crashes, and LLVM leaves the answer undefined): divide by 1 then, and turn the answer
+            # round. The remainder is 0; the whole part wraps round, or stops in strict mode.
+            minus_one = self.b.icmp_signed("==", right, ir.Constant(I64, -1))
+            divided = getattr(self.b, table[step.op])(left, self.b.select(minus_one, ir.Constant(I64, 1), right))
+            if step.op == "remainder":
+                return self.b.select(minus_one, ir.Constant(I64, 0), divided)
+            if step.too_big_message:
+                smallest = self.b.icmp_signed("==", left, ir.Constant(I64, -9223372036854775808))
+                with self.b.if_then(self.b.and_(minus_one, smallest), likely=False):
+                    self.b.call(self.rt.helper("alk_stop"), [self.rt.text(step.too_big_message)])
+            return self.b.select(minus_one, self.b.neg(left), divided)
         answer = getattr(self.b, table[step.op])(left, right)
         if step.target.kind is Kind.DECIMAL and step.op in ("plus", "minus", "times") and not self.rt.strict:
             # a times b plus c may become one fused multiply-add (rounded once, so a little more exact), as C

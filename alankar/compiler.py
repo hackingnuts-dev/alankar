@@ -36,6 +36,8 @@ def _guarded(work):
             return work(*args, **kwargs)
         except RecursionError:
             raise too_deep() from None
+        except OverflowError as mistake:  # a number written out that exact decimals can't hold
+            raise AlankarError(str(mistake), fix="Use fewer digits, or leave out 'use exact decimals'.") from None
     run.__doc__, run.__name__ = work.__doc__, work.__name__
     return run
 
