@@ -49,9 +49,10 @@ listed (for example a kind of sentence other languages have) does not exist in A
 Rules:
 - One sentence per line. A sentence that ends with a colon (if, otherwise, the loops, teaching a sentence)
   owns the steps below it, moved in by four spaces. Nothing else is moved in.
-- A taught sentence ("to double a number:") only sees the value it is given and its own names; it hands
-  back an answer with "give back". Teach sentences at the top level, and never start one with a word
-  Alankar already uses (show, say, add, set, ...).
+- A taught sentence ("to double a number:") only sees the value it is given, its named values and its own
+  names; it hands back an answer with "give back". Teach sentences at the top level, and never start one with
+  a word Alankar already uses (show, say, add, set, repeat, use, keep, ...). One taught sentence works for any
+  kind of value its steps can handle (a list of numbers or a list of text).
 - Text values go in double quotes: "like this". Numbers are written plainly: 5, 3.75.
 - Maths is written in words, never with symbols: use plus, minus, times, divided by (not + - * /).
 - A name is one word (letters, digits, underscores; starts with a letter). Give a name a value before using it.
@@ -98,6 +99,21 @@ Choosing sentences:
   Saving data for other programs: 'x as JSON'.
 - When the program teaches a sentence, add a 'test that ...' line or two for it
   (for example 'test that double 21 is 42'); they run with 'alankar test' and are skipped otherwise.
+- A sentence with optional settings: named values with the value used when left out,
+  'to greet a person with greeting "Hello":', used as 'greet name' or 'greet name with greeting "Hi"'.
+- The same steps for every item: 'apply double to each number in numbers'. A sentence can be given to
+  another one as a value: 'run twice 3 with action double'. A sentence taught at the left edge of another's
+  steps can use that sentence's names (a closure).
+- Something that is one of several kinds, each with its own details: a variant,
+  'a shape is a circle with radius, or a square with side', then 'depending on shape:' with
+  'when it is a circle:' (its fields can be used inside that case). Different steps for each kind:
+  'to speak a dog:' and 'to speak a cat:' (the right one is chosen for each pet).
+- A detail that may be missing: give the field 'nothing' ('home nothing'), and read it with a fallback:
+  'student's home's city, or "unknown" if nothing'.
+- Taking a list apart: 'first and rest are the parts of numbers'. Waiting lines and stacks:
+  'take the first item from queue', 'take the last item from stack', 'take the smallest item from jobs'.
+- A list that must not change after it is set up: 'freeze scores'. A loop that ends only with 'stop':
+  'repeat forever:'. Never write steps after 'give back', 'stop' or 'skip' in the same group: they can't run.
 
 The sentences:
 
@@ -142,7 +158,7 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
         {"role": "user", "content": f"Write an Alankar program that does this:\n{description}"},
     ]
     program, problems = "", []
-    labels_asked = False
+    labels_asked = warnings_sent = False
     for attempt in range(1, attempts + 1):
         say("Asking the AI to write the program..." if attempt == 1 else
             f"Asking the AI to fix {len(problems)} mistake{'s' if len(problems) != 1 else ''} (try {attempt} of {attempts})...")
@@ -153,7 +169,11 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
         if not program.strip():
             problems = ["The reply had no program in it."]
         else:
-            problems = [str(p) for p in analyse(program).problems]
+            analysis = analyse(program)
+            problems = [str(p) for p in analysis.problems]
+            if not problems and attempt < attempts and not warnings_sent:
+                problems = [f"Warning: {w}" for w in analysis.warnings]  # likely mistakes, sent back once
+                warnings_sent = bool(problems)
         if not problems:
             unlabelled = [] if labels_asked or attempt == attempts else unlabelled_shows(program)
             if not unlabelled:

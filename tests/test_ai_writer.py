@@ -147,6 +147,26 @@ def test_unlabelled_shows_are_found_inside_steps_too():
     assert unlabelled_shows(program) == ["show x", "show x is 3"]
 
 
+def test_the_ai_is_taught_the_newest_sentences():
+    prompt = system_prompt()
+    for sentence in ("use the sentences from {file}", "keep {words} private to this file", "freeze {name}",
+                     "{names} are the parts of {value}", "repeat forever:", "a {name} is {value}",
+                     "to {words} a {name} with {value}:"):
+        assert sentence in prompt
+    for value in ("take the first item from queue", "x, or y if nothing", "apply sentence to each x in items",
+                  "the kind of x", "'to greet a person with greeting \"Hello\":'", "'to speak a dog:'",
+                  "'a shape is a circle with radius, or a square with side'"):
+        assert value in prompt
+
+
+def test_warnings_are_sent_back_once():
+    ai = ScriptedAI("```\ndo this 2 times:\n    stop\n    show \"never\"\n```",
+                    "```\ndo this 2 times:\n    show \"once\"\n    stop\n```")
+    result = write_program("show once", ask=ai)
+    assert result.clean and result.attempts == 2
+    assert "Warning: Line 3: 'show \"never\"'. This step can never run" in ai.asked[1][-1]["content"]
+
+
 def test_the_ai_is_taught_this_batchs_sentences():
     prompt = system_prompt()
     for sentence in ("for each {name} from {value} to {value}:", "{name} is always {value}", "test that {value}",
