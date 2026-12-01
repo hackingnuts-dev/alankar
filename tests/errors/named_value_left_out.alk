@@ -1,0 +1,4 @@
+to echo a word with times:
+    show word
+
+echo "ab"

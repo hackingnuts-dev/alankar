@@ -1,0 +1,4 @@
+to greet a person with greeting "Hello":
+    show greeting joined with person
+
+greet "Asha" with greeting "Hi" and colour "red"

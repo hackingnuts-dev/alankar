@@ -1,0 +1,26 @@
+to greet a person with greeting "Hello":
+    show greeting joined with ", " joined with person
+
+to describe a price with currency "Rs" and places 2:
+    give back currency joined with " " joined with price with places decimal places
+
+to echo a word with times:
+    said is ""
+    do this times times:
+        said is said joined with word
+    give back said
+
+to welcome with name "world":
+    show "Welcome, " joined with name
+
+greet "Ravi"
+greet "Asha" with greeting "Hi"
+show describe 12.75
+show describe 12.75 with places 0
+show describe 7 with currency "$" and places 1
+show echo "ab" with times 3
+welcome
+welcome with name "Asha"
+names is a list of "Mia", "Dev"
+for each name in names:
+    greet name with greeting "Hey"

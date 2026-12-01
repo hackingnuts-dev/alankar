@@ -778,6 +778,13 @@ def read_call(tokens: list[Token], line: SourceLine, words: tuple[str, ...]) -> 
     parser.i = len(words)
     try:
         call = parser.call(0, name, takes_input, options, whole=True)
+        if parser.i != len(tokens) and (parser.at("with") or parser.at("and")) and parser.word(1) is not None:
+            unknown = tokens[parser.i + 1]
+            raise AlankarError(
+                f"'{name}' has no named value '{unknown.value}'.", at=line,
+                why=f"Its named values are: {', '.join(options)}." if options else "It has no named values.",
+                fix="Use one of its named values." if options else
+                    f"Teach it one: 'to {name} ... with {unknown.value} ...:'.", span=unknown.span)
         if parser.i != len(tokens):
             raise _Stuck(parser.i)
         return call
