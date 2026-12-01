@@ -287,6 +287,14 @@ def _package(line: SourceLine, captured, found: list[AlankarError], path: Path |
             at=line, why="The lock file records the exact version this program was built with.",
             fix="Put that version back, or choose again with 'alankar update' and the program's name."))
         return None
+    elif chosen.startswith("other "):
+        found.append(AlankarError(
+            f"This folder's {lock} uses the {name} package {chosen.split()[1]}, which isn't {asked}.", at=line,
+            why=f"A folder is one project: every program in it shares {lock}, so they all use the same version of "
+                f"each package (another program here locked {chosen.split()[1]}).",
+            fix=f"Ask for a version {chosen.split()[1]} fits, put this program in a folder of its own, or choose "
+                f"again for the whole folder with 'alankar update' and this program's name."))
+        return None
     elif chosen.startswith("changed "):
         found.append(AlankarError(
             f"The {name} package {chosen.split()[1]} has changed since {lock} was written.", at=line,

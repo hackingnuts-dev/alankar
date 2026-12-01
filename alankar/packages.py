@@ -12,11 +12,17 @@ A package is a folder of Alankar files, kept in a packages folder, one folder fo
                 2.0.0/shapes.alk
 
 The packages folder is looked for next to the program, then in each folder above it, so programs in one
-project share it. 'version 1' means the newest 1.x.y there is, 'version 1.2' the newest 1.2.x, and
+project share it.
+
+A folder is a project: every program in it shares one alankar.lock, so they all use the same version of each
+package. A program that asks for a version the lock file's version doesn't fit (version 1.9, when another
+program locked 1.10.0) is refused, rather than quietly changing what the other programs are built with; put
+it in a folder of its own, ask for a version that fits, or choose again for the whole folder with
+'alankar update'. 'version 1' means the newest 1.x.y there is, 'version 1.2' the newest 1.2.x, and
 'version 1.2.3' exactly that one; with no version, the newest of all.
 
 The lock file: the first time a program is built (or run, or tested), the version chosen for each package,
-and a fingerprint of its files, are written to alankar.lock next to it. From then on that version is used,
+and a fingerprint of its files, are written to alankar.lock in its folder (the project's lock file). From then on that version is used,
 even when newer ones arrive, so the program is built the same way every time and on every computer; and if a
 locked package's files have changed, that is a mistake, not a surprise. 'alankar update game.alk' chooses the
 newest versions again and rewrites the lock file.
@@ -120,6 +126,8 @@ class Resolver:
                 return f"changed {locked.version}"
             self.chosen[name] = locked
             return locked.version, folder
+        if locked is not None and not self.updating:  # another program in this folder (project) locked another
+            return f"other {locked.version}"
         fitting = [(v, f) for v, f in there if matches(v, wanted)]
         if not fitting:
             return "no version " + ", ".join(v for v, _ in there)
