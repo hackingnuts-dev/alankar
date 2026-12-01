@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .backend import build_module, compile_to_object, link
+from .backend.llvm_backend import check_machine_code
 from .checker import Checker, NameInfo, check
 from .checker.reachable import unreachable_steps
 from .errors import AlankarError
@@ -77,7 +78,9 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     program = check_source(source, path)
     if program.packages is not None:
         program.packages.write_lock()  # the exact package versions it was built with
-    module = build_module(translate(program, testing, debugging, target))
+    instructions = translate(program, testing, debugging, target)
+    check_machine_code(instructions)  # (only programs with machine instructions have any to check)
+    module = build_module(instructions)
     object_code, optimised_ir = compile_to_object(module, optimise)
     exe = Path(exe).resolve()
     exe.parent.mkdir(parents=True, exist_ok=True)

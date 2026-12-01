@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -720,6 +720,8 @@ class Checker:
                 pass
             case PauseHere() | UseC():
                 pass
+            case MachineCode(instructions=instructions, line=line):
+                self._machine_code(sentence)
             case CCallSentence(call=call):
                 self._c_call(call)
             case ShowMe(value=value):
@@ -1076,6 +1078,30 @@ class Checker:
         finally:
             self.loops = saved
             self.side_by_side -= 1
+
+    def _machine_code(self, sentence: MachineCode) -> None:
+        """Instructions below 'run these machine instructions:', and the whole-number names they use."""
+        import re
+        if not sentence.instructions:
+            raise AlankarError("Nothing is moved in below this line.", at=sentence.line,
+                               why="The processor instructions to run are written below it, one per line, moved in.",
+                               fix="Add an instruction below it, for example '    nop'.")
+        for number, text in sentence.instructions:
+            for name in re.findall(r"\{([^{}]*)\}", text):
+                name = name.strip().lower()
+                info = self.names.get(name)
+                where = (number, sentence.line.indent + 4, text)
+                if info is None or name not in self.given:
+                    raise AlankarError(
+                        f"'{name}' needs a value before the machine instructions on line {number} can use it.",
+                        at=sentence.line, why=f"Line {number}: '{text}'.",
+                        fix=f"Give it a value first, for example '{name} is 0'.")
+                if info.kind is not Kind.WHOLE:
+                    raise AlankarError(
+                        f"'{name}' is {a(info.kind)}, but machine instructions can only use whole numbers.",
+                        at=sentence.line, why=f"Line {number}: '{text}'. A whole number fits in one 64-bit register.",
+                        fix="Use a whole-number name.")
+                self.something.add(name)
 
     def _c_call(self, call: CCall):
         """Check the values given to a C function; the kind of its answer (None: nothing)."""

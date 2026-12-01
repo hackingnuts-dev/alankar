@@ -811,6 +811,15 @@ class UseC:
 
 
 @dataclass
+class MachineCode:
+    """'run these machine instructions:' with x86-64 instructions (in Intel syntax) below it, kept as written:
+    each is (its line number, its text). Names in braces ({total}) are whole-number names they use."""
+    line: SourceLine
+    instructions: list
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class CCallSentence:
     """A C function used on its own line, its answer (if any) not needed: 'srand of 42'."""
     line: SourceLine
@@ -938,7 +947,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode)
 
 
 @dataclass

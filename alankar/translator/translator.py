@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -88,6 +88,25 @@ def result_kind_of_each(instance):
 
 
 _NOT_STEPS = (Teach, Choices, Variant, Use, KeepPrivate, UseMode)  # lines that do nothing when the program runs
+
+def _register_names() -> dict[str, str]:
+    """Every x86-64 general and vector register name -> the register it is part of (eax -> rax)."""
+    found = {}
+    for letter in "abcd":
+        for name in (f"r{letter}x", f"e{letter}x", f"{letter}x", f"{letter}l", f"{letter}h"):
+            found[name] = f"r{letter}x"
+    for base in ("si", "di", "bp", "sp"):
+        for name in (f"r{base}", f"e{base}", base, base + "l"):
+            found[name] = f"r{base}"
+    for n in range(8, 16):
+        for name in (f"r{n}", f"r{n}d", f"r{n}w", f"r{n}b"):
+            found[name] = f"r{n}"
+    for n in range(16):
+        found[f"xmm{n}"] = found[f"ymm{n}"] = f"xmm{n}"
+    return found
+
+
+_REGISTERS = _register_names()
 
 PRETENDABLE = {"read_file", "write_file", "path_exists", "delete_file", "get_page", "ask_ai"}
 
@@ -442,6 +461,8 @@ class _Translator:
                 pass  # (see steps: only a program built for debugging pauses; C functions are linked in)
             case CCallSentence(call=call):
                 self.c_call(call, None)
+            case MachineCode(instructions=instructions, line=line):
+                self.machine_code(instructions, line)
             case ShowMe(value=value, line=line):
                 said = line.text_at(value.span) if value.span else "it"
                 shown = self.as_text(self.text_or_value(value))
@@ -1338,6 +1359,30 @@ class _Translator:
         self.out.append(ins.Label(fine))
         return self.calculate("divide", self.as_kind(NamedValue(total, total_kind), kind),
                               self.as_kind(NamedValue(counted, Kind.WHOLE), kind), kind)
+
+    def machine_code(self, instructions, line) -> None:
+        import re
+        from ..errors import AlankarError
+        if self.target != "windows":
+            raise AlankarError(
+                f"These machine instructions are for x86-64 computers, so they can't be built for {self.target}.",
+                at=line, why="Each kind of processor has its own instructions.",
+                fix="Put them inside 'if building for windows:', so they are left out of other builds.")
+        names: list[str] = []
+
+        def operand(match) -> str:
+            name = match.group(1).strip().lower()
+            if name not in names:
+                names.append(name)
+            return "${" + str(names.index(name)) + "}"
+
+        texts = [re.sub(r"\{([^{}]*)\}", operand, text.replace("$", "$$")) for _, text in instructions]
+        # labels ('again:') are made unique, in case LLVM copies the instructions to more than one place
+        for label in {m.group(1) for t in texts if (m := re.match(r"([A-Za-z_.][\w.]*):", t))}:
+            texts = [re.sub(rf"(?<![\w.$]){re.escape(label)}(?![\w.])", label + "_${:uid}", t) for t in texts]
+        words = {w.lower() for _, text in instructions for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", text)}
+        clobbers = sorted({_REGISTERS[w] for w in words if w in _REGISTERS})
+        self.out.append(ins.MachineCode("\n".join(texts), tuple(names), tuple(clobbers), tuple(instructions), line))
 
     def c_call(self, call: CCall, kind) -> Temporary | None:
         given = tuple(self.as_kind(self.value(a), wanted)

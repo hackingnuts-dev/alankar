@@ -13,6 +13,7 @@ moved in further; they become its `body`:
 
 from __future__ import annotations
 
+import contextvars
 import difflib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -21,7 +22,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -77,8 +78,36 @@ class _Module:
     c_files: list = field(default_factory=list)   # .obj and .lib files its C functions are in
 
 
+MACHINE_HEADER = "run these machine instructions:"
+
+
+def _machine_code(source: str) -> tuple[str, dict]:
+    """Take the lines below 'run these machine instructions:' out of the program (they are processor
+    instructions, not Alankar): the program without them, and header line number -> [(number, text)]."""
+    raws = source.splitlines()
+    blocks: dict = {}
+    i = 0
+    while i < len(raws):
+        if " ".join(raws[i].split()).lower() == MACHINE_HEADER:
+            indent = len(raws[i]) - len(raws[i].lstrip())
+            header, taken = i + 1, []
+            i += 1
+            while i < len(raws) and (not raws[i].strip() or len(raws[i]) - len(raws[i].lstrip()) > indent):
+                if raws[i].strip():
+                    taken.append((i + 1, raws[i].strip()))
+                raws[i] = ""
+                i += 1
+            while taken and not taken[-1][1]:
+                taken.pop()
+            blocks[header] = taken
+            continue
+        i += 1
+    return "\n".join(raws), blocks
+
+
 def _read(source: str, patterns, found: list[AlankarError], collect: bool, path: Path | None,
           using: tuple[Path, ...], file: str = "") -> _Module:
+    source, machine_code = _machine_code(source)
     lines = read_lines(source, found if collect else None)
     for line in lines:
         line.file = file
@@ -124,6 +153,7 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
     choosing = CHOICES.set(choices)
     varying = VARIANTS.set(variants)
     c_using = CFUNCTIONS.set({name: f for name, (f, _) in c_functions.items()})
+    machine_using = MACHINE_CODE.set(machine_code)
     try:
         for line in lines:
             try:
@@ -141,6 +171,7 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
         CHOICES.reset(choosing)
         VARIANTS.reset(varying)
         CFUNCTIONS.reset(c_using)
+        MACHINE_CODE.reset(machine_using)
     sentences, _ = _group(items, 0, 0, found)
     module = _Module(sentences, taught, choices, variants)
     module.c_files = sorted({str(where) for _, where in c_functions.values() if where is not None})
@@ -201,6 +232,9 @@ def _c_functions(lines, patterns, found: list[AlankarError], path: Path | None) 
             function = CFunction(function.name, function.params, function.returns, written)
         known[name.lower()] = (function, where)
     return known
+
+
+MACHINE_CODE: contextvars.ContextVar[dict] = contextvars.ContextVar("machine_code", default={})
 
 
 def _is_c_function(line: SourceLine) -> bool:
@@ -508,7 +542,9 @@ def _group(items, start: int, indent: int, problems: list[AlankarError],
             _, i = _group(items, i + 1, line.indent + 1, [])  # skip anything moved in under it too
             continue
         i += 1
-        if opens_block(line):
+        if isinstance(sentence, MachineCode):
+            pass  # its instructions were taken out before the program was read
+        elif opens_block(line):
             if i < len(items) and items[i][0].indent > indent:
                 body, i = _group(items, i, items[i][0].indent, problems, isinstance(sentence, Depending))
             else:
@@ -879,6 +915,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         options=[(name.value, read_value(value, line) if value else None, name.span)
                  for name, value in _option_parts(captured.get("value", []), line)]),
     "together": lambda line, captured, patterns: Together(line),
+    "machine": lambda line, captured, patterns: MachineCode(line, MACHINE_CODE.get().get(line.number, [])),
     "pretend": _build_pretend,
     "pause": lambda line, captured, patterns: PauseHere(line),
     "inspect": lambda line, captured, patterns: ShowMe(line, read_value(captured["value"], line)),

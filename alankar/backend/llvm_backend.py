@@ -471,6 +471,17 @@ class _FunctionBuilder:
                     inside.call("alk_thread_done")
                     inside.b.ret(ir.Constant(I32, 0))
                 self.temporaries[target.number] = self.call("alk_thread_start", work, context, ir.Constant(I64, 1))
+            case ins.MachineCode(text=text, names=names, clobbers=clobbers):
+                count = len(names)
+                returns = VOID if count == 0 else I64 if count == 1 else ir.LiteralStructType([I64] * count)
+                constraint = ",".join([*["=r"] * count, *map(str, range(count)),
+                                       *(f"~{{{r}}}" for r in clobbers if r not in ("rsp", "rbp")),
+                                       "~{dirflag}", "~{fpsr}", "~{flags}", "~{memory}"])
+                code = _IntelAsm(ir.FunctionType(returns, [I64] * count), _ir_text(text), constraint, True)
+                result = self.b.call(code, [self.value(NamedValue(n, Kind.WHOLE)) for n in names])
+                for i, name in enumerate(names):
+                    value = result if count == 1 else self.b.extract_value(result, i)
+                    self.b.store(value, self.slot(name, Kind.WHOLE))
             case ins.CallC(target=target, function=function, arguments=arguments):
                 c_types = {"int": I32, "bool": I32, "long long": I64, "double": F64, "text": PTR, "void": VOID}
                 outside = self.rt.outside_function(function.name, c_types[function.returns],
@@ -636,6 +647,67 @@ class _FunctionBuilder:
 # --- Code made for each kind of container ------------------------------------------
 # Writing a value as text, and copying it, depend on its whole kind (a list of records holding
 # lists, ...), so a small function is made for each kind a program uses, once.
+
+def check_machine_code(program: InstructionList) -> None:
+    """Assemble each 'run these machine instructions:' block by itself first, in another process: LLVM ends the
+    process it runs in when an instruction is wrong, so a mistake there must not reach this one."""
+    import subprocess
+    import sys
+    from ..errors import AlankarError
+
+    def blocks(steps):
+        for step in steps:
+            if isinstance(step, ins.MachineCode):
+                yield step
+            elif isinstance(step, ins.StartWork):
+                yield from blocks(step.steps)
+
+    for block in blocks(program.instructions + [i for f in program.functions for i in f.instructions]):
+        module = ir.Module()
+        module.triple = llvm.get_process_triple()
+        count = len(block.names)
+        returns = VOID if count == 0 else I64 if count == 1 else ir.LiteralStructType([I64] * count)
+        fn = ir.Function(module, ir.FunctionType(returns, [I64] * count), "check")
+        b = ir.IRBuilder(fn.append_basic_block())
+        constraint = ",".join([*["=r"] * count, *map(str, range(count)),
+                               *(f"~{{{r}}}" for r in block.clobbers if r not in ("rsp", "rbp"))])
+        result = b.call(_IntelAsm(ir.FunctionType(returns, [I64] * count), _ir_text(block.text), constraint, True),
+                        list(fn.args))
+        b.ret_void() if count == 0 else b.ret(result)
+        script = ("import sys\nfrom llvmlite import binding as llvm\nllvm.initialize_native_target()\n"
+                  "llvm.initialize_native_asmprinter()\nllvm.initialize_native_asmparser()\n"
+                  "m = llvm.parse_assembly(sys.stdin.read())\n"
+                  "llvm.Target.from_triple(m.triple).create_target_machine(reloc='default', "
+                  "codemodel='default').emit_object(m)\n")
+        done = subprocess.run([sys.executable, "-c", script], input=str(module), capture_output=True, text=True)
+        if done.returncode == 0:
+            continue
+        said = (done.stderr + done.stdout).strip().splitlines()
+        first = next((s for s in said if "<inline asm>" in s), said[0] if said else "it can't be assembled")
+        why, number = first, None
+        if "<inline asm>:" in first:
+            place, _, why = first.partition("<inline asm>:")[2].partition(": ")
+            at = int(place.split(":")[0]) - 2  # (LLVM counts a line of its own before the first)
+            if 0 <= at < len(block.lines):
+                number, text = block.lines[at]
+        written = f"Line {number}: '{text}'. " if number else ""
+        raise AlankarError(f"{written}The processor can't run this: {why.strip()}.", at=block.header,
+                           why="Machine instructions are x86-64 assembly, written the way Intel writes it "
+                               "(mov rax, 5).",
+                           fix="Check the instruction's name and what it is given.")
+
+
+class _IntelAsm(ir.InlineAsm):
+    """Inline assembly written the way Intel writes it (mov rax, 5), as people usually read it."""
+
+    def descr(self, buf):
+        buf.append(f'asm sideeffect inteldialect "{self.asm}", "{self.constraint}"')
+
+
+def _ir_text(text: str) -> str:
+    """Text as it is written inside quotes in LLVM IR."""
+    return "".join(c if c.isprintable() and c not in '"\\' else f"\\{ord(c):02X}" for c in text)
+
 
 def _debug_shows(name: str, kind) -> bool:
     """Does the debugger show this name? (Not the program's own hidden ones, nor sentences.)"""
@@ -1266,6 +1338,7 @@ def compile_to_object(module: ir.Module, optimise: int = 2) -> tuple[bytes, str]
     """Hand the IR to LLVM. Returns (object file bytes, the optimised IR as text)."""
     llvm.initialize_native_target()
     llvm.initialize_native_asmprinter()
+    llvm.initialize_native_asmparser()  # for machine instructions written in the program
 
     compiled = llvm.parse_assembly(str(module))
     compiled.verify()

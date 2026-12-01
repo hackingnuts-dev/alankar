@@ -376,6 +376,17 @@ class Call:
 
 
 @dataclass(frozen=True)
+class MachineCode:
+    """x86-64 instructions (Intel syntax), with $0, $1, ... where each name's register goes; afterwards each
+    name holds what was left in its register. clobbers: the registers the instructions name."""
+    text: str
+    names: tuple[str, ...]
+    clobbers: tuple[str, ...]
+    lines: tuple = ()  # for messages: each instruction's (line number, text as written), and the header line
+    header: object = None
+
+
+@dataclass(frozen=True)
 class CallC:
     """target = a C function's answer (None: it gives nothing back, or the answer isn't needed)."""
     target: Temporary | None

@@ -302,6 +302,11 @@ folders:
     make the folder {file}
     delete the file {file}
 
+machine:
+    means: Runs processor instructions written directly, x86-64 assembly in Intel's way of writing it, one instruction per line below it, moved in. A whole-number name written in braces ({total}) is given to the instructions in a register, and whatever the instructions leave there is its new value. Every register the instructions mention is saved by the compiler, so they can be used freely. Only for programs built for windows (put them inside "if building for windows:" in a program also built for other computers).
+    example: run these machine instructions:
+    run these machine instructions:
+
 run:
     means: Runs another program: the command is written as it would be typed in a terminal. With "and call it", what that program shows is given to the name as text, instead of being shown. If it can't be started, or it finishes with a code other than 0, that is a failure (see "try to").
     example: run the program "cmd /c echo hi" and call it printed
