@@ -293,6 +293,17 @@ wait:
     wait {value} seconds
     wait {value} second
 
+together:
+    means: Does each step moved in below it at the same time as the others, each in a thread of its own, and carries on below when every one has finished. The steps can all use the same names, but a name one step changes can't be used by another (to pass values between them, send them through a channel), so they never get in each other's way.
+    example: do these at the same time:
+    do these at the same time:
+
+start:
+    means: Starts one sentence, and does the steps moved in below it while that sentence runs, so slow work (getting a web page, waiting, asking the AI) doesn't hold everything else up. When the steps are done, the program waits for the sentence to finish too, and then carries on. The sentence can be written with -ing: "start getting the page at ..., and meanwhile:". The steps can't use a name the sentence changes until after them.
+    example: start waiting 1 second, and meanwhile:
+    example: start getting the page at "https://example.com", and meanwhile:
+    start {sentence}, and meanwhile:
+
 freeze:
     means: From this line on, a name's value can't be changed: it isn't given a new value, and nothing is added to, taken from or changed inside its list, set, table or record. Write it at the left edge of the program (or of a taught sentence's steps), not inside an if or a loop. To change a frozen list, make a copy: "new_scores is scores".
     example: freeze scores

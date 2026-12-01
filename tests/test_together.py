@@ -46,3 +46,45 @@ def test_generators_work_with_text_and_inside_each_other(tmp_path):
               '        give each letter in capitals\n\n'
               'for each letter in shouted letters of "a b c":\n    show letter\n')
     assert run(source, tmp_path).stdout.decode().split() == ["A", "B", "C"]
+
+
+def test_steps_done_at_the_same_time_all_finish_before_the_program_carries_on(tmp_path):
+    source = ("to slow double a number:\n    wait 0.3 seconds\n    give back number times 2\n\n"
+              "total is 0\nmeasure how long this takes and call it seconds:\n"
+              "    do these at the same time:\n        a is slow double 1\n        b is slow double 2\n"
+              "        c is slow double 3\n        repeat 3 times:\n            add 1 to total\n"
+              "show a plus b plus c plus total\nshow seconds is less than 0.6\n")
+    assert run(source, tmp_path).stdout.decode().split() == ["15", "yes"]
+
+
+def test_each_step_at_the_same_time_has_its_own_failures(tmp_path):
+    source = ('do these at the same time:\n'
+              '    try to read the file missing.txt; if that fails:\n        show "no file"\n'
+              '    show "fine"\n'
+              'do these at the same time:\n    n is the number in "x"\n')
+    result = run(source, tmp_path)
+    assert sorted(result.stdout.decode().split()) == ["file", "fine", "no"]
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == "Line 6: 'n is the number in \"x\"'. \"x\" isn't a number."
+
+
+def test_steps_at_the_same_time_inside_a_taught_sentence(tmp_path):
+    source = ("limit is always 3\nto both halves of a number:\n    do these at the same time:\n"
+              "        first is number divided by 2\n        second is limit plus 1\n"
+              "    give back first plus second\n\nshow both halves of 4\n")
+    assert run(source, tmp_path).stdout.decode().strip() == "6"
+
+
+def test_start_and_meanwhile_waits_for_the_sentence_after_the_steps(tmp_path):
+    source = ('start waiting 0.3 seconds, and meanwhile:\n    show "working"\nshow "done"\n'
+              'to slow answer:\n    wait 0.2 seconds\n    give back 42\n\n'
+              'start setting answer to slow answer, and meanwhile:\n    show "asking"\nshow answer\n')
+    assert run(source, tmp_path).stdout.decode().split() == ["working", "done", "asking", "42"]
+
+
+def test_a_failure_while_meanwhile_steps_run_still_waits_and_stops(tmp_path):
+    source = ('start getting the page at "http://127.0.0.1:1/", and meanwhile:\n    show "asked"\n')
+    result = run(source, tmp_path)
+    assert result.stdout.decode().strip() == "asked"
+    assert result.returncode == 1
+    assert "there was no answer" in result.stderr.decode()

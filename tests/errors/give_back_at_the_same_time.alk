@@ -1,0 +1,6 @@
+to f a number:
+    do these at the same time:
+        give back 1
+        show 2
+
+show f 1

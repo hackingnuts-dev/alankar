@@ -814,6 +814,22 @@ class GiveBack:
 
 
 @dataclass
+class Together:
+    """'do these at the same time:': each step of its body runs in a thread of its own."""
+    line: SourceLine
+    body: list = field(default_factory=list)
+
+
+@dataclass
+class Meanwhile:
+    """'start getting the page at x, and meanwhile:': the sentence runs in a thread of its own while the
+    body runs here; then the program waits for it."""
+    line: SourceLine
+    started: "Sentence"
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class GiveEach:
     """'give each count': inside a taught sentence, hands back one value of many, when it is asked for
     (the sentence is then used like a list: 'for each number in count up to 3:')."""
@@ -829,7 +845,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile)
 
 
 @dataclass

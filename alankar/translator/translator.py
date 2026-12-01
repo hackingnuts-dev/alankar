@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -88,6 +88,7 @@ class _Translator:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
         self.generator = False          # translating a sentence that uses 'give each'
         self.item_kind = None           # and the kind of each answer it gives
+        self.in_thread = False          # translating steps that run in a thread of their own
         self.constants: dict = {}       # fixed values written out ('days is always 7')
         self.strict = False             # 'use strict mode': whole-number maths that overflows stops
         self.exact = False              # 'use exact decimals': decimals written out keep every digit
@@ -356,6 +357,23 @@ class _Translator:
                 self.out.append(ins.Label(end))
             case GiveBack(value=value):
                 self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
+            case Together(body=body):
+                started = [self.start_work([step]) for step in body]
+                for thread in started:
+                    self.out.append(ins.FinishWork(NamedValue(thread, Kind.TEXT)))
+            case Meanwhile(started=started, body=body):
+                thread = self.start_work([started])
+                failed, done = self.label(), self.label()
+                self.handlers.append(failed)  # if the steps fail, wait for the sentence before going on
+                self.steps(body)
+                self.handlers.pop()
+                self.out.append(ins.FinishWork(NamedValue(thread, Kind.TEXT)))
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(failed))
+                self.out.append(ins.FinishWork(NamedValue(thread, Kind.TEXT)))
+                self.after_risky()  # still failed: go where a failure goes
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(done))
             case GiveEach(value=value):
                 kind = self.item_kind
                 self.out.append(ins.GiveEach(NamedValue(PIPE, Kind.TEXT), self.as_kind(self.owned(self.value(value)), kind)))
@@ -472,7 +490,7 @@ class _Translator:
         """After something that can fail: go where a failure should go, if one happened."""
         if self.handlers:
             self.out.append(ins.IfFailed(self.handlers[-1]))
-        elif self.in_sentence:
+        elif self.in_sentence and not self.in_thread:
             if self.leave_label is None:
                 self.leave_label = self.label()
             self.out.append(ins.IfFailed(self.leave_label))
@@ -1088,6 +1106,21 @@ class _Translator:
             self.out.append(ins.Label(other))
         self.out.append(ins.Label(done))
         return NamedValue(answer, result_kind) if result_kind is not None else None
+
+    def start_work(self, steps) -> str:
+        """Start these steps in a thread of their own; the answer is the hidden name holding the thread."""
+        saved = self.out, self.handlers, self.loops, self.in_thread
+        self.out, self.handlers, self.loops, self.in_thread = [], [], [], True
+        try:
+            self.steps(steps)
+            work = self.out
+        finally:
+            self.out, self.handlers, self.loops, self.in_thread = saved
+        handle = self.temporary(Kind.TEXT)
+        self.out.append(ins.StartWork(handle, tuple(work)))
+        thread = self.hidden_name("thread")
+        self.out.append(ins.StoreName(thread, handle))
+        return thread
 
     def makes_each(self, call: Call) -> bool:
         """Is this the use of a sentence that gives each of its answers in turn?"""

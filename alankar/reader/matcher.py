@@ -14,14 +14,14 @@ moved in further; they become its `body`:
 from __future__ import annotations
 
 import difflib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -461,6 +461,23 @@ def match_line(line: SourceLine, patterns: tuple[Pattern, ...]) -> Sentence:
     return _BUILDERS[pattern.sentence](line, captured, patterns)
 
 
+def _as_sentence(line: SourceLine, piece: list[Token], patterns) -> list[Token] | None:
+    """The piece if it is a sentence. Its first word may be written with -ing ('start getting the page at ...,
+    and meanwhile:'): then the piece with that word as it starts a sentence ('get')."""
+    if find_match(_part_of(line, piece), patterns) is not None:
+        return piece
+    first = piece[0]
+    if first.kind is not TokenKind.WORD or not first.value.endswith("ing") or len(first.value) < 6:
+        return None
+    stem = first.value[:-3]
+    for plain in (stem, stem + "e", stem[:-1] if stem[-1] == stem[-2] else None):
+        if plain:
+            changed = [replace(first, value=plain), *piece[1:]]
+            if find_match(_part_of(line, changed), patterns) is not None:
+                return changed
+    return None
+
+
 def _part_of(line: SourceLine, tokens: list[Token]) -> SourceLine:
     """A piece of a line, e.g. the 'show "big"' in 'if total is more than 100, show "big"'."""
     return SourceLine(line.number, line.indent, line.span(tokens), tokens, line.raw)
@@ -486,8 +503,10 @@ def _match(parts, tokens, p: int, t: int, captured: Captured, line, patterns) ->
         return None
     for end in range(t + 1, len(tokens) + 1):  # other slots need at least one token
         piece = tokens[t:end]
-        if part.name == "sentence" and find_match(_part_of(line, piece), patterns) is None:
-            continue  # a {sentence} must itself be a sentence
+        if part.name == "sentence":
+            piece = _as_sentence(line, piece, patterns)
+            if piece is None:
+                continue  # a {sentence} must itself be a sentence
         if part.name == "words" and any(t.kind is not TokenKind.WORD for t in piece):
             break  # {words} are plain words only
         if part.name == "target" and not _is_target(piece):
@@ -701,6 +720,9 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         captured["name"][0].span if "name" in captured else None,
         options=[(name.value, read_value(value, line) if value else None, name.span)
                  for name, value in _option_parts(captured.get("value", []), line)]),
+    "together": lambda line, captured, patterns: Together(line),
+    "start": lambda line, captured, patterns: Meanwhile(
+        line, match_line(_part_of(line, captured["sentence"]), patterns)),
     "give": lambda line, captured, patterns: (GiveEach if line.tokens[1].value == "each" else GiveBack)(
         line, read_value(captured["value"], line)),
     "stop": lambda line, captured, patterns: Stop(line),

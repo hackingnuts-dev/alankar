@@ -376,6 +376,20 @@ class Call:
 
 
 @dataclass(frozen=True)
+class StartWork:
+    """target = a new thread doing these steps. They use the names of the function they are written in
+    (each name is the same memory in both), and anything that fails in them stops the program."""
+    target: Temporary
+    steps: tuple
+
+
+@dataclass(frozen=True)
+class FinishWork:
+    """Wait until the thread has done its steps."""
+    thread: Operand
+
+
+@dataclass(frozen=True)
 class StartGenerator:
     """target = a pipe to a new generator: a taught sentence that uses 'give each', started in a thread of its
     own with these arguments. It waits until its first answer is asked for (with the text tool 'pipe_next')."""

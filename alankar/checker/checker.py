@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -86,6 +86,7 @@ class Checker:
         self._asked: set[str] = set()         # names whose value (so far) came from 'ask'
         self.given: set[str] = set()          # names certain to have a value at this point
         self.loops = 0                        # how many loops the current step is inside
+        self.side_by_side = 0                 # how many 'do these at the same time' (or 'meanwhile') it is inside
         self.depth = 0                        # how many ifs, loops, cases and tries the current step is inside
         self.frozen: dict[tuple, tuple[int, str]] = {}  # (sentence or "", name) -> where 'freeze' is
         self.maybe: set[str] = set()          # names that may hold nothing (learned)
@@ -275,6 +276,7 @@ class Checker:
         teach = instance.teach
         saved = self._enter(instance.id)
         found_before = len(self._found)
+        side_by_side, self.side_by_side = self.side_by_side, 0  # its steps run in whichever thread uses it
         try:
             self._captured = dict(self._snapshots.get(id(instance.template), {}))
             for name, kind in self._captured.items():  # a sentence taught inside another uses that one's names
@@ -300,6 +302,7 @@ class Checker:
             instance.maybe_nothing = set(self.maybe)
         finally:
             self._leave(saved)
+            self.side_by_side = side_by_side
         if not instance.primary and len(self._found) > found_before:
             instance.failure = self._found[found_before]  # told where it is used, not inside its steps
             del self._found[found_before:]
@@ -493,7 +496,8 @@ class Checker:
         fixed = next(((n, s) for n, s in changed if self._is_fixed(n)), None)
         if fixed is not None:
             raise self._fixed(fixed[0], sentence.line, fixed[1])
-        if isinstance(sentence, (If, Repeat, While, ForEach, ForRange, Depending, Try, Measure)):
+        if isinstance(sentence, (If, Repeat, While, ForEach, ForRange, Depending, Try, Measure, Together,
+                                 Meanwhile)):
             changed_inside = _changed_in([sentence])
             if isinstance(sentence, (Repeat, While, ForEach, ForRange)):
                 for name in changed_inside:  # a later time round may come after a change
@@ -697,6 +701,12 @@ class Checker:
             case While(condition=condition, body=body):
                 self.condition(condition, "while")
                 self.loop(body)
+            case Stop(line=line) | Skip(line=line) if not self.loops and self.side_by_side:
+                word = "stop" if isinstance(sentence, Stop) else "skip"
+                raise AlankarError(
+                    f"'{word}' can't leave a loop from steps that run at the same time as others.", at=line,
+                    why="The loop carries on only when all those steps have finished.",
+                    fix=f"Use '{word}' in a loop inside these steps, or after them.")
             case Stop(line=line) | Skip(line=line) if not self.loops:
                 word = "stop" if isinstance(sentence, Stop) else "skip"
                 raise AlankarError(
@@ -825,6 +835,23 @@ class Checker:
                 raise AlankarError("'when it is' is only used inside 'depending on'.", at=line,
                                    why="It gives the steps for one case of the value 'depending on' looks at.",
                                    fix="Put it below a 'depending on ...:' line, moved in.")
+            case Together(body=body, line=line):
+                self._apart([[step] for step in body], line)
+                self._in_threads(body)
+            case Meanwhile(started=started, body=body, line=line):
+                if isinstance(started, (Together, Meanwhile, Teach)):
+                    raise AlankarError("'start' is followed by one simple sentence.", at=line,
+                                       why="That sentence runs while the steps below it do.",
+                                       fix="Teach a sentence that does the steps, then start it.")
+                self._apart([[started], body], line)
+                self._in_threads([started])
+                self._in_threads(body)  # (it runs here, but it can't leave before the sentence is waited for)
+            case GiveBack(line=line) | GiveEach(line=line) if self.side_by_side:
+                word = "give back" if isinstance(sentence, GiveBack) else "give each"
+                raise AlankarError(
+                    f"'{word}' can't be used among steps that run at the same time as others.", at=line,
+                    why="It would leave the taught sentence while the other steps are still running.",
+                    fix="Give a name the answer here, and give it back after the steps.")
             case GiveEach(value=value, line=line):
                 if self._current is None or self._current == DEFAULTS:
                     raise AlankarError(
@@ -987,6 +1014,39 @@ class Checker:
                 self.given = before
             case _:
                 raise TypeError(f"Checker has no rule for {type(sentence).__name__}")
+
+    def _in_threads(self, steps: list[Sentence]) -> None:
+        """Check steps that each run in a thread of their own: 'stop' and 'skip' can't reach a loop outside."""
+        saved = self.loops
+        self.loops = 0
+        self.side_by_side += 1
+        try:
+            self.check_steps(steps)
+        finally:
+            self.loops = saved
+            self.side_by_side -= 1
+
+    def _apart(self, groups: list[list[Sentence]], line) -> None:
+        """Groups of steps that run at the same time must not get in each other's way: a name one group
+        changes can't be used (or changed) by another."""
+        changed = [_touched_in(group) for group in groups]
+        used = [_names_used(group) for group in groups]
+        for i, group in enumerate(groups):
+            for j in range(len(groups)):
+                if i == j:
+                    continue
+                clash = sorted(changed[i] & (used[j] | changed[j]))
+                if clash:
+                    name = clash[0]
+                    other = groups[j][0].line.number if groups[j] else line.number
+                    what = "changes" if name in changed[j] else "uses"
+                    raise AlankarError(
+                        f"'{name}' is changed on line {group[0].line.number} and the step on line {other} {what} "
+                        f"it, but they run at the same time.", at=line,
+                        why="Steps that run at the same time can't share a name one of them changes: which one "
+                            "gets there first would decide what happens.",
+                        fix="Give each step its own names and put the answers together after the steps, or send "
+                            "the values through a channel ('send total to results').")
 
     def _both_gives(self, line, other: int, back: bool = False) -> AlankarError:
         name = self.instances[self._current].teach.name
@@ -2123,6 +2183,48 @@ def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
               | GetPage(name=name, name_span=span)):
             return [(name, span)]
     return []
+
+
+def _touched_in(sentences) -> set[str]:
+    """Every name these steps give a value or change in place (adding to a list, taking an item from it, ...)."""
+    found = set(_changed_in(sentences))
+    for node in _every_node(sentences):
+        if isinstance(node, Take) and isinstance(node.items, NameRef):
+            found.add(node.items.name)
+        elif isinstance(node, Remember):
+            found.add(" remembered")  # what 'remember' keeps, shared by everyone
+        elif isinstance(node, (AddToEnd, SetEntry, Remove)):
+            found.add(node.name)
+    return found
+
+
+def _names_used(sentences) -> set[str]:
+    """Every name these steps use or change."""
+    found = {node.name for node in _every_node(sentences) if isinstance(node, NameRef)} | _touched_in(sentences)
+    if any(isinstance(node, Every) for node in _every_node(sentences)):
+        found.add(" remembered")
+    return found
+
+
+_NOT_INSIDE = {"line", "kind", "item_kind", "kinds", "param_kind", "result_kind", "dispatch"}
+
+
+def _every_node(node):
+    """Every sentence and value in these steps (not the steps of sentences they teach)."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _every_node(item)
+        return
+    if isinstance(node, tuple):
+        for item in node:
+            yield from _every_node(item)
+        return
+    if isinstance(node, Teach) or not hasattr(node, "__dataclass_fields__") or isinstance(node, Kind):
+        return
+    yield node
+    for name in node.__dataclass_fields__:
+        if name not in _NOT_INSIDE:
+            yield from _every_node(getattr(node, name, None))
 
 
 def _keeps_a_record(sentences) -> bool:

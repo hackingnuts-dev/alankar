@@ -88,7 +88,7 @@ class _FunctionBuilder:
             case Constant(kind=kind, value=number):
                 return ir.Constant(machine_type(kind), int(number) if kind is Kind.YES_NO else number)
             case NamedValue(name=name, kind=kind):
-                return self.b.load(self.slot(name, kind), name=name)
+                return self.b.load(self.slot(name, kind), typ=machine_type(kind), name=name)
             case Temporary(number=number):
                 return self.temporaries[number]
         raise TypeError(f"Back end has no rule for {operand}")
@@ -439,6 +439,27 @@ class _FunctionBuilder:
             case ins.GiveBack(value=value):
                 self.b.ret(self.value(value))
                 self.after_jump()
+            case ins.StartWork(target=target, steps=steps):
+                names = sorted(_names_in(steps).items())
+                context = self.b.call(self.rt.outside_function("malloc", PTR, [I64]),
+                                      [ir.Constant(I64, 8 * max(1, len(names)))])
+                for i, (name, kind) in enumerate(names):
+                    self.b.store(self.slot(name, kind), self.b.gep(context, [ir.Constant(I64, i)], source_etype=I64))
+                work = ir.Function(self.rt.module, ir.FunctionType(I32, [PTR]),
+                                   name=self.rt.module.get_unique_name("together"))
+                work.linkage = "internal"
+                inside = _FunctionBuilder(self.rt, work, self.functions)
+                for i, (name, kind) in enumerate(names):  # the same memory as the names here
+                    inside.slots[name] = inside.b.load(
+                        inside.b.gep(work.args[0], [ir.Constant(I64, i)], source_etype=I64), typ=PTR, name=name)
+                for step in steps:
+                    inside.step(step)
+                if not inside.b.block.is_terminated:
+                    inside.call("alk_thread_done")
+                    inside.b.ret(ir.Constant(I32, 0))
+                self.temporaries[target.number] = self.call("alk_thread_start", work, context, ir.Constant(I64, 1))
+            case ins.FinishWork(thread=thread):
+                self.call("alk_thread_finish", self.value(thread))
             case ins.StartGenerator(target=target, function=name, arguments=arguments):
                 values = [self.value(a) for a in arguments]
                 pipe = self.call("alk_pipe_new")
@@ -557,6 +578,27 @@ class _FunctionBuilder:
 # --- Code made for each kind of container ------------------------------------------
 # Writing a value as text, and copying it, depend on its whole kind (a list of records holding
 # lists, ...), so a small function is made for each kind a program uses, once.
+
+def _names_in(steps) -> dict:
+    """Every name these instructions use or give a value, with its kind (steps inside included)."""
+    found: dict = {}
+
+    def visit(thing) -> None:
+        if isinstance(thing, NamedValue):
+            found.setdefault(thing.name, thing.kind)
+        elif isinstance(thing, StoreName):
+            found.setdefault(thing.name, thing.operand.kind)
+            visit(thing.operand)
+        elif isinstance(thing, (tuple, list)):
+            for one in thing:
+                visit(one)
+        elif hasattr(thing, "__dataclass_fields__") and not isinstance(thing, (Constant, Temporary)):
+            for field in thing.__dataclass_fields__:
+                visit(getattr(thing, field))
+
+    visit(steps)
+    return found
+
 
 def _generator_start(rt: Runtime, sentence: ir.Function) -> ir.Function:
     """What a generator's thread runs: wait to be asked, run the sentence's steps (each 'give each' hands an

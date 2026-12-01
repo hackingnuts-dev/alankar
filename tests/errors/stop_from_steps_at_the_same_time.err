@@ -1,0 +1,1 @@
+Line 3: 'stop'. 'stop' can't leave a loop from steps that run at the same time as others. The loop carries on only when all those steps have finished. Use 'stop' in a loop inside these steps, or after them.

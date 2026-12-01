@@ -1,0 +1,1 @@
+Line 3: 'give back 1'. 'give back' can't be used among steps that run at the same time as others. It would leave the taught sentence while the other steps are still running. Give a name the answer here, and give it back after the steps.

@@ -15,7 +15,7 @@ is still built.
 from __future__ import annotations
 
 from ..errors import AlankarError
-from ..reader.tree import (StopProgram, Depending, FailWith, GiveBack, If, Repeat, Skip, Stop, Teach, While, When, ForEach,
+from ..reader.tree import (Together, Meanwhile, StopProgram, Depending, FailWith, GiveBack, If, Repeat, Skip, Stop, Teach, While, When, ForEach,
                            ForRange, YesNoLiteral)
 
 _LOOPS = (Repeat, While, ForEach, ForRange)
@@ -46,6 +46,10 @@ def _check_group(sentences: list, found: list[AlankarError]) -> None:
 
 
 def _groups_in(sentence) -> list[list]:
+    if isinstance(sentence, Together):  # each step runs by itself
+        return [[step] for step in sentence.body]
+    if isinstance(sentence, Meanwhile):
+        return [[sentence.started], sentence.body]
     groups = [getattr(sentence, "body", None) or []]
     if isinstance(sentence, If):
         groups.append(sentence.otherwise or [])
