@@ -191,6 +191,14 @@ class Take(Expr):
 
 
 @dataclass
+class Bytes(Expr):
+    """'the bytes of "hi"' (a list of whole numbers from 0 to 255, as UTF-8), or 'the text from the bytes data'
+    (back the other way: to_text)."""
+    operand: Expr
+    to_text: bool = False
+
+
+@dataclass
 class TypedWords(Expr):
     """'the words typed after the program's name': the command-line arguments, as a list of text."""
 

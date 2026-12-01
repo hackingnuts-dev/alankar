@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -153,6 +153,9 @@ OPERATORS = (
                  "name when it was started (its command-line arguments), for example 'greet.exe Asha Ravi'. "
                  "'alankar run greet.alk Asha Ravi' passes them on.",
                  "for each name in the words typed after the program's name:"),
+    OperatorHelp("the bytes of \"hi\"", "The bytes a text is kept in (UTF-8), as a list of whole numbers from 0 "
+                 "to 255: 104, 105. 'the text from the bytes data' turns such a list back into text.",
+                 'data is the bytes of "hi"'),
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
                  "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
                  "show the kind of total"),
@@ -170,7 +173,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
-                  "environment", "typed"}
+                  "environment", "typed", "bytes"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -660,6 +663,12 @@ class _Parser:
                     return Item(self.line, NumberLiteral(self.line, 1, span=self.tokens[start + 1].span), items,
                                 span=self.span(start))
                 return Item(self.line, Length(self.line, items, span=items.span), items, span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("bytes", "of"):
+                self.i += 2  # the bytes of "hi"
+                return Bytes(self.line, self.unary(), span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("text", "from", "the", "bytes"):
+                self.i += 4  # the text from the bytes data
+                return Bytes(self.line, self.unary(), to_text=True, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("words", "typed", "after", "the", "program") \
                     and self.i + 6 < len(self.tokens) and self.tokens[self.i + 5].kind is TokenKind.POSSESSIVE \
                     and self.word(6) == "name":

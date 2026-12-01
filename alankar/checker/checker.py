@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -1262,6 +1262,16 @@ class Checker:
                 expr.kind = MaybeKind(Kind.TEXT)
             case TypedWords():
                 expr.kind = ListKind(Kind.TEXT)
+            case Bytes(operand=operand, to_text=False):
+                self._text(operand, "the bytes of")
+                expr.kind = ListKind(Kind.WHOLE)
+            case Bytes(operand=operand, to_text=True):
+                kind = self.kind_of(operand)
+                if kind not in (ListKind(Kind.WHOLE), ListKind(Kind.NOTHING)):
+                    raise AlankarError(f"'the text from the bytes' needs a list of whole numbers, but "
+                                       f"'{expr.line.text_at(operand.span)}' is {a(kind)}.", at=expr.line,
+                                       fix="Use a list of whole numbers from 0 to 255.", span=operand.span)
+                expr.kind = Kind.TEXT
             case InBase(number=number, base=base):
                 if self._number(number, "in hexadecimal") is not Kind.WHOLE:
                     raise AlankarError("Only a whole number can be written in another base.", at=expr.line,

@@ -1,0 +1,6 @@
+data is the bytes of "hi"
+show data
+show the bytes of "é"
+add 33 to the end of data
+show the text from the bytes data
+show the length of the bytes of "नमस्ते"

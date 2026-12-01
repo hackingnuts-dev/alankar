@@ -81,3 +81,29 @@ def _typed_words(rt: Runtime, fn: ir.Function) -> None:
         text = _utf8(e, e.load(words, at, PTR))
         e.helper("alk_list_push", made, e.b.ptrtoint(text, I64))
     e.ret(made)
+
+
+@_helper("alk_bytes_of", PTR, PTR)
+def _bytes_of(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    length = e.outside("strlen", I64, [PTR], fn.args[0])
+    made = e.helper("alk_list_new", length)
+    with e.counting(0, length) as at:
+        e.helper("alk_list_push", made, e.b.zext(e.load(fn.args[0], at, I8), I64))
+    e.ret(made)
+
+
+@_helper("alk_text_from_bytes", PTR, PTR, PTR)
+def _text_from_bytes(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    items, message = fn.args
+    length = e.helper("alk_list_length", items)
+    made = e.malloc(e.b.add(length, e.c(1)))
+    with e.counting(0, length) as at:
+        byte = e.helper("alk_list_get", items, e.b.add(at, e.c(1)), e.text(""))
+        with e.when(e.b.icmp_unsigned(">", byte, e.c(255))):  # (a negative number is a huge unsigned one)
+            e.helper("alk_stop_with", message, e.b.sitofp(byte, F64))
+            e.b.unreachable()
+        e.store(e.b.trunc(byte, I8), made, at, I8)
+    e.store(e.c(0, I8), made, length, I8)
+    e.ret(made)

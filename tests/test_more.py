@@ -297,3 +297,10 @@ def test_alankar_run_passes_the_words_on(tmp_path, capfd):
     program.write_text("show the length of the words typed after the program's name\n", encoding="utf-8")
     assert cli.main(["run", str(program), "a", "b", "--c"]) == 0
     assert capfd.readouterr().out.strip() == "3"
+
+
+def test_a_byte_must_be_from_0_to_255(tmp_path):
+    result = run("data is a list of 104, 300\nshow the text from the bytes data\n", tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == ("Line 2: 'show the text from the bytes data'. A byte is a whole number "
+                                              "from 0 to 255, not 300.")
