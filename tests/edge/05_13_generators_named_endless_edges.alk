@@ -1,0 +1,31 @@
+note: a name for a give-each sentence's answers: made only when asked for (even endless), afresh for each loop; worked out in full when used as a list; a name changed later is a plain list
+to count from a start:
+    n is start
+    repeat forever:
+        give each n
+        add 1 to n
+
+to count up to a limit:
+    n is 1
+    while n is at most limit:
+        give each n
+        add 1 to n
+
+forever is count from 5
+for each n in forever:
+    show n
+    if n is 7, stop
+for each n in forever:
+    show n
+    if n is 5, stop
+three is count up to 3
+show three
+show the length of three
+show item 2 of three
+show the sum of three
+kept is count up to 2
+add 9 to the end of kept
+show kept
+to twice a list:
+    give back the length of list times 2
+show twice three

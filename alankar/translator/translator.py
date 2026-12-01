@@ -33,6 +33,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         empty = t.temporary(kind)
         t.out.append(ins.MakeList(empty, ()))
         t.out.append(ins.StoreName(hidden, empty))
+    t.lazy_names = _lazy_answers(program.sentences, taught)
     t.steps(program.sentences)
     functions = []
     for instance in taught.values():
@@ -50,6 +51,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         inside.pretending = pretending
         inside.debugging = debugging
         inside.target = target
+        inside.lazy_names = _lazy_answers(teach.body, taught)
         inside.steps(teach.body)
         inside.finish()
         inputs = ([teach.param] if teach.param else []) + [name for name, _, _ in teach.options]
@@ -69,6 +71,31 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
     made.debugging = debugging
     made.target = target
     return made
+
+
+def _lazy_answers(steps, taught) -> set[str]:
+    """Names given a 'give each' sentence's answers by one sentence, and never changed anywhere else in these steps
+    (nor used by a sentence taught inside them): their answers can be made only when asked for."""
+    from ..checker.checker import _every_node, _touched_in
+    givers: dict[str, list] = {}
+    for node in _every_node(steps):
+        if (isinstance(node, Set) and not node.path and isinstance(node.value, Call) and not node.value.dispatch
+                and node.value.instance in taught and taught[node.value.instance].generator):
+            givers.setdefault(node.name, []).append(node)
+    captured = {name for instance in taught.values() for name, _ in instance.captures}
+    found = set()
+    for name, nodes in givers.items():
+        if len(nodes) != 1 or name in captured:
+            continue
+        node = nodes[0]
+        node.name, real = " (the one giving it answers)", node.name  # changed anywhere else?
+        try:
+            changed = real in _touched_in(steps)
+        finally:
+            node.name = real
+        if not changed:
+            found.add(name)
+    return found
 
 
 def _result_kind(instance):
@@ -151,6 +178,8 @@ class _Translator:
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
         self.loop_items: dict = {}       # a for-each name -> (its list, the position it is at): it IS that item
+        self.lazy_names: set = set()     # names given a 'give each' sentence's answers once, never changed
+        self.lazy: dict = {}             # of those, given so far -> (the instance, what it was given, kept)
         self.maybe = set(maybe_nothing)
         self.taught = taught or {}
         self.result_kind = result_kind  # inside a taught sentence: the kind of what it gives back
@@ -201,6 +230,29 @@ class _Translator:
                     record, kind = target, inner
                 index, field_kind = kind.field(path[-1])
                 self.out.append(ins.SetField(record, index, self.as_kind(self.owned(self.value(value)), field_kind)))
+            case Set(name=name, value=Call() as value, kind=kind, path=path) if (
+                    not path and name in self.lazy_names and self.makes_each(value)):
+                # 'all is count up to 1000000': what the sentence is given is worked out now; its answers are made
+                # only when first asked for, and kept ('for each n in all' takes them one at a time, so even an
+                # endless one works; a second loop, or using it as a list, uses those already made).
+                instance = self.taught[value.instance]
+                given = self.owned(self.value(value.argument)) if instance.teach.param is not None else None
+                kept = []
+                for argument in self.arguments(instance, given, value):
+                    hidden = self.hidden_name("given")
+                    self.out.append(ins.StoreName(hidden, argument))
+                    kept.append(NamedValue(hidden, argument.kind))
+                made, pipe = self.hidden_name("made"), self.hidden_name("pipe")
+                started, finished = self.hidden_name("started"), self.hidden_name("finished")
+                empty = self.temporary(_checked(kind))
+                self.out.append(ins.MakeList(empty, ()))
+                self.out.append(ins.StoreName(made, empty))
+                self.out.append(ins.StoreName(name, empty))  # (the name itself is never read: see 'lazy')
+                self.out.append(ins.StoreName(pipe, Constant(Kind.TEXT, "")))
+                self.out.append(ins.StoreName(started, Constant(Kind.YES_NO, False)))
+                self.out.append(ins.StoreName(finished, Constant(Kind.YES_NO, False)))
+                self.lazy[name] = dict(instance=instance, kept=tuple(kept), made=NamedValue(made, _checked(kind)),
+                                       pipe=pipe, started=started, finished=finished)
             case Set(name=name, value=value, kind=kind) if isinstance(value.kind, MaybeKind):
                 held = self.value(value)  # 'home is student's home': home may be nothing
                 has = self.temporary(Kind.YES_NO)
@@ -344,6 +396,38 @@ class _Translator:
                     self.loop_steps(body, next_item, end)  # (stop can't be used here: see the Checker)
 
                 self.spread(NamedValue(each, items.kind), name, item_kind, item_steps)
+            case ForEach(name=name, items=NameRef() as items, body=body, item_kind=item_kind) if (
+                    items.name in self.lazy):
+                lazy = self.lazy[items.name]  # the answers made so far first, then the next ones as needed
+                made, position = lazy["made"], self.hidden_name("position")
+                self.out.append(ins.StoreName(position, Constant(Kind.WHOLE, 1)))
+                top, have, pull, inside, next_round, end = (self.label() for _ in range(6))
+                self.out.append(ins.Label(top))
+                length, there = self.temporary(Kind.WHOLE), self.temporary(Kind.YES_NO)
+                self.out.append(ins.ListLength(length, made))
+                self.out.append(ins.Compare(there, "at most", NamedValue(position, Kind.WHOLE), length))
+                self.out.append(ins.Branch(there, inside, have))
+                self.out.append(ins.Label(have))
+                self.out.append(ins.Branch(NamedValue(lazy["finished"], Kind.YES_NO), end, pull))
+                self.out.append(ins.Label(pull))
+                self.next_answer(lazy)
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(inside))
+                item = self.temporary(made.kind.item)
+                self.out.append(ins.ListItem(item, made, NamedValue(position, Kind.WHOLE), ""))
+                self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))
+                outer_item, self.loop_items[name] = self.loop_items.get(name), (made, position)
+                try:
+                    self.loop_steps(body, next_round, end)
+                finally:
+                    self.loop_items.pop(name, None)
+                    if outer_item is not None:
+                        self.loop_items[name] = outer_item
+                self.out.append(ins.Label(next_round))
+                self.out.append(ins.StoreName(position, self.calculate(
+                    "plus", NamedValue(position, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)))
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end))
             case ForEach(name=name, items=Call() as items, body=body, item_kind=item_kind) if self.makes_each(items):
                 pipe = self.hidden_name("pipe")
                 self.out.append(ins.StoreName(pipe, self.start_generator(items)))
@@ -692,6 +776,16 @@ class _Translator:
                 return Constant(kind, Decimal(written))  # 0.10 keeps its two places
             case TextLiteral(value=v) | NumberLiteral(value=v) | YesNoLiteral(value=v):
                 return Constant(kind, v)
+            case NameRef(name=name) if name in self.lazy:  # used as a list: the rest of the answers made now
+                lazy = self.lazy[name]
+                top, pull, done = self.label(), self.label(), self.label()
+                self.out.append(ins.Label(top))
+                self.out.append(ins.Branch(NamedValue(lazy["finished"], Kind.YES_NO), done, pull))
+                self.out.append(ins.Label(pull))
+                self.next_answer(lazy)
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(done))
+                return lazy["made"]
             case NameRef(name=name) if self.in_sentence and name in self.constants:
                 return self.value(self.constants[name])  # a taught sentence works out the fixed value itself
             case NameRef(name=name):
@@ -1732,11 +1826,37 @@ class _Translator:
         self.out.append(ins.StartGenerator(pipe, instance.id, tuple(self.arguments(instance, given, call))))
         return pipe
 
+    def next_answer(self, lazy: dict) -> None:
+        """Make the next answer of a name's 'give each' sentence (starting it the first time) and keep it; or, if
+        there are no more, say it has finished."""
+        start, ask, got, done, no_more = (self.label() for _ in range(5))
+        self.out.append(ins.Branch(NamedValue(lazy["started"], Kind.YES_NO), ask, start))
+        self.out.append(ins.Label(start))
+        pipe = self.temporary(Kind.TEXT)
+        self.out.append(ins.StartGenerator(pipe, lazy["instance"].id, lazy["kept"]))
+        self.out.append(ins.StoreName(lazy["pipe"], pipe))
+        self.out.append(ins.StoreName(lazy["started"], Constant(Kind.YES_NO, True)))
+        self.out.append(ins.Label(ask))
+        more = self.text_tool("pipe_next", Kind.YES_NO, NamedValue(lazy["pipe"], Kind.TEXT))
+        self.after_risky()  # the sentence may have failed
+        self.out.append(ins.Branch(more, got, no_more))
+        self.out.append(ins.Label(got))
+        item = self.temporary(lazy["made"].kind.item)
+        self.out.append(ins.PipeValue(item, NamedValue(lazy["pipe"], Kind.TEXT)))
+        self.out.append(ins.ListAdd(lazy["made"], item))
+        self.out.append(ins.Jump(done))
+        self.out.append(ins.Label(no_more))
+        self.out.append(ins.StoreName(lazy["finished"], Constant(Kind.YES_NO, True)))
+        self.out.append(ins.Label(done))
+
     def collect(self, instance, given: Operand | None, call: Call) -> Operand:
         """Every answer of a sentence that uses 'give each', as a list."""
+        return self.collect_from(instance, tuple(self.arguments(instance, given, call)))
+
+    def collect_from(self, instance, arguments: tuple) -> Operand:
         pipe, made = self.hidden_name("pipe"), self.hidden_name("answers")
         pipe_value = self.temporary(Kind.TEXT)
-        self.out.append(ins.StartGenerator(pipe_value, instance.id, tuple(self.arguments(instance, given, call))))
+        self.out.append(ins.StartGenerator(pipe_value, instance.id, arguments))
         self.out.append(ins.StoreName(pipe, pipe_value))
         kind = instance.result_kind
         empty = self.temporary(kind)

@@ -259,7 +259,7 @@ teach:
     to {words}:
 
 give:
-    means: Inside a taught sentence: finishes it and hands back an answer to wherever the sentence was used. "give each" hands back one answer of many instead, and carries on: the sentence then makes its answers one at a time, only when they are asked for, so it can be used like a list ("for each number in count up to 3:"), even one that never ends.
+    means: Inside a taught sentence: finishes it and hands back an answer to wherever the sentence was used. "give each" hands back one answer of many instead, and carries on: the sentence then makes its answers one at a time, only when they are asked for, so it can be used like a list ("for each number in count up to 3:"), even one that never ends. Given a name ("numbers is count up to 1000000"), its answers are still made only when first asked for, and kept: "for each" takes them one at a time, and using the name as a list (its length, an item, showing it) makes the rest.
     example: give back number times 2
     example: give each count
     give back {value}
