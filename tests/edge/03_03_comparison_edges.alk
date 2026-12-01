@@ -1,0 +1,37 @@
+x is 9223372036854775807
+y is minus 9223372036854775807 minus 1
+show x is more than y
+show y is less than x
+show x is at least x
+show x is at most x
+show y is at most y
+show x is more than x
+show x is less than x
+show 1 is 1.0
+show 0 is minus 0.0
+show minus 0.0 is less than 0.0
+show 0.1 plus 0.2 is 0.3
+show 0.1 plus 0.2 is more than 0.3
+show 3 is more than 2.5
+show minus 1 is less than 0
+show 2 to the power of 100 is more than x
+show 2 to the power of 100 is more than 1.5
+show "" is less than "a"
+show "" is ""
+show "a" is less than "b"
+show "apple" is less than "apples"
+show "10" is less than "9"
+show "中文" is "中文"
+show "😀" is not "😃"
+show "abc" is "abc"
+show "abc" is "ABC"
+show "" is not " "
+show yes is yes
+show yes is not no
+show nothing is nothing
+v is 3
+show v is more than 1 and v is less than 5
+show v is more than 3 and v is less than 5
+show v is at least 3 and v is at most 3
+show v is not 4
+show v is not 3

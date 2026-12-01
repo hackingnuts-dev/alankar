@@ -1,0 +1,6 @@
+use strict mode
+note: the whole part of a decimal past the largest whole number isn't a whole number, so it stops the program (it is not 0)
+big is 100000000000000000000.0
+show big
+show the whole part of big
+show "never shown"

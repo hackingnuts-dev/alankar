@@ -1,0 +1,54 @@
+note: only instructions that do nothing
+run these machine instructions:
+    nop
+    nop
+note: the largest whole number plus 1 wraps round in the processor
+largest is 9223372036854775807
+run these machine instructions:
+    add {largest}, 1
+show largest
+note: minus numbers, and 0
+negative is minus 5
+zero is 0
+run these machine instructions:
+    neg {negative}
+    mov {zero}, -1
+show negative
+show zero
+note: the same name used several times, and many names at once
+a is 1
+b is 2
+c is 3
+d is 4
+e is 5
+f is 6
+g is 7
+run these machine instructions:
+    add {a}, {a}
+    add {a}, {b}
+    add {a}, {c}
+    add {a}, {d}
+    add {a}, {e}
+    add {a}, {f}
+    add {a}, {g}
+show a
+show b plus c plus d plus e plus f plus g
+note: registers the instructions use freely are saved, so the program's own values are untouched
+keep is 41
+run these machine instructions:
+    xor rax, rax
+    xor rbx, rbx
+    xor rcx, rcx
+    xor rdx, rdx
+    xor rsi, rsi
+    xor rdi, rdi
+    xor r8, r8
+    xor r12, r12
+    xor r15, r15
+show keep plus 1
+note: inside a loop
+total is 0
+for each n from 1 to 5:
+    run these machine instructions:
+        add {total}, {n}
+show total

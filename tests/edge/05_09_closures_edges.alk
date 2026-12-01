@@ -1,0 +1,56 @@
+limit is 2
+numbers is a list of 1, 2, 3, 4
+show every number in numbers that is more than limit
+limit is 4
+show every number in numbers that is more than limit
+limit is minus 9223372036854775807
+show every number in numbers that is more than limit
+show every number in an empty list that is more than limit
+show the length of every number in numbers that is more than 100
+words is a list of "", "é", "😀", "中文", "abc"
+shortest is 1
+show every w in words that is not ""
+show every w in words that is "😀" or w is ""
+to count above a list with limit 50:
+    found is 0
+    to big a number:
+        give back number is more than limit
+    for each number in list:
+        if big number:
+            add 1 to found
+    give back found
+
+show count above a list of 20, 60, 80
+show count above an empty list
+show count above a list of 0, minus 1 with limit minus 1
+to scale a list with factor 2:
+    to stretch a number:
+        give back number times factor
+    give back apply stretch to each number in list
+
+show scale a list of 1, 2, 3
+show scale a list of 1, 2 with factor 0
+show scale an empty list with factor 10
+to offsets of a list:
+    shift is 0
+    to moved a number:
+        give back number plus shift
+    first is moved 1
+    shift is 100
+    second is moved 1
+    shift is minus 9223372036854775807
+    third is moved 0
+    give back a list of first, second, third
+
+show offsets of an empty list
+to labels for a list:
+    prefix is ""
+    to tag a word:
+        give back prefix joined with word
+    shown is an empty list
+    for each w in list:
+        add tag w to the end of shown
+        prefix is prefix joined with "é"
+    give back shown
+
+show labels for a list of "a", "b", "😀"

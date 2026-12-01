@@ -1,0 +1,6 @@
+a is "Hi"
+b is " there"
+show a joined with b
+show a joined with "!"
+c is a joined with b
+show c

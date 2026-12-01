@@ -1,0 +1,4 @@
+use strict mode
+for each n from 9223372036854775807 to 9223372036854775807:
+    show n
+show "done"

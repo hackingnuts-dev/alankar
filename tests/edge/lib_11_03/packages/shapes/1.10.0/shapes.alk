@@ -1,0 +1,6 @@
+note: a package file: version 1.10.0 of shapes (newer than 1.9.0: versions are compared as numbers)
+to shapes version:
+    give back "1.10.0"
+to square area of a side:
+    give back side times side
+unit is always "cm²"

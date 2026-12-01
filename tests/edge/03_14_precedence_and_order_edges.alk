@@ -1,0 +1,33 @@
+show 2 plus 3 times 4
+show (2 plus 3) times 4
+show 10 minus 4 minus 3
+show 10 minus (4 minus 3)
+show 100 divided by 10 divided by 2
+show 100 divided by (10 divided by 2)
+show 2 times 3 to the power of 2
+show (2 times 3) to the power of 2
+show 2 to the power of 3 to the power of 2
+show (2 to the power of 3) to the power of 2
+show minus 2 to the power of 2
+show (minus 2) to the power of 2
+show minus 3 squared
+show 2 plus 3 squared
+show 1 plus 2 is 3
+show 1 plus 2 times 3 is 7
+show 2 times 3 is more than 5 and 1 plus 1 is 2
+show "a" joined with 1 plus 2
+show "a" joined with 2 times 3 joined with "b"
+show 7 minus the remainder of 7 divided by 2
+show the remainder of 7 divided by 2 plus 1
+show the whole part of 7 divided by 2 plus 1
+show ((((1 plus 2))))
+show ((1 plus 2) times (3 plus 4)) minus ((5))
+show 8 divided by 2 times 4
+show 8 minus 2 plus 1
+show minus minus 5
+show 1 minus minus 1
+to trace a number:
+    show "working out " joined with number
+    give back number
+show trace 1 plus trace 2 times trace 3
+show (trace 4) joined with (trace 5)

@@ -1,0 +1,52 @@
+to sign of a number:
+    if number is less than 0:
+        give back "negative"
+    if number is 0:
+        give back "zero"
+    give back "positive"
+
+for each n in a list of minus 9223372036854775807, minus 1, 0, 1, 9223372036854775807:
+    show sign of n
+to find in a list with wanted "":
+    count is 0
+    for each entry in list:
+        add 1 to count
+        if entry is wanted:
+            give back count
+    give back 0
+
+show find in a list of "é", "😀", "中文" with wanted "😀"
+show find in a list of "a", ""
+to deep exit with a limit:
+    i is 0
+    while yes:
+        add 1 to i
+        for each j from 1 to 10:
+            if i times j is more than limit:
+                give back i joined with "x" joined with j
+
+show deep exit with 0
+show deep exit with 25
+to grade a marks:
+    depending on marks:
+        when it is from 90 to 100:
+            give back "A"
+        otherwise:
+            if marks is less than 0:
+                give back "impossible"
+            give back "other"
+
+show grade 90
+show grade minus 1
+show grade 50
+to empty text for a number:
+    if number is 0, give back ""
+    give back "some"
+
+show "[" joined with empty text for 0 joined with "]"
+to sometimes a number:
+    if number is more than 0:
+        give back "pos"
+
+show sometimes 5
+show sometimes 0

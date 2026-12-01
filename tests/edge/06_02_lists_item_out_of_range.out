@@ -1,0 +1,2 @@
+0
+Line 3: 'show item 3 of xs'. There is no item 3: the list has 2 items. Check the length first, with 'the length of'.

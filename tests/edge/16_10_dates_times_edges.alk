@@ -1,0 +1,51 @@
+note: year boundaries
+show 31 December 2023 plus 1 day
+show 1 January 2024 minus 1 day
+show 31 December 1969 plus 1 day
+show 1 January 1970 minus 1 day
+note: leap days: 2024 and 2000 have one, 2023 and 2100 don't
+show 28 February 2024 plus 1 day
+show 29 February 2024 plus 1 day
+show 28 February 2023 plus 1 day
+show 1 March 2100 minus 1 day
+show 1 March 2000 minus 1 day
+show 29 February 2024 plus 52 weeks
+show 29 February 2024 plus 365 days
+show 29 February 2024 plus 1461 days
+show the number of days from 1 January 2024 to 1 January 2025
+show the number of days from 1 January 2023 to 1 January 2024
+show the number of days from 1 January 1900 to 1 January 2000
+show the number of days from 1 January 1970 to 19 January 2038
+note: zero and negative steps, and counting backwards
+show 15 March 2024 plus 0 days
+show 15 March 2024 minus 0 weeks
+offset is minus 20
+show 15 March 2024 plus offset days
+show 15 March 2024 minus offset days
+show the number of days from 1 January 2024 to 1 January 2024
+show the number of days from 1 January 2025 to 1 January 2024
+note: the days of the week at the edges of the calendar
+show the day of the week of 29 February 2024
+show the day of the week of 1 January 2000
+show the day of the week of 31 December 1999
+show the day of the week of 1 January 1
+show the day of the week of 31 December 9999
+show the year of 1 January 1
+show the month of 31 December 2024
+show the day of 31 January 2024
+note: comparing equal dates
+show 15 March 2024 is before 15 March 2024
+show 15 March 2024 is after 15 March 2024
+show 15 March 2024 is 15 March 2024
+show 31 December 2023 is before 1 January 2024
+note: month names in small letters, and a long way forward
+show 1 january 2024
+show 1 January 2024 plus 100000 days
+show (a list of 1 January 2024, 31 December 2023, 29 February 2024) sorted from smallest to largest
+show (a list of 31 December 9999, 1 January 1) as JSON
+note: today and the time now change, so only what is always true is shown
+show the year of today is at least 2024
+show today minus 1 day is before today
+show the number of days from today to today plus 1 week
+show the length of the time now
+show the time now matches the pattern "##:##"

@@ -1,0 +1,4 @@
+use exact decimals
+x is 9999999999.99
+show "before"
+show x times x

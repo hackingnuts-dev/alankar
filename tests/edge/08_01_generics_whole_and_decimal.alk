@@ -1,0 +1,25 @@
+note: code written once works for many kinds: used with whole numbers it gives whole numbers back,
+note: even when the same sentence is also used with decimals elsewhere in the program
+to biggest of a list:
+    best is item 1 of list
+    for each x in list:
+        if x is more than best:
+            best is x
+    give back best
+
+show biggest of a list of 9223372036854775807, minus 1
+show biggest of a list of 0.5, minus 0.5
+
+to first of a list:
+    give back item 1 of list
+
+show first of a list of 9007199254740993
+show first of a list of 0.5
+
+to double a number:
+    give back number times 2
+
+show double 2
+show the kind of double 2
+show double 2.5
+show the kind of double 2.5

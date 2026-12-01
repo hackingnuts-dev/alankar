@@ -1,0 +1,4 @@
+note: an empty table is an empty JSON object
+show an empty table as JSON
+prices is an empty table
+show prices as JSON

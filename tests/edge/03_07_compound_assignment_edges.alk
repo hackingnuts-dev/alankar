@@ -1,0 +1,54 @@
+total is 0
+add 0 to total
+show total
+add minus 5 to total
+show total
+subtract minus 5 from total
+show total
+multiply total by 7
+show total
+total is 3
+multiply total by minus 1
+show total
+multiply total by 0
+show total
+subtract 9223372036854775807 from total
+show total
+subtract 1 from total
+show total
+add 9223372036854775807 to total
+show total
+price is 1.5
+add 1 to price
+show price
+multiply price by 0.5
+show price
+subtract 1.25 from price
+show price
+amount is 7
+divide amount by 2
+show amount
+divide amount by minus 0.5
+show amount
+half is 1
+divide half by 3
+show half
+mixed is 0
+add 0.1 to mixed
+add 0.2 to mixed
+show mixed
+show mixed is 0.3
+student is a person with name "Asha" and age 20
+add 1 to student's age
+show student's age
+multiply student's age by 2
+show student
+big is 2 to the power of 64
+add 1 to big
+subtract 2 from big
+multiply big by minus 2
+show big
+p is 2
+q is 3
+add p and q
+show result

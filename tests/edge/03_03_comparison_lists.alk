@@ -1,0 +1,7 @@
+note: "a is b: yes if the two values are the same"
+p is a list of 1, 2
+q is a list of 1, 2
+r is a list of 2, 1
+show p is q
+show p is r
+show p is not r

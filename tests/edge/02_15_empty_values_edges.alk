@@ -1,0 +1,40 @@
+empty_text is ""
+if empty_text is nothing:
+    show "wrong: empty text is not nothing"
+otherwise:
+    show "empty text is something"
+zero is 0
+if zero is not nothing:
+    show "0 is something"
+none is an empty list
+if none is not nothing:
+    show "an empty list is something"
+middle is nothing
+show middle
+show "[" joined with middle joined with "]"
+show middle is nothing
+show middle is not nothing
+show (middle, or "none given" if nothing)
+show (middle, or "" if nothing)
+change middle to ""
+show (middle, or "none given" if nothing)
+show middle is nothing
+change middle to "😀 é"
+show middle
+change middle to nothing
+show middle is nothing
+count is nothing
+show (count, or minus 1 if nothing)
+show (count, or 0 if nothing) plus 1
+count is 9223372036854775807
+if count is not nothing:
+    show count
+change count to nothing
+show (count, or 0 if nothing)
+price is nothing
+if price is nothing:
+    price is 0.5
+show price times 2
+pet is a animal with name "Rex" and owner nothing
+show pet
+show (pet's owner, or "nobody" if nothing)

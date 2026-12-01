@@ -1,0 +1,23 @@
+note: from an empty list, a list of one, negatives and zero, unicode, nested lists, sets and keys
+e is an empty list
+add 1 to the end of e
+remove 1 from e
+show a list of x times 2 for each x in e
+show a list of x for each x in a list of 5
+show a list of x times x for each x in a list of minus 3, 0, 3037000499
+w is a list of "é", "😀", "abc", ""
+show a list of the length of x2 for each x2 in w
+show a list of x2 in capitals for each x2 in a list of "abc", "😀", ""
+show a list of x2 joined with "!" for each x2 in w
+show a list of (a list of x, x) for each x in a list of 1, 2
+show the length of a list of x for each x in a list of 1, 2, 3
+show every x in a list of 1, 2, 3 that is more than 5
+show every x in a list of minus 1, 0, 1 that is less than 0
+show a list of x divided by 2 for each x in a list of 1, 0, minus 1
+nested is a list of (a list of 1, 2), (a list of 3)
+show a list of the length of row for each row in nested
+show a list of x times 10 for each x in item 1 of nested
+s is a set of 2, 2, 3
+show a list of x for each x in s
+t is a table of "a" to 1, "b" to 2
+show a list of k joined with "=" for each k in the keys of t

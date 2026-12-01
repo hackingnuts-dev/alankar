@@ -1,0 +1,15 @@
+a person with name  and age 0
+Student: a person with name  and age 0
+{"name": "", "age": 0}
+a thing with label say "hi	x and ratio 0.1 and flag no and big 9223372036854775807 and tiny -9223372036854775807
+{"label": "say \"hi\tx", "ratio": 0.1, "flag": false, "big": 9223372036854775807, "tiny": -9223372036854775807}
+a word with text नमस्ते 😀 中文 é
+{"text": "नमस्ते 😀 中文 é"}
+a bag with items 1, 2 and tags a
+{"items": [1, 2], "tags": ["a"]}
+a reading with value 0 and huge 1e+300
+{"value": 0, "huge": 1e+300}
+a person with name  and age 0
+a person with name changed and age 0
+a person with name  and age 0
+a person with name changed and age 0

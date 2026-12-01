@@ -1,0 +1,34 @@
+note: duplicates, negatives, the largest whole numbers, one item, all equal
+j is a list of 3, minus 1, minus 1, 0, 9223372036854775807, minus 9223372036854775807
+show take the smallest item from j
+show take the smallest item from j
+show take the largest item from j
+show j
+show take the smallest item from j
+show take the smallest item from j
+show take the largest item from j
+show j
+show the length of j
+add 5 to the end of j
+show take the largest item from j
+show j
+same is a list of 2, 2, 2
+show take the smallest item from same
+show same
+d is a list of 1.5, minus 0.5, 10.0 to the power of 300, 10.0 to the power of minus 300
+show take the smallest item from d
+show take the largest item from d
+show d
+note: text in alphabetical order, as for sorting
+t is a list of "b", "é", "a", "B", "😀", ""
+show "[" joined with take the smallest item from t joined with "]"
+show take the smallest item from t
+show take the largest item from t
+show t
+note: records with the same value: the first one wins
+tasks is a list of a task with name "b" and urgency 1, a task with name "a" and urgency 1
+first is take the smallest item from tasks by urgency
+show first's name
+second is take the largest item from tasks by urgency
+show second's name
+show the length of tasks

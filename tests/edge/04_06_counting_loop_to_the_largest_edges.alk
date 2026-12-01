@@ -1,0 +1,13 @@
+note: counting up to the largest whole number (or down to the smallest) must end there, not wrap round
+note: the guard stops a wrong loop after 5 rounds so it can't run forever
+rounds is 0
+for each i from 9223372036854775806 to 9223372036854775807:
+    show i
+    add 1 to rounds
+    if rounds is 5, stop
+rounds is 0
+for each i from minus 9223372036854775807 down to minus 9223372036854775807 minus 1:
+    show i
+    add 1 to rounds
+    if rounds is 5, stop
+show "done"

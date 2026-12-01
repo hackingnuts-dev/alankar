@@ -1,0 +1,5 @@
+note: counting up to the largest whole number must stop there, not wrap round and go on for ever
+top is 9223372036854775807
+for each n from top minus 2 to top:
+    show n
+show "done"

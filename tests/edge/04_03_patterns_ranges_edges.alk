@@ -1,0 +1,49 @@
+to grade a marks:
+    depending on marks:
+        when it is from 90 to 100:
+            give back "A"
+        when it is from 75 to 89:
+            give back "B"
+        when it is from minus 100 to minus 1:
+            give back "negative"
+        otherwise:
+            give back "C"
+
+for each m in a list of 90, 100, 89, 75, 74, 101, 0, minus 1, minus 100, minus 101, 9223372036854775807, minus 9223372036854775807:
+    show m joined with " " joined with grade m
+score is 89.5
+depending on score:
+    when it is from 90 to 100:
+        show "A"
+    when it is from 75 to 89:
+        show "B"
+    otherwise:
+        show "between ranges"
+depending on 0.5:
+    when it is from 0 to 1:
+        show "decimal in whole range"
+    otherwise:
+        show "wrong"
+depending on 5:
+    when it is from 10 to 1:
+        show "backwards range matched"
+    otherwise:
+        show "backwards range is empty"
+depending on 7:
+    when it is from 7 to 7:
+        show "range of one"
+    otherwise:
+        show "wrong"
+depending on 3:
+    when it is 1 or 2:
+        show "small"
+    when it is from 3 to 4:
+        show "mid"
+    otherwise:
+        show "big"
+limit is 50
+depending on 60:
+    when it is from limit to limit plus 20:
+        show "range from names"
+    otherwise:
+        show "wrong"

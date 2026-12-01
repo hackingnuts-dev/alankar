@@ -1,0 +1,15 @@
+note: settings every Windows program has, compared without showing them (they differ between computers)
+path is the setting PATH from the environment, or "" if nothing
+show the length of path is more than 0
+show (the setting "path" from the environment, or "a" if nothing) is (the setting PATH from the environment, or "b" if nothing)
+show (the setting "Path" from the environment, or "a" if nothing) is path
+note: settings that can't exist
+show the setting "" from the environment, or "no name" if nothing
+show the setting "ÉTÉ_中文_😀_NEVER_SET" from the environment, or "not set" if nothing
+show the setting "A=B" from the environment, or "not set" if nothing
+show the setting ALANKAR_EDGE_NEVER_SET_123 from the environment, or "" if nothing
+missing is the setting ALANKAR_EDGE_NEVER_SET_123 from the environment
+show missing
+show "[" joined with missing joined with "]"
+if missing is nothing:
+    show "checked: nothing"

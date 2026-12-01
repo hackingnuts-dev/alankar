@@ -1,0 +1,6 @@
+note: an empty list can be sent to a channel of lists: it takes the kind of the lists already sent
+batches is a channel
+send a list of 1, 2 to batches
+send an empty list to batches
+for each batch in batches:
+    show the length of batch

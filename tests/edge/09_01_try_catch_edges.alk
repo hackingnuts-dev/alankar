@@ -1,0 +1,60 @@
+note: failures caught inside loops, again and again, through taught sentences, and nested
+t is a table of "a" to 1
+n is 0
+for each k in a list of "a", "b", "", "a":
+    try to add t for k to n; if that fails:
+        show "no [" joined with k joined with "]"
+show n
+for each s in a list of "12", "", "minus 3", "-3", " 7 ", "3.5", "é", "0", "-0":
+    try to show the number in s; if that fails:
+        show "not a number: [" joined with s joined with "]"
+
+to check an amount:
+    if amount is less than 0:
+        fail with "negative: " joined with amount
+    if amount is 0:
+        fail with ""
+    show "ok " joined with amount
+
+for each a in a list of 5, minus 1, 0, 9223372036854775807, minus 9223372036854775807:
+    try to check a; if that fails:
+        show "caught"
+count is 0
+repeat 1000 times:
+    try to read the file "nope é 😀.txt"; if that fails:
+        add 1 to count
+show count
+
+to inner a number:
+    fail with "inner " joined with number
+to outer a number:
+    inner number
+    show "not reached"
+try to outer 3; if that fails:
+    show "caught from deep"
+x is 1
+try to read the file nope.txt; if that fails:
+    x is 2
+    try to read the file nope2.txt; if that fails:
+        x is 3
+show x
+try to read the file nope.txt and call it c; if that fails:
+    c is "default"
+show c
+for each i from 1 to 5:
+    try to read the file nope.txt; if that fails:
+        if i is 3:
+            stop
+        show i
+show "stopped"
+for each i from 1 to 4:
+    try to read the file nope.txt; if that fails:
+        if i is 2:
+            skip
+        show i
+e is an empty list
+add 1.5 to the end of e
+remove 1.5 from e
+try to show the average of e; if that fails:
+    show "no average"
+show the sum of e

@@ -1,0 +1,10 @@
+note: code 0, from deep inside a taught sentence and two loops, ends the program at once and successfully
+to check a number:
+    if number is 3:
+        show "stopping at 3"
+        stop the program with code 0
+    give back number
+for each row from 1 to 2:
+    for each n from 1 to 5:
+        show check n
+show "never shown"

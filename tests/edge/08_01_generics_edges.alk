@@ -1,0 +1,42 @@
+note: one taught sentence used with lists of decimals, unicode text, lists, yes/no and negatives
+to describe the first item of a list:
+    show "First: " joined with item 1 of list
+
+describe the first item of a list of 1.5, 2
+describe the first item of a list of "😀"
+describe the first item of a list of (a list of 1, 2)
+describe the first item of a list of yes
+describe the first item of a list of ""
+
+to biggest of a list:
+    best is item 1 of list
+    for each x in list:
+        if x is more than best:
+            best is x
+    give back best
+
+show biggest of a list of 3, 9, minus 2
+show biggest of a list of "pear", "apple", "zebra"
+show biggest of a list of 9223372036854775807, minus 1
+show biggest of a list of minus 5
+
+to twice a thing:
+    give back thing joined with thing
+
+show twice "é"
+show twice 5
+show "[" joined with twice "" joined with "]"
+
+to count of a list:
+    give back the length of list
+
+show count of a list of 1
+show count of a list of "a", "b"
+show count of a list of (a list of 1), (a list of 2)
+
+to wrap a thing:
+    give back a list of thing, thing
+
+show wrap 1
+show wrap "a"
+show wrap (a list of 1)

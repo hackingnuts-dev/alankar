@@ -1,0 +1,2 @@
+an empty list
+Line 4: 'show the first item of xs'. There is no item 1: the list has 0 items. Check the length first, with 'the length of'.

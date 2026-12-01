@@ -1,0 +1,50 @@
+light is one of red, amber, green
+colour is amber
+show colour
+show "[" joined with colour joined with "]"
+show colour is amber
+show colour is not amber
+show colour is red
+change colour to green
+show colour
+lights is a list of red, red, green
+show lights
+show the length of lights
+show count each l in lights
+show the kind of colour
+for each l in lights:
+    depending on l:
+        when it is red:
+            show "stop"
+        when it is amber:
+            show "wait"
+        when it is green:
+            show "go"
+only is one of lonely
+x is lonely
+show x
+depending on x:
+    when it is lonely:
+        show "the only choice"
+signal is a lamp with colour red and place ""
+show signal
+show signal as JSON
+change signal's colour to amber
+show signal's colour
+show colour as JSON
+show lights as JSON
+to next of a light:
+    depending on light:
+        when it is red:
+            give back green
+        when it is green:
+            give back amber
+        when it is amber:
+            give back red
+
+c is red
+do this 4 times:
+    c is next of c
+    show c
+show every l in lights that is not red
+show the position of green in lights

@@ -1,0 +1,2 @@
+before
+Line 5: 'divide t by n'. I can't divide by zero: 'n' is 0 here. Make sure it isn't 0 before dividing.

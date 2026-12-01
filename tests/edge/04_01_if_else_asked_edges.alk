@@ -1,0 +1,16 @@
+ask "How old are you?" and call it age
+if age is at least 18:
+    show "adult"
+otherwise:
+    show "minor"
+ask "How old are you?" and call it age2
+if age2 is at least 18:
+    show "adult"
+otherwise:
+    show "minor"
+ask "How old are you?" and call it age3
+if age3 is at least 18:
+    show "adult"
+otherwise:
+    show "minor"
+show age3

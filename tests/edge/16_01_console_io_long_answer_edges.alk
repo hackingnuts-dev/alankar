@@ -1,0 +1,6 @@
+note: a very long answer (3,000 letters, 6,000 bytes, then an emoji) is still one answer
+ask "Long?" and call it long
+show the length of long
+show long ends with "é😀"
+ask "Next?" and call it next_answer
+show next_answer

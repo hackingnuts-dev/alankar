@@ -1,0 +1,3 @@
+k is 64
+show "before"
+show 1 shifted left by k

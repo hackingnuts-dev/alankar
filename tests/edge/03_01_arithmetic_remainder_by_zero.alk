@@ -1,0 +1,6 @@
+n is 0
+d is 0.0
+t is 5
+show "before"
+show the remainder of 7.5 divided by d
+show "after"

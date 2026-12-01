@@ -1,0 +1,37 @@
+use the C function abs
+use the C function llabs
+use the C function pow
+use the C function sqrt
+use the C function strlen
+use the C function atoi
+use the C function fmod
+use the C function hypot
+use the C function floor
+use the C function toupper
+use the C function putchar
+note: C functions at 0, below 0, and at the largest numbers they take
+show abs of 0
+show abs of minus 0
+show abs of minus 2147483647
+show llabs of minus 9223372036854775807
+show llabs of 0
+show pow of 2 and 10
+show pow of 0 and 0
+show pow of 2 and minus 1
+show sqrt of 0
+show sqrt of 2
+show fmod of minus 7 and 3
+show hypot of 3 and 4
+show floor of minus 0.5
+note: text is given to C as its UTF-8 bytes: strlen counts bytes
+show strlen of ""
+show strlen of "é中😀"
+show atoi of ""
+show atoi of "  42abc"
+show atoi of "-7"
+show toupper of 97
+note: what C shows comes in order with what Alankar shows
+show "a"
+x is putchar of 66
+x is putchar of 10
+show "c"

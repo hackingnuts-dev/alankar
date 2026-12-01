@@ -1,0 +1,31 @@
+price is 2.5
+show price times 2
+show the kind of (price times 2)
+count is 0
+show count
+show the kind of count
+half is 1 divided by 2
+show half
+total is 0
+total is total plus 0.5
+show total
+show the kind of total
+whole is 7
+show whole divided by 2
+show the whole part of whole divided by 2
+seen is an empty list
+show the length of seen
+add 2.5 to the end of seen
+show seen
+show the kind of seen
+grows is 9223372036854775807
+grows is grows plus 99999999999999999999
+show grows
+show the kind of grows
+neg is minus 0
+show neg
+show the kind of neg
+z is 0.0
+show z
+label is "" joined with 12
+show the length of label

@@ -1,0 +1,5 @@
+note: only real numbers count as numbers: nan and inf are words, so the question is asked again
+ask for age
+show age plus 1
+ask for height
+show height times 2

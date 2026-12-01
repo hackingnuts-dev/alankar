@@ -1,0 +1,29 @@
+note: show and its other words need no import, with any value
+show ""
+print "héllo नमस्ते 中文 😀"
+display 0
+say minus 0.0
+show 9223372036854775807
+show minus 9223372036854775807
+show 2 to the power of 100
+show 0.1 plus 0.2
+show 1 divided by 3
+show 100000000000000000000.0
+show 0.000001
+show 123456789012345.0
+show 1234567890123456.0
+show yes
+show no
+show an empty list
+show a list of ""
+show a list of "a", ""
+show a list of (a list of 1, 2), (a list of 3)
+show a table of "é" to 1
+show a set of 2, 1, 2
+show 29 February 2024
+show "tab" joined with a tab joined with "end"
+show "line one" joined with a new line joined with "line two"
+show a quote mark
+show "back\slash"
+SHOW "capital letters don't matter"
+Say "nor here"

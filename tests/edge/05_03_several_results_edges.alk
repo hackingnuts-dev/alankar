@@ -1,0 +1,42 @@
+to corner a size:
+    give back a point with x size and y size
+
+spot is corner 0
+show spot
+spot is corner minus 9223372036854775807
+show spot's x
+x and y are the parts of corner 7
+show x plus y
+to split up a text:
+    give back a pair with first text and rest ""
+
+p is split up "😀"
+show "[" joined with p's first joined with "][" joined with p's rest joined with "]"
+to min and max of a list:
+    low is item 1 of list
+    high is item 1 of list
+    for each n in list:
+        if n is less than low, low is n
+        if n is more than high, high is n
+    give back a list of low, high
+
+smallest and largest are the items of min and max of a list of 3, minus 7, 9223372036854775807, 0
+show smallest
+show largest
+lo and hi are the items of min and max of a list of 5
+show lo joined with " " joined with hi
+first and rest are the parts of min and max of a list of 2, 1
+show first
+show rest
+to stats of a list:
+    total is 0
+    for each n in list:
+        add n to total
+    give back a summary with count the length of list and total total and name "é"
+
+s is stats of an empty list
+show s
+s is stats of a list of 1.5, 2.5
+show s's count joined with " " joined with s's total joined with " " joined with s's name
+a, b and c are the items of min and max of a list of 1, 2
+show "never: two items can't fill three names"

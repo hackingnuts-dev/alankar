@@ -1,0 +1,22 @@
+note: counting one item, an empty list, unicode and the empty text, numbers, decimals and yes/no
+show count each word in a list of "a"
+e is an empty list
+add "x" to the end of e
+remove "x" from e
+show count each word in e
+w is a list of "é", "e", "é", "😀", "", "", ""
+c is count each word in w
+show c
+show c for ""
+show c for "é"
+nums is count each n in a list of 3, minus 1, 3, 0, 9223372036854775807, minus 1, 3
+show nums
+show nums for 3
+show the keys of nums
+show count each word in split "the cat the dog THE" by spaces
+show count each x in a list of 1.5, 1.5, 2
+letters is count each x in a list of "b", "a", "b"
+for each k in the keys of letters:
+    show k joined with "=" joined with letters for k
+show the values of letters sorted from largest to smallest
+show count each x in a list of yes, no, yes

@@ -1,0 +1,9 @@
+note: halves go away from zero, as with "rounded"
+show 2.5 rounded
+show 2.5 with 0 decimal places
+show 0.5 with 0 decimal places
+show 1.5 with 0 decimal places
+show minus 2.5 with 0 decimal places
+show 0.125 rounded to 2 decimal places
+show 0.125 with 2 decimal places
+show 0.375 with 2 decimal places

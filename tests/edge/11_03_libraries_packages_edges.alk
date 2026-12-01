@@ -1,0 +1,8 @@
+note: the build here is given no program folder, so 'use the shapes package' can't look for a packages folder beside the
+note: program; the package's file is used directly instead, from a version folder whose name has dots in it
+use the sentences from lib_11_03/packages/shapes/1.10.0/shapes.alk
+show shapes version
+show square area of 0
+show square area of minus 3
+show square area of 0.5
+show unit

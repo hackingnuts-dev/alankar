@@ -1,0 +1,35 @@
+do this 0 times:
+    show "never: zero times"
+do this minus 3 times:
+    show "never: a negative count"
+do this 1 times:
+    show "once"
+ask for n
+count is 1
+do this 3 times:
+    show n times count
+    add 1 to count
+repeat 2 times:
+    show "repeat synonym"
+times is 2
+do this times plus 1 times:
+    show "count from maths"
+for each i from 1 to 1:
+    show "range of one: " joined with i
+for each i from 5 down to 5:
+    show "down range of one: " joined with i
+for each i from minus 2 to 1:
+    show i
+for each i from 1 down to minus 1:
+    show i
+for each i from 3 to 1:
+    show "never: up from 3 to 1"
+for each i from 1 down to 3:
+    show "never: down from 1 to 3"
+rounds is 0
+do this 100000 times:
+    add 1 to rounds
+show rounds
+for each i from 1 to 3:
+    do this i times:
+        show "inner " joined with i

@@ -1,0 +1,39 @@
+age is 0
+if age is more than 17:
+    label is "adult"
+otherwise if age is more than 12:
+    label is "teen"
+otherwise:
+    label is "child"
+show label
+if age is 0:
+    size is minus 1
+otherwise:
+    size is 1
+show size
+depending on age:
+    when it is 0:
+        word is "zero"
+    otherwise:
+        word is "other"
+show word
+try to set n to the number in "x"; if that fails:
+    n is minus 9223372036854775807 minus 1
+show n
+total is 0
+for each k from 1 to 0:
+    total is total plus k
+show total
+best is nothing
+show (best, or "unset" if nothing)
+to pick a number:
+    if number is more than 0:
+        result is "positive"
+    otherwise:
+        result is "not positive"
+    give back result
+show pick 0
+show pick minus 1
+show pick 9223372036854775807
+empty is ""
+show "[" joined with empty joined with "]"

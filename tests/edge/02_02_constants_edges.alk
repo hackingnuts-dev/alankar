@@ -1,0 +1,33 @@
+zero is always 0
+largest is always 9223372036854775807
+smallest is always minus 9223372036854775807 minus 1
+tiny is always 0.000000001
+greeting is always "नमस्ते 😀"
+empty is always ""
+hours is always 7 times 24
+huge is always 2 to the power of 80
+days is always a list of "Mon", "Tue"
+none is always an empty list
+on is always yes
+show zero
+show largest
+show smallest
+show tiny
+show greeting
+show "[" joined with empty joined with "]"
+show hours
+show huge
+show days
+show the length of none
+show on
+to report the limits:
+    show largest
+    show greeting
+report the limits
+copy is days
+add "Wed" to the end of copy
+show copy
+show days
+for each n from zero to 2:
+    show n
+show largest minus 1

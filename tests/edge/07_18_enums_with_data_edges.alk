@@ -1,0 +1,44 @@
+a shape is a circle with radius, or a square with side, or a dot
+thing is a circle with radius 0
+show thing's radius
+show thing
+thing is a dot
+show thing
+show the kind of thing
+thing is a square with side minus 9223372036854775807
+show thing
+if thing is a square:
+    show "side " joined with thing's side
+if thing is a circle:
+    show "never"
+otherwise:
+    show "not a circle"
+shapes is a list of a dot, a dot, a circle with radius 0.5
+show shapes
+show shapes as JSON
+for each s in shapes:
+    show the kind of s
+empty is an empty list
+add a dot to the end of empty
+show empty
+a message is a text with words, or a picture with width and height, or a silence
+inbox is a list of a text with words "", a text with words "नमस्ते 😀", a picture with width 0 and height minus 1, a silence
+for each m in inbox:
+    depending on m:
+        when it is a text:
+            show "text [" joined with m's words joined with "] of " joined with the length of m's words
+        when it is a picture:
+            show "picture " joined with m's width times m's height
+        when it is a silence:
+            show "silence"
+show inbox as JSON
+a result is a success with value, or a failure with value
+r is a success with value 1
+show r's value
+r is a failure with value 2
+show r
+depending on r:
+    when it is a success:
+        show "ok"
+    when it is a failure:
+        show "failed with " joined with r's value

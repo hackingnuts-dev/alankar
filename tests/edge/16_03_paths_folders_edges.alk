@@ -1,0 +1,42 @@
+make the folder "work"
+make the folder "work"
+show the folder "work"
+show the length of the folder "work"
+show the folder "work" exists
+show the file "work" exists
+show the folder "nowhere" exists
+show the file "nowhere.txt" exists
+try to show the folder "nowhere"; if that fails:
+    show "no folder to list"
+try to make the folder "missing_parent/child"; if that fails:
+    show "the parent isn't there"
+make the folder "work/inner"
+show the folder "work"
+show the folder "work/inner" exists
+show the folder "work\inner" exists
+show the folder "work/" exists
+write "x" to the file work/a.txt
+write "y" to the file "work\b.csv"
+show the folder "work" sorted from smallest to largest
+show every file in the folder "work" that ends with ".txt"
+show every file in the folder "work" that ends with ".TXT"
+show every file in the folder "work" that ends with ".md"
+show the file "work/a.txt" exists
+show the folder "work/a.txt" exists
+try to delete the file "work/inner"; if that fails:
+    show "a folder isn't deleted as a file"
+make the folder "work/é 中文 😀"
+add "inside" to the end of the file "work/é 中文 😀/नमस्ते.txt"
+show the folder "work/é 中文 😀"
+show the folder "work/é 中文 😀" exists
+make the folder "many"
+for each n from 1 to 1000:
+    add "x" to the end of the file "many/" joined with n joined with ".txt"
+show the length of the folder "many"
+show the length of every file in the folder "many" that ends with "0.txt"
+names is the folder "many" sorted from smallest to largest
+show item 1 of names
+show item 1000 of names
+make the folder "empty"
+show the folder "empty"
+show the length of the folder "empty"

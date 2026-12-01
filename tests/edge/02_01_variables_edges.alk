@@ -1,0 +1,42 @@
+total is 0
+show total
+total is minus 9223372036854775807 minus 1
+show total
+set total to 9223372036854775807
+show total
+let total be 0
+show total
+change total to total minus 1
+show total
+price is 0.0
+change price to 4
+show price
+show the kind of price
+set price to minus 0.0
+show price
+word is ""
+show "[" joined with word joined with "]"
+change word to "😀 नमस्ते 中文 é"
+show word
+copy is word
+change word to "changed"
+show copy
+show word
+flag is no
+set flag to not flag
+show flag
+nums is an empty list
+show the length of nums
+add 9223372036854775807 to the end of nums
+show nums
+other is nums
+add 1 to the end of other
+show the length of nums
+show the length of other
+x is 1
+x is x plus x
+x is x times x
+show x
+big is 2 to the power of 100
+change big to big plus 1
+show big

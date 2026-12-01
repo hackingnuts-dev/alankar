@@ -1,0 +1,5 @@
+z is 3 plus 4i
+n is 0
+show "before"
+show z divided by n
+show "never shown"

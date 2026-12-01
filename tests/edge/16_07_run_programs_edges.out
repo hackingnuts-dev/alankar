@@ -1,0 +1,17 @@
+before
+middle
+after
+[]
+0
+[
+x
+y]
+, x, y
+4
+[a b   c]
+30000
+line 30000
+code 255 is a failure
+code 1 is a failure
+no such program is a failure
+Line 29: 'run the program "cmd /c exit 3"'. The program 'cmd /c exit 3' finished with code 3.

@@ -1,0 +1,7 @@
+note: halves go away from zero, as 'rounded' does: 2.5 with 0 decimal places is 3, like 2.5 rounded
+show 2.5 rounded
+show 2.5 with 0 decimal places
+show minus 2.5 with 0 decimal places
+show 0.5 with 0 decimal places
+show 1.25 with 1 decimal place
+show 0.125 with 2 decimal places

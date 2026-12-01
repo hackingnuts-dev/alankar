@@ -1,0 +1,7 @@
+use strict mode
+x is 9223372036854775807
+y is minus 9223372036854775807 minus 1
+m is minus 1
+show "before"
+show the whole part of y divided by m
+show "never shown"

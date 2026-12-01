@@ -1,0 +1,11 @@
+note: file names in any language (file names are UTF-8, given to Windows as UTF-16)
+add "added" to the end of the file "add é.txt"
+read the file "add é.txt" and call it added
+show added
+write "héllo नमस्ते 中文 😀" to the file "é 中文 😀.txt"
+show the file "é 中文 😀.txt" exists
+show every file in this folder that ends with "😀.txt"
+read the file "é 中文 😀.txt" and call it back
+show back
+delete the file "é 中文 😀.txt"
+show the file "é 中文 😀.txt" exists

@@ -1,0 +1,16 @@
+note: addresses that can't give a page; only this computer is asked, never the internet
+try to get the page at "http://127.0.0.1:1/"; if that fails:
+    show "nothing listens on port 1"
+try to get the page at ""; if that fails:
+    show "an empty address fails"
+try to get the page at "not an address"; if that fails:
+    show "words aren't an address"
+try to get the page at "http://[::1]:1/"; if that fails:
+    show "IPv6 loopback, port 1, fails"
+try to get the page at "https://127.0.0.1:1/x?q=1"; if that fails:
+    show "https on port 1 fails"
+try to get the page at "http://127.0.0.1:99999/"; if that fails:
+    show "port 99999 doesn't exist"
+note: not handled, the failure stops the program and says why
+get the page at "http://127.0.0.1:1/" and call it page
+show "never shown"

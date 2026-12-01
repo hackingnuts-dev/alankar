@@ -1,0 +1,32 @@
+note: the whole part goes toward zero, and the remainder has the sign of the first number (as in C)
+pairs is a list of 7, 2, minus 7, 2, 7, minus 2, minus 7, minus 2, 0, 5, 0, minus 5, 1, 1, 5, 7, minus 5, 7, 6, 3, minus 6, 3
+count is the length of pairs
+k is 1
+while k is less than count:
+    a1 is item k of pairs
+    b1 is item (k plus 1) of pairs
+    show a1 joined with " / " joined with b1 joined with ": " joined with (the whole part of a1 divided by b1) joined with " r " joined with (the remainder of a1 divided by b1)
+    add 2 to k
+x is 9223372036854775807
+y is minus 9223372036854775807 minus 1
+show the whole part of x divided by 1
+show the whole part of x divided by 2
+show the whole part of x divided by x
+show the whole part of x divided by y
+show the whole part of y divided by x
+show the remainder of y divided by x
+show the whole part of y divided by y
+show the whole part of y divided by 1
+show the whole part of y divided by 10
+show the remainder of y divided by 10
+show the whole part of 3.99
+show the whole part of minus 3.99
+show the whole part of 0.999999999999
+show the whole part of minus 0.5
+show the whole part of 0.0
+show the whole part of 7.5 divided by 2
+show the whole part of minus 7.5 divided by 2
+show the whole part of 1 divided by 3
+show the whole part of 9007199254740993.0
+show (the whole part of 22 divided by 7) times 7 plus the remainder of 22 divided by 7
+show the whole part of 135 divided by 60 joined with ":" joined with the remainder of 135 divided by 60

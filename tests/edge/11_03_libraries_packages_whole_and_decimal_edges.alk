@@ -1,0 +1,5 @@
+note: a package's sentence used with a decimal and with a whole number: the whole-number use still gives an exact whole number
+use the sentences from lib_11_03/packages/shapes/1.10.0/shapes.alk
+show square area of 0.5
+show square area of 3037000499
+show the kind of square area of 3

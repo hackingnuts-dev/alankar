@@ -1,0 +1,49 @@
+x is 2 to the power of 100
+show x minus x
+show x minus x is 0
+show minus x
+show 0 minus x
+show x times 0
+show x times minus 1
+show (minus x) times (minus x)
+show x plus minus x
+show x is more than 9223372036854775807
+show minus x is less than minus 9223372036854775807 minus 1
+show x is 1267650600228229401496703205376
+show x is not 1267650600228229401496703205377
+show the whole part of x divided by 3
+show the remainder of x divided by 3
+show the whole part of minus x divided by 3
+show the remainder of minus x divided by 3
+show the whole part of x divided by minus 3
+show the remainder of x divided by minus 3
+show the remainder of x divided by 7
+m is 9223372036854775807 as a huge number
+show m plus 1
+show m times m
+n is minus 9223372036854775807 minus 1
+h is n as a huge number
+show h minus 1
+show h times h
+show the kind of h
+show 2 to the power of 64 minus 2 to the power of 64
+show (2 to the power of 64) minus 1
+show 1 as a huge number
+show 0 as a huge number
+show minus 0 as a huge number
+show (0 as a huge number) times minus 5
+f is 1 as a huge number
+for each k from 1 to 50:
+    multiply f by k
+show f
+show the length of ("" joined with f)
+p is 2 to the power of 1000
+show the length of ("" joined with p)
+show the remainder of p divided by 1000
+show 99999999999999999999 plus 1
+show 100000000000000000000 minus 1
+show minus 99999999999999999999 minus 1
+show (10 as a huge number) to the power of 0
+show (minus 2 as a huge number) to the power of 3
+show (a list of x, minus x, 0 as a huge number) sorted
+show "n=" joined with x

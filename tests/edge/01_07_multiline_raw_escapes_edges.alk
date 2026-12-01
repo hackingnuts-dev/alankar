@@ -1,0 +1,19 @@
+show "C:\new\table\x41\u00e9\\"
+show "back\slash"
+show "tab:" joined with a tab joined with "|"
+show "two" joined with a new line joined with a new line joined with "blank line above"
+show a new line
+show "quote: " joined with a quote mark
+show a quote mark joined with a quote mark
+show the length of a new line
+show the length of a tab
+show the length of a quote mark
+text is "one" joined with a new line joined with "two" joined with a new line joined with "three"
+lines is split text by lines
+show the length of lines
+show item 3 of lines
+show "नमस्ते" joined with a new line joined with "中文 😀"
+nl is a new line
+show "x" joined with nl joined with "y"
+show "trailing new line" joined with a new line
+show "end"

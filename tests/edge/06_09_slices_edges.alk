@@ -1,0 +1,25 @@
+note: one item, the whole list, an end before the start, an empty list, names and brackets as ends
+n is a list of 10, 20, 30, 40
+show items 1 to 1 of n
+show items 4 to 4 of n
+show items 2 to 1 of n
+show items 1 to 4 of n
+show items 3 to 2 of n
+e is an empty list
+add 1 to the end of e
+remove 1 from e
+show items 1 to 0 of e
+a is 2
+b is 3
+show items a to b of n
+show items b to a of n
+show items (a minus 1) to (a plus 1) of n
+note: a slice is a copy: changing it leaves the list alone
+g is a list of (a list of 1, 2), (a list of 3, 4), (a list of 5)
+s is items 2 to 3 of g
+show s
+change item 1 of s to a list of 9
+show s
+show g
+w is a list of "é", "😀", ""
+show items 2 to 3 of w

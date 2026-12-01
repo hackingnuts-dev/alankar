@@ -1,0 +1,59 @@
+note: patterns (* ? #) and regular expressions on empty text, unicode, and lists of matches that may be empty
+for each t in a list of "a@b.com", "@.", "a@b", "", "é@ü.中", "😀@😀.😀", "a.b@c":
+    if t matches the pattern "*@*.*":
+        show t joined with " yes"
+    otherwise:
+        show t joined with " no"
+for each t in a list of "", "a", "ab", "é", "😀", "ab1":
+    if t matches the pattern "?":
+        show "[" joined with t joined with "] one"
+    if t matches the pattern "*":
+        show "[" joined with t joined with "] any"
+    if t matches the pattern "??#":
+        show "[" joined with t joined with "] two then digit"
+for each t in a list of "123", "12a", "", "0":
+    if t matches the regular expression "[0-9]+":
+        show t joined with " digits"
+    otherwise:
+        show t joined with " not"
+show the matches of the regular expression "[0-9]+" in "a1b22c333"
+show the matches of the regular expression "[0-9]+" in ""
+show the length of the matches of the regular expression "[0-9]+" in "none"
+show the matches of the regular expression "." in "é😀中"
+show the matches of the regular expression "[é😀]" in "aé😀b"
+if "ABC" matches the regular expression "[a-z]+":
+    show "capitals ignored"
+otherwise:
+    show "capitals matter"
+if "abc" does not match the regular expression "[0-9]+":
+    show "no digits"
+if "a.b" matches the regular expression "a\.b":
+    show "escaped dot"
+if "axb" matches the regular expression "a\.b":
+    show "wrong"
+if "abc" matches the regular expression "b":
+    show "part of the text is enough"
+otherwise:
+    show "the whole text must fit"
+if "a*b" matches the pattern "a*b":
+    show "star"
+if "ab" matches the pattern "a*b":
+    show "star can be empty"
+if "a b" matches the pattern "a?b":
+    show "? is a space too"
+if "a5b" matches the pattern "a#b":
+    show "hash"
+if "axb" matches the pattern "a#b":
+    show "wrong hash"
+show the matches of the regular expression "(a)(b)" in "abab"
+show the matches of the regular expression "a|b" in "cab"
+if "" matches the regular expression "":
+    show "empty fits empty"
+if "" matches the pattern "":
+    show "empty pattern"
+if "a" matches the pattern "":
+    show "wrong"
+if "line1" joined with a new line joined with "line2" matches the regular expression ".*":
+    show "dot crosses new lines"
+otherwise:
+    show "dot stops at a new line"

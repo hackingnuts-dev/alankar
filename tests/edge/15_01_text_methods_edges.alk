@@ -1,0 +1,34 @@
+note: the empty text, only spaces, tabs and new lines, unicode, replacing with nothing, overlapping matches
+show "[" joined with "" in capitals joined with "]"
+show "abc123!?" in capitals
+show "MiXeD" in small letters
+show "😀 नमस्ते 中文" in capitals
+show "[" joined with "" without the spaces around it joined with "]"
+show "[" joined with "     " without the spaces around it joined with "]"
+show "[" joined with "  a b  " without the spaces around it joined with "]"
+t is a tab joined with " x " joined with a new line
+show "[" joined with t without the spaces around it joined with "]"
+show "[" joined with " é😀 " without the spaces around it joined with "]"
+show "aaa" with "a" replaced by "b"
+show "aaa" with "aa" replaced by "b"
+show "abc" with "b" replaced by ""
+show "[" joined with ("" with "a" replaced by "b") joined with "]"
+show "é😀é" with "é" replaced by "e"
+show "a.b.c" with "." replaced by "..."
+show "abc" with "abcd" replaced by "x"
+show "ABC abc" with "a" replaced by "x"
+show "x" with "x" replaced by "xx" with "x" replaced by "y"
+show "hello" ends with "lo"
+show "hello" ends with ""
+show "hello" starts with ""
+show "" starts with ""
+show "" ends with "a"
+show "😀x" starts with "😀"
+show "Hello" starts with "h"
+show "ell" is in "hello"
+show "" is in "hello"
+show "x" is in ""
+show "abc" is "ABC"
+show "" is ""
+x is "  Padded  "
+show x without the spaces around it in capitals

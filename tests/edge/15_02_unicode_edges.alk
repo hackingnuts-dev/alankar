@@ -1,0 +1,29 @@
+note: letters are counted one by one: an accent written separately, a skin tone and a flag count as more than one
+show "👍🏽"
+show the length of "👍🏽"
+show the length of "👨‍👩‍👧"
+show the length of "🇮🇳"
+show "e" joined with "́"
+show the length of ("e" joined with "́")
+show "Ω≈ç√∫"
+show the length of "नमस्ते"
+show the length of "中文"
+show the length of "😀"
+show "é"
+x is "नमस्ते"
+y is "नम" joined with "स्ते"
+show x is y
+show x joined with x
+show "中文" is less than "日本"
+show "é" is more than "e"
+show "😀" is more than "中"
+show "a" joined with a quote mark joined with "b"
+show the length of "a" joined with a quote mark
+w is a list of "z", "é", "a", "É", "中", "😀", "e"
+show w sorted from smallest to largest
+show "😀" is in "a😀b"
+show "😀" with "😀" replaced by "🙂"
+show split "😀 😀" by spaces
+show the position of "中" in a list of "日", "中"
+show the bytes of "€"
+show the text from the bytes (a list of 226, 130, 172)

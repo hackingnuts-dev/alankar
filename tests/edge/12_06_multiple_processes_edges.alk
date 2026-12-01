@@ -1,0 +1,31 @@
+to double a number:
+    give back number times 2
+
+note: averages of one number, of numbers that cancel out, of decimals, and of the largest whole numbers
+show the average of a list of 5
+show the average of a list of minus 1, 1
+show the average of a list of 1, 2
+show the average of a list of 0.1, 0.2
+show the average of a list of 1.5, 2.5, 3.5
+show the average of a list of 9223372036854775807, 9223372036854775807
+show the average of a list of minus 9223372036854775807, minus 9223372036854775807
+note: an empty list has no average (a failure); its sum is 0
+empty is a list of 1
+x is take the first item from empty
+try to show the average of empty; if that fails:
+    show "an empty list has no average"
+show the sum of empty
+note: 100,000 numbers, and each doubled side by side: the answers stay in order
+numbers is an empty list
+for each n from 1 to 100000:
+    add n to the end of numbers
+show the average of numbers
+show the sum of numbers
+doubled is apply double to each number in numbers at the same time
+show the length of doubled
+show item 1 of doubled
+show item 100000 of doubled
+note: nothing to share out
+none is apply double to each number in empty at the same time
+show none
+show the length of none

@@ -1,0 +1,17 @@
+note: started with no words after its name
+words is the words typed after the program's name
+show the length of words
+show words
+show words as JSON
+count is 0
+for each word in words:
+    add 1 to count
+show count
+show "anything" is in words
+show every word in words that starts with "-"
+show words sorted from smallest to largest
+show the position of "x" in words
+show the length of the words typed after the program's name is 0
+note: there is no first word, so this stops the program
+show item 1 of words
+show "never shown"

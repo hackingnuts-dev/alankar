@@ -1,0 +1,14 @@
+0
+[a]
+[]
+[héllo नमस्ते 中文 😀]
+0
+0.333333333333333
+9223372036854775807
+-9223372036854775807
+2
+3
+a person with name Asha and age 20
+5000050000
+5
+Line 44: 'show the next message from numbers'. Nothing more can arrive on 'numbers': it is empty, and nothing else is running that could send to it.

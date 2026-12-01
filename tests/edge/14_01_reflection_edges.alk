@@ -1,0 +1,38 @@
+show the kind of 0
+show the kind of minus 1
+show the kind of 9223372036854775807
+show the kind of 0.0
+show the kind of 10.0 to the power of 300
+show the kind of ""
+show the kind of "😀"
+show the kind of yes
+show the kind of a list of 1
+show the kind of a list of 1.5
+show the kind of a list of "a"
+show the kind of a table of "a" to 1
+show the kind of a table of 1 to "a"
+show the kind of a set of 1
+show the kind of 2 to the power of 100
+show the kind of the bytes of "a"
+show the kind of (3 plus 4i)
+show the kind of 15 March 2024
+student is a person with name "Asha" and age 20
+show the kind of student
+show the fields of student
+show the length of the fields of student
+for each f in the fields of student:
+    show f in capitals
+p is a point with x 0
+show the fields of p
+show the kind of p's x
+e is an empty list
+add "a" to the end of e
+show the kind of e
+colour is one of red, green
+c is red
+show the kind of c
+r is a robot with name "R2" and parts (a list of 1) and home nothing
+show the kind of r's parts
+show the fields of r
+g is a list of a person with name "A" and age 1, a person with name "B" and age 2
+show the kind of item 1 of g

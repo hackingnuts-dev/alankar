@@ -1,0 +1,10 @@
+note: in degrees, multiples of 90 have exact answers: the sine of 180 degrees is 0, not a tiny number
+show the sine of 180 degrees
+show the sine of 360 degrees
+show the sine of minus 180 degrees
+show the cosine of 90 degrees
+show the cosine of 270 degrees
+show the cosine of 360 degrees
+note: a large angle is the same as the angle left after whole turns: 1000000 degrees is 2777 turns and 280 degrees
+show the sine of 1000000 degrees
+show the sine of 280 degrees

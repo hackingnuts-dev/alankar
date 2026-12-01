@@ -1,0 +1,57 @@
+note: an empty table, the empty text as a key, unicode keys, the largest whole numbers as values
+t is an empty table
+show t
+show the length of t
+show the keys of t
+show the values of t
+set t for "" to 0
+set t for "é" to minus 5
+set t for "中文" to 9223372036854775807
+set t for "😀" to minus 9223372036854775807
+show t
+show t for ""
+show t for "😀"
+show the length of t
+show the keys of t
+show the values of t
+set t for "é" to 1
+show t
+remove "é" from t
+show t
+remove "nope" from t
+show the length of t
+show "" is in t
+show "x" is in t
+note: whole-number keys, negative and zero
+w is a table of 1 to "one", minus 1 to "minus one", 0 to "zero"
+show w
+show w for minus 1
+show w for 0
+note: a key written twice keeps the last value
+d is a table of "a" to 1, "a" to 2
+show d
+show the length of d
+mixed is a table of "a" to 1.5, "b" to 2
+show mixed
+note: keys are matched exactly, capitals included
+k is a table of "k" to 1
+try to show k for "K"; if that fails:
+    show "no K"
+note: a missing key inside a loop, caught each time
+n is 0
+for each key in a list of "k", "x", "", "k":
+    try to add k for key to n; if that fails:
+        show "missing [" joined with key joined with "]"
+show n
+note: removing a key and putting it back puts it at the end
+sq is an empty table
+for each i from 1 to 5:
+    set sq for i to i times i
+show sq
+remove 3 from sq
+show sq
+set sq for 3 to 0
+show sq
+lists is a table of "x" to (a list of 1, 2), "y" to (a list of minus 1)
+show lists
+show the length of lists for "x"

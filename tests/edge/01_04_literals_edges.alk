@@ -1,0 +1,37 @@
+show 0
+show minus 0
+show 0.0
+show minus 0.0
+show 1.0
+show 100.50
+show 007
+show 3.141592653589793238
+show 0.000000000000000000001
+show 123456789012345678901234567890.5
+show 9223372036854775807
+show minus 9223372036854775807
+show 0.1
+show ""
+show "é"
+show "नमस्ते"
+show "中文"
+show "😀"
+show "é"
+show "  spaces kept  "
+show yes
+show no
+show true
+show false
+show nothing
+show the kind of 0
+show the kind of 0.0
+show the kind of ""
+show the kind of yes
+show the length of ""
+show the length of "😀"
+show the length of "中文"
+show the length of "é"
+show the length of "é"
+show the length of "नमस्ते"
+show "é" is "é"
+show the length of "👍🏽"

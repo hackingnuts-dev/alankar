@@ -1,0 +1,12 @@
+make sure 0 is 0
+make sure "" is ""
+make sure "é" is "é"
+make sure "😀" is not ""
+make sure minus 1 is less than 0
+make sure 9223372036854775807 is more than minus 9223372036854775807
+e is an empty list
+make sure the length of e is 0
+make sure the length of "" is 0
+for each i from 1 to 3:
+    make sure i is at most 3
+show "all fine"

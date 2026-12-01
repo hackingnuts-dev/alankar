@@ -1,0 +1,65 @@
+to factorial a number:
+    if number is at most 1:
+        give back 1
+    give back number times factorial (number minus 1)
+
+show factorial 0
+show factorial minus 5
+show factorial 20
+to depth a number:
+    if number is 0:
+        give back 0
+    give back 1 plus depth (number minus 1)
+
+show depth 10000
+show depth 100000
+to even check a number:
+    if number is 0, give back yes
+    give back odd check (number minus 1)
+
+to odd check a number:
+    if number is 0, give back no
+    give back even check (number minus 1)
+
+show even check 0
+show even check 7
+show odd check 10001
+to fib a number:
+    if number is less than 2, give back number
+    give back fib (number minus 1) plus fib (number minus 2)
+
+show fib 0
+show fib 1
+show fib 25
+to sum a list:
+    if the length of list is 0:
+        give back 0
+    first and rest are the parts of list
+    give back first plus sum rest
+
+show sum an empty list
+show sum a list of 1, 2, 3, minus 6
+to backwards a list:
+    if the length of list is at most 1:
+        give back list
+    first and rest are the parts of list
+    flipped is backwards rest
+    add first to the end of flipped
+    give back flipped
+
+show backwards a list of "é"
+show backwards a list of "a", "😀", "中文"
+to countdown a number:
+    if number is less than 1:
+        show "liftoff"
+        give back 0
+    show number
+    give back countdown (number minus 1)
+
+x is countdown 3
+to power of two a number:
+    if number is 0, give back 1
+    give back 2 times power of two (number minus 1)
+
+show power of two 62
+show power of two 0

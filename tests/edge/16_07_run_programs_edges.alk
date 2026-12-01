@@ -1,0 +1,30 @@
+note: what the other program shows comes in order with what this program shows
+show "before"
+run the program "cmd /c echo middle"
+show "after"
+note: a program that shows nothing gives empty text
+run the program "cmd /c exit 0" and call it silent
+show "[" joined with silent joined with "]"
+show the length of silent
+note: empty lines at the start are kept; Windows line endings become new lines
+run the program "cmd /c echo.& echo x& echo y" and call it lines
+show "[" joined with lines joined with "]"
+show split lines by lines
+show the length of lines
+note: spaces are kept as they were shown
+run the program "cmd /c echo a b   c" and call it spaced
+show "[" joined with spaced joined with "]"
+note: many lines
+run the program "cmd /c for /l %i in (1,1,30000) do @echo line %i" and call it many
+show the length of split many by lines
+show item 30000 of split many by lines
+note: failures: a code other than 0, or no such program
+try to run the program "cmd /c exit 255"; if that fails:
+    show "code 255 is a failure"
+try to run the program "cmd /c exit 1" and call it failed; if that fails:
+    show "code 1 is a failure"
+try to run the program "alankar_edge_no_such_program_123 2>nul"; if that fails:
+    show "no such program is a failure"
+note: the failure, not handled, stops the program and says the code
+run the program "cmd /c exit 3"
+show "never shown"

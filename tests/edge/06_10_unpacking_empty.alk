@@ -1,0 +1,5 @@
+e is an empty list
+add 1 to the end of e
+remove 1 from e
+first and rest are the parts of e
+show first

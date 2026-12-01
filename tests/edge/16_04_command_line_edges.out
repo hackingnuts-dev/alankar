@@ -1,0 +1,10 @@
+0
+an empty list
+[]
+0
+no
+an empty list
+an empty list
+0
+yes
+Line 16: 'show item 1 of words'. There is no item 1: the list has 0 items. Check the length first, with 'the length of'.

@@ -1,0 +1,6 @@
+note: an empty table shows as "an empty table"; an empty set should show as "an empty set", not as a list
+s is an empty set
+show s
+t is a set of 1
+remove 1 from t
+show t

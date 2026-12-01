@@ -1,0 +1,2 @@
+ask "Name?" and call it name
+show "never shown"

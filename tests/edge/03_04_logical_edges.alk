@@ -1,0 +1,39 @@
+t is yes
+f is no
+show t and t
+show t and f
+show f and t
+show f and f
+show t or t
+show t or f
+show f or t
+show f or f
+show not t
+show not f
+show not not t
+show not (t and f)
+show not t and f
+show not f and t
+show t or f and f
+show f and f or t
+show (t or f) and f
+show f or f or f or t
+show t and t and t and f
+show not (f or f)
+show yes and true
+show no or false
+age is 70
+show age is at least 18 and age is at most 60
+show age is less than 18 or age is more than 60
+show not age is 70
+show not (age is 70)
+if not f:
+    show "not no is yes"
+if f or not t:
+    show "never"
+otherwise:
+    show "otherwise"
+flags is a list of yes, no, yes
+for each flag in flags:
+    show flag and not flag
+    show flag or not flag

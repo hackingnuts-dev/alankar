@@ -1,0 +1,19 @@
+note:
+note: héllo नमस्ते 中文 😀: notes in any language
+note: doubles a number; works for 0, minus numbers and decimals
+to double a number:
+    note: a note inside the steps
+    give back number times 2
+
+note: a note with "quotes", <angle brackets>, & and *stars* and `backticks`
+to greet a person with greeting "Hello":
+    give back greeting joined with ", " joined with person
+
+to undocumented a number:
+    give back number
+show double 0
+show double minus 0.5
+show greet "Asha"
+show greet "" with greeting ""
+show undocumented 1
+note: a note at the very end, with no line ending

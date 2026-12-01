@@ -1,0 +1,4 @@
+note: an empty list among lists of numbers takes their kind, as an empty list does when something is added to it
+grid is a list of (a list of 1, 2), an empty list
+show grid as JSON
+show (a table of "a" to (a list of 1), "b" to an empty list) as JSON

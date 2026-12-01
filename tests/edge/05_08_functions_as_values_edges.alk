@@ -1,0 +1,34 @@
+to double a number:
+    give back number times 2
+
+to negate a number:
+    give back 0 minus number
+
+to shout a word:
+    give back word joined with "!"
+
+numbers is a list of 0, minus 1, 4611686018427387903
+show apply double to each number in numbers
+empty is an empty list
+add 5 to the end of empty
+x is take the last item from empty
+show apply double to each number in empty
+show the length of apply double to each number in empty
+show apply shout to each w in a list of "", "é", "😀", "中文"
+action is double
+show apply action to 7
+action2 is negate
+show apply action2 to 7
+show apply action2 to minus 9223372036854775807
+to twice a number with step:
+    give back apply step to (apply step to number)
+
+show twice 3 with step double
+show twice 3 with step negate
+show apply negate to each n in apply double to each n in a list of 1, 2
+to label a name with title "Ms":
+    give back title joined with " " joined with name
+
+show apply label to "Asha"
+show apply label with title "" to "Asha"
+show apply label with title "Dr" to each name in a list of "Asha"

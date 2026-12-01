@@ -1,0 +1,13 @@
+note: on a computer, which has no pins, turning a pin does nothing, and every pin is off
+turn pin 13 on
+turn pin 13 off
+turn pin 0 on
+show pin 0 is on
+show pin 13 is on
+led is 13
+for each n from 1 to 1000:
+    turn pin led on
+    turn pin led off
+wait 0 seconds
+show pin 19 is on
+show "done"

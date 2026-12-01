@@ -1,0 +1,5 @@
+note: two files that both use a third file (a diamond) can be used together: the third file's sentences are the same ones, taught once
+use the sentences from lib_11_01/left.alk
+use the sentences from lib_11_01/right.alk
+show left 1
+show right 2

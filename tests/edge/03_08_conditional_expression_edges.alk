@@ -1,0 +1,26 @@
+age is 18
+label is "adult" if age is at least 18, otherwise "minor"
+show label
+age is 17
+label is "adult" if age is at least 18, otherwise "minor"
+show label
+x is 0
+show 0 if x is 0, otherwise 10 divided by x
+show 10 divided by x if x is not 0, otherwise minus 1.5
+n is minus 9223372036854775807 minus 1
+show "negative" if n is less than 0, otherwise "not negative"
+show n if n is less than 0, otherwise 0
+grade is 85
+show "A" if grade is at least 90, otherwise ("B" if grade is at least 80, otherwise "C")
+grade is 0
+show "A" if grade is at least 90, otherwise ("B" if grade is at least 80, otherwise "C")
+show "😀" if yes, otherwise "😢"
+show "" if yes, otherwise "never"
+show "[" joined with ("" if yes, otherwise "x") joined with "]"
+show 2.5 if no, otherwise 2
+show (1 if yes, otherwise 2) plus 10
+show yes if no, otherwise no
+big is 2 to the power of 70
+show big if big is more than 0, otherwise minus big
+scores is an empty list
+show 0 if the length of scores is 0, otherwise item 1 of scores

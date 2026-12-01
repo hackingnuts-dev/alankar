@@ -1,0 +1,21 @@
+student is a person with name "" and age 0
+show student
+show "[" joined with student's name joined with "]"
+add 1 to student's age
+show student's age
+other is a person with name "नमस्ते 😀" and age minus 9223372036854775807
+subtract 1 from other's age
+show other's age
+show other
+big is a person with name "中文" and age 9223372036854775807
+show big's age
+copy is big
+change copy's name to "é"
+show big's name
+show copy's name
+p is a point with x 0.1 and y minus 0.0
+show p
+show p's x plus 0.2
+people is a list of a person with name "A" and age 1, a person with name "B" and age 2
+show the length of people
+show item 2 of people

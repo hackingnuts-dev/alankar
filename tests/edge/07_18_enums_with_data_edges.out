@@ -1,0 +1,23 @@
+0
+a circle with radius 0
+a dot
+dot
+a square with side -9223372036854775807
+side -9223372036854775807
+not a circle
+a dot
+a dot
+a circle with radius 0.5
+[{"kind": "dot"}, {"kind": "dot"}, {"kind": "circle", "radius": 0.5}]
+dot
+dot
+circle
+a dot
+text [] of 0
+text [नमस्ते 😀] of 8
+picture 0
+silence
+[{"kind": "text", "words": ""}, {"kind": "text", "words": "नमस्ते 😀"}, {"kind": "picture", "width": 0, "height": -1}, {"kind": "silence"}]
+1
+a failure with value 2
+failed with 2

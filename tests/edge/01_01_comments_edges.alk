@@ -1,0 +1,25 @@
+note: a note at the very top, before anything else
+note:
+note:no space after the colon
+NOTE: capital letters do not matter
+note: नमस्ते 中文 😀 é and e​́ in a note are fine
+note: show "this is not shown"
+note: a note ending with a colon:
+note: "an unclosed quote in a note
+show "note: this text is shown, it is not a note"
+total is 1
+if total is 1:
+    note: a note inside a group of steps
+    show "inside"
+    note: a note at the end of the group
+note: a note between an if and its otherwise
+otherwise:
+    show "never"
+for each n from 1 to 2:
+        note: a note moved in further than the steps
+    show n
+show "the word note in text: note"
+note is 5
+show note plus 1
+    note: an indented note at the end of the program
+note: the last line of the program is a note

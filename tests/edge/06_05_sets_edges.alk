@@ -1,0 +1,41 @@
+note: repeats, unicode, the empty text, zero and minus zero, and a set emptied then reused
+s is a set of "é", "é", "😀", "", ""
+show s
+show the length of s
+show "" is in s
+z is an empty set
+show the length of z
+add 0 to z
+add 0 to z
+add minus 0 to z
+show z
+show the length of z
+one is a set of 1
+remove 1 from one
+show the length of one
+add 2 to one
+add 2 to one
+show one
+remove 5 from one
+show one
+big is a set of 3, 1, 2, 3, 1, 9223372036854775807, 9223372036854775807, minus 9223372036854775807
+show big
+for each x in big:
+    show x
+d is a set of 1.5, 1.5, 2
+show d
+c is a set of "a", "A"
+show c
+show the length of c
+note: a copy is its own set
+a is a set of "a"
+b is a
+add "b" to b
+show a
+show b
+note: é written as one letter, and as e followed by a combining accent, are different texts
+e1 is "é"
+e2 is "e" joined with "́"
+both is a set of e1, e2
+show the length of both
+show the kind of both

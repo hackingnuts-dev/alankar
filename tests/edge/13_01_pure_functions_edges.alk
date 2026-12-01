@@ -1,0 +1,42 @@
+big is always 9223372036854775807
+small is always minus 9223372036854775807
+zero is always 0
+to double a number:
+    give back number times 2
+to half a number:
+    give back number divided by 2
+show double zero
+show double minus 4
+show half big
+show half small
+show half 0
+show double (double (double 1))
+show double 3037000499
+greeting is always "नमस्ते"
+to greet a name:
+    give back greeting joined with ", " joined with name
+show greet "😀"
+show greet ""
+limit is always 3
+to clamp a n:
+    if n is more than limit:
+        give back limit
+    if n is less than minus limit:
+        give back minus limit
+    give back n
+for each x in a list of minus 9223372036854775807, minus 3, 0, 3, 9223372036854775807:
+    show clamp x
+to f a n:
+    give back n
+show f f f f 1
+nums is always a list of 3, 1, 2
+to total of a list:
+    t is 0
+    for each x in list:
+        add x to t
+    give back t
+show total of nums
+show nums sorted from smallest to largest
+show nums
+e is an empty list
+show total of e

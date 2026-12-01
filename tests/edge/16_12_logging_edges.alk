@@ -1,0 +1,21 @@
+note: a record line before any record is kept goes nowhere
+record "before the record starts"
+show "log.txt" is in this folder
+keep a record of what happens in the file app.log
+record ""
+record "héllo नमस्ते 中文 😀"
+record 42
+record minus 0.5
+record "Total: " joined with 9223372036854775807
+read the file app.log and call it log
+lines is split log by lines
+show the length of lines
+for each line in lines:
+    show line matches the pattern "####-##-## ##:##:##  *"
+show item 1 of lines ends with "  The program started."
+show item 2 of lines matches the pattern "####-##-## ##:##:##  "
+show item 3 of lines ends with "  héllo नमस्ते 中文 😀"
+show item 4 of lines ends with "  42"
+show item 5 of lines ends with "  -0.5"
+show item 6 of lines ends with "  Total: 9223372036854775807"
+show "before the record starts" is in log

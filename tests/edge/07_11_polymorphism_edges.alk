@@ -1,0 +1,52 @@
+a pet is a dog with name, or a cat with name and lives, or a fish
+to speak a dog:
+    show "[" joined with dog's name joined with "]: Woof"
+
+to speak a cat:
+    show cat's name joined with ": Meow x" joined with cat's lives
+
+to speak a fish:
+    show "..."
+
+to legs of a dog:
+    give back 4
+
+to legs of a cat:
+    give back 4
+
+to legs of a fish:
+    give back 0
+
+pets is a list of a dog with name "", a cat with name "😀" and lives minus 1, a fish
+for each pet in pets:
+    speak pet
+total is 0
+for each pet in pets:
+    add legs of pet to total
+show total
+nobody is an empty list
+add a fish to the end of nobody
+x is take the first item from nobody
+for each pet in nobody:
+    speak pet
+show "no pets, no speaking"
+show apply legs of to each pet in pets
+big is a cat with name "中文" and lives 9223372036854775807
+speak big
+change big to a fish
+speak big
+change big to a dog with name "é"
+speak big
+to describe a dog:
+    give back "a dog called " joined with dog's name
+
+to describe a cat:
+    give back "a cat"
+
+to describe a fish:
+    give back "a fish"
+
+show apply describe to each pet in pets
+for each pet in pets:
+    if pet is a cat:
+        show "cat lives: " joined with pet's lives

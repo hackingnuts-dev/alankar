@@ -1,0 +1,44 @@
+use exact decimals
+show 0.1 plus 0.2
+show 0.1 plus 0.2 is 0.3
+show 0.10 is 0.1
+show 0.30 minus 0.1 minus 0.2
+show 0.00
+show minus 0.00
+show 0 minus 0.10
+show minus 0.10 times 3
+show 1 divided by 3
+show 2 divided by 3
+show minus 2 divided by 3
+show 1 divided by 8
+show 10 divided by 4
+show 0 divided by 7
+show 1.10 times 1.10
+show 0.5 times 0.5
+show 100 times 0.01
+show 2.5 rounded
+show minus 2.5 rounded
+show 2.675 rounded to 2 decimal places
+show the whole part of minus 7.9
+show the whole part of 7.9
+show the remainder of minus 7 divided by 2.5
+show the remainder of 7 divided by minus 2.5
+show the whole part of 7.5 divided by 2.5
+show 0.1 is less than 0.2
+show 0.3 is more than 0.1 plus 0.2
+show 0.3 is at least 0.1 plus 0.2
+money is 0.00
+for each k from 1 to 10:
+    add 0.10 to money
+show money
+show money is 1
+show money is 1.00
+subtract 1 from money
+show money
+prices is a list of 0.30, 0.1, minus 0.2, 0.25
+show prices sorted
+show 0.1 is in prices
+show "Total: " joined with 19.99 times 3
+show 12345678.90 times 100
+show 0.000001 times 0.000001
+show 1.5 to the power of 2

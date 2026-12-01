@@ -1,0 +1,2 @@
+1
+Line 7: 'show item 1 of e'. There is no item 1: the list has 0 items. Check the length first, with 'the length of'.

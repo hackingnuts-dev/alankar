@@ -1,0 +1,39 @@
+note: splitting the empty text, separators at the ends, repeated separators, unicode separators
+p is split "" by commas
+show "[" joined with p joined with "]"
+show the length of p
+show the length of split "," by commas
+show the length of split "a,,b," by commas
+show the length of split "   " by spaces
+show the length of split "" by spaces
+s is split " a  b " by spaces
+show the length of s
+show s
+u is split "नमस्ते,दुनिया,😀" by commas
+show the length of u
+show item 2 of u
+show item 3 of u
+e is split "a😀b😀😀c" by "😀"
+show the length of e
+show item 3 of e is ""
+show the length of split "abc" by ""
+o is split "one" by commas
+show the length of o
+show o
+t is "line1" joined with a new line joined with "" joined with a new line joined with "line3"
+lines is split t by lines
+show the length of lines
+show item 3 of lines
+d is split "a--b---c" by "--"
+show the length of d
+show item 3 of d
+show the length of split "x" by "xyz"
+nums is split "1,2,-3" by commas
+total is 0
+for each n in nums:
+    add the number in n to total
+show total
+words is split "the quick brown fox" by spaces
+show the length of words
+show the first item of words
+show the last item of words

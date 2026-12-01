@@ -1,0 +1,7 @@
+note: "a bigger number written out, or worked out from numbers written out, is a huge whole number"
+show 9223372036854775807 plus 1
+show 9223372036854775807 times 2
+show 3037000500 times 3037000500
+show minus 9223372036854775807 minus 2
+show 9223372036854775807 plus 1 is 9223372036854775808
+show 4611686018427387904 plus 4611686018427387904

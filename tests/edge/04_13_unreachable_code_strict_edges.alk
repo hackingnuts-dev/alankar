@@ -1,0 +1,37 @@
+use strict mode
+note: in strict mode a step that can never run is a mistake, so none of these steps may be reported
+to maybe a number:
+    if number is more than 0:
+        give back "positive"
+    show "reachable: only one way gives back"
+    give back "not positive"
+
+show maybe 0
+to search a list:
+    for each n in list:
+        if n is 0:
+            give back "found zero"
+        skip
+    give back "no zero"
+
+show search a list of 1, 0
+show search an empty list
+repeat forever:
+    show "once"
+    stop
+show "reachable: after a loop left by stop"
+to choose a flag:
+    depending on flag:
+        when it is yes:
+            show "yes chosen"
+        otherwise:
+            give back "other"
+    give back "after depending"
+
+show choose yes
+show choose no
+count is 0
+while yes:
+    add 1 to count
+    if count is 2, stop
+show count

@@ -1,0 +1,6 @@
+use strict mode
+x is 9223372036854775807
+y is minus 9223372036854775807 minus 1
+show "before"
+multiply y by minus 1
+show "never shown"

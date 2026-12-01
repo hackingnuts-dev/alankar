@@ -1,0 +1,5 @@
+note: counting down to the smallest whole number must stop there
+bottom is minus 9223372036854775807 minus 1
+for each n from bottom plus 1 down to bottom:
+    show n
+show "done"

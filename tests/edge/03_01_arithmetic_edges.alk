@@ -1,0 +1,50 @@
+show 0 plus 0
+show minus 5 plus 5
+show minus 5 minus minus 5
+show 0 minus 9223372036854775807
+show 7 divided by 2
+show minus 7 divided by 2
+show 7 divided by minus 2
+show 0 divided by 5
+show 0 divided by minus 5
+show 1 divided by 3
+show 2 divided by 3
+show 9223372036854775807 divided by 1
+show 0.1 plus 0.2
+show 0.1 plus 0.2 is 0.3
+show 0 times minus 1.5
+show minus 0.0 times 0.0
+show the remainder of 7 divided by 2
+show the remainder of minus 7 divided by 2
+show the remainder of 7 divided by minus 2
+show the remainder of minus 7 divided by minus 2
+show the remainder of 0 divided by 3
+show the remainder of 6 divided by 3
+show the remainder of 7.5 divided by 2
+show the remainder of minus 7.5 divided by 2
+show the remainder of 5 divided by 0.75
+show the remainder of 9223372036854775807 divided by 2
+show 2 to the power of 0
+show 0 to the power of 0
+show 0 to the power of 5
+show 1 to the power of 1000000
+show minus 1 to the power of 3
+show (minus 1) to the power of 3
+show (minus 1) to the power of 1000001
+show (minus 2) to the power of 2
+show minus 2 to the power of 2
+show 2.0 to the power of minus 2
+show 4.0 to the power of 0.5
+show 2 squared
+show minus 3 squared
+show (minus 3) squared
+show 2 cubed
+show (minus 2) cubed
+show 1.5 squared
+show 10.0 to the power of 300
+show 10.0 to the power of minus 300
+show 10.0 to the power of minus 300 times 10.0 to the power of minus 300
+show 1 plus 2 plus 3 plus 4 plus 5 plus 6 plus 7 plus 8 plus 9 plus 10
+show 2 times 3 times 4 times 5 times 6 times 7 times 8 times 9 times 10
+show 100 minus 1.5
+show 1 divided by 7 times 7

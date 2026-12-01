@@ -1,0 +1,14 @@
+to double a number:
+    give back number times 2
+
+note: tests are skipped when the program is simply run, even ones that would fail or stop the program
+test that double 21 is 42
+test that double 0 is 0
+test that double minus 0.5 is minus 1
+test that double 4611686018427387904 is minus 9223372036854775807 minus 1
+test that double 2 is 5
+test that "héllo नमस्ते 中文 😀" is "héllo नमस्ते 中文 😀"
+test that "" is ""
+test that the length of "" is 0
+show double 2
+show "after the tests"

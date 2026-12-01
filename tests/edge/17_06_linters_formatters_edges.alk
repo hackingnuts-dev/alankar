@@ -1,0 +1,11 @@
+note: an untidy program still runs: capitals, extra spaces between words, two-space steps, spaces at line ends
+SHOW   "é  中文 😀"   
+Total   IS   5
+If total is 5:
+  Show total
+  for each n from 1 to 2:
+      show n
+Otherwise:
+  show "no"
+show    ""
+say "end"   

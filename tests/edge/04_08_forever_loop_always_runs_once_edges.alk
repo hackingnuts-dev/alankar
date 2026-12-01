@@ -1,0 +1,6 @@
+note: the steps of "repeat forever" always run at least once, and the loop is left only by "stop",
+note: so a name given a value before the stop surely has one after the loop
+repeat forever:
+    found is 42
+    stop
+show found

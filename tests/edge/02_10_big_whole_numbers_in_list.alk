@@ -1,0 +1,5 @@
+x is 2 to the power of 100
+numbers is a list of x, 5 as a huge number
+show x is in numbers
+show x plus 1 is in numbers
+show 5 as a huge number is not in numbers

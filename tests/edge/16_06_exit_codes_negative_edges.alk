@@ -1,0 +1,3 @@
+note: minus 1 is handed back as Windows keeps it: 32 bits, all ones (4294967295)
+show "stopping"
+stop the program with code minus 1

@@ -1,0 +1,32 @@
+to introduce a person:
+    show "I am [" joined with person's name joined with "]"
+
+introduce a person with name "" and age 0
+introduce a person with name "नमस्ते 😀" and age 1
+to birthday of a person:
+    change person's age to person's age plus 1
+    give back person
+
+asha is a person with name "Asha" and age 9223372036854775806
+older is birthday of asha
+show older's age
+show asha's age
+to describe a person with greeting "Hi":
+    give back greeting joined with ", " joined with person's name joined with " (" joined with person's age joined with ")"
+
+show describe asha
+show describe asha with greeting ""
+to welcome a person:
+    show describe person with greeting "Welcome"
+
+welcome asha
+people is a list of a person with name "A" and age minus 1, a person with name "B" and age 0
+for each p in people:
+    introduce p
+show apply describe to each p in people
+to area of a rectangle:
+    give back rectangle's width times rectangle's height
+
+show area of a rectangle with width 0 and height 5
+show area of a rectangle with width minus 2 and height 3
+show area of a rectangle with width 0.5 and height 0.5

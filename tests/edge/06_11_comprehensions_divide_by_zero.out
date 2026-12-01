@@ -1,0 +1,2 @@
+2, -3
+Line 2: 'show a list of 0 divided by x for each x in a list of 1, 0'. I can't divide by zero: 'x' is 0 here. Make sure it isn't 0 before dividing.

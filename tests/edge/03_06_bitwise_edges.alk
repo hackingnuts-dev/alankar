@@ -1,0 +1,40 @@
+x is 9223372036854775807
+y is minus 9223372036854775807 minus 1
+show 0 bitwise and 0
+show 0 bitwise or 0
+show 0 bitwise xor 0
+show minus 1 bitwise and 12345
+show minus 1 bitwise or 12345
+show minus 1 bitwise xor 0
+show minus 1 bitwise xor minus 1
+show x bitwise and y
+show x bitwise or y
+show x bitwise xor y
+show minus 12 bitwise and 10
+show minus 12 bitwise or 3
+show bitwise not 0
+show bitwise not minus 1
+show bitwise not x
+show bitwise not y
+show bitwise not bitwise not 5
+show 1 shifted left by 0
+show 1 shifted left by 62
+show 1 shifted left by 63
+show 3 shifted left by 62
+show x shifted right by 62
+show x shifted right by 63
+show y shifted right by 63
+show minus 8 shifted right by 1
+show minus 1 shifted right by 10
+show 256 shifted right by 0
+show 1 shifted right by 1
+k is 63
+show 1 shifted left by k
+show y shifted right by k
+z is 0
+show 5 shifted left by z
+show 12 bitwise and 10 bitwise or 1
+show (12 bitwise and 10) plus 1
+show binary 1100 bitwise xor binary 1010
+show (binary 1100 bitwise xor binary 1010) in binary
+show (minus 1 shifted left by 4) in hexadecimal

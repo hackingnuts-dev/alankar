@@ -1,0 +1,49 @@
+for each n from 5 to 5:
+    show "one: " joined with n
+for each n from 5 to 4:
+    show "never"
+for each n from 4 down to 5:
+    show "never"
+for each n from 3 down to 3:
+    show "one down: " joined with n
+for each n from minus 2 to 1:
+    show n
+for each n from 1 down to minus 2:
+    show n
+for each n from 0 to 0:
+    show "zero to zero"
+for each n from minus 9223372036854775807 minus 1 to minus 9223372036854775807:
+    show n
+for each n from 9223372036854775806 down to 9223372036854775805:
+    show n
+start is 2
+stop is 4
+for each n from start to stop:
+    change stop to 100
+    show n
+show stop
+count is 0
+for each n from 1 to 100000:
+    add n to count
+show count
+for each n from 1 to 3:
+    for each m from n to 3:
+        show n joined with "-" joined with m
+score is 95
+depending on score:
+    when it is from 90 to 100:
+        show "A"
+    otherwise:
+        show "other"
+score is 90
+depending on score:
+    when it is from 90 to 90:
+        show "exactly 90"
+    otherwise:
+        show "other"
+score is minus 5
+depending on score:
+    when it is from minus 10 to minus 1:
+        show "negative"
+    otherwise:
+        show "other"

@@ -1,0 +1,4 @@
+note: codes above 255 reach whatever started the program (Windows keeps 32 bits)
+code is 255 plus 1
+show "stopping with " joined with code
+stop the program with code code

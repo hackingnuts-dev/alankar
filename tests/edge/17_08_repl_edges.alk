@@ -1,0 +1,14 @@
+note: the sentences tried in 'alankar interactive', one after another, as a program
+total is 5
+show total
+show "héllo नमस्ते 中文 😀"
+show ""
+add 1 to total
+show total
+to double a number:
+    give back number times 2
+show double total
+show double minus 0
+total is total plus 0
+show total
+show 2 to the power of 63

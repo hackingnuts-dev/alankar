@@ -1,0 +1,47 @@
+age is 0
+if age is at least 18:
+    show "adult"
+otherwise if age is at least 13:
+    show "teen"
+otherwise if age is less than 0:
+    show "impossible"
+otherwise:
+    show "child"
+
+
+
+if age is 0:
+
+    show "blank lines inside a group are fine"
+
+    show "still inside"
+show "outside"
+for each row from 1 to 2:
+    for each col from 1 to 2:
+        if row is col:
+            if row is 2:
+                show "deep " joined with row joined with col
+show "back at the left edge after leaving four groups at once"
+do this 0 times:
+    show "never shown"
+    show "never shown either"
+for each n from 3 to 1:
+    show "never shown, counting up from 3 to 1 is no numbers"
+count is 0
+while count is less than 3:
+    add 1 to count
+    if count is 2:
+        skip
+    show "count " joined with count
+if yes:
+    if no:
+        show "no"
+    otherwise:
+        show "inner otherwise"
+otherwise:
+    show "outer otherwise"
+if yes, show "one-line if"
+if no, show "never"
+show "नमस्ते from the end"
+if yes:
+    show "a group that ends the program"

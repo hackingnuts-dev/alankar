@@ -1,0 +1,6 @@
+note: text ends at a 0 byte, so it can't hold one inside: making such text stops with a message (nothing is lost quietly)
+d is a list of 104, 255, 0
+show d
+show the length of the text from the bytes a list of 104, 105
+t is the text from the bytes d
+show "never shown"

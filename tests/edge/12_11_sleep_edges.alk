@@ -1,0 +1,22 @@
+note: waiting 0, a tiny time, or less than 0 doesn't wait (and doesn't fail)
+measure how long this takes and call it short:
+    wait 0 seconds
+    wait 0.0 seconds
+    wait 0.0001 seconds
+    below is minus 1
+    wait below seconds
+    wait minus 0.5 seconds
+show short is less than 0.5
+note: 'second' and 'seconds' both work; a whole-number name works too
+one is 1
+measure how long this takes and call it a_second:
+    wait one second
+show a_second is at least 0.95 and a_second is less than 3
+note: what is shown before a wait is shown before it
+show "before"
+wait 0.01 seconds
+show "after"
+note: waiting while other steps are done
+start waiting 0.2 seconds, and meanwhile:
+    show "meanwhile"
+show "done"

@@ -1,0 +1,32 @@
+note: decided while building: this program is built for windows, never for web or arduino
+if building for windows:
+    show "windows"
+if building for web:
+    show "web"
+if building for arduino:
+    show "arduino"
+if not building for web:
+    show "not web"
+if building for windows and not building for arduino:
+    show "windows, not arduino"
+if building for web or building for arduino:
+    show "never"
+otherwise:
+    show "neither web nor arduino"
+if building for web:
+    show "web"
+otherwise if building for windows:
+    show "windows, by otherwise if"
+to where:
+    if building for windows:
+        give back "inside a taught sentence"
+    give back "elsewhere"
+show where
+for each n from 1 to 2:
+    if building for windows, show n
+here is building for windows
+show here
+if building for arduino:
+    turn pin 13 on
+    wait 100000 seconds
+show "the arduino steps were left out"

@@ -1,0 +1,6 @@
+note: a name first given nothing takes its kind from the value it is given later; a record's field must too
+ravi is a tenant with name "Ravi" and home nothing
+show ravi's home's city, or "no home" if nothing
+change ravi's home to a place with city "Delhi" and pin 1
+show ravi's home's city, or "no home" if nothing
+show ravi

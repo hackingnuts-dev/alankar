@@ -1,0 +1,35 @@
+show double 21
+to double a number:
+    give back number times 2
+
+show double 0
+show double minus 4611686018427387904
+show double 4611686018427387903
+to greet everyone:
+    show "hello"
+
+greet everyone
+greet everyone
+to twice a word:
+    give back word joined with word
+
+show twice ""
+show twice "é"
+show twice "😀"
+show twice "中文"
+to quadruple a number:
+    give back double (double number)
+
+show quadruple minus 3
+to describe a number:
+    total is number plus 1
+    give back total
+
+total is 100
+show describe 1
+show total
+to idle around:
+    total2 is 0
+
+idle around
+show "nothing done"

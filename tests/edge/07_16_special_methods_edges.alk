@@ -1,0 +1,22 @@
+student is a person with name "" and age 0
+show student
+show "Student: " joined with student
+show student as JSON
+odd is a thing with label ("say " joined with a quote mark joined with "hi" joined with a tab joined with "x") and ratio 0.1 and flag no and big 9223372036854775807 and tiny minus 9223372036854775807
+show odd
+show odd as JSON
+u is a word with text "नमस्ते 😀 中文 é"
+show u
+show u as JSON
+listy is a bag with items (a list of 1, 2) and tags (a list of "a")
+show listy
+show listy as JSON
+z is a reading with value minus 0.0 and huge 10.0 to the power of 300
+show z
+show z as JSON
+copy is student
+change copy's name to "changed"
+show student
+show copy
+people is a list of student, copy
+show people

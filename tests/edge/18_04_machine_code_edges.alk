@@ -1,0 +1,13 @@
+note: long output in letters of 2 and 4 bytes, crossing the program's output buffer boundaries
+e is "é"
+do this 15 times:
+    e is e joined with e
+show the length of e
+show e
+face is "😀"
+do this 14 times:
+    face is face joined with face
+show face
+note: many short lines
+for each n from 1 to 3000:
+    show n

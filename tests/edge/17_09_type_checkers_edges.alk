@@ -1,0 +1,22 @@
+note: the kinds the checker works out, at the edges
+show the kind of 0
+show the kind of minus 0.0
+show the kind of 9223372036854775807
+show the kind of 2 to the power of 100
+show the kind of ""
+show the kind of "😀"
+show the kind of yes
+show the kind of 29 February 2024
+show the kind of a list of 1.5
+show the kind of a list of (a list of "a")
+show the kind of a table of "a" to 1
+show the kind of a set of yes
+show the kind of a person with name "Asha" and age 20
+show the kind of (3 plus 4i)
+show the kind of (7 divided by 7)
+show the kind of (the whole part of 7 divided by 2)
+show the kind of the length of ""
+show the kind of the words typed after the program's name
+empty is a list of 1
+x is take the first item from empty
+show the kind of empty

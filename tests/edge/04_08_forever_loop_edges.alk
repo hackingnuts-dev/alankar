@@ -1,0 +1,40 @@
+repeat forever:
+    stop
+show "stopped at once"
+count is 0
+repeat forever:
+    add 1 to count
+    if count is less than 3:
+        skip
+    stop
+show count
+outer is 0
+inner is 0
+repeat forever:
+    add 1 to outer
+    inner is 0
+    repeat forever:
+        add 1 to inner
+        if inner is 2, stop
+    if outer is 3, stop
+show outer joined with " " joined with inner
+n is 9223372036854775805
+repeat forever:
+    if n is 9223372036854775807, stop
+    add 1 to n
+show n
+to first square above a limit:
+    k is 0
+    repeat forever:
+        add 1 to k
+        if k times k is more than limit:
+            give back k
+
+show first square above 0
+show first square above 99
+show first square above minus 5
+words is an empty list
+repeat forever:
+    add "😀" to the end of words
+    if the length of words is 3, stop
+show words

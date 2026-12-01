@@ -1,0 +1,8 @@
+note: slicing means "taking part of a list or text": the letters of a text, counting from 1
+t is "héllo 😀 中文"
+show items 1 to 2 of t
+show items 7 to 7 of t
+show items 9 to 10 of t
+show item 2 of t
+show item 1 of "😀x"
+show items 1 to 2 of "नमस्ते"

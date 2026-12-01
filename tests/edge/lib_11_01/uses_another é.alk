@@ -1,0 +1,8 @@
+use the sentences from windows_style.alk
+to sextuple a number:
+    give back triple (number times 2)
+limit is always 9223372036854775807
+hidden is always 5
+keep hidden private to this file
+to shout a text:
+    give back text in capitals joined with "!"

@@ -1,0 +1,4 @@
+note: a list of two sets (the compiler crashed: "Translator was given a value the Checker has not checked")
+g is a list of (a set of 1, 1), (a set of 2)
+show g
+show the length of g

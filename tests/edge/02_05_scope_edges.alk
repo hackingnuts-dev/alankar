@@ -1,0 +1,42 @@
+x is 1
+if no:
+    x is 2
+show x
+total is 1
+to bump a number:
+    total is number plus 100
+    give back total
+show bump 5
+show bump minus 9223372036854775807 minus 1
+show total
+n is 99
+for each n from 1 to 2:
+    show n
+show n
+to echo a number:
+    give back number
+number is 7
+show echo 1
+show number
+to count down from a start:
+    if start is 0:
+        give back "done"
+    here is start
+    answer is count down from (start minus 1)
+    give back here joined with " " joined with answer
+show count down from 3
+show count down from 0
+to label a word:
+    result is "[" joined with word joined with "]"
+    give back result
+to shout a word:
+    result is word in capitals
+    give back result
+result is "outer"
+show label "é😀"
+show shout "abc"
+show label ""
+show result
+for each k from 1 to 2:
+    inside is k times 10
+    show inside

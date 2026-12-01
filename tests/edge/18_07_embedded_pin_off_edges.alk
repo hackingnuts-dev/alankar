@@ -1,0 +1,4 @@
+note: on a computer every pin is off, so "pin 2 is off" is yes (the opposite of "pin 2 is on")
+show pin 2 is on
+show pin 2 is off
+show not (pin 2 is on)

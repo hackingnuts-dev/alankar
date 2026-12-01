@@ -1,0 +1,41 @@
+scores is a list of 70, 85, minus 1, 9223372036854775807
+show 70 is in scores
+show 9223372036854775807 is in scores
+show minus 1 is in scores
+show 0 is in scores
+show 0 is not in scores
+none is an empty list
+add 5 to the end of none
+remove 5 from none
+show 5 is in none
+show 5 is not in none
+show "" is in "abc"
+show "" is in ""
+show "a" is in ""
+show "abc" is in "abc"
+show "abcd" is in "abc"
+show "c" is in "abc"
+show "A" is in "abc"
+show "स्" is in "नमस्ते"
+show "😀" is in "hi 😀!"
+show "中" is in "中文"
+show "é" is in "café"
+decimals is a list of 0.3, 1.5
+show 0.1 plus 0.2 is in decimals
+show 1.5 is in decimals
+show 1 is in decimals
+words is a list of "", "é", "😀"
+show "" is in words
+show "😀" is in words
+show "e" is in words
+colours is a set of "red", "blue", "red"
+show "red" is in colours
+show "green" is not in colours
+flags is a list of no, no
+show yes is in flags
+show no is in flags
+show 3 is in a list of 3.0, 0.5
+show 0 is in a list of minus 0.0
+first_last is a list of 1, 2, 3
+show 1 is in first_last
+show 3 is in first_last

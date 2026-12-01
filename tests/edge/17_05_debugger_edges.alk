@@ -1,0 +1,37 @@
+note: pause here does nothing when the program is simply run, even inside loops, taught sentences and steps at the same time
+total is 0
+pause here
+for each n from 1 to 3:
+    pause here
+    add n to total
+to twice a number:
+    pause here
+    give back number times 2
+show twice total
+do these at the same time:
+    pause here
+note: show me the value of: a name with its value, for every kind of value
+show me the value of total
+empty is ""
+show me the value of empty
+greeting is "héllo नमस्ते 中文 😀"
+show me the value of greeting
+largest is 9223372036854775807
+show me the value of largest
+negative is minus 0.5
+show me the value of negative
+nothing_yet is the setting ALANKAR_EDGE_NEVER_SET_123 from the environment
+show me the value of nothing_yet
+flags is a list of yes, no
+show me the value of flags
+none is a list of 1
+x is take the first item from none
+show me the value of none
+student is a person with name "Asha" and age 20
+show me the value of student
+show me the value of student's name
+show me the value of total plus 1
+leap_day is 29 February 2024
+show me the value of leap_day
+huge is 2 to the power of 100
+show me the value of huge

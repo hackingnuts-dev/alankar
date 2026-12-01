@@ -1,0 +1,45 @@
+first_name is "Ada"
+x is 1
+x2 is 2
+_hidden is 3
+a_very_long_name_that_goes_on_and_on_and_on_for_quite_a_while_indeed is 4
+shown is 5
+plus_one is 6
+items_total is 7
+listing is 8
+total is 9
+show first_name
+show x plus x2 plus _hidden
+show a_very_long_name_that_goes_on_and_on_and_on_for_quite_a_while_indeed
+show shown plus plus_one
+show items_total
+show listing
+show Total
+show TOTAL plus 1
+change Total to 10
+show total
+score_2024_q1 is 11
+show score_2024_q1
+list is 5
+show list
+item is 5
+show item
+name is 5
+show name
+count is 5
+show count
+it is 5
+show it
+first is 1
+show first
+number is 3
+show number
+i is 2
+show i
+e is 2
+show e
+b is 2
+show b plus 1
+i is 2
+show 3i
+show i times i

@@ -1,0 +1,26 @@
+note: measuring almost nothing gives a time of at least 0 and well under a second
+measure how long this takes and call it tiny:
+    wait 0 seconds
+show tiny is at least 0 and tiny is less than 1
+show the kind of tiny
+note: measurements inside measurements: the outer one includes the inner one
+measure how long this takes and call it outer:
+    measure how long this takes and call it inner:
+        wait 0.2 seconds
+    wait 0.1 seconds
+show inner is at least 0.19
+show outer is at least inner
+show outer is at least 0.29 and outer is less than 2
+note: measuring inside a loop, 1000 times
+total is 0.0
+for each n from 1 to 1000:
+    measure how long this takes and call it each_time:
+        add n to total
+    make sure each_time is at least 0
+show total
+note: the steps measured still show what they show, and can use and change names from outside
+count is 0
+measure how long this takes and call it shown:
+    show "inside"
+    add 1 to count
+show count

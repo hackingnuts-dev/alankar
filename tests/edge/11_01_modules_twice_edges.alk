@@ -1,0 +1,4 @@
+note: using the same file twice is harmless: its sentences are taught once
+use the sentences from lib_11_01/base.alk
+use the sentences from lib_11_01/base.alk
+show base 1

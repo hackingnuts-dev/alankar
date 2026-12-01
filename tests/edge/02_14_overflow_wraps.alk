@@ -1,0 +1,25 @@
+note: without strict mode, whole-number maths past the ends wraps round quietly
+x is 9223372036854775807
+y is minus 9223372036854775807 minus 1
+show x plus 1
+show y minus 1
+show x times 2
+show y times 2
+show x plus x
+show y plus y
+show x times x
+show minus y
+show y times minus 1
+show 0 minus y
+c is x
+add 1 to c
+show c
+subtract 1 from c
+show c
+multiply c by 3
+show c
+d is y
+subtract 1 from d
+show d
+show (x plus 1) minus 1
+show x plus 1 is y

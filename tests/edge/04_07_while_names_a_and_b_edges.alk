@@ -1,0 +1,8 @@
+note: names called a and b are fine in maths ("a plus 1"), so they must be fine with "joined with" too
+a is 0
+while a is less than 2:
+    b is 0
+    while b is less than 2:
+        show a joined with "," joined with b
+        add 1 to b
+    add 1 to a

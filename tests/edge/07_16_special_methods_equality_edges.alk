@@ -1,0 +1,8 @@
+note: two records of the same kind are compared field by field (like Python's data classes and Java's records)
+student is a person with name "" and age 1
+show student is a person with name "" and age 1
+show student is a person with name "" and age 2
+copy is student
+show copy is student
+change copy's name to "é"
+show copy is not student

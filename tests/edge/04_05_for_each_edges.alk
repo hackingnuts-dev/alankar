@@ -1,0 +1,32 @@
+empty is an empty list
+for each item in empty:
+    show "never"
+show "empty list: no rounds"
+total is 0
+for each n in a list of 9223372036854775806, 1:
+    add n to total
+show total
+for each n in a list of minus 5:
+    show n
+for each word in a list of "", "é", "नमस्ते", "中文", "😀":
+    show "[" joined with word joined with "]"
+for each d in a list of 0.1, 10.0 to the power of 300, minus 0.0:
+    show d
+numbers is a list of 1, 2, 3
+people is a list of (a person with name "Asha" and age 0), (a person with name "" and age minus 1)
+for each p in people:
+    add 1 to p's age
+show people
+grid is a list of (a list of 1, 2), (a list of 3)
+for each row in grid:
+    add 0 to the end of row
+show item 1 of grid
+show item 2 of grid
+for each a in a list of 1, 2:
+    for each b in a list of 1, 2:
+        show a times 10 plus b
+copy is numbers
+for each n in numbers:
+    add n to the end of copy
+show copy
+show numbers

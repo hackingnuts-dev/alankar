@@ -1,0 +1,32 @@
+to count up to a limit:
+    count is 1
+    while count is at most limit:
+        give each count
+        add 1 to count
+
+to nothing at all a limit:
+    if limit is more than 0:
+        give each limit
+
+numbers is count up to 3
+for each n in numbers:
+    show "first use " joined with n
+for each n in numbers:
+    show "second use " joined with n
+for each n in nothing at all 0:
+    show "never"
+for each n in nothing at all 5:
+    show "one " joined with n
+to countdown from a number:
+    if number is at least 1:
+        give each number
+        for each rest in countdown from (number minus 1):
+            give each rest
+
+for each n in countdown from 3:
+    show n
+for each n in countdown from 0:
+    show "never"
+for each a1 in count up to 2:
+    for each b1 in count up to 2:
+        show a1 joined with b1

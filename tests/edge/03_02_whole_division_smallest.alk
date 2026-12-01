@@ -1,0 +1,14 @@
+note: the smallest whole number divided by minus 1: the remainder is 0, and without strict mode the whole part wraps round, like 'minus y'
+y is minus 9223372036854775807 minus 1
+m is minus 1
+show the whole part of y divided by m
+show the remainder of y divided by m
+show the whole part of y divided by minus 1
+show the remainder of y divided by minus 1
+q is the whole part of y divided by m
+show q is y
+r is the remainder of y divided by m
+show r is 0
+show minus y
+show the whole part of y divided by 2
+show the remainder of y divided by 3

@@ -1,0 +1,25 @@
+note: a sentence given an empty list: its loop runs no times, so the kind of the items doesn't matter
+to find in a list with wanted "":
+    count is 0
+    for each entry in list:
+        add 1 to count
+        if entry is wanted:
+            give back count
+    give back 0
+
+show find in a list of "a", "b" with wanted "b"
+show find in an empty list with wanted "x"
+to total a list:
+    sum is 0
+    for each n in list:
+        add n to sum
+    give back sum
+
+show total an empty list
+to shout a list:
+    said is ""
+    for each w in list:
+        said is said joined with w joined with "!"
+    give back "[" joined with said joined with "]"
+
+show shout an empty list

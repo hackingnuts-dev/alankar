@@ -1,0 +1,16 @@
+note: a sentence that gives each answer makes them only when they are asked for, even after it is given a name
+note: (given a name, it was made whole at once: one that never ends then runs forever, eating memory)
+to noisy up to a limit:
+    n is 1
+    while n is at most limit:
+        show "making " joined with n
+        give each n
+        add 1 to n
+
+for each n in noisy up to 2:
+    show n
+all is noisy up to 3
+show "named"
+for each n in all:
+    show n
+    if n is 1, stop

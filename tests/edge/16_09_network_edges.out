@@ -1,0 +1,7 @@
+nothing listens on port 1
+an empty address fails
+words aren't an address
+IPv6 loopback, port 1, fails
+https on port 1 fails
+port 99999 doesn't exist
+Line 15: 'get the page at "http://127.0.0.1:1/" and call it page'. I couldn't get the page at 'http://127.0.0.1:1/': there was no answer.

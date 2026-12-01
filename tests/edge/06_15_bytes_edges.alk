@@ -1,0 +1,21 @@
+note: the empty text, unicode in UTF-8, bytes 0 to 255 kept as whole numbers, and back to text
+d is the bytes of ""
+show d
+show the length of d
+u is the bytes of "é😀中"
+show u
+show the length of u
+show the text from the bytes u
+h is the bytes of "नमस्ते"
+show the length of h
+show the text from the bytes h
+show h
+hi is a list of 104, 105
+show the text from the bytes hi
+a is the bytes of "a"
+add 98 to the end of a
+show the text from the bytes a
+r is a list of 0, 255
+show r
+show the kind of r
+show the kind of the bytes of "a"

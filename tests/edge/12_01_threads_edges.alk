@@ -1,0 +1,256 @@
+note: one step done at the same time
+do these at the same time:
+    show "only one"
+note: steps that each wait: they wait side by side, not one after another
+measure how long this takes and call it together:
+    do these at the same time:
+        wait 0.3 seconds
+        wait 0.3 seconds
+        wait 0.3 seconds
+        wait 0 seconds
+show together is at least 0.29 and together is less than 0.85
+note: taught sentences that themselves do steps at the same time
+to fill a channel:
+    do these at the same time:
+        send 1 to channel
+        send 2 to channel
+outer is a channel
+do these at the same time:
+    fill outer
+    fill outer
+total is 0
+for each m in outer:
+    add m to total
+show total
+note: an empty list shared out among the cores: nothing is done
+nothing_here is a list of 1
+x is take the first item from nothing_here
+for each n in nothing_here, at the same time:
+    show n
+show "empty loop done"
+note: 10,000 items shared out among the cores, every answer collected
+numbers is an empty list
+for each k from 1 to 10000:
+    add k to the end of numbers
+collected is a channel
+for each n in numbers, at the same time:
+    send n to collected
+sum is 0
+count is 0
+for each c in collected:
+    add c to sum
+    add 1 to count
+show count
+show sum
+note: 200 steps at the same time
+many is a channel
+do these at the same time:
+    send 1 to many
+    send 2 to many
+    send 3 to many
+    send 4 to many
+    send 5 to many
+    send 6 to many
+    send 7 to many
+    send 8 to many
+    send 9 to many
+    send 10 to many
+    send 11 to many
+    send 12 to many
+    send 13 to many
+    send 14 to many
+    send 15 to many
+    send 16 to many
+    send 17 to many
+    send 18 to many
+    send 19 to many
+    send 20 to many
+    send 21 to many
+    send 22 to many
+    send 23 to many
+    send 24 to many
+    send 25 to many
+    send 26 to many
+    send 27 to many
+    send 28 to many
+    send 29 to many
+    send 30 to many
+    send 31 to many
+    send 32 to many
+    send 33 to many
+    send 34 to many
+    send 35 to many
+    send 36 to many
+    send 37 to many
+    send 38 to many
+    send 39 to many
+    send 40 to many
+    send 41 to many
+    send 42 to many
+    send 43 to many
+    send 44 to many
+    send 45 to many
+    send 46 to many
+    send 47 to many
+    send 48 to many
+    send 49 to many
+    send 50 to many
+    send 51 to many
+    send 52 to many
+    send 53 to many
+    send 54 to many
+    send 55 to many
+    send 56 to many
+    send 57 to many
+    send 58 to many
+    send 59 to many
+    send 60 to many
+    send 61 to many
+    send 62 to many
+    send 63 to many
+    send 64 to many
+    send 65 to many
+    send 66 to many
+    send 67 to many
+    send 68 to many
+    send 69 to many
+    send 70 to many
+    send 71 to many
+    send 72 to many
+    send 73 to many
+    send 74 to many
+    send 75 to many
+    send 76 to many
+    send 77 to many
+    send 78 to many
+    send 79 to many
+    send 80 to many
+    send 81 to many
+    send 82 to many
+    send 83 to many
+    send 84 to many
+    send 85 to many
+    send 86 to many
+    send 87 to many
+    send 88 to many
+    send 89 to many
+    send 90 to many
+    send 91 to many
+    send 92 to many
+    send 93 to many
+    send 94 to many
+    send 95 to many
+    send 96 to many
+    send 97 to many
+    send 98 to many
+    send 99 to many
+    send 100 to many
+    send 101 to many
+    send 102 to many
+    send 103 to many
+    send 104 to many
+    send 105 to many
+    send 106 to many
+    send 107 to many
+    send 108 to many
+    send 109 to many
+    send 110 to many
+    send 111 to many
+    send 112 to many
+    send 113 to many
+    send 114 to many
+    send 115 to many
+    send 116 to many
+    send 117 to many
+    send 118 to many
+    send 119 to many
+    send 120 to many
+    send 121 to many
+    send 122 to many
+    send 123 to many
+    send 124 to many
+    send 125 to many
+    send 126 to many
+    send 127 to many
+    send 128 to many
+    send 129 to many
+    send 130 to many
+    send 131 to many
+    send 132 to many
+    send 133 to many
+    send 134 to many
+    send 135 to many
+    send 136 to many
+    send 137 to many
+    send 138 to many
+    send 139 to many
+    send 140 to many
+    send 141 to many
+    send 142 to many
+    send 143 to many
+    send 144 to many
+    send 145 to many
+    send 146 to many
+    send 147 to many
+    send 148 to many
+    send 149 to many
+    send 150 to many
+    send 151 to many
+    send 152 to many
+    send 153 to many
+    send 154 to many
+    send 155 to many
+    send 156 to many
+    send 157 to many
+    send 158 to many
+    send 159 to many
+    send 160 to many
+    send 161 to many
+    send 162 to many
+    send 163 to many
+    send 164 to many
+    send 165 to many
+    send 166 to many
+    send 167 to many
+    send 168 to many
+    send 169 to many
+    send 170 to many
+    send 171 to many
+    send 172 to many
+    send 173 to many
+    send 174 to many
+    send 175 to many
+    send 176 to many
+    send 177 to many
+    send 178 to many
+    send 179 to many
+    send 180 to many
+    send 181 to many
+    send 182 to many
+    send 183 to many
+    send 184 to many
+    send 185 to many
+    send 186 to many
+    send 187 to many
+    send 188 to many
+    send 189 to many
+    send 190 to many
+    send 191 to many
+    send 192 to many
+    send 193 to many
+    send 194 to many
+    send 195 to many
+    send 196 to many
+    send 197 to many
+    send 198 to many
+    send 199 to many
+    send 200 to many
+grand is 0
+for each g in many:
+    add g to grand
+show grand
+note: a step that fails stops the whole program
+do these at the same time:
+    make sure 1 is 2
+    wait 0.1 seconds
+show "never shown"

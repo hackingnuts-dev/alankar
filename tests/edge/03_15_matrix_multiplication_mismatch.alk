@@ -1,0 +1,4 @@
+a is a matrix of (1, 2), (3, 4)
+b is a matrix of (1, 2, 3)
+show "before"
+show a times b

@@ -1,0 +1,10 @@
+note: one sentence used with a whole number and with a decimal: the whole-number answers must stay exact whole numbers
+to double a number:
+    give back number times 2
+
+show double 4611686018427387903
+show double 9007199254740993
+show the kind of double 3
+show double 0.5
+show double minus 0.0
+show the kind of double 0.5

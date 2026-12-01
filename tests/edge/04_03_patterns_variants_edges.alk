@@ -1,0 +1,29 @@
+for each w in a list of "apple", "a", "m", "mango", "zebra", "", "é":
+    depending on w:
+        when it is from "a" to "m":
+            show w joined with ": a to m"
+        otherwise:
+            show w joined with ": other"
+a result is a success with value, or a failure with reason
+outcomes is a list of a success with value 0, a failure with reason "", a failure with reason "नमस्ते 😀", a success with value minus 9223372036854775807
+for each r in outcomes:
+    depending on r:
+        when it is a success:
+            depending on r's value:
+                when it is 0:
+                    show "success zero"
+                otherwise:
+                    show "success " joined with r's value
+        when it is a failure:
+            show "failure [" joined with r's reason joined with "]"
+for each r in outcomes:
+    if r is a failure:
+        show "length " joined with the length of r's reason
+    otherwise:
+        show "not a failure"
+for each r in outcomes:
+    depending on r:
+        when it is a success:
+            show "ok"
+        otherwise:
+            show "the rest"

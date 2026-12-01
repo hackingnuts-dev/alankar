@@ -1,0 +1,3 @@
+t is a table of "é" to 1
+show t for "é"
+show t for "e"

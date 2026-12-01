@@ -1,0 +1,7 @@
+note: these names are accepted when they are given a value, so they must also work when used
+item is 3
+show item plus 1
+items is a list of 3, 1
+show items sorted
+a is "Hi"
+show a joined with "!"

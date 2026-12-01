@@ -1,0 +1,7 @@
+note: stopping the program while a wait is still going on beside it ends the program at once, with the code asked for
+start waiting 0.2 seconds, and meanwhile:
+    show "meanwhile"
+show "done"
+start waiting 30 seconds, and meanwhile:
+    stop the program with code 4
+show "never shown"

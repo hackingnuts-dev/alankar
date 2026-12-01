@@ -1,0 +1,3 @@
+for each i from minus 1 to 3:
+    make sure i is less than 2
+    show i

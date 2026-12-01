@@ -1,0 +1,28 @@
+show hexadecimal 0
+show hexadecimal FF
+show hexadecimal Ff
+show hexadecimal 7fffffffffffffff
+show binary 0
+show binary 1
+show binary 111111111111111111111111111111111111111111111111111111111111111
+show octal 0
+show octal 777777777777777777777
+show minus hexadecimal ff
+show hexadecimal ff plus binary 1
+show 1_000
+show 9_223_372_036_854_775_807
+show 1_000.000_1
+show 0 in hexadecimal
+show 0 in binary
+show 0 in octal
+show 9223372036854775807 in hexadecimal
+show 9223372036854775807 in binary
+show minus 1 in hexadecimal
+show minus 1 in binary
+x is minus 9223372036854775807 minus 1
+show x in hexadecimal
+show x in octal
+show 255 in hexadecimal
+show hexadecimal deadbeef in hexadecimal
+show (binary 1010) in binary
+show the kind of hexadecimal ff

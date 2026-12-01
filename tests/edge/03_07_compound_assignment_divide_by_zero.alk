@@ -1,0 +1,7 @@
+n is 0
+d is 0.0
+t is 5
+show "before"
+divide t by n
+show t
+show "after"

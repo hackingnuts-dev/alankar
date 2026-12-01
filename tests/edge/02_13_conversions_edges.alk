@@ -1,0 +1,33 @@
+texts is a list of "42", " 42 ", "-5", "+5", "3.5", "-0", "-0.0", "00042", ".5", "5.", "0.1", "1e3", "", "  ", "abc", "12abc", "1,000", "1_000", "٤٢", "१२", "😀"
+for each text in texts:
+    try to show "[" joined with text joined with "] " joined with the number in text; if that fails:
+        show "[" joined with text joined with "] is not a number"
+show the number in "42" plus 1
+show the number in "0.1" plus the number in "0.2"
+show the whole part of the number in "3.99"
+show the whole part of the number in "-3.99"
+show the number in "2.5" rounded
+show the number in "-2.5" rounded
+show "" joined with 0
+show "" joined with minus 0.0
+show "" joined with 0.1 plus 0.2
+show "" joined with 1 divided by 3
+show "" joined with 100000000000000.0
+show "" joined with 1000000000000000.0
+show "" joined with 0.0001
+show "" joined with 0.00001
+show "" joined with 9223372036854775807
+show "" joined with yes
+show 7 as a huge number
+show (minus 7 as a huge number) times (9223372036854775807 as a huge number)
+show the whole part of 9.99
+show the whole part of minus 9.99
+show the whole part of 0.5
+show the whole part of 123456789012.75
+show 1 plus 0.5
+show 3 divided by 1
+n is 4
+d is 0.5
+show n plus d
+show n times d
+show the number in ("" joined with 12345) plus 1

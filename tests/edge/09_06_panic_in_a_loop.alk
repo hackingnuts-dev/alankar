@@ -1,0 +1,2 @@
+for each d in a list of 2, minus 1, 0, 5:
+    show 10 divided by d

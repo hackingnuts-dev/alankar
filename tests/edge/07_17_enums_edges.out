@@ -1,0 +1,26 @@
+amber
+[amber]
+yes
+no
+no
+green
+red, red, green
+3
+red: 2, green: 1
+light
+stop
+stop
+go
+lonely
+the only choice
+a lamp with colour red and place 
+{"colour": "red", "place": ""}
+amber
+"green"
+["red", "red", "green"]
+green
+amber
+red
+green
+green
+3

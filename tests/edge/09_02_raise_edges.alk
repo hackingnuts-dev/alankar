@@ -1,0 +1,24 @@
+note: failing in a loop, with unicode, numbers and the empty text in the message, caught each time
+to pay an amount:
+    if amount is more than 5:
+        fail with "Not enough money: " joined with amount
+    show "paid " joined with amount
+for each a in a list of 1, 6, 5, minus 9223372036854775807, 9223372036854775807:
+    try to pay a; if that fails:
+        show "payment failed"
+to boom a n:
+    fail with n
+try to boom 0; if that fails:
+    show "zero"
+try to boom minus 1; if that fails:
+    show "minus one"
+to nested a n:
+    if n is 0:
+        fail with "bottom"
+    nested n minus 1
+try to nested 50; if that fails:
+    show "caught from 50 deep"
+to empty message:
+    fail with ""
+try to empty message; if that fails:
+    show "caught empty"

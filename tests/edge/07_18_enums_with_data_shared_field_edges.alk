@@ -1,0 +1,14 @@
+note: two kinds of one variant can each have a field called value, holding different kinds of value
+a result is a success with value, or a failure with value
+r is a success with value 1
+show r's value plus 1
+r is a failure with value "bad"
+depending on r:
+    when it is a success:
+        show r's value plus 1
+    when it is a failure:
+        show "failed: " joined with r's value
+show r
+a tree is a leaf with value, or a node with left and right
+t is a node with left (a leaf with value 1) and right (a leaf with value minus 2)
+show t

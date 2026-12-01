@@ -1,0 +1,12 @@
+note: 100000 levels of a sentence that uses itself and builds text: it must work (or stop with a message),
+note: and "start", shown before, must never be lost
+show "start"
+to depth a number:
+    if number is 0:
+        give back "x"
+    inner is depth (number minus 1)
+    give back inner joined with ""
+
+show the length of depth 10000
+show the length of depth 100000
+show "end"

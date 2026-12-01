@@ -1,0 +1,39 @@
+a@b.com yes
+@. yes
+a@b no
+ no
+é@ü.中 yes
+😀@😀.😀 yes
+a.b@c no
+[] any
+[a] one
+[a] any
+[ab] any
+[é] one
+[é] any
+[😀] one
+[😀] any
+[ab1] any
+[ab1] two then digit
+123 digits
+12a not
+ not
+0 digits
+1, 22, 333
+an empty list
+0
+é, 😀, 中
+é, 😀
+capitals matter
+no digits
+escaped dot
+the whole text must fit
+star
+star can be empty
+? is a space too
+hash
+ab, ab
+a, b
+empty fits empty
+empty pattern
+dot stops at a new line

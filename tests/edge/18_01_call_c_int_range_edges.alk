@@ -1,0 +1,5 @@
+note: abs is given a whole number; numbers past the C int range must not quietly change (2147483648 is not minus 2147483648)
+use the C function abs
+show abs of minus 2147483648
+big is 5000000000
+show abs of big

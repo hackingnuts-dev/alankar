@@ -1,0 +1,36 @@
+count is 10
+while count is at most 5:
+    show "never: false at the start"
+show "zero rounds"
+count is 3
+while count is more than 0:
+    show count
+    subtract 1 from count
+show "ended at " joined with count
+n is minus 9223372036854775807
+while n is less than minus 9223372036854775805:
+    show n
+    add 1 to n
+x is 1.0
+steps is 0
+while x is more than 0:
+    divide x by 2
+    add 1 to steps
+show "halvings until zero: " joined with steps
+text is ""
+while the length of text is less than 3:
+    text is text joined with "é"
+show text
+while no:
+    show "never"
+list is an empty list
+while the length of list is less than 3:
+    add the length of list to the end of list
+show list
+i is 0
+while i is less than 2:
+    j is 0
+    while j is less than 2:
+        show i joined with "," joined with j
+        add 1 to j
+    add 1 to i

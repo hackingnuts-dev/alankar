@@ -1,0 +1,25 @@
+use strict mode
+note: whole numbers right at the edges are fine
+largest is 9223372036854775807
+show largest
+show largest plus 0
+show largest minus 1 plus 1
+smallest is minus 9223372036854775807
+subtract 1 from smallest
+show smallest
+show smallest plus largest
+show the remainder of smallest divided by 1
+show smallest divided by 2
+note: huge numbers written out are not whole-number maths, so they don't stop the program
+show 2 to the power of 100
+show 2 to the power of 63
+note: decimals: each step rounded on its own, so 0.1 times 10 minus 1 is exactly 0
+tenth is 0.1
+ten is 10.0
+minus_one is minus 1.0
+show tenth times ten plus minus_one
+show 0.1 plus 0.2
+show largest divided by 0.5
+note: one past the largest whole number stops the program
+add 1 to largest
+show "never shown"

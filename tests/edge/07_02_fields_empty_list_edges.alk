@@ -1,0 +1,8 @@
+note: a name given an empty list learns its kind from what is added; a record's field given an empty list must too
+basket is an empty list
+add 3 to the end of basket
+show basket
+q is a box with items an empty list and label ""
+add 3 to the end of q's items
+show q's items
+show q

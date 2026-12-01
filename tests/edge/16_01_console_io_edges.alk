@@ -1,0 +1,16 @@
+ask "Name?" and call it name
+show "[" joined with name joined with "]"
+show the length of name
+ask "Spaced?" and call it spaced
+show "[" joined with spaced joined with "]"
+ask "Empty?" and call it blank
+show "[" joined with blank joined with "]"
+show the length of blank
+ask for first
+show first plus 1
+ask for second
+show second plus 1
+ask for third
+show third plus 1
+ask "Last?" and call it last
+show "[" joined with last joined with "]"

@@ -1,0 +1,59 @@
+note: zero, minus zero, negatives, many decimal places, halves, hexadecimal and binary at the ends of the range
+show 0 with 2 decimal places
+show 0.0 with 0 decimal places
+show minus 0.0 with 2 decimal places
+show minus 0.001 with 2 decimal places
+show minus 3.5 with 2 decimal places
+show 3.5 with 0 decimal places
+show 0.375 with 2 decimal places
+show 1.005 with 2 decimal places
+show 10.0 to the power of minus 300 with 2 decimal places
+show 1 with 1 decimal place
+show 123456789.123456789 with 5 decimal places
+x is 7
+show x with 2 decimal places
+p is 3
+show 1.5 with p decimal places
+show "Total: " joined with 3.5 with 2 decimal places
+show 2.5 rounded
+show minus 2.5 rounded
+show 0.5 rounded
+show minus 0.5 rounded
+show 2.4 rounded up
+show minus 2.4 rounded up
+show minus 2.4 rounded down
+show 1.25 rounded to 1 decimal place
+show 0.125 rounded to 2 decimal places
+show minus 0.125 rounded to 2 decimal places
+show 255 in hexadecimal
+show 0 in hexadecimal
+show 0 in binary
+show minus 1 in binary
+show 9223372036854775807 in hexadecimal
+show minus 9223372036854775807 in hexadecimal
+show 9223372036854775807 in octal
+show hexadecimal 7FFFFFFFFFFFFFFF
+show binary 0
+show 0.1 plus 0.2
+show 1 divided by 3
+show 2 divided by 3
+show 10.0 to the power of 15
+show 10.0 to the power of 16
+show 123456789012345678.0
+show 0.000001
+show 0.0000001
+show minus 0.0
+show 0.0 times minus 1
+show 1.0
+show 100.0
+show 1.5 times 2
+y is 2.0
+show "y=" joined with y
+show "n=" joined with minus 0.0
+show 1_000_000
+show 1_000.000_5
+show 9_223_372_036_854_775_807
+show 9223372036854775808
+show minus 9223372036854775808
+show 2 to the power of 63
+show 2 to the power of 63 minus 1

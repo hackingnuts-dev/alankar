@@ -1,0 +1,4 @@
+use strict mode
+a is a matrix of (4000000000)
+show "before"
+show a times a

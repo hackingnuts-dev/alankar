@@ -1,0 +1,24 @@
+remember a student with name "Ravi" and marks 75
+remember a student with name "Asha" and marks 88
+remember a student with name "Dev" and marks 88
+remember a student with name "" and marks minus 1
+remember a student with name "Émile" and marks 9223372036854775807
+show every student whose marks are more than 9223372036854775807
+show the length of every student whose marks are more than 9223372036854775807
+show every student whose marks are less than 0
+show every student whose marks are more than 80, sorted by marks from largest to smallest
+show every student whose marks are at least minus 9223372036854775807, sorted by name
+show the length of every student
+numbers is a list of 3, minus 1, 0, 9223372036854775807, minus 9223372036854775807
+show numbers sorted from smallest to largest
+show numbers sorted from largest to smallest
+show a list of x times 2 for each x in a list of 0, minus 2
+show a list of x times 2 for each x in an empty list
+show count each n in a list of 0, 0, minus 1
+show every n in numbers that is more than 0 and n is less than 5
+show (an empty list) sorted
+show (a list of 7) sorted
+show apply double to each n in every n in numbers that is less than 0
+to double a number:
+    give back number times 2
+

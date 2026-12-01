@@ -1,0 +1,39 @@
+note: empty lists, nested lists and records
+show an empty list as JSON
+show (a list of an empty list, an empty list) as JSON
+show (a list of (a list of (a list of 1))) as JSON
+show (a table of "a" to (a list of 1, 2), "b" to (a list of 3)) as JSON
+emptied is a table of "k" to 1
+remove "k" from emptied
+show emptied as JSON
+p is a person with name "" and tags (a list of "x") and home (a place with city "Pune" and zip 411001)
+show p as JSON
+team is a list of (a pupil with name "A" and age 1), (a pupil with name "B" and age 2)
+show team as JSON
+note: text: empty, any language, and characters JSON must escape
+show "" as JSON
+show "héllo नमस्ते 中文 😀" as JSON
+show ("tab" joined with a tab joined with "back\slash" joined with a new line) as JSON
+show (the text from the bytes (a list of 1, 13, 8, 12, 31)) as JSON
+show (a table of "é" to "中文", "quote" to a quote mark) as JSON
+note: numbers: zero, minus zero, the largest and smallest whole numbers, huge numbers, decimals
+show 0 as JSON
+show minus 0.0 as JSON
+show 9223372036854775807 as JSON
+show minus 9223372036854775807 as JSON
+show 2 to the power of 100 as JSON
+show (minus 2 to the power of 100) as JSON
+show 0.1 as JSON
+show 15000000000.0 as JSON
+show 0.000001 as JSON
+show (a list of 1.5, 2) as JSON
+note: yes/no, sets and dates
+show (a list of yes, no) as JSON
+show (a set of 3, 1, 2, 3) as JSON
+show 29 February 2024 as JSON
+show 1 January 1 as JSON
+show 31 December 9999 as JSON
+note: written to a file and read back
+write team as JSON to the file team.json
+read the file team.json and call it saved
+show saved

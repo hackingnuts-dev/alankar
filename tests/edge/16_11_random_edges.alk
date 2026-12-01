@@ -1,0 +1,39 @@
+note: ranges of one number always give that number
+show a random whole number from 0 to 0
+show a random whole number from minus 5 to minus 5
+show a random whole number from 9223372036854775807 to 9223372036854775807
+show a random whole number from minus 9223372036854775807 to minus 9223372036854775807
+n is 7
+show a random whole number from n to n
+note: the ends written the other way round still give a number between them
+inside is yes
+do this 500 times:
+    r is a random whole number from 10 to 1
+    if r is less than 1 or r is more than 10:
+        inside is no
+show inside
+note: a small range with negative numbers: every number stays in it, and both ends come up
+inside is yes
+lowest is 0
+highest is 0
+do this 2000 times:
+    m is a random whole number from minus 2 to 2
+    if m is less than minus 2 or m is more than 2:
+        inside is no
+    if m is less than lowest, lowest is m
+    if m is more than highest, highest is m
+show inside
+show lowest
+show highest
+note: the whole range of whole numbers: both signs come up
+negative is no
+positive is no
+do this 2000 times:
+    w is a random whole number from minus 9223372036854775807 to 9223372036854775807
+    if w is less than 0, negative is yes
+    if w is more than 0, positive is yes
+show negative and positive
+note: a random item of a list of one item
+show a random item of a list of "only"
+show a random item of a list of "😀"
+show a random item of a list of 0.5

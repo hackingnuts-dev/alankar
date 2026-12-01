@@ -1,0 +1,42 @@
+note: rows changed through 'for each', copies of rows, tables of lists, three levels, empty inner lists
+g is a list of (a list of 1, 2), (a list of 3, 4)
+show item 2 of item 1 of g
+change item 1 of g to a list of minus 1
+show g
+row is item 2 of g
+add 5 to the end of row
+show row
+show g
+for each r in g:
+    add 0 to the end of r
+show g
+for each r in g:
+    for each x in r:
+        show x
+t is a table of "a" to (a list of 1, 2), "b" to (a list of 3)
+show t
+show t for "a"
+deep is a list of (a list of (a list of 1)), (a list of (a list of 2, 3))
+show deep
+show item 1 of item 2 of deep
+words is a list of (a list of "é", ""), (a list of "😀")
+show words
+empties is a list of an empty list, an empty list
+show empties
+show the length of empties
+grown is an empty list
+add a list of "a" to the end of grown
+add a list of "b", "c" to the end of grown
+show grown
+show a list of the length of r2 for each r2 in grown
+one is an empty list
+add an empty list to the end of one
+show one
+tables is a list of (a table of "a" to 1), (a table of "b" to 2)
+second is item 2 of tables
+show second for "b"
+p is a person with name "A" and scores (a list of 1, 2)
+q is p
+add 3 to the end of q's scores
+show p's scores
+show q's scores

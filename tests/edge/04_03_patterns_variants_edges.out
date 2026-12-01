@@ -1,0 +1,19 @@
+apple: a to m
+a: a to m
+m: a to m
+mango: other
+zebra: other
+: other
+é: other
+success zero
+failure []
+failure [नमस्ते 😀]
+success -9223372036854775807
+not a failure
+length 0
+length 8
+not a failure
+ok
+the rest
+the rest
+ok

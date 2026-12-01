@@ -1,0 +1,45 @@
+note: a channel nothing is sent to: 'for each' takes nothing, at once
+quiet is a channel
+count is 0
+for each q in quiet:
+    add 1 to count
+show count
+note: empty text, text in any language, in the order sent
+inbox is a channel
+send "a" to inbox
+send "" to inbox
+send "héllo नमस्ते 中文 😀" to the inbox channel
+for each message in inbox:
+    show "[" joined with message joined with "]"
+note: decimals, the largest whole number, lists and records through channels
+decimals is a channel
+send minus 0.0 to decimals
+send 1 divided by 3 to decimals
+show the next message from decimals
+show the next message from decimals
+biggest is a channel
+send 9223372036854775807 to biggest
+send minus 9223372036854775807 to biggest
+show the next message from biggest
+show the next message from biggest
+lists is a channel
+send a list of 1, 2 to lists
+send a list of 3 to lists
+show the length of the next message from lists
+show the next message from lists
+people is a channel
+send a person with name "Asha" and age 20 to people
+show the next message from people
+note: many values through one channel, then it is used again after being emptied
+numbers is a channel
+for each n from 1 to 100000:
+    send n to numbers
+total is 0
+for each m in numbers:
+    add m to total
+show total
+send 5 to numbers
+show the next message from numbers
+note: taking from an empty channel that nothing could send to stops the program, rather than waiting for ever
+show the next message from numbers
+show "never shown"

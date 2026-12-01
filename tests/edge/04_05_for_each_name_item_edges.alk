@@ -1,0 +1,4 @@
+note: "item" is accepted as the loop's name, and "show item" works, so comparing it must work too
+for each item in a list of 1, 2:
+    show item
+    if item is 2, show "two"

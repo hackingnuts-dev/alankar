@@ -1,0 +1,27 @@
+note: in a program no other file uses, keeping names private changes nothing: they still work here
+total is always 0
+keep total private to this file
+show total
+greeting is always "नमस्ते 😀"
+keep greeting private to this file
+show greeting
+empty is always ""
+keep empty private to this file
+show "[" joined with empty joined with "]"
+largest is always 9223372036854775807
+keep largest private to this file
+show largest
+smallest is always minus 9223372036854775807
+keep smallest private to this file
+show smallest
+to secret double a number:
+    give back number times 2
+
+keep secret double private to this file
+show secret double minus 4
+to helper with step 1:
+    give back step plus total
+
+keep helper private to this file
+show helper
+show helper with step minus 1

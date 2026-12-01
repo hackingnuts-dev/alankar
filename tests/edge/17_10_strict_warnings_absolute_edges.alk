@@ -1,0 +1,7 @@
+use strict mode
+note: the absolute value of the smallest whole number is one past the largest, so it stops the program
+smallest is minus 9223372036854775807
+subtract 1 from smallest
+show smallest
+show the absolute value of smallest
+show "never shown"

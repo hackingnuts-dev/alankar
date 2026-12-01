@@ -1,0 +1,7 @@
+note: "Text is compared in alphabetical order" (is less than), the same order sorting uses: "a" comes before "B"
+show "B" is less than "a"
+show "a" is less than "B"
+show "B" is more than "a"
+show "Zebra" is less than "apple"
+t is a list of "B", "a"
+show item 1 of (t sorted from smallest to largest)

@@ -1,0 +1,5 @@
+note: a decimal too big for a whole number has no whole part that fits: the program stops, rather than showing nonsense
+b is 10.0 to the power of 19
+show "before"
+show the whole part of b
+show "never shown"

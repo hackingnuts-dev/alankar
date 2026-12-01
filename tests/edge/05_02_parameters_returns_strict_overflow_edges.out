@@ -1,0 +1,2 @@
+2432902008176640000
+Line 6: 'multiply result by count'. The answer is too big for a whole number. Whole numbers can go up to 9223372036854775807.

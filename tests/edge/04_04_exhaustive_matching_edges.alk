@@ -1,0 +1,36 @@
+light is one of red, amber, green
+to advice for a light:
+    depending on light:
+        when it is red:
+            give back "stop"
+        when it is amber or green:
+            give back "go-ish"
+
+for each c in a list of red, amber, green:
+    show advice for c
+flag is no
+depending on flag:
+    when it is yes:
+        word is "on"
+    when it is no:
+        word is "off"
+show word
+a shape is a circle with radius, or a square with side, or a dot
+to area of a shape:
+    depending on shape:
+        when it is a circle:
+            give back 3 times shape's radius times shape's radius
+        when it is a square:
+            give back shape's side times shape's side
+        when it is a dot:
+            give back 0
+
+show area of a circle with radius 0
+show area of a square with side minus 2
+show area of a dot
+c is red
+depending on c:
+    when it is red:
+        show "red"
+    otherwise:
+        show "not red"

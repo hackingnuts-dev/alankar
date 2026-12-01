@@ -1,0 +1,20 @@
+home is a place with city "" and pin 0
+student is a person with name "Asha" and home home
+show "[" joined with student's home's city joined with "]"
+change student's home's city to "पुणे 😀"
+show student's home's city
+show home's city
+add 1 to student's home's pin
+show student's home's pin
+country is a nation with name "中文" and capital (a place with city "Beijing" and pin minus 9223372036854775807)
+world is a planet with name "Earth" and country country
+show world's country's capital's city
+subtract 1 from world's country's capital's pin
+show world's country's capital's pin
+show world
+team is a squad with leader (a person with name "L" and home home) and members (a list of student, a person with name "M" and home home)
+show the length of team's members
+change team's leader's name to ""
+show "[" joined with team's leader's name joined with "]"
+for each m in team's members:
+    show m's name

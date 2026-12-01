@@ -1,0 +1,39 @@
+note: text in alphabetical order whatever the capitals (capitals first between equal words)
+t is a list of "b", "é", "a", "B", "😀", "", "A", "z", "Z"
+show t sorted from smallest to largest
+show t sorted from largest to smallest
+n is a list of 3, minus 1, 0, minus 9223372036854775807, 9223372036854775807, 3, minus 1
+show n sorted from smallest to largest
+show n sorted from largest to smallest
+show n
+e is an empty list
+add 1 to the end of e
+remove 1 from e
+show e sorted from smallest to largest
+o is a list of 42
+show o sorted from largest to smallest
+s is a list of 1, 2, 3
+show s sorted from smallest to largest
+show s sorted from largest to smallest
+eq is a list of 7, 7, 7
+show eq sorted from smallest to largest
+d is a list of 0.5, minus 0.5, 10.0 to the power of 300, 10.0 to the power of minus 300, minus 0.0, 0.0
+show d sorted from smallest to largest
+show the position of 9 in n
+show the position of 3 in n
+show the position of minus 1 in n
+show the position of 2 in e
+show the position of "😀" in t
+show the position of "" in t
+show the position of "Z" in t
+people is a list of a person with name "Ravi" and age 20, a person with name "asha" and age 20, a person with name "Bo" and age minus 1
+for each x in people sorted by name:
+    show x's name
+for each x in people sorted by age:
+    show x's name
+sorted_copy is n sorted from smallest to largest
+add 0 to the end of sorted_copy
+show the length of n
+show the length of sorted_copy
+digits is a list of "10", "9", "100"
+show digits sorted from smallest to largest

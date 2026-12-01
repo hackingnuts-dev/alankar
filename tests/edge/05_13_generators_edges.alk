@@ -1,0 +1,61 @@
+to count up to a limit:
+    count is 1
+    while count is at most limit:
+        give each count
+        add 1 to count
+
+for each number in count up to 0:
+    show "never: a generator that gives nothing"
+for each number in count up to minus 5:
+    show "never"
+for each number in count up to 1:
+    show "only " joined with number
+to naturals from a start:
+    n is start
+    repeat forever:
+        give each n
+        add 1 to n
+
+for each n in naturals from 9223372036854775805:
+    show n
+    if n is 9223372036854775806, stop
+for each n in naturals from minus 1:
+    if n is 0, skip
+    if n is 2, stop
+    show n
+to letters of a word:
+    give each ""
+    give each word
+    give each "😀"
+
+for each w in letters of "中文":
+    show "[" joined with w joined with "]"
+to evens below a limit:
+    for each n in count up to limit:
+        if the remainder of n divided by 2 is 0:
+            give each n
+
+for each e in evens below 7:
+    show e
+to quit early a limit:
+    for each n in count up to limit:
+        if n is 3:
+            stop
+        give each n
+    give each 99
+
+for each s in quit early 10:
+    show "early " joined with s
+for each s in quit early 1:
+    show "early " joined with s
+to pairs up to a limit:
+    for each i in count up to limit:
+        for each j in count up to i:
+            give each i times 10 plus j
+
+for each p in pairs up to 3:
+    show p
+total is 0
+for each n in count up to 100000:
+    add n to total
+show total

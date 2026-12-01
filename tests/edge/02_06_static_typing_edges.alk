@@ -1,0 +1,29 @@
+age is 12
+age is 13
+show the kind of age
+price is 2.5
+price is 3
+show price
+show the kind of price
+mixed is a list of 1, 2.5, minus 3
+show mixed
+show the kind of mixed
+words is a list of "é", "", "😀"
+show the kind of words
+empty is an empty list
+add "x" to the end of empty
+show the kind of empty
+show the kind of (2 to the power of 100)
+show the kind of (1 plus 0.0)
+show the kind of (7 divided by 7)
+show the kind of (the whole part of 7 divided by 2)
+show the kind of (the whole part of 7.9)
+show the kind of ("5" joined with 5)
+show the kind of (5 is 5)
+show the kind of nothing
+show the kind of (3 plus 4i)
+show the kind of (the square root of 4)
+show the kind of (2 squared)
+show the kind of (2.0 squared)
+show the kind of (the remainder of 7 divided by 2.5)
+show the kind of 9223372036854775807

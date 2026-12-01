@@ -1,0 +1,58 @@
+note: every form of a sentence in the pattern table works, with capital letters anywhere and extra spaces between words
+total is 1
+SET total TO 2
+Let total Be 3
+change   total   to   4
+show total
+print total
+DISPLAY total
+say total
+add 1 to total
+subtract 2 from total
+multiply total by 10
+divide total by 4
+show total
+numbers is a list of 3, 1, 2
+change item 2 of numbers to 9
+set item 3 of numbers to 8
+show numbers
+do this 0 times:
+    show "never"
+repeat 2 times:
+    show "twice"
+for each n from 3 down to 1:
+    show n
+for each n from 1 to 0:
+    show "never"
+count is 0
+while count is less than 2:
+    add 1 to count
+show count
+repeat forever:
+    stop
+if count is 2, show "short if"
+if count is 3:
+    show "no"
+otherwise if count is 2:
+    show "otherwise if"
+otherwise:
+    show "no"
+depending on count:
+    when it is from 0 to 1:
+        show "low"
+    when it is 2:
+        show "two"
+    otherwise:
+        show "other"
+write "x" to the file plain.txt
+write "y" to the file "quoted name.txt"
+held is "plain.txt"
+read the file held
+show contents
+read the file "quoted name.txt" and call it quoted
+show quoted
+a, b and c are the items of a list of 1, 2, 3
+show a plus b plus c
+first and rest are the parts of a list of 1, 2, 3
+show rest
+make sure count is 2

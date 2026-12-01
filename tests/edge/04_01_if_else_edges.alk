@@ -1,0 +1,55 @@
+age is 0
+if age is at least 18:
+    show "adult"
+otherwise if age is at least 13:
+    show "teen"
+otherwise if age is 0:
+    show "newborn"
+otherwise:
+    show "child"
+big is 9223372036854775807
+if big is more than 9223372036854775806:
+    show "max ok"
+low is minus 9223372036854775807 minus 1
+if low is less than 0:
+    show low
+huge is 10.0 to the power of 300
+if huge is more than huge divided by 10, show "big decimals"
+show huge
+if minus 0.0 is 0:
+    show "minus zero equals zero"
+if "" is "":
+    show "empty text equals"
+if "é" is "é":
+    show "accent equal"
+if "नमस्ते" is not "中文":
+    show "different scripts"
+x is 5
+if x is more than 3 and x is less than 10:
+    show "between"
+if x is less than 3 or x is more than 4:
+    show "or works"
+if not (x is 5):
+    show "wrong"
+otherwise:
+    show "not works"
+if x is 5:
+    if x is more than 4:
+        if x is more than 3:
+            show "nested three"
+if yes:
+    show "yes literal"
+if no:
+    show "never"
+flag is no
+if flag:
+    show "never"
+otherwise:
+    show "flag false"
+if "😀" is "😀", show "emoji"
+n is minus 1
+if n is less than 0:
+    label is "negative"
+otherwise:
+    label is "non-negative"
+show label

@@ -1,0 +1,29 @@
+note: a list of one item leaves the rest empty; more names than needed leave the last one empty
+n is a list of 1
+first and rest are the parts of n
+show first
+show rest
+show the length of rest
+three is a list of 1, 2, 3
+a and b and c are the parts of three
+show a
+show b
+show c
+p, q, r, s are the parts of three
+show p
+show s
+w is a list of "é", "😀"
+x and y are the items of w
+show y joined with x
+person is a person with name "Asha" and age minus 20
+name and age are the parts of person
+show name
+show age
+big is a list of minus 1, 9223372036854775807
+lo and hi are the parts of big
+show lo
+show hi
+g is a list of (a list of 1, 2), (a list of 3)
+head and tail are the parts of g
+show head
+show tail

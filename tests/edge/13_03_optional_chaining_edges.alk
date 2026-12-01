@@ -1,0 +1,24 @@
+pune is a home with city "Pune"
+asha is a person with name "Asha" and home pune
+ravi is a person with name "Ravi" and home nothing
+empty is a home with city ""
+dev is a person with name "Dev" and home empty
+show asha's home's city, or "unknown" if nothing
+show ravi's home's city, or "unknown" if nothing
+show "[" joined with (dev's home's city, or "unknown" if nothing) joined with "]"
+show "[" joined with (ravi's home's city, or "" if nothing) joined with "]"
+hindi is a home with city "पुणे 😀"
+meera is a person with name "Meera" and home hindi
+for each p in a list of meera, ravi, meera:
+    show p's home's city, or "?" if nothing
+a is a box with size 0
+b is a box with size nothing
+show a's size, or minus 1 if nothing
+show b's size, or minus 1 if nothing
+show b's size, or 9223372036854775807 if nothing
+india is a country with name "India"
+place is a town with name "Pune" and country india
+h is a house with town place
+nowhere is a house with town nothing
+show h's town's country's name, or "?" if nothing
+show nowhere's town's country's name, or "?" if nothing

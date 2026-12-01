@@ -1,0 +1,46 @@
+to greet a person:
+    give back "hi " joined with person
+    show "never shown"
+
+show greet ""
+show greet "नमस्ते"
+for each n in a list of 1, 2:
+    stop
+    show "never: after stop"
+for each n in a list of 1, 2:
+    skip
+    show "never: after skip"
+to maybe a number:
+    if number is more than 0:
+        give back "positive"
+    show "reachable: only one way gives back"
+    give back "not positive"
+
+show maybe 1
+show maybe 0
+to both ways a number:
+    if number is more than 0:
+        give back "positive"
+    otherwise:
+        give back "not positive"
+    show "never: both ways gave back"
+
+show both ways minus 1
+to choose a flag:
+    depending on flag:
+        when it is yes:
+            give back "y"
+        when it is no:
+            give back "n"
+    show "never: every case gave back"
+
+show choose no
+repeat forever:
+    show "once"
+    stop
+show "reachable: after a loop left by stop"
+while no:
+    show "never: while no"
+show "the end"
+stop the program
+show "never: after stop the program"

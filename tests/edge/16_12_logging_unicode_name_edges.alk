@@ -1,0 +1,7 @@
+note: a record kept in a file whose name is in another language
+keep a record of what happens in the file "journal é 中文 😀.log"
+record "one line"
+show the file "journal é 中文 😀.log" exists
+read the file "journal é 中文 😀.log" and call it log
+show the length of split log by lines
+show log ends with "  one line"

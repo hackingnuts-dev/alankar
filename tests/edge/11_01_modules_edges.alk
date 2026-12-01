@@ -1,0 +1,12 @@
+note: the files used are in lib_11_01 (found from the folder the build starts in: the repository's top folder)
+note: a file that teaches nothing can still be used
+use the sentences from lib_11_01/notes_only.alk
+note: a file name in another language, which itself uses a file saved with a byte order mark, Windows line endings and no final line ending
+use the sentences from "lib_11_01/uses_another é.alk"
+show sextuple 7
+show sextuple minus 0
+show triple 3074457345618258602
+show greeting
+show limit
+show shout "héllo"
+show shout ""

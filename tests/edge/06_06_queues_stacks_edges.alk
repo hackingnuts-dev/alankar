@@ -1,0 +1,44 @@
+note: a queue emptied and used again, a stack of unicode, a long queue and stack
+q is an empty list
+add 1 to the end of q
+add 2 to the end of q
+show take the first item from q
+show take the first item from q
+show q
+show the length of q
+add 3 to the end of q
+add 4 to the start of q
+show q
+show take the last item from q
+show take the last item from q
+show q
+add minus 9223372036854775807 to the end of q
+show take the first item from q
+s is a list of "😀", "é"
+show take the last item from s
+show take the last item from s
+show s
+add "x" to the start of s
+show s
+big is an empty list
+for each i from 1 to 100000:
+    add i to the end of big
+total is 0
+while the length of big is more than 0:
+    add take the last item from big to total
+show total
+line is an empty list
+for each i from 1 to 1000:
+    add i to the end of line
+total2 is 0
+while the length of line is more than 0:
+    add take the first item from line to total2
+show total2
+note: items added while the queue is being emptied are taken too
+w is a list of 1, 2
+while the length of w is more than 0:
+    n is take the first item from w
+    show n
+    if n is 1:
+        add 10 to the end of w
+show w

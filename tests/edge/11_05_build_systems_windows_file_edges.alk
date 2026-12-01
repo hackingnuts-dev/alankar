@@ -1,0 +1,8 @@
+﻿note: byte order mark, Windows line endings, a tab-free blank line with spaces, no final line ending
+total is 0
+   
+for each n from 1 to 3:
+    add n to total
+
+show total
+show "é 中文 😀"

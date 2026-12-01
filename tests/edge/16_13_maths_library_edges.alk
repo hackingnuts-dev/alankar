@@ -1,0 +1,54 @@
+note: square roots at 0, of tiny and huge numbers, and of negative numbers (an imaginary number)
+show the square root of 0
+show the square root of 1
+show the square root of 0.25
+show the square root of 1000000000000
+show the square root of 9223372036854775807
+show the square root of 2 times the square root of 2
+show the square root of minus 4
+show the square root of minus 0.0
+show the square root of 16 plus the square root of 9
+note: sine, cosine and tangent at 0, at angles with exact answers, and below 0
+show the sine of 0 degrees
+show the sine of 30 degrees
+show the sine of 90 degrees
+show the sine of minus 30 degrees
+show the sine of minus 90 degrees
+show the cosine of 0
+show the cosine of 60
+show the cosine of 180
+show the tangent of 0
+show the tangent of 45 degrees
+show the tangent of minus 45 degrees
+show the sine of 0 radians
+show the cosine of 0 radians
+show the sine of 30 radians
+note: logarithms of 1, of powers of 10, of tiny and huge numbers
+show the logarithm of 1
+show the logarithm of 10
+show the logarithm of 0.001
+show the logarithm of 1000000000000000000
+show the natural logarithm of 1
+show the natural logarithm of 2.718281828459045
+note: absolute values of 0, minus 0, and the largest whole numbers
+show the absolute value of 0
+show the absolute value of minus 0
+show the absolute value of minus 0.0
+show the absolute value of 5
+show the absolute value of minus 9223372036854775807
+show the absolute value of minus 2.5
+note: powers: of 0, to 0, negative bases, negative powers, and past the largest whole number
+show 2 to the power of 0
+show 0 to the power of 0
+show 0 to the power of 5
+show 2 to the power of 62
+show 2 to the power of 63
+show 2.0 to the power of minus 1
+show 10.0 to the power of minus 3
+show minus 2 to the power of 2
+show (minus 2) to the power of 3
+show 1.5 squared
+show minus 3 cubed
+note: the logarithm of 0 doesn't exist, so this stops the program
+show the logarithm of 0
+show "never shown"

@@ -1,0 +1,16 @@
+note: pretending only happens under 'alankar test': when simply run, the real file, page and AI are used
+while testing, pretend the file notes.txt says "pretend"
+while testing, pretend the file "é 中文 😀.txt" says "héllo नमस्ते 中文 😀"
+while testing, pretend the file empty.txt says ""
+while testing, pretend the page at "http://127.0.0.1:1/" says "pretend page"
+while testing, pretend the AI answers "Paris" to "What is the capital of France?"
+while testing, pretend the AI answers ""
+show the file notes.txt exists
+try to read the file notes.txt; if that fails:
+    show "notes.txt isn't really there"
+write "real" to the file notes.txt
+read the file notes.txt and call it notes
+show notes
+try to get the page at "http://127.0.0.1:1/"; if that fails:
+    show "the real page can't be got"
+show "ready"

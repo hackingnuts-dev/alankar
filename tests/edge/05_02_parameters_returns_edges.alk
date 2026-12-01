@@ -1,0 +1,51 @@
+to factorial a number:
+    result is 1
+    count is 1
+    while count is at most number:
+        multiply result by count
+        add 1 to count
+    give back result
+
+show factorial 0
+show factorial minus 3
+show factorial 1
+show factorial 20
+to grow a list:
+    add 99 to the end of list
+    give back list
+
+numbers is a list of 1
+show grow numbers
+show numbers
+show grow an empty list
+to rename a person:
+    change person's name to "changed"
+    give back person
+
+asha is a person with name "Asha" and age 0
+show rename asha
+show asha
+to evens up to a limit:
+    found is an empty list
+    for each n from 1 to limit:
+        if the remainder of n divided by 2 is 0:
+            add n to the end of found
+    give back found
+
+show evens up to 6
+show the length of evens up to 1
+to blank for a number:
+    give back ""
+
+show "[" joined with blank for 5 joined with "]"
+to echo a text:
+    give back text
+
+show echo "नमस्ते 😀 中文 é"
+show the length of echo ""
+to half a number:
+    give back number divided by 2
+
+show half 9223372036854775807
+show half minus 1
+show half 0

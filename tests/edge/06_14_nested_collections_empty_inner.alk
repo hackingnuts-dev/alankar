@@ -1,0 +1,7 @@
+note: an empty list is a list of any kind: it can sit next to a list of numbers, or be added to one
+g is a list of (a list of 1), (an empty list)
+show g
+show the length of item 2 of g
+h is a list of (a list of 1, 2)
+add (an empty list) to the end of h
+show h

@@ -1,0 +1,6 @@
+note: stopping from one of several steps done at the same time ends the whole program, without waiting for the others
+show "start"
+do these at the same time:
+    wait 30 seconds
+    stop the program with code 7
+show "never shown"

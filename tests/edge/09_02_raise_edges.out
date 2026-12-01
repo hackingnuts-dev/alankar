@@ -1,0 +1,9 @@
+paid 1
+payment failed
+paid 5
+paid -9223372036854775807
+payment failed
+zero
+minus one
+caught from 50 deep
+caught empty

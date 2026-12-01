@@ -1,0 +1,37 @@
+start waiting 0 seconds, and meanwhile:
+    show "zero wait"
+show "after zero wait"
+start waiting 0.2 seconds, and meanwhile:
+    show "working"
+    total is 0
+    for each n from 1 to 100000:
+        add n to total
+    show total
+show "done"
+to slow double a number:
+    wait 0.1 seconds
+    give back number times 2
+
+to prepare answer a number:
+    wait 0.1 seconds
+    show "answer made for " joined with number
+
+start prepare answer minus 1, and meanwhile:
+    show "meanwhile with a taught sentence"
+show "after taught sentence"
+start waiting 0.1 seconds, and meanwhile:
+    start waiting 0.1 seconds, and meanwhile:
+        show "inner meanwhile"
+    show "outer meanwhile"
+show "nested done"
+for each i from 1 to 2:
+    start waiting 0 seconds, and meanwhile:
+        show "round " joined with i
+start waiting 0.1 seconds, and meanwhile:
+    show "नमस्ते 😀"
+start x is slow double 21, and meanwhile:
+    show "meanwhile, before the answer"
+show x
+start waiting minus 1 seconds, and meanwhile:
+    show "negative wait"
+show "end"

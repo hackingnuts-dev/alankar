@@ -1,0 +1,20 @@
+note: the value after "depending on" (and a loop's count or range) is worked out once, however many cases there are
+to noisy a number:
+    show "worked out"
+    give back number
+
+depending on noisy 3:
+    when it is 1:
+        show "one"
+    when it is 2 or 5:
+        show "two"
+    when it is from 6 to 9:
+        show "range"
+    otherwise:
+        show "other"
+for each n in a list of noisy 1, noisy 2:
+    show n
+do this noisy 2 times:
+    show "x"
+for each i from noisy 1 to noisy 2:
+    show i

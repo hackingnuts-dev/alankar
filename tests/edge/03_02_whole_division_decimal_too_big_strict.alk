@@ -1,0 +1,5 @@
+use strict mode
+b is minus 10.0 to the power of 300
+show "before"
+show the whole part of b
+show "never shown"

@@ -1,0 +1,40 @@
+to greet a person with greeting "Hello":
+    show greeting joined with ", " joined with person
+
+greet ""
+greet "Asha" with greeting ""
+greet "😀" with greeting "नमस्ते"
+to describe a price with currency "Rs" and places 2:
+    give back currency joined with " " joined with price with places decimal places
+
+show describe 0
+show describe minus 1.005 with places 1
+show describe 7 with places 0 and currency "€"
+show describe 7 with currency "" and places 3
+to shift a number with by minus 1:
+    give back number plus by
+
+show shift 0
+show shift 0 with by 9223372036854775807
+show shift minus 9223372036854775807
+to welcome with name "world" and mark "!":
+    show "Welcome, " joined with name joined with mark
+
+welcome
+welcome with mark "?"
+welcome with name "中文"
+to echo text a word with times 0:
+    said is ""
+    do this times times:
+        said is said joined with word
+    give back "[" joined with said joined with "]"
+
+show echo text "ab"
+show echo text "ab" with times 2
+show echo text "" with times 5
+default is "outer"
+to label a thing with tag "inner":
+    give back tag joined with ":" joined with thing
+
+show label "x"
+show label "x" with tag default

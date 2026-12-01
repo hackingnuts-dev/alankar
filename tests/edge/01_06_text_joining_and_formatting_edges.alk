@@ -1,0 +1,30 @@
+name is ""
+show "[" joined with name joined with "]"
+show "" joined with ""
+show "a" joined with 0
+show "a" joined with minus 5
+show "a" joined with 0.1 plus 0.2
+show "a" joined with 9223372036854775807
+show "a" joined with minus 0.0
+show "a" joined with yes
+show "a" joined with nothing
+show 1 joined with 2
+show 1 joined with 2 plus 3
+show "é" joined with "e"
+show "नमस्" joined with "ते"
+show "😀" joined with "😀"
+show "e" joined with "́"
+greeting is "hi"
+greeting is greeting joined with greeting
+show greeting
+show the length of greeting joined with "!"
+show 3.14159 with 2 decimal places
+show minus 0.001 with 2 decimal places
+show 5 with 2 decimal places
+show minus 5 with 3 decimal places
+show 0 with 2 decimal places
+show "Total: " joined with 3.5 with 2 decimal places
+show "Big: " joined with 123456789.987654321 with 2 decimal places
+big is 2 to the power of 100
+show "a" joined with big
+show big joined with "a"

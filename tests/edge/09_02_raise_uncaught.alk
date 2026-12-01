@@ -1,0 +1,5 @@
+to boom:
+    fail with "é 😀 中文 नमस्ते"
+show "before"
+boom
+show "not reached"

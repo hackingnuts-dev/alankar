@@ -1,0 +1,27 @@
+show "" matches the pattern "*"
+show "" matches the pattern "?"
+show "" matches the pattern ""
+show "a" matches the pattern ""
+show "😀" matches the pattern "?"
+show "中文" matches the pattern "??"
+show "नमस्ते" matches the pattern "न*"
+show "abc" matches the pattern "*c"
+show "abc" matches the pattern "a*b*c"
+show "ac" matches the pattern "a*b*c"
+show "123" matches the pattern "###"
+show "12a" matches the pattern "###"
+show "" matches the regular expression ""
+show "" matches the regular expression "a*"
+show "é" matches the regular expression "."
+show the matches of the regular expression "[0-9]+" in ""
+show the matches of the regular expression "[0-9]+" in "no digits"
+show the matches of the regular expression "-?[0-9]+" in "-5 and 9223372036854775807"
+first and rest are the parts of a list of 1
+show first
+show the length of rest
+x and y are the parts of a list of "é", "😀", "中文"
+show x
+show y
+a, b and c are the items of a list of 0, minus 1, 9223372036854775807
+show a plus b
+show c

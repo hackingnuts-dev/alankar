@@ -1,0 +1,4 @@
+2
+failed: bad
+a failure with value bad
+a node with left a leaf with value 1 and right a leaf with value -2

@@ -1,0 +1,4 @@
+t is ""
+show "[" joined with t joined with "]"
+make sure t is not ""
+show "not reached"

@@ -1,0 +1,10 @@
+note: the smallest whole number divided by minus 1 leaves nothing over: the remainder is 0
+smallest is minus 9223372036854775807
+subtract 1 from smallest
+show smallest
+divisor is minus 1
+left is the remainder of smallest divided by divisor
+show left
+show left plus 1
+show left is 0
+show the remainder of smallest divided by 1

@@ -1,0 +1,27 @@
+note: a tiny web server on this computer (loopback only), started with PowerShell; it answers five requests
+note: /unicode: text in several languages; /empty: nothing; /lines: two lines; /big: a million letters; /missing: 404
+server is "powershell -NoProfile -Command $l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,47913);$l.Start();$n=[string][char]13+[char]10;for($i=0;$i -lt 5;$i++){$w=$l.AcceptTcpClientAsync();if(-not $w.Wait(30000)){break};$c=$w.Result;$s=$c.GetStream();$r=New-Object IO.StreamReader($s);$q=$r.ReadLine();while($r.ReadLine()){};$code='200 OK';$t='';if($q -match '/unicode'){$t='h'+[char]0xE9+'llo '+[char]0x4E2D+[char]0x6587+' '+[char]::ConvertFromUtf32(0x1F600)}elseif($q -match '/missing'){$code='404 Not Found';$t='gone'}elseif($q -match '/big'){$t='x'*1000000}elseif($q -match '/lines'){$t='one'+$n+'two'+$n};$b=[Text.Encoding]::UTF8.GetBytes('HTTP/1.0 '+$code+$n+'Content-Type: text/plain; charset=utf-8'+$n+'Connection: close'+$n+$n+$t);$s.Write($b,0,$b.Length);$s.Flush();$c.Close()};$l.Stop()"
+address is "http://127.0.0.1:47913"
+unicode is ""
+empty is "not yet"
+lines is ""
+big is ""
+start running the program server, and meanwhile:
+    note: wait for the server to start: until then, getting the page fails
+    repeat forever:
+        try to get the page at address joined with "/unicode" and call it unicode; if that fails:
+            wait 0.1 seconds
+            skip
+        stop
+    get the page at address joined with "/empty" and call it empty
+    get the page at address joined with "/lines" and call it lines
+    get the page at address joined with "/big" and call it big
+    try to get the page at address joined with "/missing"; if that fails:
+        show "404 is a failure"
+show unicode
+show the length of unicode
+show "[" joined with empty joined with "]"
+show the length of empty
+show item 1 of split lines by lines
+show item 2 of split lines by lines
+show the length of big

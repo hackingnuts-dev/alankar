@@ -1,0 +1,7 @@
+show hexadecimal 8000000000000000
+show hexadecimal ffffffffffffffffffff
+show binary 1000000000000000000000000000000000000000000000000000000000000000
+show 1_000_000_000_000_000_000_000
+show hexadecimal 8000000000000000 minus 1
+show (hexadecimal 8000000000000000) is 2 to the power of 63
+show the kind of hexadecimal 8000000000000000

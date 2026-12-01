@@ -1,0 +1,31 @@
+use strict mode
+to loud a number:
+    show "worked out " joined with number
+    give back number is more than 0
+x is 0
+if x is not 0 and 10 divided by x is more than 1:
+    show "never"
+if x is 0 or 10 divided by x is more than 1:
+    show "or stopped at the first half"
+big is 9223372036854775807
+if big is less than 0 and big plus 1 is more than 0:
+    show "never"
+show "no overflow in the skipped half"
+scores is an empty list
+if the length of scores is more than 0 and item 1 of scores is 5:
+    show "never"
+show "no item 1 of an empty list"
+if the length of scores is 0 or item 1 of scores is 5:
+    show "empty"
+show no and loud 1
+show yes or loud 2
+show yes and loud 3
+show no or loud minus 4
+show no and loud 5 and loud 6
+show yes or loud 7 or loud 8
+show (no and loud 9) or loud 10
+show not (yes or loud 11)
+text is "abc"
+if text is "42" and the number in text is 42:
+    show "never"
+show "no failed number"

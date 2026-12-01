@@ -1,0 +1,9 @@
+note: a whole number with decimal places, or rounded, keeps every digit
+show 9223372036854775807 with 2 decimal places
+show minus 9223372036854775807 with 0 decimal places
+y is 9223372036854775807
+show y with 0 decimal places
+show y rounded
+show y rounded up
+show y rounded down
+show minus 9223372036854775807 rounded

@@ -1,0 +1,85 @@
+note: empty text: the file holds just a line ending, and reading it gives empty text
+write "" to the file empty.txt
+read the file empty.txt and call it empty
+show "[" joined with empty joined with "]"
+show the length of empty
+note: writing replaces, even with something shorter
+write "a much longer first line" to the file replaced.txt
+write "x" to the file replaced.txt
+read the file replaced.txt and call it replaced
+show "[" joined with replaced joined with "]"
+note: only the last line ending is dropped when reading
+write "two endings" joined with a new line to the file two.txt
+read the file two.txt and call it two
+show "[" joined with two joined with "]"
+note: a file another program wrote with no final line ending
+run the program "cmd /c <nul set /p=no ending> noending.txt& exit 0"
+read the file noending.txt and call it noending
+show "[" joined with noending joined with "]"
+note: Windows line endings
+run the program "cmd /c echo one> crlf.txt& echo two>> crlf.txt"
+read the file crlf.txt and call it crlf
+show the length of crlf
+show split crlf by lines
+note: adding to a file that isn't there makes it; empty lines are kept
+add "first" to the end of the file grown.txt
+add "" to the end of the file grown.txt
+add "third" to the end of the file grown.txt
+read the file grown.txt and call it grown
+show the length of split grown by lines
+show split grown by lines
+write "reset" to the file grown.txt
+add "after" to the end of the file grown.txt
+read the file grown.txt and call it grown_again
+show split grown_again by lines
+note: text in any language
+write "héllo नमस्ते 中文 😀" to the file unicode.txt
+read the file unicode.txt and call it unicode
+show unicode
+show the length of unicode
+note: numbers and yes/no are written as text
+write 3.5 to the file decimal.txt
+read the file decimal.txt and call it decimal_text
+show decimal_text
+write minus 0.0 to the file minus_zero.txt
+read the file minus_zero.txt and call it minus_zero
+show minus_zero
+write 9223372036854775807 to the file biggest.txt
+read the file biggest.txt and call it biggest
+show biggest
+write no to the file no.txt
+read the file no.txt and call it no_text
+show no_text
+note: a file name held by a name
+held is "held name.txt"
+write "held" to the file held
+read the file "held name.txt" and call it held_back
+show held_back
+note: files that aren't there
+try to read the file missing.txt; if that fails:
+    show "missing.txt can't be read"
+delete the file held
+try to read the file held; if that fails:
+    show "deleted, so it can't be read"
+try to delete the file held; if that fails:
+    show "already deleted"
+try to read the file ""; if that fails:
+    show "an empty name can't be read"
+try to write "x" to the file ""; if that fails:
+    show "an empty name can't be written"
+note: a large file: 100,000 lines of 50 letters (5 MB), added one at a time
+line is "0123456789012345678901234567890123456789012345678"
+do this 100000 times:
+    add line to the end of the file big.txt
+read the file big.txt and call it big
+show the length of big
+show the length of split big by lines
+note: one long line of 4 MB, written at once
+whole is "abcdefghijklmnopqrstuvwxyz"
+do this 17 times:
+    whole is whole joined with whole
+show the length of whole
+write whole to the file huge.txt
+read the file huge.txt and call it huge
+show the length of huge
+show huge is whole

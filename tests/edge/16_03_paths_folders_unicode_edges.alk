@@ -1,0 +1,6 @@
+note: writing into a folder whose name is in another language
+make the folder "données 中文"
+write "inside" to the file "données 中文/नमस्ते 😀.txt"
+show the folder "données 中文"
+read the file "données 中文/नमस्ते 😀.txt" and call it inside
+show inside

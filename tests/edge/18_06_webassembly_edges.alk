@@ -1,0 +1,32 @@
+note: a program that gives the same answers built for windows and for the web (checked with 'alankar build for web')
+show "héllo नमस्ते 中文 😀"
+show the length of "héllo नमस्ते 中文 😀"
+show 9223372036854775807
+show 2 to the power of 100
+show 1 divided by 3
+show minus 0.0
+show the square root of 2
+show the sine of 30 degrees
+show the day of the week of 29 February 2024
+show 31 December 2023 plus 1 day
+show (a list of 1.5, 2) as JSON
+show an empty list as JSON
+show a random whole number from 3 to 3
+note: a web page does one thing at a time, so steps at the same time are only for windows
+total is 3
+if building for windows:
+    results is a channel
+    do these at the same time:
+        send 1 to results
+        send 2 to results
+    total is 0
+    for each m in results:
+        add m to total
+show total
+show "a,b,,c" with "," replaced by ";"
+show split "x y  z" by spaces
+measure how long this takes and call it seconds:
+    wait 0 seconds
+show seconds is at least 0
+try to read the file "missing on every computer.txt"; if that fails:
+    show "no such file"

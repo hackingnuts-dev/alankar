@@ -1,0 +1,7 @@
+use strict mode
+note: minus the smallest whole number is one past the largest, so it stops the program
+smallest is minus 9223372036854775807
+subtract 1 from smallest
+show smallest
+show minus smallest
+show "never shown"

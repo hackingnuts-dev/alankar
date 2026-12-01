@@ -1,0 +1,47 @@
+show the square root of minus 1
+show the square root of minus 4
+show the square root of minus 2
+show the square root of minus 0.25
+show 1i
+show minus 1i
+show 0.5i
+show 3 minus 4i
+show minus 3 minus 4i
+show 0 plus 1i
+show 1i times 1i
+show 1i times 1i times 1i
+show 1i times 1i times 1i times 1i
+z is 3 plus 4i
+show z
+show minus z
+show z minus z
+show z plus (3 minus 4i)
+show z times (3 minus 4i)
+show z divided by z
+show (1 plus 1i) divided by (1 minus 1i)
+show z divided by 2
+show z times 0
+show the absolute value of z
+show the absolute value of 1i
+show the real part of z
+show the imaginary part of z
+show the real part of 2i
+show the imaginary part of (5 plus 0i)
+show z is 3 plus 4i
+show z is 3 minus 4i
+show z is not 4 plus 3i
+show "z = " joined with z
+w is 1000000000000 plus 1000000000000i
+show w
+show w times w
+show 0.1i plus 0.2i
+big is 10.0 to the power of 200
+show the absolute value of (big plus big times 1i)
+show minus 0i
+show 0i
+show 0i is 0
+z is 2 plus 0i
+show z is 2
+show the square root of minus 9223372036854775807
+show (3 plus 4i) as JSON
+show 5i minus 5i

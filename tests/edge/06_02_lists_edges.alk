@@ -1,0 +1,56 @@
+note: an empty list, a list of one item, zero, negatives, the largest whole numbers, decimals and unicode
+empty is an empty list
+show empty
+show the length of empty
+add 5 to the end of empty
+show empty
+one is a list of 7
+show one
+show the length of one
+show item 1 of one
+show the first item of one
+show the last item of one
+big is a list of 9223372036854775807, minus 9223372036854775807, 0
+show big
+add minus 1 to the end of big
+show big
+ds is a list of 10.0 to the power of 300, 10.0 to the power of minus 300, minus 0.0, 0.1 plus 0.2
+show ds
+words is a list of "é", "नमस्ते", "中文", "😀", ""
+show words
+show the length of words
+add "" to the start of words
+show the length of words
+show "[" joined with item 6 of words joined with "]"
+nums is an empty list
+do this 0 times:
+    add 1 to the end of nums
+show nums
+show the length of nums
+neg is a list of minus 3, minus 2
+change item 1 of neg to item 1 of neg plus 10
+show neg
+change item 2 of neg to minus 100
+show neg
+show 0 is in neg
+show minus 100 is in neg
+show "" is in words
+note: remove takes out only the first match, and nothing changes when it isn't there
+xs is a list of 1, 2, 1, 3
+remove 1 from xs
+show xs
+remove 9 from xs
+show xs
+remove 2 from xs
+remove 1 from xs
+remove 3 from xs
+show xs
+show the length of xs
+add 4 to the end of xs
+show xs
+flags is a list of yes, no
+show flags
+copy is big
+add 1 to the end of copy
+show the length of big
+show the length of copy

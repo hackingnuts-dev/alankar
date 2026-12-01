@@ -1,0 +1,7 @@
+note: 'a is b' is "yes if the two values are the same": two lists with the same items are the same
+a is a list of 1, 2
+b is a list of 1, 2
+c is a list of 2, 1
+show a is b
+show a is c
+show a is not c

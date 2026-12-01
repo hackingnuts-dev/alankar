@@ -1,0 +1,18 @@
+90 A
+100 A
+89 B
+75 B
+74 C
+101 C
+0 C
+-1 negative
+-100 negative
+-101 C
+9223372036854775807 C
+-9223372036854775807 C
+between ranges
+decimal in whole range
+backwards range is empty
+range of one
+mid
+range from names

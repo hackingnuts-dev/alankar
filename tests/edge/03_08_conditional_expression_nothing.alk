@@ -1,0 +1,5 @@
+middle is nothing
+show middle
+show "none" if middle is nothing, otherwise middle
+change middle to "Kumar"
+show "none" if middle is nothing, otherwise middle

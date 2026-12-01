@@ -1,0 +1,6 @@
+note: puts writes a line itself and gives back a whole number (not negative when it works)
+use the C function puts
+show "before"
+written is puts of "from puts: é 中文 😀"
+show "after"
+show written is at least 0

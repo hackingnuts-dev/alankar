@@ -1,0 +1,17 @@
+note: a list that gets shorter while a for each goes through it: the loop must never use an item past the list's end
+nums is a list of 10, 20, 30
+for each n in nums:
+    show n
+    x is take the last item from nums
+show the length of nums
+words is a list of "a", "b", "c"
+for each w in words:
+    show w
+    y is take the last item from words
+show words
+grid is a list of (a list of 1, 2), (a list of 3, 4), (a list of 5, 6)
+for each row in grid:
+    z is take the last item from grid
+    add 7 to the end of row
+    show row
+show grid

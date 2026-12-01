@@ -1,0 +1,3 @@
+k is minus 1
+show "before"
+show 1 shifted right by k

@@ -1,0 +1,9 @@
+note: a stop (an item that isn't there) is not a failure: 'try to' does not catch it
+e is an empty list
+add 1 to the end of e
+try to show item 1 of e; if that fails:
+    show "not shown"
+remove 1 from e
+try to show item 1 of e; if that fails:
+    show "not shown"
+show "not reached"
