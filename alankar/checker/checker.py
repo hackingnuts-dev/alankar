@@ -129,6 +129,7 @@ class Checker:
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
+            self._answers_guessed: set[str] = set()  # instances whose answer was used before it was known
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             self._yields: dict[str, list[tuple[Kind, int]]] = {}  # 'give each': what each instance gives
             self.instances, self._locals, self._snapshots, self._parents = {}, {}, {}, {}
@@ -319,8 +320,16 @@ class Checker:
         instance.generator = bool(each)
         if each:  # 'give each': it is used like a list of its answers
             result = ListKind(Kind.DECIMAL if Kind.DECIMAL in each else each[0])
-        if instance.id not in self.result_kinds or self.result_kinds[instance.id] != result:
-            self.result_kinds[instance.id] = result
+        # Read the program again only if something already used a different answer: a guess (a sentence that
+        # uses itself, before its answer was known), or an answer learned on an earlier read. A first answer
+        # nobody has used yet changes nothing read so far (reading again every time made a program with
+        # hundreds of taught sentences take minutes to check).
+        if instance.id in self.result_kinds:
+            changed = self.result_kinds[instance.id] != result
+        else:
+            changed = instance.id in self._answers_guessed and result is not Kind.WHOLE
+        self.result_kinds[instance.id] = result
+        if changed:
             raise _Learned
         instance.result_kind = result
 
@@ -450,6 +459,7 @@ class Checker:
             self.kind_of(NameRef(call.line, captured, span=call.span))
         if instance.id in self.result_kinds:
             return instance, self.result_kinds[instance.id]
+        self._answers_guessed.add(instance.id)
         return instance, Kind.WHOLE  # it uses itself before its answer's kind is known; the next read knows it
 
     def _described(self, teach: Teach, kinds) -> str:
@@ -471,8 +481,8 @@ class Checker:
             raise AlankarError(f"'{teach.name}' is used with too many different kinds of value.", at=call.line,
                                why="A copy of it is made for each kind it is used with.",
                                fix="Check for a sentence that keeps wrapping its value in a new list.", span=call.span)
-        signatures.append(kinds)
-        raise _Learned
+        signatures.append(kinds)  # (a new copy: nothing read so far used it, so no need to read again)
+        return kinds
 
     def _learn(self, facts: set[str], name: str) -> None:
         facts.add(name)

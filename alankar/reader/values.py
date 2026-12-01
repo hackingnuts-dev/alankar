@@ -32,6 +32,26 @@ from .tree import (PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiter
                    YesNoLiteral)
 
 
+
+_TAUGHT_INDEX: dict = {}
+
+
+def _taught_starting_with(taught: dict, first: str | None) -> list:
+    """The taught sentences whose first word is `first`, longest first. (Finding them by sorting every taught
+    sentence for every value read made a program with hundreds of taught sentences slow to read.)"""
+    if first is None or not taught:
+        return []
+    key = len(taught)  # (sentences are only ever added while a program is read)
+    same = _TAUGHT_INDEX.get("taught") is taught and _TAUGHT_INDEX.get("key") == key
+    index = _TAUGHT_INDEX.get("index") if same else None
+    if index is None:
+        index = {}
+        for words in sorted(taught, key=len, reverse=True):
+            index.setdefault(words[0], []).append(words)
+        _TAUGHT_INDEX.update(taught=taught, key=key, index=index)
+    return [words for words in index.get(first, ()) if words in taught]
+
+
 @dataclass(frozen=True)
 class OperatorHelp:
     written: str   # how it is written, e.g. "a divided by b"
@@ -695,8 +715,10 @@ class _Parser:
             raise _Stuck(self.i, "a value")
         if self.at("apply") and self.i + 1 < len(self.tokens):
             return self.apply(start)
-        for words, (name, takes_input, options) in sorted(TAUGHT.get().items(), key=lambda kv: -len(kv[0])):
-            if self.at(*words):  # a taught sentence, e.g. 'double 21'
+        taught = TAUGHT.get()
+        for words in _taught_starting_with(taught, self.word()):
+            if self.at(*words):  # a taught sentence, e.g. 'double 21' (the longest that fits)
+                name, takes_input, options = taught[words]
                 self.i += len(words)
                 return self.call(start, name, takes_input, options)
         if self.word() in CFUNCTIONS.get():
