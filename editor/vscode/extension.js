@@ -6,7 +6,10 @@
 //   1. finds a Python that has the Alankar compiler installed,
 //   2. starts the language server and connects VS Code to it,
 //   3. adds the Run button (and Ctrl+F5), which runs `alankar run` on the file,
-//   4. adds the Write-with-AI button, which runs `alankar write "..."` and opens the result.
+//   4. adds the Write-with-AI button, which runs `alankar write "..."` and opens the result,
+//   5. starts the Alankar debugger (python -m alankar.debugger) for Run and Debug, breakpoints and the
+//      Debug button, and adds Write Documentation (`alankar docs`) and Open Interactive Alankar.
+// Format Document is the language server's (it does what `alankar tidy` does).
 
 'use strict';
 
@@ -152,6 +155,88 @@ async function runAlankar(uri, command, verb) {
     await vscode.tasks.executeTask(task);
 }
 
+/** The open (or given) .alk program, saved; undefined (with a message) if there isn't one. */
+async function savedProgram(uri, verb) {
+    const document = uri instanceof vscode.Uri
+        ? await vscode.workspace.openTextDocument(uri)
+        : vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
+    if (!document || document.languageId !== 'alankar') {
+        vscode.window.showWarningMessage(`Open an Alankar (.alk) program to ${verb} it.`);
+        return undefined;
+    }
+    if (document.isUntitled) {
+        vscode.window.showWarningMessage(`Save the program as a .alk file first, then ${verb} it.`);
+        return undefined;
+    }
+    if (document.isDirty && !(await document.save())) return undefined;
+    return document;
+}
+
+/** Run and Debug: the program pauses at breakpoints and 'pause here' lines. */
+async function debugProgram(uri) {
+    const document = await savedProgram(uri, 'debug');
+    if (!document) return;
+    const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+    await vscode.debug.startDebugging(folder, {
+        type: 'alankar', request: 'launch', name: `Debug ${path.basename(document.uri.fsPath)}`,
+        program: document.uri.fsPath,
+    });
+}
+
+/** Starts `python -m alankar.debugger`, which speaks the Debug Adapter Protocol. */
+const debugAdapterFactory = {
+    createDebugAdapterDescriptor(session) {
+        const program = session.configuration.program;
+        const document = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === program)
+            || (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document);
+        return new vscode.DebugAdapterExecutable(findPython(document), ['-m', 'alankar.debugger']);
+    },
+};
+
+/** F5 with no launch.json: debug the open .alk file. */
+const debugConfigurationProvider = {
+    resolveDebugConfiguration(_folder, config) {
+        if (!config.type && !config.request && !config.name) {
+            const editor = vscode.window.activeTextEditor;
+            if (editor && editor.document.languageId === 'alankar') {
+                Object.assign(config, { type: 'alankar', request: 'launch', name: 'Debug this Alankar program',
+                                        program: '${file}' });
+            }
+        }
+        if (!config.program) {
+            vscode.window.showInformationMessage('Open an Alankar (.alk) program to debug it.');
+            return undefined;
+        }
+        return config;
+    },
+};
+
+/** `alankar docs`: documentation made from the program's notes, opened as a preview. */
+async function writeDocs(uri) {
+    const document = await savedProgram(uri, 'document');
+    if (!document) return;
+    const file = document.uri.fsPath;
+    const markdown = file.replace(/\.alk$/i, '') + '.md';
+    execFile(findPython(document), ['-m', 'alankar', 'docs', file, '-o', markdown], { cwd: path.dirname(file) },
+        (error, _out, stderr) => {
+            if (error) {
+                output.appendLine(stderr || error.message);
+                vscode.window.showErrorMessage('Alankar: the documentation could not be written. See the "Alankar" output.');
+                return;
+            }
+            vscode.commands.executeCommand('markdown.showPreviewToSide', vscode.Uri.file(markdown));
+        });
+}
+
+/** `alankar interactive` in a terminal: type one sentence at a time. */
+function openInteractive() {
+    const document = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
+    const terminal = vscode.window.createTerminal({
+        name: 'Alankar interactive', shellPath: findPython(document), shellArgs: ['-m', 'alankar', 'interactive'],
+    });
+    terminal.show();
+}
+
 /** A short file name from a description, the same way `alankar write` makes one. */
 function fileNameFor(description) {
     const small = new Set(['a', 'an', 'the', 'to', 'of', 'and', 'that', 'which', 'program', 'write', 'me', 'please', 'for']);
@@ -237,6 +322,11 @@ async function activate(context) {
         vscode.commands.registerCommand('alankar.run', runProgram),
         vscode.commands.registerCommand('alankar.test', testProgram),
         vscode.commands.registerCommand('alankar.write', writeWithAI),
+        vscode.commands.registerCommand('alankar.debug', debugProgram),
+        vscode.commands.registerCommand('alankar.docs', writeDocs),
+        vscode.commands.registerCommand('alankar.interactive', openInteractive),
+        vscode.debug.registerDebugAdapterDescriptorFactory('alankar', debugAdapterFactory),
+        vscode.debug.registerDebugConfigurationProvider('alankar', debugConfigurationProvider),
         vscode.commands.registerCommand('alankar.restartServer', async () => {
             await stopClient();
             await startClient();

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -14,8 +14,9 @@ from . import instructions as ins
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
 
 
-def translate(program: Program, testing: bool = False) -> InstructionList:
-    """testing: for 'alankar test', where 'test that' sentences run (otherwise they are left out)."""
+def translate(program: Program, testing: bool = False, debugging: bool = False) -> InstructionList:
+    """testing: for 'alankar test', where 'test that' sentences run (otherwise they are left out).
+    debugging: for 'alankar debug', where each line of the program may pause."""
     taught = {instance.id: instance for instance in program.instances}
     t = _Translator(program.maybe_nothing, taught)
     t.strict = "strict" in program.modes
@@ -24,6 +25,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
     t.testing = testing
     pretending = testing and _pretends(program.sentences)
     t.pretending = pretending
+    t.debugging = debugging
     for hidden, kind in program.remembered.items():  # 'remember' adds to these: they start empty
         empty = t.temporary(kind)
         t.out.append(ins.MakeList(empty, ()))
@@ -43,6 +45,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
         inside.constants = program.constants
         inside.testing = testing
         inside.pretending = pretending
+        inside.debugging = debugging
         inside.steps(teach.body)
         inside.finish()
         inputs = ([teach.param] if teach.param else []) + [name for name, _, _ in teach.options]
@@ -58,6 +61,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
     made = InstructionList(t.out, functions, testing)
     made.recording = program.recording
     made.exact = "exact" in program.modes
+    made.debugging = debugging
     return made
 
 
@@ -79,6 +83,8 @@ def result_kind_of_each(instance):
     """The kind of each answer a sentence that uses 'give each' gives (None for other sentences)."""
     return instance.result_kind.item if instance.generator else None
 
+
+_NOT_STEPS = (Teach, Choices, Variant, Use, KeepPrivate, UseMode)  # lines that do nothing when the program runs
 
 PRETENDABLE = {"read_file", "write_file", "path_exists", "delete_file", "get_page", "ask_ai"}
 
@@ -111,6 +117,7 @@ class _Translator:
         self.exact = False              # 'use exact decimals': decimals written out keep every digit
         self.testing = False            # 'alankar test': run the 'test that' sentences
         self.pretending = False         # and the tests pretend some things ('while testing, pretend ...')
+        self.debugging = False          # 'alankar debug': each line may pause
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
@@ -423,6 +430,13 @@ class _Translator:
                 self.out.append(ins.GiveEach(NamedValue(PIPE, Kind.TEXT), self.as_kind(self.owned(self.value(value)), kind)))
             case CallSentence(call=call):
                 self.call(call)
+            case PauseHere():
+                pass  # (see steps: only a program built for debugging pauses)
+            case ShowMe(value=value, line=line):
+                said = line.text_at(value.span) if value.span else "it"
+                shown = self.as_text(self.text_or_value(value))
+                self.out.append(ins.ShowValue(self.calculate("join", Constant(Kind.TEXT, said + " is "), shown,
+                                                             Kind.TEXT)))
             case Pretend(what=what, key=key, value=value):
                 if self.testing:
                     which = self.as_text(self.text_or_value(key)) if key is not None else Constant(Kind.TEXT, "")
@@ -526,6 +540,8 @@ class _Translator:
 
     def steps(self, sentences) -> None:
         for sentence in sentences:
+            if self.debugging and not sentence.line.file and not isinstance(sentence, _NOT_STEPS):
+                self.out.append(ins.DebugLine(sentence.line.number, sentence.line.text, isinstance(sentence, PauseHere)))
             outer, self.line = self.line, sentence.line
             self.sentence(sentence)
             self.line = outer

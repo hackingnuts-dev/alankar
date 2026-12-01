@@ -843,6 +843,19 @@ class Send:
 
 
 @dataclass
+class PauseHere:
+    """'pause here': the debugger pauses on this line."""
+    line: SourceLine
+
+
+@dataclass
+class ShowMe:
+    """'show me the value of total': shows 'total is 5'."""
+    line: SourceLine
+    value: Expr
+
+
+@dataclass
 class Pretend:
     """'while testing, pretend the file notes.txt says "hi"' (what: file, page or ai; key: which one, or None
     for the AI's answer to any question)."""
@@ -893,7 +906,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe)
 
 
 @dataclass

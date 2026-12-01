@@ -47,6 +47,16 @@ private:
     example: keep total private to this file
     keep {words} private to this file
 
+inspect:
+    means: Shows a name (or any value) together with its value, such as "total is 5": a quick way to see what is going on inside a program while it runs.
+    example: show me the value of total
+    show me the value of {value}
+
+pause:
+    means: When the program runs in the debugger ("alankar debug program.alk", or Run and Debug in VS Code), it pauses here: you can ask for the value of any name ("show me the value of total"), go on one line at a time ("next"), or carry on ("go on"). When the program is simply run, it does nothing.
+    example: pause here
+    pause here
+
 show:
     means: Writes a value on the screen, then moves to a new line.
     example: show "Hello, world"

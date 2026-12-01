@@ -23,3 +23,15 @@ def test_extension_manifest_points_at_real_files():
     for language in manifest["contributes"]["languages"]:
         assert (EDITOR / language["configuration"]).exists()
     assert (EDITOR / manifest["main"]).exists()
+
+
+def test_extension_wires_up_the_debugger():
+    manifest = json.loads((EDITOR / "package.json").read_text(encoding="utf-8"))
+    [debugger] = manifest["contributes"]["debuggers"]
+    assert debugger["type"] == "alankar" and debugger["languages"] == ["alankar"]
+    assert manifest["contributes"]["breakpoints"] == [{"language": "alankar"}]
+    code = (EDITOR / "extension.js").read_text(encoding="utf-8")
+    assert "registerDebugAdapterDescriptorFactory('alankar'" in code and "'alankar.debugger'" in code
+    commands = {c["command"] for c in manifest["contributes"]["commands"]}
+    assert {"alankar.debug", "alankar.docs", "alankar.interactive"} <= commands
+    assert all(f"registerCommand('{c}'" in code for c in commands)

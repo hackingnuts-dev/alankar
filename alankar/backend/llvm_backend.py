@@ -62,6 +62,7 @@ class _FunctionBuilder:
         self.functions = functions  # every taught sentence, so any can be used from anywhere
         self.b = ir.IRBuilder(self.main.append_basic_block("start"))
         self.slots: dict[str, ir.AllocaInstr] = {}  # one memory slot per name
+        self.kinds: dict = {}                       # and the kind of value it holds
         self.temporaries: dict[int, ir.Value] = {}  # answers worked out by earlier steps
         self.blocks: dict[int, ir.Block] = {}       # one block of machine code per label
 
@@ -71,6 +72,9 @@ class _FunctionBuilder:
             with self.b.goto_entry_block():
                 self.b.position_at_start(self.main.entry_basic_block)
                 self.slots[name] = self.b.alloca(machine_type(kind), name=name)
+                if getattr(self.rt, "debugging", False):  # the debugger may look before it has a value
+                    self.b.store(ir.Constant(machine_type(kind), None), self.slots[name])
+            self.kinds[name] = kind
         return self.slots[name]
 
     def value(self, operand: Operand) -> ir.Value:
@@ -456,6 +460,7 @@ class _FunctionBuilder:
                 for i, (name, kind) in enumerate(names):  # the same memory as the names here
                     inside.slots[name] = inside.b.load(
                         inside.b.gep(work.args[0], [ir.Constant(I64, i)], source_etype=I64), typ=PTR, name=name)
+                    inside.kinds[name] = kind
                 for i, (name, operand) in enumerate(given, start=len(names)):
                     first = inside.b.load(inside.b.gep(work.args[0], [ir.Constant(I64, i)], source_etype=I64),
                                           typ=machine_type(operand.kind))
@@ -466,6 +471,18 @@ class _FunctionBuilder:
                     inside.call("alk_thread_done")
                     inside.b.ret(ir.Constant(I32, 0))
                 self.temporaries[target.number] = self.call("alk_thread_start", work, context, ir.Constant(I64, 1))
+            case ins.DebugLine(line=line, text=text, pause=pause):
+                names = tuple((n, k) for n, k in self.kinds.items() if _debug_shows(n, k))
+                if names:
+                    with self.b.goto_entry_block():
+                        self.b.position_at_start(self.main.entry_basic_block)
+                        where = self.b.alloca(ir.ArrayType(PTR, len(names)))
+                    for i, (name, _) in enumerate(names):
+                        self.b.store(self.slots[name], self.b.gep(where, [ir.Constant(I32, 0), ir.Constant(I32, i)]))
+                else:
+                    where = ir.Constant(PTR, None)
+                self.b.call(_debug_stop(self.rt, names), [ir.Constant(I64, line), self.rt.text(text),
+                                                          ir.Constant(BOOL, int(pause)), where])
             case ins.ChannelSend(channel=channel, value=value):
                 self.call("alk_channel_send", self.value(channel), self.encode(self.value(value), value.kind))
             case ins.ChannelTake(target=target, channel=None):
@@ -596,6 +613,68 @@ class _FunctionBuilder:
 # --- Code made for each kind of container ------------------------------------------
 # Writing a value as text, and copying it, depend on its whole kind (a list of records holding
 # lists, ...), so a small function is made for each kind a program uses, once.
+
+def _debug_shows(name: str, kind) -> bool:
+    """Does the debugger show this name? (Not the program's own hidden ones, nor sentences.)"""
+    return "." not in name and " " not in name and kind is not Kind.NOTHING and not isinstance(kind, SentenceKind)
+
+
+def _debug_report(rt: Runtime, names: tuple) -> ir.Function:
+    """report(slots, wanted): shows the value of each of these names (or only the one called wanted)."""
+    reports = rt.__dict__.setdefault("debug_reports", {})
+    if names in reports:
+        return reports[names]
+    from ..runtime.emit import Emit
+    fn = ir.Function(rt.module, ir.FunctionType(VOID, [PTR, PTR]), name=rt.module.get_unique_name("debug.report"))
+    fn.linkage = "internal"
+    e = Emit(rt, fn)
+    slots, wanted = fn.args
+    for i, (name, kind) in enumerate(names):
+        asked = e.var(BOOL, e.b.icmp_unsigned("==", wanted, ir.Constant(PTR, None)))
+        with e.when(e.b.not_(e.get(asked))):
+            same = e.outside("_stricmp", I32, [PTR, PTR], wanted, rt.text(name))
+            e.set(asked, e.b.icmp_signed("==", same, ir.Constant(I32, 0)))
+        with e.when(e.get(asked)):
+            where = e.b.load(e.b.gep(slots, [ir.Constant(I64, i)], source_etype=PTR), typ=PTR)
+            value = e.b.load(where, typ=machine_type(kind))
+            text = e.var(PTR, rt.text("nothing yet"))
+            if machine_type(kind) is PTR:
+                with e.when(e.b.icmp_unsigned("!=", value, ir.Constant(PTR, None))):
+                    e.set(text, value_text(rt, e.b, value, kind))
+            else:
+                e.set(text, value_text(rt, e.b, value, kind))
+            e.helper("alk_debug_value", rt.text(name), rt.text(str(kind)), e.get(text))
+    e.ret()
+    reports[names] = fn
+    return fn
+
+
+def _debug_stop(rt: Runtime, names: tuple) -> ir.Function:
+    """stop(line, text, pause, slots): before a line, pause if the debugger should, showing these names' values
+    whenever they are asked for (see alankar/runtime/debug.py)."""
+    stops = rt.__dict__.setdefault("debug_stops", {})
+    if names in stops:
+        return stops[names]
+    from ..runtime.debug import ALL
+    from ..runtime.emit import Emit
+    report = _debug_report(rt, names)
+    fn = ir.Function(rt.module, ir.FunctionType(VOID, [I64, PTR, BOOL, PTR]), name=rt.module.get_unique_name("debug.stop"))
+    fn.linkage = "internal"
+    e = Emit(rt, fn)
+    line, text, pause, slots = fn.args
+    wanted = e.var(PTR, e.helper("alk_debug_line", line, text, pause))
+
+    def answer() -> None:
+        everything = e.b.icmp_signed("==", e.outside("strcmp", I32, [PTR, PTR], e.get(wanted), rt.text(ALL)),
+                                     ir.Constant(I32, 0))
+        e.b.call(report, [slots, e.b.select(everything, ir.Constant(PTR, None), e.get(wanted))])
+        e.set(wanted, e.helper("alk_debug_answered", e.get(wanted)))
+
+    e.loop(lambda: e.b.icmp_unsigned("!=", e.get(wanted), ir.Constant(PTR, None)), answer)
+    e.ret()
+    stops[names] = fn
+    return fn
+
 
 def _names_in(steps) -> dict:
     """Every name these instructions use or give a value, with its kind (steps inside included)."""
@@ -1117,6 +1196,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     rt = Runtime(module)
     rt.recording = program.recording  # stopping with a message also records it
     rt.exact = program.exact
+    rt.debugging = program.debugging
 
     # Every taught sentence first, so main and the sentences themselves can use any of them.
     functions: dict[str, ir.Function] = {}

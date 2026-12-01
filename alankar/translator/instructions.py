@@ -376,6 +376,15 @@ class Call:
 
 
 @dataclass(frozen=True)
+class DebugLine:
+    """In a program built for debugging, before each of its own lines: pause here if the debugger should
+    (pause: the line says 'pause here'), and let the person look at the names this function has."""
+    line: int
+    text: str
+    pause: bool
+
+
+@dataclass(frozen=True)
 class ChannelSend:
     """Put a value on a channel, waking anyone waiting for one."""
     channel: Operand
@@ -559,6 +568,7 @@ class InstructionList:
     testing: bool = False  # built by 'alankar test': tests run, and the exit code says if any failed
     recording: bool = False  # it keeps a record of what happens: messages it stops with are recorded too
     exact: bool = False      # 'use exact decimals': every decimal is an exact decimal
+    debugging: bool = False  # built for the debugger: each line may pause
 
     def __str__(self) -> str:
         return "\n".join(str(i) for i in self.instructions)

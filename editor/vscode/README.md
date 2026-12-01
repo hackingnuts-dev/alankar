@@ -8,6 +8,10 @@ Write programs in plain English. This extension gives `.alk` files:
 - **Quick fixes**: click the lightbulb (or press `Ctrl+.`) for "Did you mean 'total'?", "Add the closing quote", "Put … in double quotes", and more.
 - **Hover help**: rest the mouse on a sentence word to see what it means, with an example; on a name to see what it holds.
 - **Run button**: ▶ in the editor's title bar, or `Ctrl+F5`, builds the program into a real Windows program and runs it.
+- **Formatting**: *Format Document* (`Shift+Alt+F`) lays the program out the standard way, exactly as `alankar tidy` does; it only ever changes spacing.
+- **Debugger**: click left of a line number to set a breakpoint, then press `F5` (or the Debug button next to Run). The program pauses at breakpoints and at `pause here` lines: the *Variables* panel shows the value of every name, hovering over a name shows its value, and *Step Over* (`F10`) goes on one line at a time. When the program asks a question, type the answer in the *Debug Console*.
+- **Documentation**: *Alankar: Write Documentation* makes a page from the program's `note:` lines (`alankar docs`) and opens it.
+- **Interactive**: *Alankar: Open Interactive Alankar* opens a terminal where you type one sentence at a time and see what it does (`alankar interactive`).
 - **Write with AI**: ✨ in the editor's title bar (or right-click a folder → *Write Program with AI*). Describe a program in English; the AI writes it, the Alankar compiler checks it, the AI fixes any mistakes, and the program opens, saved. Needs an [OpenRouter](https://openrouter.ai) key in the `OPENROUTER_API_KEY` environment variable (restart VS Code after setting it). The model can be changed with **Alankar: AI Model** (`alankar.aiModel`).
 
 ## Requirements
@@ -32,6 +36,9 @@ Otherwise set **Alankar: Python Path** (`alankar.pythonPath`) to the Python that
 | --- | --- |
 | Alankar: Run Alankar Program (`Ctrl+F5`) | Saves and runs the current file |
 | Alankar: Run Tests (`Ctrl+Shift+F5`) | Runs the program's `test that` sentences and shows which pass |
+| Alankar: Debug Alankar Program (`F5`) | Runs the current file in the debugger |
+| Alankar: Write Documentation | Writes the program's documentation from its notes and opens it |
+| Alankar: Open Interactive Alankar | Type one sentence at a time and see the result |
 | Alankar: Write Program with AI | Describe a program in English; the AI writes, checks and saves it |
 | Alankar: Restart Language Server | Restarts the server, for example after reinstalling the compiler |
 
@@ -44,6 +51,12 @@ python -m alankar.langserver
 ```
 
 It speaks over standard input and output and serves files with the `alankar` language id (`.alk`).
+
+The debugger is a standard Debug Adapter Protocol adapter, started with:
+
+```
+python -m alankar.debugger
+```
 
 ## For language authors
 

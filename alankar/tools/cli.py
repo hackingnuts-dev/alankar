@@ -11,6 +11,7 @@
     alankar tidy hello.alk      lay the program out the standard way, and warn about likely mistakes
     alankar docs hello.alk      write hello.md: documentation made from the program's notes
     alankar interactive         type one sentence at a time and see what it does straight away
+    alankar debug hello.alk     run it, pausing at 'pause here' (and --stop-at lines) to look inside
 """
 
 from __future__ import annotations
@@ -65,6 +66,12 @@ def make_parser() -> argparse.ArgumentParser:
     p = commands.add_parser("docs", help="write documentation made from the program's notes")
     p.add_argument("program", type=Path)
     p.add_argument("-o", "--output", type=Path, help="where to write it (default: next to the program, as .md)")
+
+    p = commands.add_parser("debug", help="run the program, pausing at 'pause here' lines to look inside it")
+    p.add_argument("program", type=Path)
+    p.add_argument("--stop-at", type=int, action="append", default=[], metavar="LINE",
+                   help="also pause at this line (can be given more than once)")
+    p.add_argument("--step", action="store_true", help="pause at the very first line")
 
     commands.add_parser("interactive", help="type one sentence at a time and see what it does straight away")
 
@@ -127,6 +134,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             return _run(source, args.program, words=args.words)
 
+        if args.command == "debug":
+            return _debug(source, args.program, args.stop_at, args.step)
+
         if args.command == "test":
             if not any(isinstance(s, TestThat) for s in _every_sentence(analyse(source, args.program).program.sentences)):
                 print(f"{args.program.name} has no 'test that' sentences yet. Add one, for example: "
@@ -163,6 +173,21 @@ def _run(source: str, program: Path, testing: bool = False, words: list[str] | N
         _warn(result.warnings)
         sys.stdout.flush()
         return subprocess.run([str(result.exe), *(words or [])]).returncode
+
+
+def _debug(source: str, program: Path, stop_at: list[int], step: bool) -> int:
+    """Build for debugging and run it here: it pauses, and the person types commands (see runtime/debug.py)."""
+    import os
+    with tempfile.TemporaryDirectory(prefix="alankar-debug-") as work:
+        result = build(source, Path(work) / program.with_suffix(".exe").name, path=program, debugging=True)
+        _warn(result.warnings)
+        where = f"line {', '.join(map(str, stop_at))}" if stop_at else "'pause here' lines"
+        print(f"Debugging {program.name}. It pauses at {'its first line and ' if step else ''}{where}; "
+              f"type 'help' when it does.", flush=True)
+        env = dict(os.environ, ALANKAR_DEBUG="terminal", ALANKAR_BREAKPOINTS=",".join(map(str, stop_at)))
+        if step:
+            env["ALANKAR_DEBUG_STEP"] = "1"
+        return subprocess.run([str(result.exe)], env=env).returncode
 
 
 def run_command(program: Path) -> str:

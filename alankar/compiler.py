@@ -69,11 +69,13 @@ class BuildResult:
     warnings: list[AlankarError] = field(default_factory=list)
 
 
-def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path: Path | None = None) -> BuildResult:
+def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path: Path | None = None,
+          debugging: bool = False) -> BuildResult:
     """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe
-    testing: for 'alankar test', where the 'test that' sentences run. path: where the program is."""
+    testing: for 'alankar test', where the 'test that' sentences run. path: where the program is.
+    debugging: for 'alankar debug', where each line may pause (see alankar/runtime/debug.py)."""
     program = check_source(source, path)
-    module = build_module(translate(program, testing))
+    module = build_module(translate(program, testing, debugging))
     object_code, optimised_ir = compile_to_object(module, optimise)
     exe = Path(exe).resolve()
     exe.parent.mkdir(parents=True, exist_ok=True)

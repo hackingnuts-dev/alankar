@@ -1,15 +1,17 @@
 {
   "name": "alankar",
   "displayName": "Alankar",
-  "description": "Plain-English programming: colouring, autocomplete, live plain-English mistakes with quick fixes, hover help, a Run button and a Write-with-AI button for .alk files.",
-  "version": "0.1.0",
+  "description": "Plain-English programming: colouring, autocomplete, live plain-English mistakes with quick fixes, hover help, formatting (alankar tidy), a debugger with breakpoints, and Run, Debug, Test, Documentation, Interactive and Write-with-AI buttons for .alk files.",
+  "version": "0.2.0",
   "publisher": "alankar",
   "engines": {
     "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages",
-    "Linters"
+    "Linters",
+    "Debuggers",
+    "Formatters"
   ],
   "keywords": [
     "alankar",
@@ -52,6 +54,24 @@
         "icon": "$(beaker)"
       },
       {
+        "command": "alankar.debug",
+        "title": "Debug Alankar Program",
+        "category": "Alankar",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "alankar.docs",
+        "title": "Write Documentation",
+        "category": "Alankar",
+        "icon": "$(book)"
+      },
+      {
+        "command": "alankar.interactive",
+        "title": "Open Interactive Alankar",
+        "category": "Alankar",
+        "icon": "$(terminal)"
+      },
+      {
         "command": "alankar.write",
         "title": "Write Program with AI",
         "category": "Alankar",
@@ -69,6 +89,11 @@
           "command": "alankar.run",
           "when": "resourceLangId == alankar",
           "group": "navigation"
+        },
+        {
+          "command": "alankar.debug",
+          "when": "resourceLangId == alankar",
+          "group": "navigation"
         }
       ],
       "commandPalette": [
@@ -78,6 +103,14 @@
         },
         {
           "command": "alankar.test",
+          "when": "editorLangId == alankar"
+        },
+        {
+          "command": "alankar.debug",
+          "when": "editorLangId == alankar"
+        },
+        {
+          "command": "alankar.docs",
           "when": "editorLangId == alankar"
         }
       ],
@@ -154,6 +187,59 @@
             "description": "The .alk program to run."
           }
         }
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "alankar"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "alankar",
+        "label": "Alankar",
+        "languages": [
+          "alankar"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The .alk program to debug.",
+                "default": "${file}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause at the program's first line.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "alankar",
+            "request": "launch",
+            "name": "Debug this Alankar program",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Alankar: Debug a program",
+            "description": "Debug the open .alk file",
+            "body": {
+              "type": "alankar",
+              "request": "launch",
+              "name": "Debug this Alankar program",
+              "program": "^\"\\${file}\""
+            }
+          }
+        ]
       }
     ]
   },
