@@ -40,6 +40,9 @@ def make_parser() -> argparse.ArgumentParser:
 
     p = commands.add_parser("run", help="build the program and run it")
     p.add_argument("program", type=Path)
+    p.add_argument("words", nargs=argparse.REMAINDER,
+                   help="words to type after the program's name (it sees them as 'the words typed after the "
+                        "program's name')")
 
     p = commands.add_parser("test", help="run the program's 'test that' sentences and say which pass")
     p.add_argument("program", type=Path)
@@ -98,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "run":
-            return _run(source, args.program)
+            return _run(source, args.program, words=args.words)
 
         if args.command == "test":
             if not any(isinstance(s, TestThat) for s in _every_sentence(analyse(source, args.program).program.sentences)):
@@ -129,13 +132,13 @@ def _every_sentence(sentences):
             yield from _every_sentence(inner)
 
 
-def _run(source: str, program: Path, testing: bool = False) -> int:
+def _run(source: str, program: Path, testing: bool = False, words: list[str] | None = None) -> int:
     """Build into a temporary folder and run it here, so the person can answer its questions."""
     with tempfile.TemporaryDirectory(prefix="alankar-run-") as work:
         result = build(source, Path(work) / program.with_suffix(".exe").name, testing=testing, path=program)
         _warn(result.warnings)
         sys.stdout.flush()
-        return subprocess.run([str(result.exe)]).returncode
+        return subprocess.run([str(result.exe), *(words or [])]).returncode
 
 
 def run_command(program: Path) -> str:

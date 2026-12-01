@@ -44,3 +44,40 @@ def _setting(rt: Runtime, fn: ir.Function) -> None:
     with e.when(e.b.icmp_unsigned("==", found, ir.Constant(PTR, None))):
         e.ret(ir.Constant(PTR, None))
     e.ret(e.outside("_strdup", PTR, [PTR], found))
+
+
+def _utf8(e: Emit, wide: ir.Value) -> ir.Value:
+    """Windows' UTF-16 text (ending in 0) as Alankar's UTF-8 text."""
+    convert = ("WideCharToMultiByte", I32, [I32, I32, PTR, I32, PTR, I32, PTR, PTR])
+    null = ir.Constant(PTR, None)
+    size = e.outside(*convert, e.c(65001, I32), e.c(0, I32), wide, e.c(-1, I32), null, e.c(0, I32), null, null)
+    made = e.malloc(e.b.zext(e.b.add(size, e.c(1, I32)), I64))
+    e.outside(*convert, e.c(65001, I32), e.c(0, I32), wide, e.c(-1, I32), made, size, null, null)
+    e.store(e.c(0, I8), made, e.b.zext(size, I64), I8)
+    return made
+
+
+def _wide(e: Emit, text: ir.Value) -> ir.Value:
+    """Alankar's UTF-8 text as Windows' UTF-16 text (ending in 0)."""
+    convert = ("MultiByteToWideChar", I32, [I32, I32, PTR, I32, PTR, I32])
+    null = ir.Constant(PTR, None)
+    size = e.outside(*convert, e.c(65001, I32), e.c(0, I32), text, e.c(-1, I32), null, e.c(0, I32))
+    made = e.malloc(e.b.mul(e.b.zext(e.b.add(size, e.c(1, I32)), I64), e.c(2)))
+    e.outside(*convert, e.c(65001, I32), e.c(0, I32), text, e.c(-1, I32), made, size)
+    e.store(e.c(0, ir.IntType(16)), made, e.b.zext(size, I64), ir.IntType(16))
+    return made
+
+
+@_helper("alk_typed_words", PTR)
+def _typed_words(rt: Runtime, fn: ir.Function) -> None:
+    """The words typed after the program's name, as a list of text (Windows splits them, quotes and all)."""
+    e = Emit(rt, fn)
+    count = e.var(I32, 0)
+    line = e.outside("GetCommandLineW", PTR, [])
+    words = e.outside("CommandLineToArgvW", PTR, [PTR, PTR], line, count)
+    total = e.b.sext(e.get(count), I64)
+    made = e.helper("alk_list_new", total)
+    with e.counting(1, total) as at:
+        text = _utf8(e, e.load(words, at, PTR))
+        e.helper("alk_list_push", made, e.b.ptrtoint(text, I64))
+    e.ret(made)

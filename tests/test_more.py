@@ -281,3 +281,19 @@ def test_settings_come_from_the_environment(tmp_path):
     result = subprocess.run([str(exe)], capture_output=True, timeout=30,
                             env={**os.environ, "ALANKAR_GREETING": "Namaste"})
     assert result.stdout.decode().strip() == "Namaste"
+
+
+def test_the_words_typed_after_the_programs_name(tmp_path):
+    exe = build("for each word in the words typed after the program's name:\n    show \"Hello, \" joined with word\n",
+                tmp_path / "greet.exe").exe
+    result = subprocess.run([str(exe), "Asha", "Ravi Kumar", "नमस्ते"],
+                            capture_output=True, timeout=30)
+    assert result.stdout.decode("utf-8").replace("\r\n", "\n") == (
+        "Hello, Asha\nHello, Ravi Kumar\nHello, नमस्ते\n")
+
+
+def test_alankar_run_passes_the_words_on(tmp_path, capfd):
+    program = tmp_path / "count.alk"
+    program.write_text("show the length of the words typed after the program's name\n", encoding="utf-8")
+    assert cli.main(["run", str(program), "a", "b", "--c"]) == 0
+    assert capfd.readouterr().out.strip() == "3"

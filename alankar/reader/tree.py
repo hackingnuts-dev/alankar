@@ -191,6 +191,11 @@ class Take(Expr):
 
 
 @dataclass
+class TypedWords(Expr):
+    """'the words typed after the program's name': the command-line arguments, as a list of text."""
+
+
+@dataclass
 class Setting(Expr):
     """'the setting PATH from the environment': text, or nothing if there is no such setting."""
     name: str

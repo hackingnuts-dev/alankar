@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -149,6 +149,10 @@ OPERATORS = (
                  "environment variable), as text; nothing if there is no such setting, so say what to use then: "
                  "'the setting HOME from the environment, or \"unknown\" if nothing'.",
                  'show the setting USERNAME from the environment, or "unknown" if nothing'),
+    OperatorHelp("the words typed after the program's name", "A list of the words typed after the program's "
+                 "name when it was started (its command-line arguments), for example 'greet.exe Asha Ravi'. "
+                 "'alankar run greet.alk Asha Ravi' passes them on.",
+                 "for each name in the words typed after the program's name:"),
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
                  "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
                  "show the kind of total"),
@@ -166,7 +170,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
-                  "environment"}
+                  "environment", "typed"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -656,6 +660,11 @@ class _Parser:
                     return Item(self.line, NumberLiteral(self.line, 1, span=self.tokens[start + 1].span), items,
                                 span=self.span(start))
                 return Item(self.line, Length(self.line, items, span=items.span), items, span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("words", "typed", "after", "the", "program") \
+                    and self.i + 6 < len(self.tokens) and self.tokens[self.i + 5].kind is TokenKind.POSSESSIVE \
+                    and self.word(6) == "name":
+                self.i += 7  # the words typed after the program's name
+                return TypedWords(self.line, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("setting") and self.i + 4 < len(self.tokens) \
                     and self.tokens[self.i + 1].kind in (TokenKind.WORD, TokenKind.TEXT) \
                     and self.word(2) == "from" and self.word(3) == "the" and self.word(4) == "environment":

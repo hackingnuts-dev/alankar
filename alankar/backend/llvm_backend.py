@@ -866,7 +866,8 @@ def build_module(program: InstructionList, triple: str | None = None) -> ir.Modu
 def _needs_utf8_console(program: InstructionList) -> bool:
     """Text in other languages, or answers typed by a person (which could be in any language)."""
     every = program.instructions + [i for f in program.functions for i in f.instructions]
-    return any(isinstance(i, AskFor) for i in every) or any(
+    outside = {"typed_words", "setting", "run_program", "get_page", "folder_files", "read_file"}  # text from outside
+    return any(isinstance(i, AskFor) or (isinstance(i, ins.TextTool) and i.tool in outside) for i in every) or any(
         c.kind is Kind.TEXT and not str(c.value).isascii() for c in program.constants())
 
 

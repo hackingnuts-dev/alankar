@@ -1,0 +1,3 @@
+words is the words typed after the program's name
+if the length of words is 0:
+    show "Nothing was typed after the program's name."

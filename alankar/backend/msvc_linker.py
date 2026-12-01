@@ -31,6 +31,7 @@ _LIBRARIES = [
     "libvcruntime.lib",              # compiler support routines
     "legacy_stdio_definitions.lib",  # printf as a real function (newer headers inline it)
     "kernel32.lib",                  # Windows itself: SetConsoleOutputCP, ...
+    "shell32.lib",                   # the words typed after the program's name (CommandLineToArgvW)
 ]
 
 
