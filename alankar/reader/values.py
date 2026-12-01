@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -145,6 +145,10 @@ OPERATORS = (
     OperatorHelp("12 bitwise and 10", "Works on the bits of two whole numbers: bitwise and, bitwise or, bitwise "
                  "xor; 'bitwise not x' turns every bit round; 'x shifted left by 4' and 'shifted right by' move the "
                  "bits (by 0 to 63 places).", "show 12 bitwise and 10"),
+    OperatorHelp("the setting PATH from the environment", "A setting the computer gives every program (an "
+                 "environment variable), as text; nothing if there is no such setting, so say what to use then: "
+                 "'the setting HOME from the environment, or \"unknown\" if nothing'.",
+                 'show the setting USERNAME from the environment, or "unknown" if nothing'),
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
                  "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
                  "show the kind of total"),
@@ -161,7 +165,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
-                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right"}
+                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
+                  "environment"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -651,6 +656,13 @@ class _Parser:
                     return Item(self.line, NumberLiteral(self.line, 1, span=self.tokens[start + 1].span), items,
                                 span=self.span(start))
                 return Item(self.line, Length(self.line, items, span=items.span), items, span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("setting") and self.i + 4 < len(self.tokens) \
+                    and self.tokens[self.i + 1].kind in (TokenKind.WORD, TokenKind.TEXT) \
+                    and self.word(2) == "from" and self.word(3) == "the" and self.word(4) == "environment":
+                written = self.tokens[self.i + 1]  # the setting PATH from the environment (its name as written)
+                self.i += 5
+                name = written.value if written.kind is TokenKind.TEXT else written.text
+                return Setting(self.line, name, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and (self.at("kind", "of") or self.at("fields", "of")):
                 made = KindOf if self.word() == "kind" else FieldsOf
                 self.i += 2

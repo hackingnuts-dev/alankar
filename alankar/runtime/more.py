@@ -34,3 +34,13 @@ def _in_base(rt: Runtime, fn: ir.Function) -> None:
         e.add_to(at, -1)
         e.store(e.c(ord("-"), I8), text, e.get(at), I8)
     e.ret(e.at(text, e.get(at), I8))
+
+
+@_helper("alk_setting", PTR, PTR)
+def _setting(rt: Runtime, fn: ir.Function) -> None:
+    """An environment setting's text (a copy), or nothing (an empty pointer) if there is no such setting."""
+    e = Emit(rt, fn)
+    found = e.outside("getenv", PTR, [PTR], fn.args[0])
+    with e.when(e.b.icmp_unsigned("==", found, ir.Constant(PTR, None))):
+        e.ret(ir.Constant(PTR, None))
+    e.ret(e.outside("_strdup", PTR, [PTR], found))

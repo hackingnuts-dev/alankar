@@ -272,3 +272,12 @@ def test_the_program_hands_back_its_code(tmp_path):
 def test_a_step_after_stopping_the_program_is_warned_about():
     [warning] = analyse("stop the program\nshow 1\n").warnings
     assert "because 'stop the program' on line 1 always ends it first" in str(warning)
+
+
+def test_settings_come_from_the_environment(tmp_path):
+    import os
+    exe = build('show the setting ALANKAR_GREETING from the environment, or "none" if nothing\n',
+                tmp_path / "setting.exe").exe
+    result = subprocess.run([str(exe)], capture_output=True, timeout=30,
+                            env={**os.environ, "ALANKAR_GREETING": "Namaste"})
+    assert result.stdout.decode().strip() == "Namaste"

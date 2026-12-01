@@ -191,6 +191,12 @@ class Take(Expr):
 
 
 @dataclass
+class Setting(Expr):
+    """'the setting PATH from the environment': text, or nothing if there is no such setting."""
+    name: str
+
+
+@dataclass
 class InBase(Expr):
     """'x in hexadecimal': a whole number written in another base, as text."""
     number: Expr

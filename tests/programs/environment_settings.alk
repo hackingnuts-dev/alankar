@@ -1,0 +1,5 @@
+show the setting ALANKAR_TEST_NEVER_SET from the environment, or "not set" if nothing
+home is the setting ALANKAR_TEST_NEVER_SET from the environment
+if home is nothing:
+    show "No such setting"
+show the setting "ALANKAR_TEST_NEVER_SET" from the environment
