@@ -1,0 +1,19 @@
+make the folder "data"
+make the folder "data"
+write "x" to the file data/a.txt
+write "y" to the file data/b.csv
+make the folder "data/inner"
+show "Files: " joined with the folder "data"
+show "Text files: " joined with every file in the folder "data" that ends with ".txt"
+show the file data/a.txt exists
+show the folder "data/inner" exists
+show the file "data/inner" exists
+delete the file data/a.txt
+show the file data/a.txt exists
+try to delete the file data/a.txt; if that fails:
+    show "Already gone"
+try to show the folder "nowhere"; if that fails:
+    show "No such folder"
+if "report.txt" starts with "rep" and "report.txt" ends with ".txt":
+    show "A report"
+show "Files here: " joined with (the length of this folder is at least 1)

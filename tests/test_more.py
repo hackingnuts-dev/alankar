@@ -328,3 +328,9 @@ def test_measuring_without_a_name_shows_the_time(tmp_path):
     lines = result.stdout.decode().splitlines()
     assert lines[0] == "work"
     assert re.fullmatch(r"That took \d+\.\d{3} seconds\.", lines[1])
+
+
+def test_a_missing_folder_stops_the_program_unless_tried(tmp_path):
+    result = run('show the folder "nowhere"\n', tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == "Line 1: 'show the folder \"nowhere\"'. There is no folder 'nowhere'."

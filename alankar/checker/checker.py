@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -696,6 +696,8 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case FileAction(path=path, action=action):
+                self._text(path, "the folder" if action == "make_folder" else "the file")
             case Measure(name=name, name_span=span, body=body, line=line):
                 self.check_steps(body)
                 if name is not None:
@@ -1274,6 +1276,12 @@ class Checker:
                 expr.kind = item
             case Setting():
                 expr.kind = MaybeKind(Kind.TEXT)
+            case FolderFiles(path=path):
+                self._text(path, "the folder")
+                expr.kind = ListKind(Kind.TEXT)
+            case PathExists(path=path, folder=folder):
+                self._text(path, "the folder" if folder else "the file")
+                expr.kind = Kind.YES_NO
             case TypedWords():
                 expr.kind = ListKind(Kind.TEXT)
             case Bytes(operand=operand, to_text=False):
@@ -1776,6 +1784,10 @@ class Checker:
         )
 
     def _compare(self, expr: Compare) -> None:
+        if expr.op in ("ends with", "starts with"):
+            self._text(expr.left, expr.op)
+            self._text(expr.right, expr.op)
+            return
         if isinstance(expr.right, OptionLiteral):  # thing is a circle: which kind of shape it is
             option = self._option(expr.right)
             expr.right.kind = option

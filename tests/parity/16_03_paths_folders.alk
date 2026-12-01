@@ -5,5 +5,6 @@ note: alankar: every file in this folder
 note: wording: proposed
 note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 
-write "x" to the file a.txt
-show the number of files in this folder whose name ends with ".txt"
+make the folder "parity_files"
+write "x" to the file parity_files/a.txt
+show the length of every file in the folder "parity_files" that ends with ".txt"

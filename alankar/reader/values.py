@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -156,6 +156,12 @@ OPERATORS = (
     OperatorHelp("the bytes of \"hi\"", "The bytes a text is kept in (UTF-8), as a list of whole numbers from 0 "
                  "to 255: 104, 105. 'the text from the bytes data' turns such a list back into text.",
                  'data is the bytes of "hi"'),
+    OperatorHelp("this folder", "A list of the names of the files in the folder the program runs in. "
+                 "'the folder \"data\"' lists another folder (it fails if there is none). 'the file notes.txt exists' "
+                 "and 'the folder \"data\" exists' are yes or no.",
+                 'show every file in this folder that ends with ".txt"'),
+    OperatorHelp("x ends with \"y\"", "Yes if the text x ends with y. Also 'x starts with y'.",
+                 'if name ends with ".txt":'),
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
                  "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
                  "show the kind of total"),
@@ -173,7 +179,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
-                  "environment", "typed", "bytes"}
+                  "environment", "typed", "bytes", "folder", "exists", "ends", "starts"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -355,12 +361,17 @@ class _Parser:
 
     def comparison(self) -> Expr:
         start, left = self.i, self.join()
-        if not self.at("is"):
+        if not (self.at("is") or self.at("ends", "with") or self.at("starts", "with")):
             return left
         return self.comparison_rest(start, left)
 
     def comparison_rest(self, start: int, left: Expr) -> Expr:
-        """'is more than 5' after a value (also 'are', as in 'whose marks are more than 80')."""
+        """'is more than 5' after a value (also 'are', as in 'whose marks are more than 80'), or 'ends with "x"',
+        'starts with "x"'."""
+        if self.at("ends", "with") or self.at("starts", "with"):
+            word = f"{self.word()} with"
+            self.i += 2
+            return Compare(self.line, word, left, self.join(), word, span=self.span(start))
         if not (self.at("is") or self.at("are")):
             raise _Stuck(self.i, "is")
         self.i += 1
@@ -564,6 +575,15 @@ class _Parser:
                                fix="Check the digits.", span=(self.tokens[first].span[0], self.tokens[self.i - 1].span[1]))
         return NumberLiteral(self.line, value, span=self.span(start))
 
+    def file_name(self) -> Expr:
+        """notes.txt or lib/data (one word with a dot or slash, kept exactly as written), or a value: "my notes.txt",
+        a name holding one."""
+        token = self.tokens[self.i]
+        if token.kind is TokenKind.WORD and ("." in token.text or "/" in token.text or "\\" in token.text):
+            self.i += 1
+            return TextLiteral(self.line, token.text, span=token.span)
+        return self.unary()
+
     def apply(self, start: int) -> Expr:
         """'apply double to 5', 'apply double to each number in numbers' (a new list), 'apply greet with greeting
         "Hi" to each name in names', 'apply action to 5' (a name holding a sentence)."""
@@ -663,6 +683,20 @@ class _Parser:
                     return Item(self.line, NumberLiteral(self.line, 1, span=self.tokens[start + 1].span), items,
                                 span=self.span(start))
                 return Item(self.line, Length(self.line, items, span=items.span), items, span=self.span(start))
+            case TokenKind.WORD if token.value == "this" and self.at("folder"):
+                self.i += 1  # this folder: the files where the program runs
+                return FolderFiles(self.line, TextLiteral(self.line, ".", span=self.span(start)), span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.word() in ("file", "folder") and self.i + 1 < len(
+                    self.tokens):
+                folder = self.word() == "folder"  # the folder "data", the file notes.txt exists
+                self.i += 1
+                path = self.file_name()
+                if self.at("exists"):
+                    self.i += 1
+                    return PathExists(self.line, path, folder, span=self.span(start))
+                if not folder:
+                    raise _Stuck(self.i, "exists")
+                return FolderFiles(self.line, path, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("bytes", "of"):
                 self.i += 2  # the bytes of "hi"
                 return Bytes(self.line, self.unary(), span=self.span(start))

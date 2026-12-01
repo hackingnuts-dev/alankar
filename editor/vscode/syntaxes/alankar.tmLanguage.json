@@ -70,7 +70,7 @@
       }
     },
     "sentence-word": {
-      "match": "^\\s*(?i:(a|add|an|ask|change|depending|display|divide|do|fail|for|freeze|give|if|keep|let|make|measure|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|test|to|try|use|wait|when|while|write))\\b",
+      "match": "^\\s*(?i:(a|add|an|ask|change|delete|depending|display|divide|do|fail|for|freeze|give|if|keep|let|make|measure|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|test|to|try|use|wait|when|while|write))\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -79,7 +79,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(absolute|always|and|apply|are|at|back|be|binary|bitwise|by|bytes|call|capitals|code|cosine|cubed|decimal|degrees|divided|down|each|empty|end|environment|every|fails|fields|file|first|forever|from|hexadecimal|how|in|is|it|item|items|joined|json|keys|kind|largest|last|least|left|length|less|list|logarithm|long|minus|mode|more|most|natural|not|octal|of|on|one|or|part|parts|places|plus|position|power|private|program|radians|random|remainder|replaced|right|root|rounded|second|seconds|sentences|setting|shifted|sine|smallest|sorted|spaces|split|square|squared|start|strict|sum|sure|table|take|takes|tangent|than|that|the|this|times|typed|user|values|whose|with|without|xor))\\b"
+      "match": "\\b(?i:(absolute|always|and|apply|are|at|back|be|binary|bitwise|by|bytes|call|capitals|code|cosine|cubed|decimal|degrees|divided|down|each|empty|end|ends|environment|every|exists|fails|fields|file|first|folder|forever|from|hexadecimal|how|in|is|it|item|items|joined|json|keys|kind|largest|last|least|left|length|less|list|logarithm|long|minus|mode|more|most|natural|not|octal|of|on|one|or|part|parts|places|plus|position|power|private|program|radians|random|remainder|replaced|right|root|rounded|second|seconds|sentences|setting|shifted|sine|smallest|sorted|spaces|split|square|squared|start|starts|strict|sum|sure|table|take|takes|tangent|than|that|the|this|times|typed|user|values|whose|with|without|xor))\\b"
     }
   }
 }

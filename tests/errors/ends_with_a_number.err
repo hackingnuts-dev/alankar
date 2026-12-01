@@ -1,0 +1,1 @@
+Line 1: 'show 15 ends with "5"'. 'ends with' works on text, but '15' is a whole number. To turn it into text first, write '"" joined with 15'.

@@ -250,6 +250,13 @@ measure:
     measure how long this takes and call it {name}:
     measure how long this takes:
 
+folders:
+    means: Makes a new folder (nothing changes if it is there already), or deletes a file. If it can't be done (the file doesn't exist, the folder can't be made), that is a failure (see "try to"). "this folder" is the list of files in the folder the program runs in; 'the folder "data"' lists another; 'the file notes.txt exists' says whether there is one.
+    example: make the folder "reports"
+    example: delete the file old.txt
+    make the folder {file}
+    delete the file {file}
+
 wait:
     means: Pauses the program for a while before the next step.
     example: wait 1 second

@@ -117,3 +117,87 @@ def _clock(rt: Runtime, fn: ir.Function) -> None:
     e.outside("QueryPerformanceCounter", I32, [PTR], ticks)
     e.outside("QueryPerformanceFrequency", I32, [PTR], per_second)
     e.ret(e.b.fdiv(e.b.sitofp(e.get(ticks), F64), e.b.sitofp(e.get(per_second), F64)))
+
+
+FIND_DATA_SIZE = 592     # Windows' WIN32_FIND_DATAW
+FIND_NAME_AT = 44        # where its file name (UTF-16) starts
+DIRECTORY = 0x10         # the attribute that marks a folder
+NO_ATTRIBUTES = 0xFFFFFFFF
+
+
+@_helper("alk_folder_files", PTR, PTR)
+def _folder_files(rt: Runtime, fn: ir.Function) -> None:
+    """The names of the files (not folders) in a folder, as a list of text. No such folder: fail."""
+    e = Emit(rt, fn)
+    folder = fn.args[0]
+    made = e.helper("alk_list_new", e.c(8))
+    found = e.malloc(FIND_DATA_SIZE)
+    pattern = _wide(e, e.helper("alk_join", folder, e.text("\\*")))
+    handle = e.outside("FindFirstFileW", PTR, [PTR, PTR], pattern, found)
+    invalid = e.b.inttoptr(e.c(-1), PTR)
+    with e.when(e.b.icmp_unsigned("==", handle, invalid)):
+        e.fail(e.format("There is no folder '%s'.", folder))
+        e.ret(made)
+    more = e.var(I32, 1)
+    def each():
+        attributes = e.load(found, 0, I32)
+        with e.when(e.b.icmp_unsigned("==", e.b.and_(attributes, e.c(DIRECTORY, I32)), e.c(0, I32))):
+            name = _utf8(e, e.b.gep(found, [e.c(FIND_NAME_AT)], source_etype=I8))
+            e.helper("alk_list_push", made, e.b.ptrtoint(name, I64))
+        e.set(more, e.outside("FindNextFileW", I32, [PTR, PTR], handle, found))
+    e.loop(lambda: e.b.icmp_signed("!=", e.get(more), e.c(0, I32)), each)
+    e.outside("FindClose", I32, [PTR], handle)
+    e.ret(made)
+
+
+@_helper("alk_path_exists", BOOL, PTR, I64)
+def _path_exists(rt: Runtime, fn: ir.Function) -> None:
+    """Is there a file (folder: 0) or a folder (folder: 1) with this name?"""
+    e = Emit(rt, fn)
+    path, folder = fn.args
+    attributes = e.outside("GetFileAttributesW", I32, [PTR], _wide(e, path))
+    there = e.b.icmp_unsigned("!=", attributes, e.c(NO_ATTRIBUTES, I32))
+    is_folder = e.b.icmp_unsigned("!=", e.b.and_(attributes, e.c(DIRECTORY, I32)), e.c(0, I32))
+    e.ret(e.b.and_(there, e.b.icmp_unsigned("==", is_folder, e.b.trunc(folder, BOOL))))
+
+
+@_helper("alk_make_folder", BOOL, PTR)
+def _make_folder(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    path = fn.args[0]
+    with e.when(e.helper("alk_path_exists", path, e.c(1))):
+        e.ret(e.c(1, BOOL))  # there already
+    made = e.outside("CreateDirectoryW", I32, [PTR, PTR], _wide(e, path), ir.Constant(PTR, None))
+    with e.when(e.b.icmp_signed("==", made, e.c(0, I32))):
+        e.fail(e.format("I couldn't make the folder '%s'.", path))
+        e.ret(e.c(0, BOOL))
+    e.ret(e.c(1, BOOL))
+
+
+@_helper("alk_delete_file", BOOL, PTR)
+def _delete_file(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    path = fn.args[0]
+    deleted = e.outside("DeleteFileW", I32, [PTR], _wide(e, path))
+    with e.when(e.b.icmp_signed("==", deleted, e.c(0, I32))):
+        e.fail(e.format("I couldn't delete the file '%s': it doesn't exist, or can't be deleted.", path))
+        e.ret(e.c(0, BOOL))
+    e.ret(e.c(1, BOOL))
+
+
+def _ends(starts: bool):
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        e = Emit(rt, fn)
+        text, part = fn.args
+        length = e.outside("strlen", I64, [PTR], text)
+        size = e.outside("strlen", I64, [PTR], part)
+        with e.when(e.b.icmp_unsigned(">", size, length)):
+            e.ret(e.c(0, BOOL))
+        where = text if starts else e.at(text, e.b.sub(length, size), I8)
+        same = e.outside("strncmp", I32, [PTR, PTR, I64], where, part, size)
+        e.ret(e.b.icmp_signed("==", same, e.c(0, I32)))
+    return body
+
+
+_helper("alk_ends_with", BOOL, PTR, PTR)(_ends(False))
+_helper("alk_starts_with", BOOL, PTR, PTR)(_ends(True))

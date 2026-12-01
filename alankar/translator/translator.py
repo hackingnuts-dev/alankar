@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -323,6 +323,9 @@ class _Translator:
                 self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
             case CallSentence(call=call):
                 self.call(call)
+            case FileAction(action=action, path=path):
+                self.text_tool(action, Kind.YES_NO, self.value(path))
+                self.after_risky()
             case Measure(name=name, body=body):
                 started = self.hidden_name("started")
                 self.out.append(ins.StoreName(started, self.text_tool("clock", Kind.DECIMAL)))
@@ -608,6 +611,14 @@ class _Translator:
                 line = expr.line
                 return self.text_tool("text_from_bytes", kind, self.value(operand), Constant(
                     Kind.TEXT, f"{line.where}: '{line.text}'. A byte is a whole number from 0 to 255, not %g."))
+            case FolderFiles(path=path):
+                files = self.text_tool("folder_files", kind, self.value(path))
+                self.after_risky()  # there may be no such folder
+                return files
+            case PathExists(path=path, folder=folder):
+                return self.text_tool("path_exists", Kind.YES_NO, self.value(path), Constant(Kind.WHOLE, int(folder)))
+            case Compare(op=op, left=left, right=right) if op in ("ends with", "starts with"):
+                return self.text_tool(op.replace(" ", "_"), Kind.YES_NO, self.value(left), self.value(right))
             case Setting(name=name):
                 return self.text_tool("setting", kind, Constant(Kind.TEXT, name))
             case InBase(number=number, base=base):

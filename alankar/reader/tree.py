@@ -191,6 +191,19 @@ class Take(Expr):
 
 
 @dataclass
+class FolderFiles(Expr):
+    """'this folder', 'the folder "data"': the names of the files in a folder, as a list of text."""
+    path: Expr
+
+
+@dataclass
+class PathExists(Expr):
+    """'the file notes.txt exists', 'the folder "data" exists': yes or no."""
+    path: Expr
+    folder: bool
+
+
+@dataclass
 class Bytes(Expr):
     """'the bytes of "hi"' (a list of whole numbers from 0 to 255, as UTF-8), or 'the text from the bytes data'
     (back the other way: to_text)."""
@@ -644,6 +657,14 @@ class SetEntry:
 
 
 @dataclass
+class FileAction:
+    """'make the folder "reports"' (action make_folder), 'delete the file old.txt' (delete_file)."""
+    line: SourceLine
+    action: str
+    path: Expr
+
+
+@dataclass
 class Measure:
     """'measure how long this takes:' (and call it seconds), with the steps to time as its body."""
     line: SourceLine
@@ -729,7 +750,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction)
 
 
 @dataclass
