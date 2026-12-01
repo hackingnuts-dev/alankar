@@ -1,6 +1,6 @@
 """Runtime: small helpers included in built programs, only the ones each program uses."""
 
 from .helpers import F64, I32, I64, PTR, VOID, Runtime
-from . import ai, exact, huge, more, together  # registers the newer helpers  # noqa: F401
+from . import ai, exact, huge, more, pretend, together  # registers the newer helpers  # noqa: F401
 
 __all__ = ["Runtime", "VOID", "I32", "I64", "F64", "PTR"]

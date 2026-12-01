@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -22,6 +22,8 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
     t.exact = "exact" in program.modes
     t.constants = program.constants
     t.testing = testing
+    pretending = testing and _pretends(program.sentences)
+    t.pretending = pretending
     for hidden, kind in program.remembered.items():  # 'remember' adds to these: they start empty
         empty = t.temporary(kind)
         t.out.append(ins.MakeList(empty, ()))
@@ -40,6 +42,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
         inside.exact = t.exact
         inside.constants = program.constants
         inside.testing = testing
+        inside.pretending = pretending
         inside.steps(teach.body)
         inside.finish()
         inputs = ([teach.param] if teach.param else []) + [name for name, _, _ in teach.options]
@@ -77,6 +80,20 @@ def result_kind_of_each(instance):
     return instance.result_kind.item if instance.generator else None
 
 
+PRETENDABLE = {"read_file", "write_file", "path_exists", "delete_file", "get_page", "ask_ai"}
+
+
+def _pretends(sentences) -> bool:
+    """Does the program pretend anything for its tests?"""
+    for sentence in sentences:
+        if isinstance(sentence, Pretend):
+            return True
+        if any(_pretends(inner) for inner in (getattr(sentence, "body", None) or [],
+                                              getattr(sentence, "otherwise", None) or [])):
+            return True
+    return False
+
+
 def has_value(name: str) -> str:
     """The hidden name that says whether a name that may be nothing holds a value."""
     return f"has.{name}"
@@ -93,6 +110,7 @@ class _Translator:
         self.strict = False             # 'use strict mode': whole-number maths that overflows stops
         self.exact = False              # 'use exact decimals': decimals written out keep every digit
         self.testing = False            # 'alankar test': run the 'test that' sentences
+        self.pretending = False         # and the tests pretend some things ('while testing, pretend ...')
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
@@ -405,6 +423,11 @@ class _Translator:
                 self.out.append(ins.GiveEach(NamedValue(PIPE, Kind.TEXT), self.as_kind(self.owned(self.value(value)), kind)))
             case CallSentence(call=call):
                 self.call(call)
+            case Pretend(what=what, key=key, value=value):
+                if self.testing:
+                    which = self.as_text(self.text_or_value(key)) if key is not None else Constant(Kind.TEXT, "")
+                    self.text_tool("pretend", Kind.YES_NO, Constant(Kind.TEXT, what), which,
+                                   self.as_text(self.text_or_value(value)))
             case AskAI(question=question, name=name):
                 answer = self.text_tool("ask_ai", Kind.TEXT, self.as_text(self.text_or_value(question)))
                 self.after_risky()  # no key, no internet, a refusal
@@ -1363,6 +1386,8 @@ class _Translator:
         return target
 
     def text_tool(self, tool: str, kind, *operands: Operand) -> Temporary:
+        if self.pretending and tool in PRETENDABLE:
+            tool += "_or_pretend"  # it may be pretend while testing
         target = self.temporary(kind)
         self.out.append(ins.TextTool(target, tool, operands))
         return target

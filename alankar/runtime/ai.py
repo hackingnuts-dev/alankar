@@ -165,10 +165,6 @@ def _ask_ai(rt: Runtime, fn: ir.Function) -> None:
     question = fn.args[0]
     from ..ai.openrouter import FREE_MODEL, KEY_VARIABLE, URL  # here, not at the top: alankar.ai uses the compiler
     null = ir.Constant(PTR, None)
-    if getattr(rt, "pretending", False):  # 'while testing, pretend the AI answers "..."'
-        pretended = e.helper("alk_pretended", e.text("ai"), e.text(""))
-        with e.when(e.b.icmp_unsigned("!=", pretended, null)):
-            e.ret(pretended)
     key = _setting_or(e, KEY_VARIABLE, "")
     with e.when(e.b.icmp_unsigned("==", e.b.load(key, typ=I8), e.c(0, I8))):
         e.fail(e.text(f"I can't find an OpenRouter key to ask the AI with. Put it in the {KEY_VARIABLE} setting "

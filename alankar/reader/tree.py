@@ -843,6 +843,16 @@ class Send:
 
 
 @dataclass
+class Pretend:
+    """'while testing, pretend the file notes.txt says "hi"' (what: file, page or ai; key: which one, or None
+    for the AI's answer to any question)."""
+    line: SourceLine
+    what: str
+    key: Expr | None
+    value: Expr
+
+
+@dataclass
 class AskAI:
     """'ask the AI "..."' (and call it reply; otherwise it is called answer)."""
     line: SourceLine
@@ -883,7 +893,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend)
 
 
 @dataclass

@@ -21,7 +21,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -615,6 +615,16 @@ def _build_for(line: SourceLine, captured: Captured, patterns):
     return ForEach(line, name.value, name.span, read_value(captured["value"], line), together=together)
 
 
+def _build_pretend(line: SourceLine, captured: Captured, patterns) -> Pretend:
+    words = [t.value for t in line.tokens]
+    if "file" in captured:
+        return Pretend(line, "file", read_file_name(captured["file"], line), read_value(captured["value"], line))
+    if words[5] == "page":
+        return Pretend(line, "page", read_value(captured["value"], line), read_value(captured["value2"], line))
+    question = read_value(captured["value2"], line) if "value2" in captured else None
+    return Pretend(line, "ai", question, read_value(captured["value"], line))
+
+
 def _build_when(line: SourceLine, captured: Captured, patterns) -> When:
     if "value2" in captured:  # when it is from 90 to 100
         return When(line, [], ranges=[(read_value(captured["value"], line), read_value(captured["value2"], line))])
@@ -722,6 +732,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         options=[(name.value, read_value(value, line) if value else None, name.span)
                  for name, value in _option_parts(captured.get("value", []), line)]),
     "together": lambda line, captured, patterns: Together(line),
+    "pretend": _build_pretend,
     "ai": lambda line, captured, patterns: AskAI(
         line, read_value(captured["value"], line),
         *((captured["name"][0].value, captured["name"][0].span) if "name" in captured

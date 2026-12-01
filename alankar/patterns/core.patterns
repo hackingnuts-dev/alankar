@@ -178,6 +178,17 @@ repeat:
     do this {value} times:
     repeat {value} times:
 
+pretend:
+    means: For the program's tests ('alankar test'): replaces a real part with a pretend one, so the tests don't depend on what is on this computer, the internet or the AI. Reading the file gives this text (and the file exists); writing to it, adding to it or deleting it changes only the pretend file, never the real one. Getting the page gives this text. Asking the AI gives this answer (to that question, or to any question). When the program is simply run, it does nothing.
+    example: while testing, pretend the file notes.txt says "hi"
+    example: while testing, pretend the page at "https://example.com" says "Hello"
+    example: while testing, pretend the AI answers "Paris" to "What is the capital of France?"
+    example: while testing, pretend the AI answers "yes"
+    while testing, pretend the file {file} says {value}
+    while testing, pretend the page at {value} says {value}
+    while testing, pretend the ai answers {value} to {value}
+    while testing, pretend the ai answers {value}
+
 while:
     means: Does the steps moved in below it again and again, as long as the condition is yes. The condition is checked before each time round. "repeat forever:" never ends by itself: a "stop" inside it leaves.
     example: while count is at most 5:
