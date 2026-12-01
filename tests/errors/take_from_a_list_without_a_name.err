@@ -1,0 +1,1 @@
+Line 1: 'show take the first item from a list of 1, 2'. 'take' takes an item out of a list a name holds, so the list must have a name. The list is changed: it has one item fewer afterwards. Give the list a name first, then take from it.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -169,9 +169,10 @@ class _Translator:
                 self.loop_steps(body, top, end)
                 self.out.append(ins.Jump(top))
                 self.out.append(ins.Label(end))
-            case AddToEnd(name=name, value=value, kind=kind, target=target):
+            case AddToEnd(name=name, value=value, kind=kind, target=target, at_start=at_start):
                 items = self.value(target) if isinstance(target, FieldRef) else NamedValue(name, kind)
-                self.out.append(ins.ListAdd(items, self.as_kind(self.owned(self.value(value)), kind.item)))
+                added = self.as_kind(self.owned(self.value(value)), kind.item)
+                self.out.append((ins.ListAddFirst if at_start else ins.ListAdd)(items, added))
             case ForRange(name=name, start=start, end=end, down=down, body=body, line=line):
                 edges = []
                 for edge in (start, end):
@@ -493,6 +494,15 @@ class _Translator:
             case KeysOf(table=table, values=values):
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
+                return target
+            case Take(which=which, items=items, field=field):
+                taken_from = self.value(items)
+                index = taken_from.kind.item.field(field)[0] if field is not None else None
+                target = self.temporary(kind)
+                line = expr.line
+                self.out.append(ins.TakeItem(target, taken_from, which, index,
+                                             f"Line {line.number}: '{line.text}'. There is nothing to take: "
+                                             f"'{line.text_at(items.span)}' is empty."))
                 return target
             case KindOf(operand=operand):
                 described = Constant(Kind.TEXT, kind_name(operand.kind))

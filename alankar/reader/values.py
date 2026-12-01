@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -111,6 +111,11 @@ OPERATORS = (
                  "remembered with 'remember'.", "show every score in scores that is more than 50"),
     OperatorHelp("scores sorted from smallest to largest", "A sorted copy of a list ('from largest to smallest' "
                  "for the other way). Records: 'sorted by name'.", "show every student whose marks are more than 80, sorted by name"),
+    OperatorHelp("take the first item from queue", "The first item of a list, which is also taken out of it "
+                 "(a queue). Also: take the last item from (a stack), take the smallest item from and take the "
+                 "largest item from (a priority queue; for records, add 'by' and a field). An empty list stops "
+                 "the program with a message. 'the first item of' and 'the last item of' look without taking.",
+                 "next is take the first item from queue"),
     OperatorHelp("the position of x in scores", "Where x first is in the list, counting from 1; 0 if it isn't "
                  "there.", "show the position of 85 in scores"),
     OperatorHelp("a list of x times 2 for each x in numbers", "A new list with one item worked out from each "
@@ -143,7 +148,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
-                  "degrees", "radians", "json", "kind", "fields"}
+                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -492,6 +497,25 @@ class _Parser:
             case TokenKind.WORD if token.value == "the" and self.at("whole", "part", "of"):
                 self.i += 3
                 return WholePart(self.line, self.product(), span=self.span(start))
+            case TokenKind.WORD if token.value == "take" and self.at("the") and self.word(1) in (
+                    "first", "last", "smallest", "largest") and self.at("the", self.word(1), "item", "from"):
+                which = self.word(1)  # take the first item from queue
+                self.i += 4
+                items = self.power()
+                field = None
+                if which in ("smallest", "largest") and self.at("by") and self.word(1) is not None:
+                    field = self.word(1)
+                    self.i += 2
+                return Take(self.line, which, items, field, span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.word() in ("first", "last") and self.at(
+                    self.word(), "item", "of"):
+                which = self.word()  # the last item of stack
+                self.i += 3
+                items = self.unary()
+                if which == "first":
+                    return Item(self.line, NumberLiteral(self.line, 1, span=self.tokens[start + 1].span), items,
+                                span=self.span(start))
+                return Item(self.line, Length(self.line, items, span=items.span), items, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and (self.at("kind", "of") or self.at("fields", "of")):
                 made = KindOf if self.word() == "kind" else FieldsOf
                 self.i += 2
@@ -510,6 +534,9 @@ class _Parser:
                     name = self.tokens[self.i]
                     self.i += 1
                     fields.append((name.value, self.join(), name.span))
+                    if (self.i + 1 < len(self.tokens) and self.tokens[self.i].kind is TokenKind.COMMA
+                            and self.word(1) in ("a", "an")):
+                        break  # 'a list of a task with ..., a task with ...': the comma starts the next item
                     if self.i < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")):
                         self.i += 1
                         continue

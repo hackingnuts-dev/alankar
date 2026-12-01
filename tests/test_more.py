@@ -144,3 +144,12 @@ def test_unpacking_parts_needs_an_item_for_each_name_but_the_last(tmp_path):
     result = run("a, b and rest are the parts of a list of 1\nshow a\n", tmp_path)
     assert result.returncode == 1
     assert "There is no item 2 to give 'b': the list has 1 items." in result.stderr.decode()
+
+
+def test_taking_from_an_empty_list_stops_with_a_message(tmp_path):
+    result = run("queue is an empty list\nadd 1 to the end of queue\nshow take the first item from queue\n"
+                 "show take the first item from queue\n", tmp_path)
+    assert result.returncode == 1
+    assert result.stdout.decode().strip() == "1"
+    assert result.stderr.decode().strip() == ("Line 4: 'show take the first item from queue'. There is nothing "
+                                              "to take: 'queue' is empty.")

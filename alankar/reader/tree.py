@@ -155,6 +155,15 @@ class Call(Expr):
 
 
 @dataclass
+class Take(Expr):
+    """'take the first item from queue': the item, which is also taken out of the list.
+    which: first, last, smallest or largest (by a record field, if given)."""
+    which: str
+    items: Expr
+    field: str | None = None
+
+
+@dataclass
 class KindOf(Expr):
     """'the kind of total': the kind of a value, as text ("whole number")."""
     operand: Expr
@@ -420,6 +429,7 @@ class AddToEnd:
     value: Expr
     kind: AnyKind | None = field(default=None, kw_only=True)  # the list's kind, from the Checker
     target: Expr | None = field(default=None, kw_only=True)   # the list: a name, or a field such as team's scores
+    at_start: bool = field(default=False, kw_only=True)       # 'add 0 to the start of queue'
 
 
 @dataclass

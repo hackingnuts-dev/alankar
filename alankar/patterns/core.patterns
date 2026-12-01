@@ -95,9 +95,11 @@ read:
     read the file {file}
 
 append:
-    means: Puts a value on the end of a list, so the list grows by one item.
+    means: Puts a value on the end of a list, so the list grows by one item ("to the start of" puts it first). With "take the first item from", a list works as a queue; with "take the last item from", as a stack.
     example: add 5 to the end of scores
+    example: add 0 to the start of queue
     add {value} to the end of {target}
+    add {value} to the start of {target}
 
 add:
     means: Adds a number to the value a name holds. "add a and b" adds two values and remembers the answer as result.

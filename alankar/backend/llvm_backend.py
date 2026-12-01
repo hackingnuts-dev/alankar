@@ -244,6 +244,22 @@ class _FunctionBuilder:
                 self.call("alk_list_remove_at", keys, at)
                 if isinstance(container.kind, TableKind):
                     self.call("alk_list_remove_at", self.table_part(found_in, 1), at)
+            case ins.ListAddFirst(items=items, item=item):
+                self.call("alk_list_push_front", self.value(items), self.encode(self.value(item), item.kind))
+            case ins.TakeItem(target=target, items=items, which=which, field=field, stop_message=message):
+                taken_from = self.value(items)
+                length = self.call("alk_list_length", taken_from)
+                self.stop_unless(self.b.icmp_signed(">", length, ir.Constant(I64, 0)), message)
+                if which == "first":
+                    at = ir.Constant(I64, 0)
+                elif which == "last":
+                    at = self.b.sub(length, ir.Constant(I64, 1))
+                else:  # the item every other comes after (or before), in sorting order
+                    at = self.b.call(_made_first_in_order(self.rt, items.kind.item, field, which == "largest"),
+                                     [taken_from])
+                bits = self.call("alk_list_get", taken_from, self.b.add(at, ir.Constant(I64, 1)), self.rt.text(""))
+                self.temporaries[target.number] = self.decode(bits, target.kind)
+                self.call("alk_list_remove_at", taken_from, at)
             case ins.ListLength(target=target, items=items):
                 counted = self.value(items)
                 if isinstance(items.kind, TableKind):
@@ -613,6 +629,37 @@ def _made_comparer(rt: Runtime, item, field: int | None, largest_first: bool) ->
         more = b.fcmp_ordered(">", first, second) if by is Kind.DECIMAL else b.icmp_signed(">", first, second)
         order = b.sub(b.zext(more, I32), b.zext(less, I32))
     b.ret(b.neg(order) if largest_first else order)
+    return fn
+
+
+def _made_first_in_order(rt: Runtime, item, field: int | None, largest_first: bool) -> ir.Function:
+    """A function giving where (counting from 0) the item that would come first when sorted is: the earliest
+    such item if several are equal. The list must not be empty."""
+    cache = rt.__dict__.setdefault("made_for_kinds", {})
+    key = ("first in order", repr(item), field, largest_first)
+    if key in cache:
+        return cache[key]
+    compare = _made_comparer(rt, item, field, largest_first)
+    fn = ir.Function(rt.module, ir.FunctionType(I64, [PTR]), name=rt.module.get_unique_name("first_in_order"))
+    fn.linkage = "internal"
+    cache[key] = fn
+    entry, loop, check, done = (fn.append_basic_block(n) for n in ("entry", "loop", "check", "done"))
+    b = ir.IRBuilder(entry)
+    length = b.load(_field(b, fn.args[0], LENGTH), typ=I64)
+    memory = b.load(_field(b, fn.args[0], 2), typ=PTR)
+    b.branch(loop)
+    b.position_at_end(loop)
+    at, best = b.phi(I64), b.phi(I64)
+    at.add_incoming(ir.Constant(I64, 1), entry)
+    best.add_incoming(ir.Constant(I64, 0), entry)
+    b.cbranch(b.icmp_signed("<", at, length), check, done)
+    b.position_at_end(check)
+    order = b.call(compare, [b.gep(memory, [at], source_etype=I64), b.gep(memory, [best], source_etype=I64)])
+    at.add_incoming(b.add(at, ir.Constant(I64, 1)), check)
+    best.add_incoming(b.select(b.icmp_signed("<", order, ir.Constant(I32, 0)), at, best), check)
+    b.branch(loop)
+    b.position_at_end(done)
+    b.ret(best)
     return fn
 
 

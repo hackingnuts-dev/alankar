@@ -215,6 +215,24 @@ class SortList:
 
 
 @dataclass(frozen=True)
+class TakeItem:
+    """target = the first, last, smallest or largest item (by a record field if given), which is also taken out
+    of the list. An empty list stops the program with the message."""
+    target: Temporary
+    items: Operand
+    which: str
+    field: int | None
+    stop_message: str
+
+
+@dataclass(frozen=True)
+class ListAddFirst:
+    """Put item at the start of the list (changes the list in place)."""
+    items: Operand
+    item: Operand
+
+
+@dataclass(frozen=True)
 class Position:
     target: Temporary
     items: Operand

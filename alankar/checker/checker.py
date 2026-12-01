@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -804,6 +804,25 @@ class Checker:
             case AsJson(operand=operand):
                 self.kind_of(operand)
                 expr.kind = Kind.TEXT
+            case Take(which=which, items=items, field=field):
+                root = items
+                while isinstance(root, FieldRef):
+                    root = root.record
+                if not isinstance(root, NameRef):
+                    raise AlankarError(f"'take' takes an item out of a list a name holds, so the list must have a name.",
+                                       at=expr.line, why="The list is changed: it has one item fewer afterwards.",
+                                       fix="Give the list a name first, then take from it.", span=items.span)
+                if root.name in self.constants:
+                    raise self._fixed(root.name, expr.line, root.span)
+                kind = self.kind_of(items)
+                if not isinstance(kind, ListKind):
+                    raise AlankarError(f"I can't take an item from '{expr.line.text_at(items.span)}': it is {a(kind)}.",
+                                       at=expr.line, why="'take ... item from' takes an item out of a list.",
+                                       fix="Use a list here.", span=items.span)
+                item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
+                if which in ("smallest", "largest"):
+                    self.kind_of(Sort(expr.line, items, field, span=expr.span))  # the same rules as sorting
+                expr.kind = item
             case KindOf(operand=operand):
                 self.kind_of(operand, may_be_nothing=True)
                 expr.kind = Kind.TEXT

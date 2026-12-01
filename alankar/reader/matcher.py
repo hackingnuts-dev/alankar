@@ -295,7 +295,8 @@ def _build_remove(line: SourceLine, captured: Captured, patterns) -> Remove:
 
 def _build_append(line: SourceLine, captured: Captured, patterns) -> AddToEnd:
     name, _, span, target = _target(captured["target"], line)
-    return AddToEnd(line, name, span, read_value(captured["value"], line), target=target)
+    at_start = any(t.kind is TokenKind.WORD and t.value == "start" for t in line.tokens[-len(captured["target"]) - 3:])
+    return AddToEnd(line, name, span, read_value(captured["value"], line), target=target, at_start=at_start)
 
 
 def _build_set(line: SourceLine, captured: Captured, patterns) -> Set:

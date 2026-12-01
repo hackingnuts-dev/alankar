@@ -330,6 +330,21 @@ def _list_add_unique(rt: Runtime, fn: ir.Function) -> None:
     b.ret_void()
 
 
+@_helper("alk_list_push_front", VOID, PTR, I64)
+def _list_push_front(rt: Runtime, fn: ir.Function) -> None:
+    """Put a value before the first item (the others move along one place)."""
+    items, value = fn.args
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.call(rt.helper("alk_list_push"), [items, value])  # makes room for one more
+    length = b.load(_field(b, items, LENGTH), typ=I64)
+    memory = b.load(_field(b, items, ITEMS), typ=PTR)
+    memmove = rt.outside_function("memmove", PTR, [PTR, PTR, I64])
+    b.call(memmove, [_slot(b, memory, ir.Constant(I64, 1)), memory,
+                     b.mul(b.sub(length, ir.Constant(I64, 1)), ir.Constant(I64, 8))])
+    b.store(value, memory)
+    b.ret_void()
+
+
 @_helper("alk_list_remove_at", VOID, PTR, I64)
 def _list_remove_at(rt: Runtime, fn: ir.Function) -> None:
     """Take out the item at a position counting from 0 (nothing happens for -1), closing the gap."""

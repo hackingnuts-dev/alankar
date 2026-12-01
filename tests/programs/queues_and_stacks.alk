@@ -1,0 +1,28 @@
+note: a queue: first in, first out
+queue is a list of "Asha", "Ravi"
+add "Dev" to the end of queue
+add "Mia" to the start of queue
+show "Next: " joined with take the first item from queue
+show "Waiting: " joined with queue
+note: a stack: last in, first out
+stack is an empty list
+for each number from 1 to 3:
+    add number to the end of stack
+show "Top: " joined with the last item of stack
+while the length of stack is more than 0:
+    show take the last item from stack
+note: a priority queue: the smallest first
+jobs is a list of 5, 1, 3, 1
+show take the smallest item from jobs
+show take the largest item from jobs
+show jobs
+tasks is a list of a task with name "wash" and urgency 2, a task with name "cook" and urgency 9
+add a task with name "shop" and urgency 5 to the end of tasks
+most is take the largest item from tasks by urgency
+show "Do first: " joined with most's name
+later is take the smallest item from tasks by name
+show "Then: " joined with later's name
+team is a group with members a list of "x", "y"
+show take the first item from team's members
+show team's members
+show "First: " joined with the first item of tasks
