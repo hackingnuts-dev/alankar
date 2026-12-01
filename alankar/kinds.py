@@ -15,13 +15,14 @@ class Kind(Enum):
     YES_NO = "yes or no"
     NOTHING = "nothing"  # only the word 'nothing' itself; a name that may be nothing keeps its own kind
     DATE = "date"  # a calendar day: 15 March 2024 (kept as days since 1 January 1970)
+    COMPLEX = "complex number"  # 3 plus 4i: a real part and an imaginary part
 
     def __str__(self) -> str:
         return self.value
 
 
 _PLURAL = {Kind.TEXT: "text", Kind.WHOLE: "whole numbers", Kind.DECIMAL: "decimal numbers",
-           Kind.YES_NO: "yes-or-no values", Kind.DATE: "dates"}
+           Kind.YES_NO: "yes-or-no values", Kind.DATE: "dates", Kind.COMPLEX: "complex numbers"}
 
 
 @dataclass(frozen=True)

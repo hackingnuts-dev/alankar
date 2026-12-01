@@ -21,9 +21,10 @@ from ..translator.instructions import (AskFor, Calculate, Constant, InstructionL
 
 # How each kind of value is held in the machine.
 BOOL = ir.IntType(1)
-_MACHINE_TYPE = {Kind.TEXT: PTR, Kind.WHOLE: I64, Kind.DECIMAL: F64, Kind.YES_NO: BOOL, Kind.DATE: I64}
+_MACHINE_TYPE = {Kind.TEXT: PTR, Kind.WHOLE: I64, Kind.DECIMAL: F64, Kind.YES_NO: BOOL, Kind.DATE: I64,
+                 Kind.COMPLEX: PTR}  # a complex number: where its two parts (decimals) are kept
 _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.DECIMAL: "alk_show_decimal",
-                Kind.YES_NO: "alk_show_yes_no", Kind.DATE: "alk_show_date"}
+                Kind.YES_NO: "alk_show_yes_no", Kind.DATE: "alk_show_date", Kind.COMPLEX: "alk_show_complex"}
 # How each comparison is asked of the machine: signed whole numbers, ordered decimals, and
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
@@ -35,7 +36,8 @@ def machine_type(kind: AnyKind) -> ir.Type:
     return _MACHINE_TYPE[kind]
 
 
-_TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text", Kind.DATE: "alk_date_text"}
+_TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text", Kind.DATE: "alk_date_text",
+                Kind.COMPLEX: "alk_complex_text"}
 _ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number"}
 # LLVM's instruction for each kind of maths (whole numbers, decimal numbers).
 _WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "srem", "whole_divide": "sdiv",
@@ -69,6 +71,8 @@ class _FunctionBuilder:
                 return self.rt.text(text)
             case Constant(kind=kind, value=None) if machine_type(kind) is PTR:
                 return ir.Constant(PTR, None)  # nothing
+            case Constant(kind=Kind.COMPLEX, value=number):
+                return _complex_constant(self.rt, number)
             case Constant(kind=kind, value=number):
                 return ir.Constant(machine_type(kind), int(number) if kind is Kind.YES_NO else number)
             case NamedValue(name=name, kind=kind):
@@ -126,7 +130,8 @@ class _FunctionBuilder:
 
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind is Kind.TEXT:
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind in (
+                Kind.TEXT, Kind.COMPLEX):
             return self.b.ptrtoint(value, I64)
         match kind:
             case Kind.DECIMAL:
@@ -138,7 +143,8 @@ class _FunctionBuilder:
         return value
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind is Kind.TEXT:
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind in (
+                Kind.TEXT, Kind.COMPLEX):
             return self.b.inttoptr(bits, PTR)
         match kind:
             case Kind.DECIMAL:
@@ -474,7 +480,21 @@ def _is_container(kind) -> bool:
 
 def _held_directly(kind) -> bool:
     """Is a value of this kind kept as a pointer already (so 'may be nothing' is just an empty pointer)?"""
-    return _is_container(kind) or kind is Kind.TEXT or isinstance(kind, ChoiceKind)
+    return _is_container(kind) or kind in (Kind.TEXT, Kind.COMPLEX) or isinstance(kind, ChoiceKind)
+
+
+def _complex_constant(rt: Runtime, number: complex) -> ir.Value:
+    """A complex number written in the program: its two parts, kept once."""
+    cache = rt.__dict__.setdefault("complex_constants", {})
+    if number not in cache:
+        pair = ir.ArrayType(F64, 2)
+        gv = ir.GlobalVariable(rt.module, pair, name=rt.module.get_unique_name("complex"))
+        gv.global_constant = True
+        gv.linkage = "private"
+        gv.initializer = ir.Constant(pair, [number.real, number.imag])
+        gv.type = PTR
+        cache[number] = gv
+    return cache[number]
 
 
 def _wrap(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
@@ -548,7 +568,7 @@ def _how(kind) -> ir.Constant:
 
 
 def _decode(b: ir.IRBuilder, bits: ir.Value, kind) -> ir.Value:
-    if _is_container(kind) or kind is Kind.TEXT or isinstance(kind, ChoiceKind):
+    if _held_directly(kind):
         return b.inttoptr(bits, PTR)
     if kind is Kind.DECIMAL:
         return b.bitcast(bits, F64)
@@ -578,6 +598,8 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(rt.helper("alk_decimal_to_text"), [value])
     if kind is Kind.YES_NO:
         return b.select(value, rt.text("yes"), rt.text("no"))
+    if kind is Kind.COMPLEX:
+        return b.call(rt.helper("alk_complex_text"), [value])
     if kind is Kind.DATE:
         return b.call(rt.helper("alk_date_text"), [value])
     if isinstance(kind, ListKind):
@@ -630,6 +652,8 @@ def value_json(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(rt.helper("alk_json_text"), [value])
     if kind is Kind.YES_NO:
         return b.select(value, rt.text("true"), rt.text("false"))
+    if kind is Kind.COMPLEX:  # "3 + 4i", as text
+        return b.call(rt.helper("alk_json_text"), [b.call(rt.helper("alk_complex_text"), [value])])
     if kind is Kind.DATE:
         return b.call(rt.helper("alk_date_json"), [value])
     if kind in (Kind.WHOLE, Kind.DECIMAL):

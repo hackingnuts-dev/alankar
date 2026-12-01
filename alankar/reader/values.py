@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -160,6 +160,10 @@ OPERATORS = (
                  "'the folder \"data\"' lists another folder (it fails if there is none). 'the file notes.txt exists' "
                  "and 'the folder \"data\" exists' are yes or no.",
                  'show every file in this folder that ends with ".txt"'),
+    OperatorHelp("3 plus 4i", "A complex number: a number written straight before i (4i) is that many times i, "
+                 "the square root of minus 1. 'the square root of minus 1' is i. Plus, minus, times, divided by and "
+                 "'is' work on them; 'the real part of z', 'the imaginary part of z' and 'the absolute value of z' "
+                 "are decimal numbers.", "show the square root of minus 4"),
     OperatorHelp("x matches the pattern \"*@*.*\"", "Yes if the whole text fits the pattern: * is any text, ? any "
                  "one letter, # any one digit. 'matches the regular expression \"[a-z]+[0-9]*\"' uses a regular "
                  "expression instead; 'does not match' is the opposite. 'the matches of the regular expression "
@@ -185,7 +189,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
-                  "match", "pattern", "regular", "expression"}
+                  "match", "pattern", "regular", "expression", "real", "imaginary"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -656,6 +660,9 @@ class _Parser:
         match token.kind:
             case TokenKind.TEXT:
                 return TextLiteral(self.line, token.value, span=token.span)
+            case TokenKind.NUMBER if (self.word() == "i" and self.tokens[self.i].span[0] == token.span[1]):
+                self.i += 1  # 4i, written with no space
+                return Imaginary(self.line, token.value, span=self.span(start))
             case TokenKind.NUMBER:
                 return NumberLiteral(self.line, token.value, span=token.span)
             case TokenKind.LEFT_BRACKET:
@@ -705,6 +712,11 @@ class _Parser:
                     return Item(self.line, NumberLiteral(self.line, 1, span=self.tokens[start + 1].span), items,
                                 span=self.span(start))
                 return Item(self.line, Length(self.line, items, span=items.span), items, span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and (self.at("real", "part", "of")
+                                                             or self.at("imaginary", "part", "of")):
+                imaginary = self.word() == "imaginary"  # the real part of z
+                self.i += 3
+                return ComplexPart(self.line, self.unary(), imaginary, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("matches", "of"):
                 self.i += 2  # the matches of the regular expression "[0-9]+" in text
                 regular = self.pattern_kind()

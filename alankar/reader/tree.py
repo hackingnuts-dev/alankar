@@ -191,6 +191,19 @@ class Take(Expr):
 
 
 @dataclass
+class Imaginary(Expr):
+    """'4i': a number times i, the square root of minus 1."""
+    value: int | float
+
+
+@dataclass
+class ComplexPart(Expr):
+    """'the real part of z', 'the imaginary part of z'."""
+    operand: Expr
+    imaginary: bool
+
+
+@dataclass
 class Matches(Expr):
     """'email matches the pattern "*@*.*"', 'x matches the regular expression "[0-9]+"' (negated: 'does not
     match'); find_all: 'the matches of the regular expression "[0-9]+" in text', a list of text."""

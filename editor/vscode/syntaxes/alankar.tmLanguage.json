@@ -79,7 +79,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(absolute|always|and|apply|are|at|back|be|binary|bitwise|by|bytes|call|capitals|code|cosine|cubed|decimal|degrees|divided|down|each|empty|end|ends|environment|every|exists|expression|fails|fields|file|first|folder|forever|from|happens|hexadecimal|how|in|is|it|item|items|joined|json|keys|kind|largest|last|least|left|length|less|list|logarithm|long|match|matches|minus|mode|more|most|natural|not|octal|of|on|one|or|page|part|parts|pattern|places|plus|position|power|private|program|radians|random|regular|remainder|replaced|right|root|rounded|second|seconds|sentences|setting|shifted|sine|smallest|sorted|spaces|split|square|squared|start|starts|strict|sum|sure|table|take|takes|tangent|than|that|the|this|times|typed|user|values|what|whose|with|without|xor))\\b"
+      "match": "\\b(?i:(absolute|always|and|apply|are|at|back|be|binary|bitwise|by|bytes|call|capitals|code|cosine|cubed|decimal|degrees|divided|down|each|empty|end|ends|environment|every|exists|expression|fails|fields|file|first|folder|forever|from|happens|hexadecimal|how|imaginary|in|is|it|item|items|joined|json|keys|kind|largest|last|least|left|length|less|list|logarithm|long|match|matches|minus|mode|more|most|natural|not|octal|of|on|one|or|page|part|parts|pattern|places|plus|position|power|private|program|radians|random|real|regular|remainder|replaced|right|root|rounded|second|seconds|sentences|setting|shifted|sine|smallest|sorted|spaces|split|square|squared|start|starts|strict|sum|sure|table|take|takes|tangent|than|that|the|this|times|typed|user|values|what|whose|with|without|xor))\\b"
     }
   }
 }

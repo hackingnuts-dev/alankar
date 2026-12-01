@@ -1,0 +1,14 @@
+show the square root of minus 1
+show the square root of minus 4
+z is 3 plus 4i
+show z
+show "Size: " joined with the absolute value of z
+show z times z
+show z divided by 2i
+show minus z
+show 1i times 1i
+show z is 3 plus 4.0i
+show the real part of z joined with ", " joined with the imaginary part of z
+roots is a list of the square root of minus 9, 1 plus 1i
+show roots
+show z as JSON

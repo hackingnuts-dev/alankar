@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -462,6 +462,14 @@ class _Translator:
                 return self.value(self.constants[name])  # a taught sentence works out the fixed value itself
             case NameRef(name=name):
                 return NamedValue(name, kind)
+            case Imaginary(value=value):
+                return Constant(Kind.COMPLEX, complex(0, value))
+            case ComplexPart(operand=operand, imaginary=imaginary):
+                number = self.as_kind(self.value(operand), Kind.COMPLEX)
+                return self.text_tool("complex_part", Kind.DECIMAL, number, Constant(Kind.WHOLE, int(imaginary)))
+            case Negate(operand=operand) if kind is Kind.COMPLEX:
+                return self.text_tool("complex_minus", kind, Constant(Kind.COMPLEX, complex(0, 0)),
+                                      self.as_kind(self.value(operand), kind))
             case Negate(operand=operand):
                 target = self.temporary(kind)
                 self.out.append(ins.Negate(target, self.as_kind(self.value(operand), kind)))
@@ -691,9 +699,23 @@ class _Translator:
             case DaysBetween(first=first, last=last):
                 start_day, end_day = self.value(first), self.value(last)
                 return self.calculate("minus", _retyped(end_day, Kind.WHOLE), _retyped(start_day, Kind.WHOLE), Kind.WHOLE)
+            case BinaryOp(op=op, left=left, right=right) if kind is Kind.COMPLEX:
+                return self.text_tool(f"complex_{op}", kind, self.as_kind(self.value(left), kind),
+                                      self.as_kind(self.value(right), kind))
+            case Compare(op=op, left=left, right=right) if Kind.COMPLEX in (left.kind, right.kind):
+                same = self.text_tool("complex_equal", Kind.YES_NO, self.as_kind(self.value(left), Kind.COMPLEX),
+                                      self.as_kind(self.value(right), Kind.COMPLEX))
+                if op == "is":
+                    return same
+                target = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Not(target, same))
+                return target
             case BinaryOp(op=op, left=left, right=right) if kind is Kind.DATE:
                 day, moved = self.value(left), self.value(right)
                 return self.calculate(op, day, moved, Kind.DATE)
+            case MathsFunction(name=name, operand=operand) if kind is Kind.COMPLEX or operand.kind is Kind.COMPLEX:
+                number = self.as_kind(self.value(operand), Kind.COMPLEX)
+                return self.text_tool("complex_sqrt" if name == "sqrt" else "complex_abs", kind, number)
             case MathsFunction(name=name, operand=operand, radians=radians):
                 number = self.value(operand)
                 if name == "abs":
@@ -1111,6 +1133,11 @@ class _Translator:
             target = self.temporary(kind)
             self.out.append(ins.ListToDecimal(target, operand))
             return target
+        if kind is Kind.COMPLEX and operand.kind in (Kind.WHOLE, Kind.DECIMAL):  # a real number: no imaginary part
+            if isinstance(operand, Constant):
+                return Constant(Kind.COMPLEX, complex(operand.value))
+            return self.text_tool("complex_make", Kind.COMPLEX, self.as_kind(operand, Kind.DECIMAL),
+                                  Constant(Kind.DECIMAL, 0.0))
         if operand.kind is Kind.WHOLE and kind is Kind.DECIMAL:
             if isinstance(operand, Constant):
                 return Constant(Kind.DECIMAL, float(operand.value))

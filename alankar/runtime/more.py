@@ -387,3 +387,105 @@ def _pattern_find_all(rt: Runtime, fn: ir.Function) -> None:
         e.choose(e.b.icmp_signed(">", end, e.get(start)), take, lambda: e.add_to(start))
     e.loop(lambda: e.b.icmp_signed("<", e.get(start), length), each)
     e.ret(found)
+
+
+# --- Complex numbers: where two decimals are kept, the real part then the imaginary part ----------------
+
+def _parts(e: Emit, number: ir.Value) -> tuple[ir.Value, ir.Value]:
+    return e.load(number, 0, F64), e.load(number, 1, F64)
+
+
+def _new_complex(e: Emit, real: ir.Value, imaginary: ir.Value) -> ir.Value:
+    made = e.malloc(16)
+    e.store(real, made, 0, F64)
+    e.store(imaginary, made, 1, F64)
+    return made
+
+
+@_helper("alk_complex_make", PTR, F64, F64)
+def _complex_make(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    e.ret(_new_complex(e, *fn.args))
+
+
+def _complex_maths(op: str):
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        e = Emit(rt, fn)
+        (a, b), (c, d) = _parts(e, fn.args[0]), _parts(e, fn.args[1])
+        f = e.b
+        if op == "plus":
+            e.ret(_new_complex(e, f.fadd(a, c), f.fadd(b, d)))
+        elif op == "minus":
+            e.ret(_new_complex(e, f.fsub(a, c), f.fsub(b, d)))
+        elif op == "times":
+            e.ret(_new_complex(e, f.fsub(f.fmul(a, c), f.fmul(b, d)), f.fadd(f.fmul(a, d), f.fmul(b, c))))
+        else:  # (a + bi) / (c + di) = ((ac + bd) + (bc - ad)i) / (c² + d²)
+            size = f.fadd(f.fmul(c, c), f.fmul(d, d))
+            e.ret(_new_complex(e, f.fdiv(f.fadd(f.fmul(a, c), f.fmul(b, d)), size),
+                               f.fdiv(f.fsub(f.fmul(b, c), f.fmul(a, d)), size)))
+    return body
+
+
+for _op in ("plus", "minus", "times", "divide"):
+    _helper(f"alk_complex_{_op}", PTR, PTR, PTR)(_complex_maths(_op))
+
+
+@_helper("alk_complex_abs", F64, PTR)
+def _complex_abs(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    e.ret(e.outside("hypot", F64, [F64, F64], *_parts(e, fn.args[0])))
+
+
+@_helper("alk_complex_sqrt", PTR, PTR)
+def _complex_sqrt(rt: Runtime, fn: ir.Function) -> None:
+    """The principal square root: sqrt((r + a) / 2) + sqrt((r - a) / 2) i, with the sign of b."""
+    e = Emit(rt, fn)
+    a, b = _parts(e, fn.args[0])
+    r = e.outside("hypot", F64, [F64, F64], a, b)
+    half = ir.Constant(F64, 0.5)
+    sqrt = lambda x: e.outside("sqrt", F64, [F64], x)
+    real = sqrt(e.b.fmul(e.b.fadd(r, a), half))
+    imaginary = sqrt(e.b.fmul(e.b.fsub(r, a), half))
+    negative = e.b.fcmp_ordered("<", b, ir.Constant(F64, 0))
+    e.ret(_new_complex(e, real, e.b.select(negative, e.b.fneg(imaginary), imaginary)))
+
+
+@_helper("alk_complex_equal", BOOL, PTR, PTR)
+def _complex_equal(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    (a, b), (c, d) = _parts(e, fn.args[0]), _parts(e, fn.args[1])
+    e.ret(e.b.and_(e.b.fcmp_ordered("==", a, c), e.b.fcmp_ordered("==", b, d)))
+
+
+@_helper("alk_complex_part", F64, PTR, I64)
+def _complex_part(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    e.ret(e.load(fn.args[0], fn.args[1], F64))
+
+
+@_helper("alk_complex_text", PTR, PTR)
+def _complex_text(rt: Runtime, fn: ir.Function) -> None:
+    """3 + 4i, 3 - i, 2i, -i, i, 3 (decimals written as 'show' writes them)."""
+    e = Emit(rt, fn)
+    real, imaginary = _parts(e, fn.args[0])
+    zero, one = ir.Constant(F64, 0), ir.Constant(F64, 1)
+    size = e.outside("fabs", F64, [F64], imaginary)
+    with e.when(e.b.fcmp_ordered("==", imaginary, zero)):
+        e.ret(e.format("%.15g", real, size=40))
+    with e.when(e.b.fcmp_ordered("==", real, zero)):
+        with e.when(e.b.fcmp_ordered("==", imaginary, one)):
+            e.ret(e.text("i"))
+        with e.when(e.b.fcmp_ordered("==", imaginary, ir.Constant(F64, -1))):
+            e.ret(e.text("-i"))
+        e.ret(e.format("%.15gi", imaginary, size=40))
+    sign = e.b.select(e.b.fcmp_ordered("<", imaginary, zero), e.text(" - "), e.text(" + "))
+    with e.when(e.b.fcmp_ordered("==", size, one)):
+        e.ret(e.format("%.15g%si", real, sign, size=60))
+    e.ret(e.format("%.15g%s%.15gi", real, sign, size, size=80))
+
+
+@_helper("alk_show_complex", VOID, PTR)
+def _show_complex(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    e.helper("alk_show_text", e.helper("alk_complex_text", fn.args[0]))
+    e.ret()

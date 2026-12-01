@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -1101,8 +1101,16 @@ class Checker:
                 if name in self.maybe and name not in self.something and not may_be_nothing:
                     raise self._maybe_nothing(expr)
                 expr.kind = self.narrowed.get(name, self.names[name].kind)
+            case Negate(operand=operand) if self._is_complex(operand):
+                expr.kind = Kind.COMPLEX
             case Negate(operand=operand):
                 expr.kind = self._number(operand, "minus")
+            case Imaginary():
+                expr.kind = Kind.COMPLEX
+            case ComplexPart(operand=operand, imaginary=imaginary):
+                if self.kind_of(operand) is not Kind.COMPLEX:
+                    self._number(operand, "the imaginary part of" if imaginary else "the real part of")
+                expr.kind = Kind.DECIMAL
             case YesNoLiteral():
                 expr.kind = Kind.YES_NO
             case WholePart(operand=operand):
@@ -1376,6 +1384,10 @@ class Checker:
                             "number of days from a to b'.", span=right.span)
                 self.kind_of(right)
                 expr.kind = Kind.DATE
+            case MathsFunction(name=name, operand=operand) if name in ("sqrt", "abs") and (
+                    self._is_complex(operand) or (name == "sqrt" and _written_negative(operand))):
+                self.kind_of(operand)  # the square root of minus 1 is i
+                expr.kind = Kind.COMPLEX if name == "sqrt" else Kind.DECIMAL
             case MathsFunction(name=name, operand=operand):
                 self._number(operand, {"sqrt": "the square root of", "abs": "the absolute value of"}.get(name, "the " + name))
                 expr.kind = self.kind_of(operand) if name == "abs" else Kind.DECIMAL
@@ -1482,6 +1494,12 @@ class Checker:
                 self._not_a_sentence(left, self.kind_of(left, may_be_nothing=True), "joined with text")
                 self._not_a_sentence(right, self.kind_of(right, may_be_nothing=True), "joined with text")
                 expr.kind = Kind.TEXT
+            case BinaryOp(op=op, left=left, right=right, word=word) if op in ("plus", "minus", "times", "divide") and (
+                    self._is_complex(left) or self._is_complex(right)):
+                for side in (left, right):
+                    if self.kind_of(side) is not Kind.COMPLEX:
+                        self._number(side, word)
+                expr.kind = Kind.COMPLEX
             case BinaryOp(op=op, left=left, right=right, word=word) if op.startswith(("bit_", "shift_")):
                 for side in (left, right):
                     if self._number(side, word) is not Kind.WHOLE:
@@ -1589,6 +1607,12 @@ class Checker:
             at=line, why=f"'{written}' is {a(kind)}, and '{word}' needs numbers.", fix=fix,
             span=expr.span, fixes=fixes,
         )
+
+    def _is_complex(self, expr: Expr) -> bool:
+        try:
+            return self.kind_of(expr) is Kind.COMPLEX
+        except AlankarError:
+            return False
 
     def _is_date(self, expr: Expr) -> bool:
         try:
@@ -1860,6 +1884,12 @@ class Checker:
             return
         if left is right is Kind.YES_NO and expr.op in ("is", "is not"):
             return
+        if Kind.COMPLEX in (left, right) and {left, right} <= {Kind.COMPLEX, *NUMBERS}:
+            if expr.op in ("is", "is not"):
+                return
+            raise AlankarError(f"I can't tell whether one complex number '{expr.word}' another.", at=expr.line,
+                               why="Complex numbers have no order, so they are only compared with 'is' and 'is not'.",
+                               fix="Compare their absolute values instead.", span=expr.span)
         if isinstance(left, ChoiceKind) and left == right and expr.op in ("is", "is not"):
             return
         if isinstance(left, ChoiceKind) and left == right:
@@ -1995,6 +2025,11 @@ def _changed_in(sentences) -> set[str]:
         for steps in inner:
             found |= _changed_in([s for s in steps if not isinstance(s, Teach)])
     return found
+
+
+def _written_negative(value: Expr) -> bool:
+    """minus 1, minus 2.5: a negative number written out (its square root is a complex number)."""
+    return isinstance(value, Negate) and isinstance(value.operand, NumberLiteral) and value.operand.value > 0
 
 
 def _written_out(value: Expr) -> bool:
