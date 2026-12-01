@@ -21,7 +21,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -701,7 +701,8 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         captured["name"][0].span if "name" in captured else None,
         options=[(name.value, read_value(value, line) if value else None, name.span)
                  for name, value in _option_parts(captured.get("value", []), line)]),
-    "give": lambda line, captured, patterns: GiveBack(line, read_value(captured["value"], line)),
+    "give": lambda line, captured, patterns: (GiveEach if line.tokens[1].value == "each" else GiveBack)(
+        line, read_value(captured["value"], line)),
     "stop": lambda line, captured, patterns: Stop(line),
     "skip": lambda line, captured, patterns: Skip(line),
 }

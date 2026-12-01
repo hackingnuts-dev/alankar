@@ -57,12 +57,14 @@ class Runtime:
             return self.module.globals[name]
         return ir.Function(self.module, ir.FunctionType(returns, params, var_arg=var_arg), name)
 
-    def global_value(self, name: str, kind: ir.Type) -> ir.GlobalVariable:
-        """A value the whole program shares, starting at zero."""
+    def global_value(self, name: str, kind: ir.Type, per_thread: bool = False) -> ir.GlobalVariable:
+        """A value the whole program shares, starting at zero (per_thread: each thread has its own)."""
         if name in self.module.globals:
             return self.module.globals[name]
         gv = ir.GlobalVariable(self.module, kind, name=name)
         gv.linkage = "internal"
+        if per_thread:
+            gv.storage_class = "thread_local"
         gv.initializer = ir.Constant(kind, None)
         return gv
 
@@ -1128,7 +1130,9 @@ def _wait(rt: Runtime, fn: ir.Function) -> None:
 # --- Failures --------------------------------------------------------------------
 
 def _failure(rt: Runtime) -> tuple[ir.GlobalVariable, ir.GlobalVariable]:
-    return rt.global_value("alk.failed", ir.IntType(1)), rt.global_value("alk.failure", PTR)
+    # Each thread has its own: a failure in one thread is handled (or stops the program) in that thread.
+    return (rt.global_value("alk.failed", ir.IntType(1), per_thread=True),
+            rt.global_value("alk.failure", PTR, per_thread=True))
 
 
 @_helper("alk_fail", VOID, PTR)

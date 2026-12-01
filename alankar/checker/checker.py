@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -69,6 +69,7 @@ class Instance:
     failure: AlankarError | None = None  # the first mistake in its steps (shown where it is used)
     template: Teach | None = None        # the sentence as written (teach may be a copy of it)
     result_kind: AnyKind | None = None   # what it gives back (None: nothing)
+    generator: bool = False              # it gives each of its answers in turn ('give each'): a list made lazily
 
 
 def copy_steps(teach: Teach) -> Teach:
@@ -128,6 +129,7 @@ class Checker:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
+            self._yields: dict[str, list[tuple[Kind, int]]] = {}  # 'give each': what each instance gives
             self.instances, self._locals, self._snapshots, self._parents = {}, {}, {}, {}
             self._parents_of_taught: dict[int, str] = {}  # a sentence taught inside another -> that instance
             self._nested: dict[str, str] = {}  # sentences taught inside others -> the one they are inside
@@ -303,6 +305,10 @@ class Checker:
             del self._found[found_before:]
         kinds = [kind for kind, _ in self._results.get(instance.id, [])]
         result = None if not kinds else Kind.DECIMAL if Kind.DECIMAL in kinds else kinds[0]
+        each = [kind for kind, _ in self._yields.get(instance.id, [])]
+        instance.generator = bool(each)
+        if each:  # 'give each': it is used like a list of its answers
+            result = ListKind(Kind.DECIMAL if Kind.DECIMAL in each else each[0])
         if instance.id not in self.result_kinds or self.result_kinds[instance.id] != result:
             self.result_kinds[instance.id] = result
             raise _Learned
@@ -819,6 +825,31 @@ class Checker:
                 raise AlankarError("'when it is' is only used inside 'depending on'.", at=line,
                                    why="It gives the steps for one case of the value 'depending on' looks at.",
                                    fix="Put it below a 'depending on ...:' line, moved in.")
+            case GiveEach(value=value, line=line):
+                if self._current is None or self._current == DEFAULTS:
+                    raise AlankarError(
+                        "'give each' is only used inside a taught sentence.", at=line,
+                        why="It hands one answer of many back to wherever the taught sentence is used.",
+                        fix="Teach a sentence ('to count up to a limit:') and use 'give each' in its steps.")
+                if self._results.get(self._current):
+                    raise self._both_gives(line, self._results[self._current][0][1])
+                kind = self.kind_of(value)
+                if isinstance(kind, SentenceKind):
+                    raise AlankarError("A taught sentence can't give each sentence.", at=line,
+                                       why="A sentence is used with 'apply' where it is named.",
+                                       fix="Give each value instead.", span=value.span)
+                earlier = self._yields.setdefault(self._current, [])
+                for other, number in earlier:
+                    if not (other == kind or {other, kind} <= MIXABLE):
+                        raise AlankarError(
+                            f"'{self.instances[self._current].teach.name}' gives each {a(other)} on line {number}, "
+                            f"but {a(kind)} here.", at=line,
+                            why="The answers a taught sentence gives one at a time are all the same kind, like the "
+                                "items of a list.",
+                            fix="Give each the same kind of value everywhere.", span=value.span)
+                earlier.append((kind, line.number))
+            case GiveBack(line=line) if self._current is not None and self._yields.get(self._current):
+                raise self._both_gives(line, self._yields[self._current][0][1], back=True)
             case GiveBack(value=value, line=line):
                 if self._current is None:
                     raise AlankarError(
@@ -956,6 +987,15 @@ class Checker:
                 self.given = before
             case _:
                 raise TypeError(f"Checker has no rule for {type(sentence).__name__}")
+
+    def _both_gives(self, line, other: int, back: bool = False) -> AlankarError:
+        name = self.instances[self._current].teach.name
+        return AlankarError(
+            f"'{name}' uses 'give {'each' if back else 'back'}' on line {other}, so it can't also use "
+            f"'give {'back' if back else 'each'}'.", at=line,
+            why="A taught sentence either gives back one answer and finishes, or gives each of many answers "
+                "in turn, like the items of a list.",
+            fix="Use one of the two in this sentence.")
 
     def loop(self, body: list[Sentence]) -> None:
         """A loop's steps may run any number of times, even none: names first given a value inside

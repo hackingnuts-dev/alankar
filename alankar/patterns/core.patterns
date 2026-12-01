@@ -216,9 +216,11 @@ teach:
     to {words}:
 
 give:
-    means: Inside a taught sentence: finishes it and hands back an answer to wherever the sentence was used.
+    means: Inside a taught sentence: finishes it and hands back an answer to wherever the sentence was used. "give each" hands back one answer of many instead, and carries on: the sentence then makes its answers one at a time, only when they are asked for, so it can be used like a list ("for each number in count up to 3:"), even one that never ends.
     example: give back number times 2
+    example: give each count
     give back {value}
+    give each {value}
 
 depending:
     means: Chooses steps by comparing one value with several cases, each written as "when it is ...:" below it. An "otherwise:" at the end handles every other value. For choices and yes/no, every case must be handled.

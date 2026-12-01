@@ -814,6 +814,14 @@ class GiveBack:
 
 
 @dataclass
+class GiveEach:
+    """'give each count': inside a taught sentence, hands back one value of many, when it is asked for
+    (the sentence is then used like a list: 'for each number in count up to 3:')."""
+    line: SourceLine
+    value: Expr
+
+
+@dataclass
 class CallSentence:
     """A taught sentence used on its own line: 'greet "Ravi"'."""
     line: SourceLine
@@ -821,7 +829,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach)
 
 
 @dataclass

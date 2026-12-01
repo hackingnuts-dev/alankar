@@ -439,6 +439,22 @@ class _FunctionBuilder:
             case ins.GiveBack(value=value):
                 self.b.ret(self.value(value))
                 self.after_jump()
+            case ins.StartGenerator(target=target, function=name, arguments=arguments):
+                values = [self.value(a) for a in arguments]
+                pipe = self.call("alk_pipe_new")
+                context = self.b.call(self.rt.outside_function("malloc", PTR, [I64]),
+                                      [ir.Constant(I64, 8 * (len(values) + 1))])
+                for i, value in enumerate([*values, pipe]):
+                    self.b.store(value, self.b.gep(context, [ir.Constant(I64, i)], source_etype=I64))
+                started = self.call("alk_thread_start", _generator_start(self.rt, self.functions[name]), context,
+                                    ir.Constant(I64, 0))
+                self.b.call(self.rt.outside_function("CloseHandle", I32, [PTR]), [started])
+                self.temporaries[target.number] = pipe
+            case ins.GiveEach(pipe=pipe, value=value):
+                self.call("alk_pipe_give", self.value(pipe), self.encode(self.value(value), value.kind))
+            case ins.PipeValue(target=target, pipe=pipe):
+                self.temporaries[target.number] = self.decode(self.call("alk_pipe_value", self.value(pipe)),
+                                                              target.kind)
             case ins.Wrap(target=target, operand=operand):
                 self.temporaries[target.number] = _wrap(self.rt, self.b, self.value(operand), operand.kind)
             case ins.Unwrap(target=target, operand=operand):
@@ -541,6 +557,28 @@ class _FunctionBuilder:
 # --- Code made for each kind of container ------------------------------------------
 # Writing a value as text, and copying it, depend on its whole kind (a list of records holding
 # lists, ...), so a small function is made for each kind a program uses, once.
+
+def _generator_start(rt: Runtime, sentence: ir.Function) -> ir.Function:
+    """What a generator's thread runs: wait to be asked, run the sentence's steps (each 'give each' hands an
+    answer over through the pipe), then say there are no more answers, and whether it failed."""
+    name = "start." + sentence.name
+    if name in rt.module.globals:
+        return rt.module.globals[name]
+    fn = ir.Function(rt.module, ir.FunctionType(I32, [PTR]), name=name)
+    fn.linkage = "internal"
+    b = ir.IRBuilder(fn.append_basic_block())
+    context = fn.args[0]
+    types = sentence.function_type.args
+    values = [b.load(b.gep(context, [ir.Constant(I64, i)], source_etype=I64), typ=t) for i, t in enumerate(types)]
+    pipe = values[-1]
+    b.call(rt.helper("alk_pipe_wait_asked"), [pipe])
+    b.call(sentence, values)
+    failed = b.call(rt.helper("alk_failed"), [])
+    message = b.select(failed, b.call(rt.helper("alk_failure_message"), []), ir.Constant(PTR, None))
+    b.call(rt.helper("alk_pipe_end"), [pipe, message])
+    b.ret(ir.Constant(I32, 0))
+    return fn
+
 
 def _pattern_tables(rt: Runtime, dfa) -> tuple[ir.Value, ir.Value]:
     """The pattern's table of states, kept once in the program however often it is used."""

@@ -376,6 +376,29 @@ class Call:
 
 
 @dataclass(frozen=True)
+class StartGenerator:
+    """target = a pipe to a new generator: a taught sentence that uses 'give each', started in a thread of its
+    own with these arguments. It waits until its first answer is asked for (with the text tool 'pipe_next')."""
+    target: Temporary
+    function: str
+    arguments: tuple[Operand, ...]
+
+
+@dataclass(frozen=True)
+class GiveEach:
+    """Inside a generator: hand this answer over through the pipe, and wait until the next one is asked for."""
+    pipe: Operand
+    value: Operand
+
+
+@dataclass(frozen=True)
+class PipeValue:
+    """target = the answer a generator handed over last (after 'pipe_next' said there is one)."""
+    target: Temporary
+    pipe: Operand
+
+
+@dataclass(frozen=True)
 class GiveBack:
     """Leave the taught sentence, handing back the value."""
     value: Operand
@@ -484,6 +507,7 @@ class Function:
     result_kind: AnyKind | None
     instructions: list[Instruction]
     no_answer_message: str  # if it reaches its end without 'give back' but must give an answer
+    generator: bool = False  # it uses 'give each': it runs in a thread of its own, its last input is its pipe
 
 
 @dataclass

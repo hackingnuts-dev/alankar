@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -32,8 +32,10 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
         if not instance.called:
             continue  # never used, so it needs no machine code
         teach = instance.teach
-        result_kind = _result_kind(instance)
+        result_kind = None if instance.generator else _result_kind(instance)
         inside = _Translator(instance.maybe_nothing, taught, result_kind, in_sentence=True)
+        inside.generator = instance.generator
+        inside.item_kind = result_kind_of_each(instance)
         inside.strict = t.strict
         inside.exact = t.exact
         inside.constants = program.constants
@@ -42,10 +44,12 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
         inside.finish()
         inputs = ([teach.param] if teach.param else []) + [name for name, _, _ in teach.options]
         params = list(zip(inputs, instance.kinds)) + list(instance.captures)
+        if instance.generator:
+            params.append((PIPE, Kind.TEXT))  # held like text: where the pipe is
         functions.append(ins.Function(
             instance.id, params, result_kind, inside.out,
             f"'{teach.name}' (taught on line {teach.line.number}) finished without giving back an answer. "
-            f"Make sure every way through its steps ends with 'give back'."))
+            f"Make sure every way through its steps ends with 'give back'.", generator=instance.generator))
     if testing:
         t.out.append(ins.TestSummary())
     made = InstructionList(t.out, functions, testing)
@@ -65,6 +69,14 @@ def number_as_text(kind: Kind, value: int | float | bool) -> str:
     return str(value) if kind is Kind.WHOLE else f"{value:.15g}"
 
 
+PIPE = "pipe.0"  # inside a generator: the hidden name of the pipe its answers go through
+
+
+def result_kind_of_each(instance):
+    """The kind of each answer a sentence that uses 'give each' gives (None for other sentences)."""
+    return instance.result_kind.item if instance.generator else None
+
+
 def has_value(name: str) -> str:
     """The hidden name that says whether a name that may be nothing holds a value."""
     return f"has.{name}"
@@ -74,6 +86,8 @@ class _Translator:
     def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
+        self.generator = False          # translating a sentence that uses 'give each'
+        self.item_kind = None           # and the kind of each answer it gives
         self.constants: dict = {}       # fixed values written out ('days is always 7')
         self.strict = False             # 'use strict mode': whole-number maths that overflows stops
         self.exact = False              # 'use exact decimals': decimals written out keep every digit
@@ -236,6 +250,21 @@ class _Translator:
             case SetEntry(table=table, key=key, value=value, kind=kind):
                 self.out.append(ins.TablePut(self.value(table), self.as_kind(self.value(key), kind.key),
                                              self.as_kind(self.owned(self.value(value)), kind.value)))
+            case ForEach(name=name, items=Call() as items, body=body, item_kind=item_kind) if self.makes_each(items):
+                pipe = self.hidden_name("pipe")
+                self.out.append(ins.StoreName(pipe, self.start_generator(items)))
+                top, inside, end = self.label(), self.label(), self.label()
+                self.out.append(ins.Label(top))
+                more = self.text_tool("pipe_next", Kind.YES_NO, NamedValue(pipe, Kind.TEXT))
+                self.after_risky()  # the sentence may have failed
+                self.out.append(ins.Branch(more, inside, end))
+                self.out.append(ins.Label(inside))
+                item = self.temporary(_checked(items.kind).item)
+                self.out.append(ins.PipeValue(item, NamedValue(pipe, Kind.TEXT)))
+                self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))
+                self.loop_steps(body, top, end)
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end))
             case ForEach(name=name, items=items, body=body, item_kind=item_kind):
                 kind = _checked(items.kind)
                 each = self.hidden_name("list")
@@ -327,6 +356,9 @@ class _Translator:
                 self.out.append(ins.Label(end))
             case GiveBack(value=value):
                 self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
+            case GiveEach(value=value):
+                kind = self.item_kind
+                self.out.append(ins.GiveEach(NamedValue(PIPE, Kind.TEXT), self.as_kind(self.owned(self.value(value)), kind)))
             case CallSentence(call=call):
                 self.call(call)
             case GetPage(address=address, name=name):
@@ -1057,8 +1089,43 @@ class _Translator:
         self.out.append(ins.Label(done))
         return NamedValue(answer, result_kind) if result_kind is not None else None
 
-    def use(self, instance, given: Operand | None, call: Call) -> Temporary | None:
-        """Use one instance of a taught sentence, with its value already worked out."""
+    def makes_each(self, call: Call) -> bool:
+        """Is this the use of a sentence that gives each of its answers in turn?"""
+        return not call.dispatch and self.taught[call.instance].generator
+
+    def start_generator(self, call: Call) -> Temporary:
+        """Start a sentence that uses 'give each': the answer is its pipe (see 'pipe_next')."""
+        instance = self.taught[call.instance]
+        given = self.owned(self.value(call.argument)) if instance.teach.param is not None else None
+        pipe = self.temporary(Kind.TEXT)
+        self.out.append(ins.StartGenerator(pipe, instance.id, tuple(self.arguments(instance, given, call))))
+        return pipe
+
+    def collect(self, instance, given: Operand | None, call: Call) -> Operand:
+        """Every answer of a sentence that uses 'give each', as a list."""
+        pipe, made = self.hidden_name("pipe"), self.hidden_name("answers")
+        pipe_value = self.temporary(Kind.TEXT)
+        self.out.append(ins.StartGenerator(pipe_value, instance.id, tuple(self.arguments(instance, given, call))))
+        self.out.append(ins.StoreName(pipe, pipe_value))
+        kind = instance.result_kind
+        empty = self.temporary(kind)
+        self.out.append(ins.MakeList(empty, ()))
+        self.out.append(ins.StoreName(made, empty))
+        top, inside, end = self.label(), self.label(), self.label()
+        self.out.append(ins.Label(top))
+        more = self.text_tool("pipe_next", Kind.YES_NO, NamedValue(pipe, Kind.TEXT))
+        self.after_risky()
+        self.out.append(ins.Branch(more, inside, end))
+        self.out.append(ins.Label(inside))
+        item = self.temporary(kind.item)
+        self.out.append(ins.PipeValue(item, NamedValue(pipe, Kind.TEXT)))
+        self.out.append(ins.ListAdd(NamedValue(made, kind), item))
+        self.out.append(ins.Jump(top))
+        self.out.append(ins.Label(end))
+        return NamedValue(made, kind)
+
+    def arguments(self, instance, given: Operand | None, call: Call) -> list[Operand]:
+        """What a taught sentence is given: its value, its named values, then the names it uses from around it."""
         teach = instance.teach
         kinds = iter(instance.kinds)
         arguments = []
@@ -1070,6 +1137,13 @@ class _Translator:
             arguments.append(self.as_kind(given, kind))
         for name, kind in instance.captures:  # names of the sentence it is taught inside, as they are now
             arguments.append(self.owned(NamedValue(name, kind)))
+        return arguments
+
+    def use(self, instance, given: Operand | None, call: Call) -> Temporary | None:
+        """Use one instance of a taught sentence, with its value already worked out."""
+        if instance.generator:
+            return self.collect(instance, given, call)
+        arguments = self.arguments(instance, given, call)
         result_kind = instance.result_kind
         target = self.temporary(result_kind) if result_kind is not None else None
         self.out.append(ins.Call(target, instance.id, tuple(arguments)))
