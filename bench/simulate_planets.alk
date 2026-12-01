@@ -1,6 +1,5 @@
 note: Benchmark: simulate the Sun and the four giant planets for five million small steps (the classic
-note: n-body test), and show the system's energy before and after. Each planet is a record; the pull
-note: between each pair is written out, since Alankar can't change one record inside a list.
+note: n-body test), and show the system's energy before and after.
 
 solar_mass is 39.4784176043574319692197605
 days_per_year is 365.2400000000000090949470177
@@ -10,229 +9,57 @@ jupiter is a body with x 4.8414314424647209023078176 and y minus 1.1603200440274
 saturn is a body with x 8.3433667182445798715662022 and y 4.1247985641243047894022311 and z minus 0.4035234171143213810495354 and vx minus 0.0027674251072686241112453 times days_per_year and vy 0.0049985280123491723780482 times days_per_year and vz 0.0000230417297573763928814 times days_per_year and mass 0.0002858859806661308115838 times solar_mass
 uranus is a body with x 12.8943695621391309913406076 and y minus 15.1111514016986312469725817 and z minus 0.2233075788926557336822043 and vx 0.0029646013756476161798981 times days_per_year and vy 0.0023784717395948094982583 times days_per_year and vz minus 0.0000296589568540237555686 times days_per_year and mass 0.0000436624404335156298144 times solar_mass
 neptune is a body with x 15.3796971148509165061568638 and y minus 25.9193146099879641042207368 and z 0.1792587729503711813094924 and vx 0.0026806777249038932220415 times days_per_year and vy 0.0016282417003824229545517 times days_per_year and vz minus 0.0000951592254519715869537 times days_per_year and mass 0.0000515138902046611451332 times solar_mass
-change sun's vx to 0.0 minus (jupiter's vx times jupiter's mass plus saturn's vx times saturn's mass plus uranus's vx times uranus's mass plus neptune's vx times neptune's mass) divided by solar_mass
-change sun's vy to 0.0 minus (jupiter's vy times jupiter's mass plus saturn's vy times saturn's mass plus uranus's vy times uranus's mass plus neptune's vy times neptune's mass) divided by solar_mass
-change sun's vz to 0.0 minus (jupiter's vz times jupiter's mass plus saturn's vz times saturn's mass plus uranus's vz times uranus's mass plus neptune's vz times neptune's mass) divided by solar_mass
+planets is a list of sun, jupiter, saturn, uranus, neptune
+
+note: the Sun moves so that the whole system's momentum is zero
+px is 0.0
+py is 0.0
+pz is 0.0
+for each planet in planets:
+    px is px plus planet's vx times planet's mass
+    py is py plus planet's vy times planet's mass
+    pz is pz plus planet's vz times planet's mass
+change item 1 of planets's vx to 0.0 minus px divided by solar_mass
+change item 1 of planets's vy to 0.0 minus py divided by solar_mass
+change item 1 of planets's vz to 0.0 minus pz divided by solar_mass
 
 energy is 0.0
-energy is energy plus 0.5 times sun's mass times (sun's vx times sun's vx plus sun's vy times sun's vy plus sun's vz times sun's vz)
-dx is sun's x minus jupiter's x
-dy is sun's y minus jupiter's y
-dz is sun's z minus jupiter's z
-energy is energy minus sun's mass times jupiter's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is sun's x minus saturn's x
-dy is sun's y minus saturn's y
-dz is sun's z minus saturn's z
-energy is energy minus sun's mass times saturn's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is sun's x minus uranus's x
-dy is sun's y minus uranus's y
-dz is sun's z minus uranus's z
-energy is energy minus sun's mass times uranus's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is sun's x minus neptune's x
-dy is sun's y minus neptune's y
-dz is sun's z minus neptune's z
-energy is energy minus sun's mass times neptune's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-energy is energy plus 0.5 times jupiter's mass times (jupiter's vx times jupiter's vx plus jupiter's vy times jupiter's vy plus jupiter's vz times jupiter's vz)
-dx is jupiter's x minus saturn's x
-dy is jupiter's y minus saturn's y
-dz is jupiter's z minus saturn's z
-energy is energy minus jupiter's mass times saturn's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is jupiter's x minus uranus's x
-dy is jupiter's y minus uranus's y
-dz is jupiter's z minus uranus's z
-energy is energy minus jupiter's mass times uranus's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is jupiter's x minus neptune's x
-dy is jupiter's y minus neptune's y
-dz is jupiter's z minus neptune's z
-energy is energy minus jupiter's mass times neptune's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-energy is energy plus 0.5 times saturn's mass times (saturn's vx times saturn's vx plus saturn's vy times saturn's vy plus saturn's vz times saturn's vz)
-dx is saturn's x minus uranus's x
-dy is saturn's y minus uranus's y
-dz is saturn's z minus uranus's z
-energy is energy minus saturn's mass times uranus's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is saturn's x minus neptune's x
-dy is saturn's y minus neptune's y
-dz is saturn's z minus neptune's z
-energy is energy minus saturn's mass times neptune's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-energy is energy plus 0.5 times uranus's mass times (uranus's vx times uranus's vx plus uranus's vy times uranus's vy plus uranus's vz times uranus's vz)
-dx is uranus's x minus neptune's x
-dy is uranus's y minus neptune's y
-dz is uranus's z minus neptune's z
-energy is energy minus uranus's mass times neptune's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-energy is energy plus 0.5 times neptune's mass times (neptune's vx times neptune's vx plus neptune's vy times neptune's vy plus neptune's vz times neptune's vz)
+for each i from 1 to the length of planets:
+    a is item i of planets
+    energy is energy plus 0.5 times a's mass times (a's vx times a's vx plus a's vy times a's vy plus a's vz times a's vz)
+    for each j from i plus 1 to the length of planets:
+        dx is a's x minus item j of planets's x
+        dy is a's y minus item j of planets's y
+        dz is a's z minus item j of planets's z
+        energy is energy minus a's mass times item j of planets's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
 show energy with 9 decimal places
 
 do this 5000000 times:
-    dx is sun's x minus jupiter's x
-    dy is sun's y minus jupiter's y
-    dz is sun's z minus jupiter's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change sun's vx to sun's vx minus dx times jupiter's mass times pull
-    change jupiter's vx to jupiter's vx plus dx times sun's mass times pull
-    change sun's vy to sun's vy minus dy times jupiter's mass times pull
-    change jupiter's vy to jupiter's vy plus dy times sun's mass times pull
-    change sun's vz to sun's vz minus dz times jupiter's mass times pull
-    change jupiter's vz to jupiter's vz plus dz times sun's mass times pull
-    dx is sun's x minus saturn's x
-    dy is sun's y minus saturn's y
-    dz is sun's z minus saturn's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change sun's vx to sun's vx minus dx times saturn's mass times pull
-    change saturn's vx to saturn's vx plus dx times sun's mass times pull
-    change sun's vy to sun's vy minus dy times saturn's mass times pull
-    change saturn's vy to saturn's vy plus dy times sun's mass times pull
-    change sun's vz to sun's vz minus dz times saturn's mass times pull
-    change saturn's vz to saturn's vz plus dz times sun's mass times pull
-    dx is sun's x minus uranus's x
-    dy is sun's y minus uranus's y
-    dz is sun's z minus uranus's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change sun's vx to sun's vx minus dx times uranus's mass times pull
-    change uranus's vx to uranus's vx plus dx times sun's mass times pull
-    change sun's vy to sun's vy minus dy times uranus's mass times pull
-    change uranus's vy to uranus's vy plus dy times sun's mass times pull
-    change sun's vz to sun's vz minus dz times uranus's mass times pull
-    change uranus's vz to uranus's vz plus dz times sun's mass times pull
-    dx is sun's x minus neptune's x
-    dy is sun's y minus neptune's y
-    dz is sun's z minus neptune's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change sun's vx to sun's vx minus dx times neptune's mass times pull
-    change neptune's vx to neptune's vx plus dx times sun's mass times pull
-    change sun's vy to sun's vy minus dy times neptune's mass times pull
-    change neptune's vy to neptune's vy plus dy times sun's mass times pull
-    change sun's vz to sun's vz minus dz times neptune's mass times pull
-    change neptune's vz to neptune's vz plus dz times sun's mass times pull
-    dx is jupiter's x minus saturn's x
-    dy is jupiter's y minus saturn's y
-    dz is jupiter's z minus saturn's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change jupiter's vx to jupiter's vx minus dx times saturn's mass times pull
-    change saturn's vx to saturn's vx plus dx times jupiter's mass times pull
-    change jupiter's vy to jupiter's vy minus dy times saturn's mass times pull
-    change saturn's vy to saturn's vy plus dy times jupiter's mass times pull
-    change jupiter's vz to jupiter's vz minus dz times saturn's mass times pull
-    change saturn's vz to saturn's vz plus dz times jupiter's mass times pull
-    dx is jupiter's x minus uranus's x
-    dy is jupiter's y minus uranus's y
-    dz is jupiter's z minus uranus's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change jupiter's vx to jupiter's vx minus dx times uranus's mass times pull
-    change uranus's vx to uranus's vx plus dx times jupiter's mass times pull
-    change jupiter's vy to jupiter's vy minus dy times uranus's mass times pull
-    change uranus's vy to uranus's vy plus dy times jupiter's mass times pull
-    change jupiter's vz to jupiter's vz minus dz times uranus's mass times pull
-    change uranus's vz to uranus's vz plus dz times jupiter's mass times pull
-    dx is jupiter's x minus neptune's x
-    dy is jupiter's y minus neptune's y
-    dz is jupiter's z minus neptune's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change jupiter's vx to jupiter's vx minus dx times neptune's mass times pull
-    change neptune's vx to neptune's vx plus dx times jupiter's mass times pull
-    change jupiter's vy to jupiter's vy minus dy times neptune's mass times pull
-    change neptune's vy to neptune's vy plus dy times jupiter's mass times pull
-    change jupiter's vz to jupiter's vz minus dz times neptune's mass times pull
-    change neptune's vz to neptune's vz plus dz times jupiter's mass times pull
-    dx is saturn's x minus uranus's x
-    dy is saturn's y minus uranus's y
-    dz is saturn's z minus uranus's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change saturn's vx to saturn's vx minus dx times uranus's mass times pull
-    change uranus's vx to uranus's vx plus dx times saturn's mass times pull
-    change saturn's vy to saturn's vy minus dy times uranus's mass times pull
-    change uranus's vy to uranus's vy plus dy times saturn's mass times pull
-    change saturn's vz to saturn's vz minus dz times uranus's mass times pull
-    change uranus's vz to uranus's vz plus dz times saturn's mass times pull
-    dx is saturn's x minus neptune's x
-    dy is saturn's y minus neptune's y
-    dz is saturn's z minus neptune's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change saturn's vx to saturn's vx minus dx times neptune's mass times pull
-    change neptune's vx to neptune's vx plus dx times saturn's mass times pull
-    change saturn's vy to saturn's vy minus dy times neptune's mass times pull
-    change neptune's vy to neptune's vy plus dy times saturn's mass times pull
-    change saturn's vz to saturn's vz minus dz times neptune's mass times pull
-    change neptune's vz to neptune's vz plus dz times saturn's mass times pull
-    dx is uranus's x minus neptune's x
-    dy is uranus's y minus neptune's y
-    dz is uranus's z minus neptune's z
-    squared is dx times dx plus dy times dy plus dz times dz
-    pull is step divided by (squared times the square root of squared)
-    change uranus's vx to uranus's vx minus dx times neptune's mass times pull
-    change neptune's vx to neptune's vx plus dx times uranus's mass times pull
-    change uranus's vy to uranus's vy minus dy times neptune's mass times pull
-    change neptune's vy to neptune's vy plus dy times uranus's mass times pull
-    change uranus's vz to uranus's vz minus dz times neptune's mass times pull
-    change neptune's vz to neptune's vz plus dz times uranus's mass times pull
-    change sun's x to sun's x plus step times sun's vx
-    change sun's y to sun's y plus step times sun's vy
-    change sun's z to sun's z plus step times sun's vz
-    change jupiter's x to jupiter's x plus step times jupiter's vx
-    change jupiter's y to jupiter's y plus step times jupiter's vy
-    change jupiter's z to jupiter's z plus step times jupiter's vz
-    change saturn's x to saturn's x plus step times saturn's vx
-    change saturn's y to saturn's y plus step times saturn's vy
-    change saturn's z to saturn's z plus step times saturn's vz
-    change uranus's x to uranus's x plus step times uranus's vx
-    change uranus's y to uranus's y plus step times uranus's vy
-    change uranus's z to uranus's z plus step times uranus's vz
-    change neptune's x to neptune's x plus step times neptune's vx
-    change neptune's y to neptune's y plus step times neptune's vy
-    change neptune's z to neptune's z plus step times neptune's vz
+    for each i from 1 to the length of planets:
+        for each j from i plus 1 to the length of planets:
+            dx is item i of planets's x minus item j of planets's x
+            dy is item i of planets's y minus item j of planets's y
+            dz is item i of planets's z minus item j of planets's z
+            squared is dx times dx plus dy times dy plus dz times dz
+            pull is step divided by (squared times the square root of squared)
+            change item i of planets's vx to item i of planets's vx minus dx times item j of planets's mass times pull
+            change item j of planets's vx to item j of planets's vx plus dx times item i of planets's mass times pull
+            change item i of planets's vy to item i of planets's vy minus dy times item j of planets's mass times pull
+            change item j of planets's vy to item j of planets's vy plus dy times item i of planets's mass times pull
+            change item i of planets's vz to item i of planets's vz minus dz times item j of planets's mass times pull
+            change item j of planets's vz to item j of planets's vz plus dz times item i of planets's mass times pull
+    for each planet in planets:
+        change planet's x to planet's x plus step times planet's vx
+        change planet's y to planet's y plus step times planet's vy
+        change planet's z to planet's z plus step times planet's vz
 
 energy is 0.0
-energy is energy plus 0.5 times sun's mass times (sun's vx times sun's vx plus sun's vy times sun's vy plus sun's vz times sun's vz)
-dx is sun's x minus jupiter's x
-dy is sun's y minus jupiter's y
-dz is sun's z minus jupiter's z
-energy is energy minus sun's mass times jupiter's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is sun's x minus saturn's x
-dy is sun's y minus saturn's y
-dz is sun's z minus saturn's z
-energy is energy minus sun's mass times saturn's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is sun's x minus uranus's x
-dy is sun's y minus uranus's y
-dz is sun's z minus uranus's z
-energy is energy minus sun's mass times uranus's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is sun's x minus neptune's x
-dy is sun's y minus neptune's y
-dz is sun's z minus neptune's z
-energy is energy minus sun's mass times neptune's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-energy is energy plus 0.5 times jupiter's mass times (jupiter's vx times jupiter's vx plus jupiter's vy times jupiter's vy plus jupiter's vz times jupiter's vz)
-dx is jupiter's x minus saturn's x
-dy is jupiter's y minus saturn's y
-dz is jupiter's z minus saturn's z
-energy is energy minus jupiter's mass times saturn's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is jupiter's x minus uranus's x
-dy is jupiter's y minus uranus's y
-dz is jupiter's z minus uranus's z
-energy is energy minus jupiter's mass times uranus's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is jupiter's x minus neptune's x
-dy is jupiter's y minus neptune's y
-dz is jupiter's z minus neptune's z
-energy is energy minus jupiter's mass times neptune's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-energy is energy plus 0.5 times saturn's mass times (saturn's vx times saturn's vx plus saturn's vy times saturn's vy plus saturn's vz times saturn's vz)
-dx is saturn's x minus uranus's x
-dy is saturn's y minus uranus's y
-dz is saturn's z minus uranus's z
-energy is energy minus saturn's mass times uranus's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-dx is saturn's x minus neptune's x
-dy is saturn's y minus neptune's y
-dz is saturn's z minus neptune's z
-energy is energy minus saturn's mass times neptune's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-energy is energy plus 0.5 times uranus's mass times (uranus's vx times uranus's vx plus uranus's vy times uranus's vy plus uranus's vz times uranus's vz)
-dx is uranus's x minus neptune's x
-dy is uranus's y minus neptune's y
-dz is uranus's z minus neptune's z
-energy is energy minus uranus's mass times neptune's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
-energy is energy plus 0.5 times neptune's mass times (neptune's vx times neptune's vx plus neptune's vy times neptune's vy plus neptune's vz times neptune's vz)
+for each i from 1 to the length of planets:
+    a is item i of planets
+    energy is energy plus 0.5 times a's mass times (a's vx times a's vx plus a's vy times a's vy plus a's vz times a's vz)
+    for each j from i plus 1 to the length of planets:
+        dx is a's x minus item j of planets's x
+        dy is a's y minus item j of planets's y
+        dz is a's z minus item j of planets's z
+        energy is energy minus a's mass times item j of planets's mass divided by the square root of (dx times dx plus dy times dy plus dz times dz)
 show energy with 9 decimal places

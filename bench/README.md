@@ -12,8 +12,8 @@ and `alankar bench` checks that they print exactly the same answers. C++ is buil
 and the static C runtime; Alankar with LLVM at level 3. Times are whole runs, start to finish; the fastest of
 the runs counts. The latest numbers are in [RESULTS.md](RESULTS.md).
 
-`simulate_planets.alk` is the classic n-body test. Alankar can't change one record inside a list, so each planet
-is a record of its own and the ten pairs are written out; the file was made by a short script for that reason.
+`simulate_planets.alk` is the classic n-body test, with a list of planets: the pairs change each other's
+velocities with `change item i of planets's vx to ...`, and `for each planet in planets:` moves each one.
 
 ## What the first results say (no optimising yet)
 

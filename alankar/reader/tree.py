@@ -108,9 +108,11 @@ class Length(Expr):
 
 @dataclass
 class Item(Expr):
-    """'item 2 of scores': one item of a list, counting from 1."""
+    """'item 2 of scores': one item of a list, counting from 1. then: the fields read from that item, when
+    'item 2 of planets's x' turns out to mean (item 2 of planets)'s x (the Checker decides, by kinds)."""
     position: Expr
     items: Expr
+    then: list = field(default_factory=list, kw_only=True)
 
 
 @dataclass
@@ -931,6 +933,18 @@ class AskAI:
 
 
 @dataclass
+class ChangeItem:
+    """'change item 2 of numbers to 5', or 'change item 3 of planets's x to 4.5' (path: the fields, which the
+    Checker finds by kinds, as for Item)."""
+    line: SourceLine
+    item: "Item"
+    value: Expr
+    name: str = ""                                            # the list's name (for freeze, ...)
+    name_span: tuple | None = None
+    kind: AnyKind | None = field(default=None, kw_only=True)  # what is changed, from the Checker
+
+
+@dataclass
 class Together:
     """'do these at the same time:': each step of its body runs in a thread of its own."""
     line: SourceLine
@@ -962,7 +976,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem)
 
 
 @dataclass

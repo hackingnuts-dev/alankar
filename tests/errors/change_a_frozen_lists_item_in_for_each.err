@@ -1,0 +1,1 @@
+Line 5: 'change planet's x to 2'. 'planet' can't be changed: line 3 ('freeze planets') froze it. A frozen name keeps its value, and everything in it, from that line on. To change a copy, give it a new name first ('new_planet is planet'), or move this step above line 3.

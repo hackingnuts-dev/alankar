@@ -94,11 +94,15 @@ variant:
     an {name} is {value}
 
 set:
-    means: Gives a name a value, to remember and use later. A name keeps one kind of value (text or number) for its whole life.
+    means: Gives a name a value, to remember and use later. A name keeps one kind of value (text or number) for its whole life. "change item 2 of numbers to 5" changes one item of a list, in place; "change item 3 of planets's x to 4.5" changes a field of one record in a list.
     example: total is 5
     example: set greeting to "Hello"
     example: change student's name to "Asha R"
     example: set prices for "pen" to 20
+    example: change item 2 of numbers to 5
+    example: change item 3 of planets's x to 4.5
+    change item {value} of {value} to {value}
+    set item {value} of {value} to {value}
     {target} is {value}
     set {target} to {value}
     let {target} be {value}
@@ -233,7 +237,7 @@ skip:
     skip
 
 for:
-    means: Does the steps moved in below it once for every item of a list, in order, with the item under the name given. "for each number from 1 to 5:" counts instead (both ends included; "from 10 down to 1" counts down). With ", at the same time" the items are shared out among the computer's cores and done side by side, in no particular order: then the steps can't change a name from outside the loop ("skip" still goes on to the next item; use a channel to collect answers).
+    means: Does the steps moved in below it once for every item of a list, in order, with the item under the name given. "for each number from 1 to 5:" counts instead (both ends included; "from 10 down to 1" counts down). Changing a field of the item ("change planet's x to 0") changes that item in the list itself. With ", at the same time" the items are shared out among the computer's cores and done side by side, in no particular order: then the steps can't change a name from outside the loop ("skip" still goes on to the next item; use a channel to collect answers).
     example: for each score in scores:
     example: for each number from 1 to 5:
     example: for each photo in photos, at the same time:

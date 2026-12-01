@@ -1,0 +1,5 @@
+p is a body with x 1
+planets is a list of p
+freeze planets
+for each planet in planets:
+    change planet's x to 2

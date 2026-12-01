@@ -22,7 +22,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -730,6 +730,8 @@ def _build_append(line: SourceLine, captured: Captured, patterns) -> AddToEnd:
 
 
 def _build_set(line: SourceLine, captured: Captured, patterns) -> Set:
+    if "target" not in captured:  # change item 2 of numbers to 5
+        return _change_item(line, captured)
     name, path, span, target = _target(captured["target"], line)
     if "value2" in captured:  # set prices for "pen" to 20
         return SetEntry(line, name, span, target, read_value(captured["value"], line),
@@ -839,6 +841,16 @@ def read_names(tokens: list[Token], line: SourceLine) -> list[tuple[str, tuple[i
             "'ask \"What is your name?\" and call it name'.",
         span=(tokens[0].span[0], tokens[-1].span[1]),
     )
+
+
+def _change_item(line: SourceLine, captured: Captured) -> ChangeItem:
+    item = Item(line, read_value(captured["value"], line), read_value(captured["value2"], line),
+                span=(line.tokens[1].span[0], captured["value2"][-1].span[1]))
+    root = item.items
+    while hasattr(root, "record"):
+        root = root.record
+    name = getattr(root, "name", "")
+    return ChangeItem(line, item, read_value(captured["value3"], line), name, getattr(root, "span", None))
 
 
 _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sentence]] = {

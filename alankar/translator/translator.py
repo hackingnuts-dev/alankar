@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -364,7 +364,7 @@ class _Translator:
                 self.out.append(ins.Label(inside))
                 item = self.temporary(Kind.WHOLE if kind.item is Kind.NOTHING else kind.item)
                 self.out.append(ins.ListItem(item, NamedValue(each, kind), NamedValue(position, Kind.WHOLE), ""))
-                self.out.append(ins.StoreName(name, self.owned(self.as_kind(item, item_kind))))
+                self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))  # the list's own item
                 self.loop_steps(body, next_round, end)
                 self.out.append(ins.Label(next_round))
                 added = self.calculate("plus", NamedValue(position, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
@@ -464,6 +464,24 @@ class _Translator:
                 self.c_call(call, None)
             case MachineCode(instructions=instructions, line=line):
                 self.machine_code(instructions, line)
+            case ChangeItem(item=item, value=value, kind=kind, line=line):
+                said = line.text.replace("%", "%%")
+                where = self.whole_position(item.position, line)
+                items = self.value(item.items)
+                given = self.as_kind(self.owned(self.value(value)), kind)
+                message = (f"{line.where}: '{said}'. There is no item %lld to change: the list has %lld items. "
+                           f"Check the length first, with 'the length of'.")
+                if not item.then:
+                    self.out.append(ins.ListPut(items, where, given, message))
+                else:
+                    record = self.temporary(items.kind.item)
+                    self.out.append(ins.ListItem(record, items, where, message))
+                    for field_name in item.then[:-1]:
+                        index, inner = record.kind.field(field_name)
+                        part = self.temporary(inner)
+                        self.out.append(ins.GetField(part, record, index))
+                        record = part
+                    self.out.append(ins.SetField(record, record.kind.field(item.then[-1])[0], given))
             case TurnPin(pin=pin, on=on):
                 if self.target == "arduino":  # a computer has no pins: nothing to do
                     self.text_tool("pin_on" if on else "pin_off", Kind.YES_NO, self.value(pin))
@@ -1111,7 +1129,7 @@ class _Translator:
             case ListLiteral(items=items):
                 target = self.temporary(kind)
                 item_kind = kind.item
-                self.out.append(ins.MakeList(target, tuple(self.as_kind(self.value(i), item_kind) for i in items)))
+                self.out.append(ins.MakeList(target, tuple(self.as_kind(self.owned(self.value(i)), item_kind) for i in items)))
                 return target
             case Length(operand=operand):
                 target = self.temporary(Kind.WHOLE)
@@ -1130,10 +1148,15 @@ class _Translator:
                     self.out.append(ins.ToWhole(whole, where, f"{line.where}: '{said.replace('{', '{{').replace('}', '}}')}'"
                                                 f". There is no item {{}}: items are counted in whole numbers."))
                     where = whole
-                target = self.temporary(kind)
+                target = self.temporary(items.kind.item if expr.then else kind)
                 self.out.append(ins.ListItem(target, self.value(items), where,
                                              f"{line.where}: '{said}'. There is no item %lld: the list has %lld "
                                              f"items. Check the length first, with 'the length of'."))
+                for field_name in expr.then:  # item 2 of planets's x
+                    index, inner = target.kind.field(field_name)
+                    part = self.temporary(inner)
+                    self.out.append(ins.GetField(part, target, index))
+                    target = part
                 return target
             case Not(operand=operand):
                 target = self.temporary(Kind.YES_NO)
@@ -1286,7 +1309,7 @@ class _Translator:
             self.out.append(ins.Label(inside))
             item = self.temporary(item_kind)
             self.out.append(ins.ListItem(item, items, NamedValue(position, Kind.WHOLE), ""))
-            self.out.append(ins.StoreName(name, self.owned(self.as_kind(item, item_kind))))
+            self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))  # the list's own item
             item_steps(next_item)
             self.out.append(ins.Label(next_item))
             self.out.append(ins.StoreName(position, self.calculate(
@@ -1392,6 +1415,16 @@ class _Translator:
         words = {w.lower() for _, text in instructions for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", text)}
         clobbers = sorted({_REGISTERS[w] for w in words if w in _REGISTERS})
         self.out.append(ins.MachineCode("\n".join(texts), tuple(names), tuple(clobbers), tuple(instructions), line))
+
+    def whole_position(self, position: Expr, line) -> Operand:
+        where = self.value(position)
+        if where.kind is Kind.DECIMAL:
+            said = line.text.replace("%", "%%").replace("{", "{{").replace("}", "}}")
+            whole = self.temporary(Kind.WHOLE)
+            self.out.append(ins.ToWhole(whole, where, f"{line.where}: '{said}'. There is no item {{}}: items are "
+                                                      f"counted in whole numbers."))
+            where = whole
+        return where
 
     def c_call(self, call: CCall, kind) -> Temporary | None:
         given = tuple(self.as_kind(self.value(a), wanted)

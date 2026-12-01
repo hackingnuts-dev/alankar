@@ -524,7 +524,9 @@ class _FunctionBuilder:
             case ins.ChannelTake(target=target, channel=channel, message=message):
                 taken = self.call("alk_channel_take", self.value(channel), self.rt.text(message))
                 self.temporaries[target.number] = self.decode(taken, target.kind)
-            case ins.ListPut(items=items, position=position, value=value):
+            case ins.ListPut(items=items, position=position, value=value, stop_message=message):
+                if message:  # the same check as reading an item: the stop message if it isn't there
+                    self.call("alk_list_get", self.value(items), self.value(position), self.rt.text(message))
                 at = self.b.sub(self.value(position), ir.Constant(I64, 1))
                 self.call("alk_list_set", self.value(items), at, self.encode(self.value(value), value.kind))
             case ins.FinishWork(thread=thread):

@@ -1,3 +1,4 @@
+note: A name given an item (row is item 1 of grid) has its own copy; the name of a for each loop is the list's own item, so changing it changes the list.
 grid is a list of (a list of 1, 2), (a list of 3, 4)
 row is item 1 of grid
 add 99 to the end of row

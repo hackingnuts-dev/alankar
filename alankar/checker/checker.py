@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -720,6 +720,18 @@ class Checker:
                 pass
             case PauseHere() | UseC():
                 pass
+            case ChangeItem(item=item, value=value, line=line):
+                kind = self.kind_of(item)
+                if not isinstance(item.items, (NameRef, FieldRef)):
+                    raise AlankarError("Only an item of a list that has a name can be changed.", at=line,
+                                       why="Otherwise the change would be made to a copy, and lost.",
+                                       fix="Give the list a name first.", span=item.items.span)
+                given = self.kind_of(value)
+                sentence.kind = kind
+                if not (given == kind or widens(kind, given)):
+                    raise AlankarError(
+                        f"I can't change '{line.text_at(item.span)}' to {a(given)}.", at=line,
+                        why=f"It is {a(kind)}, and it keeps its kind.", fix=f"Give it {a(kind)}.", span=value.span)
             case TurnPin(pin=pin, line=line):
                 self._pin(pin, line)
             case MachineCode(instructions=instructions, line=line):
@@ -1058,6 +1070,10 @@ class Checker:
                 self.give(name, item, line, sentence.name_span)
                 self.something.add(name)
                 sentence.item_kind = self.names[name].kind
+                scope = self._current or ""
+                frozen_items = isinstance(items, NameRef) and (scope, items.name) in self.frozen
+                if frozen_items:
+                    self.frozen[(scope, name)] = self.frozen[(scope, items.name)]
                 if sentence.together:
                     self.side_by_side += 1
                     try:
@@ -1066,6 +1082,8 @@ class Checker:
                         self.side_by_side -= 1
                 else:
                     self.loop(body)
+                if frozen_items:
+                    del self.frozen[(scope, name)]
                 self.given = before
             case _:
                 raise TypeError(f"Checker has no rule for {type(sentence).__name__}")
@@ -1104,6 +1122,25 @@ class Checker:
                         at=sentence.line, why=f"Line {number}: '{text}'. A whole number fits in one 64-bit register.",
                         fix="Use a whole-number name.")
                 self.something.add(name)
+
+    def _item_then_fields(self, item: Item) -> None:
+        """'item 2 of planets's x' is read as item 2 of (planets's x); when planets is a list of records, it
+        means (item 2 of planets)'s x. Regroup it then, by kinds."""
+        if item.then or not isinstance(item.items, FieldRef):
+            return
+        chain, base = [], item.items
+        while isinstance(base, FieldRef):
+            chain.insert(0, base)
+            base = base.record
+        kind = self.kind_of(base)
+        for at, ref in enumerate(chain):
+            if isinstance(kind, ListKind) and isinstance(kind.item, RecordKind):
+                item.items = chain[at - 1] if at else base
+                item.then = [r.field for r in chain[at:]]
+                return
+            if not isinstance(kind, RecordKind) or kind.field(ref.field) is None:
+                return
+            kind = kind.field(ref.field)[1]
 
     def _pin(self, pin: Expr, line) -> None:
         if self.kind_of(pin) is not Kind.WHOLE:
@@ -1759,6 +1796,8 @@ class Checker:
                 expr.kind = ListKind(kind.item)
             case Item(position=position, items=items):
                 self._number(position, "item")
+                self._item_then_fields(expr)
+                items = expr.items
                 kind = self.kind_of(items)
                 if not isinstance(kind, ListKind) or kind.item is Kind.NOTHING:
                     raise AlankarError(
@@ -1768,6 +1807,14 @@ class Checker:
                         fix="Use a list here.", span=items.span,
                     )
                 expr.kind = kind.item
+                for field_name in expr.then:  # item 2 of planets's x
+                    if not isinstance(expr.kind, RecordKind) or expr.kind.field(field_name) is None:
+                        raise self._no_field(expr.kind, field_name, expr.line, expr.span) if isinstance(
+                            expr.kind, RecordKind) else AlankarError(
+                            f"The items of '{expr.line.text_at(items.span)}' have no '{field_name}'.", at=expr.line,
+                            why=f"Each is {a(expr.kind)}, not a record.", fix="Check the field's name.",
+                            span=expr.span)
+                    expr.kind = expr.kind.field(field_name)[1]
             case Not(operand=operand):
                 self._yes_no(operand, "not")
                 expr.kind = Kind.YES_NO
@@ -2342,6 +2389,8 @@ def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
             return list(names)
         case (Measure(name=str() as name, name_span=span) | RunProgram(name=str() as name, name_span=span)
               | GetPage(name=name, name_span=span) | AskAI(name=name, name_span=span)):
+            return [(name, span)]
+        case ChangeItem(name=str() as name, name_span=span) if name:
             return [(name, span)]
     return []
 

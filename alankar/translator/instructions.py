@@ -433,10 +433,12 @@ class StartWork:
 
 @dataclass(frozen=True)
 class ListPut:
-    """Change the item at a position (counting from 1) of a list made with 'list_sized'."""
+    """Change the item at a position (counting from 1) of a list. If there is no such item, stop with the message
+    (a printf form given the position and the length), unless the message is empty."""
     items: Operand
     position: Operand
     value: Operand
+    stop_message: str = ""
 
 
 @dataclass(frozen=True)
