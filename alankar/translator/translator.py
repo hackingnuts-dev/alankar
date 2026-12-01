@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -469,6 +469,38 @@ class _Translator:
                 return self.value(self.constants[name])  # a taught sentence works out the fixed value itself
             case NameRef(name=name):
                 return NamedValue(name, kind)
+            case AsHuge(operand=operand):
+                return self.as_kind(self.value(operand), Kind.HUGE)
+            case WholePart(operand=BinaryOp(op="divide", left=left, right=right)) if kind is Kind.HUGE:
+                return self.huge_division("huge_whole_divide", kind, left, right, expr)
+            case BinaryOp(op="power", worked_out=int() as answer):
+                return Constant(Kind.HUGE, answer)
+            case BinaryOp(op="remainder", left=left, right=right) if Kind.HUGE in (left.kind, right.kind) and \
+                    kind is Kind.WHOLE:
+                return self.huge_division("huge_remainder", kind, left, right, expr)
+            case BinaryOp(op="power", left=left, right=right) if kind is Kind.HUGE:
+                exponent = self.value(right)
+                line = expr.line
+                if not (isinstance(exponent, Constant) and exponent.value >= 0):
+                    zero = self.temporary(Kind.YES_NO)
+                    fine, wrong = self.label(), self.label()
+                    self.out.append(ins.Compare(zero, "at least", exponent, Constant(Kind.WHOLE, 0)))
+                    self.out.append(ins.Branch(zero, fine, wrong))
+                    self.out.append(ins.Label(wrong))
+                    self.out.append(ins.Stop(f"{line.where}: '{line.text}'. A huge number to a negative power isn't a "
+                                             f"whole number."))
+                    self.out.append(ins.Label(fine))
+                return self.text_tool("huge_power", kind, self.as_kind(self.value(left), kind), exponent)
+            case BinaryOp(op=op, left=left, right=right) if kind is Kind.HUGE:
+                return self.text_tool(f"huge_{op}", kind, self.as_kind(self.value(left), kind),
+                                      self.as_kind(self.value(right), kind))
+            case Compare(op=op, left=left, right=right) if Kind.HUGE in (left.kind, right.kind) and \
+                    Kind.DECIMAL not in (left.kind, right.kind):
+                order = self.text_tool("huge_compare", Kind.WHOLE, self.as_kind(self.value(left), Kind.HUGE),
+                                       self.as_kind(self.value(right), Kind.HUGE))
+                target = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Compare(target, op, order, Constant(Kind.WHOLE, 0)))
+                return target
             case MatrixLiteral(rows=rows):
                 target = self.temporary(kind)
                 made_rows = []
@@ -503,6 +535,8 @@ class _Translator:
             case ComplexPart(operand=operand, imaginary=imaginary):
                 number = self.as_kind(self.value(operand), Kind.COMPLEX)
                 return self.text_tool("complex_part", Kind.DECIMAL, number, Constant(Kind.WHOLE, int(imaginary)))
+            case Negate(operand=operand) if kind is Kind.HUGE:
+                return self.text_tool("huge_minus", kind, Constant(Kind.HUGE, 0), self.value(operand))
             case Negate(operand=operand) if kind is Kind.COMPLEX:
                 return self.text_tool("complex_minus", kind, Constant(Kind.COMPLEX, complex(0, 0)),
                                       self.as_kind(self.value(operand), kind))
@@ -1082,6 +1116,19 @@ class _Translator:
         self.out.append(ins.TestResult(False, description, reason_failed=True))
         self.out.append(ins.Label(done))
 
+    def huge_division(self, tool: str, kind, left: Expr, right: Expr, expr: Expr) -> Operand:
+        divisor = self.value(right)
+        line = expr.line
+        if not (isinstance(divisor, Constant) and divisor.value != 0):
+            nonzero, fine, wrong = self.temporary(Kind.YES_NO), self.label(), self.label()
+            self.out.append(ins.Compare(nonzero, "is not", divisor, Constant(Kind.WHOLE, 0)))
+            self.out.append(ins.Branch(nonzero, fine, wrong))
+            self.out.append(ins.Label(wrong))
+            self.out.append(ins.Stop(f"{line.where}: '{line.text}'. I can't divide by zero: "
+                                     f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing."))
+            self.out.append(ins.Label(fine))
+        return self.text_tool(tool, kind, self.as_kind(self.value(left), Kind.HUGE), divisor)
+
     def is_option(self, value: Operand, option: RecordKind) -> Operand:
         """Is this value (of a variant) that kind of it?"""
         if isinstance(value.kind, RecordKind):  # known when the program is built
@@ -1171,6 +1218,14 @@ class _Translator:
             target = self.temporary(kind)
             self.out.append(ins.ListToDecimal(target, operand))
             return target
+        if kind is Kind.HUGE and operand.kind is Kind.WHOLE:
+            if isinstance(operand, Constant):
+                return Constant(Kind.HUGE, int(operand.value))
+            return self.text_tool("huge_from_whole", Kind.HUGE, operand)
+        if operand.kind is Kind.HUGE and kind is Kind.DECIMAL:  # with a decimal: rounded to a decimal
+            if isinstance(operand, Constant):
+                return Constant(Kind.DECIMAL, float(operand.value))
+            return self.text_tool("huge_to_double", Kind.DECIMAL, operand)
         if kind is Kind.COMPLEX and operand.kind in (Kind.WHOLE, Kind.DECIMAL):  # a real number: no imaginary part
             if isinstance(operand, Constant):
                 return Constant(Kind.COMPLEX, complex(operand.value))

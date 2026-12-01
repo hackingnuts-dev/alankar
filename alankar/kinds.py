@@ -16,13 +16,15 @@ class Kind(Enum):
     NOTHING = "nothing"  # only the word 'nothing' itself; a name that may be nothing keeps its own kind
     DATE = "date"  # a calendar day: 15 March 2024 (kept as days since 1 January 1970)
     COMPLEX = "complex number"  # 3 plus 4i: a real part and an imaginary part
+    HUGE = "huge whole number"  # a whole number with any number of digits: 2 to the power of 100
 
     def __str__(self) -> str:
         return self.value
 
 
 _PLURAL = {Kind.TEXT: "text", Kind.WHOLE: "whole numbers", Kind.DECIMAL: "decimal numbers",
-           Kind.YES_NO: "yes-or-no values", Kind.DATE: "dates", Kind.COMPLEX: "complex numbers"}
+           Kind.YES_NO: "yes-or-no values", Kind.DATE: "dates", Kind.COMPLEX: "complex numbers",
+           Kind.HUGE: "huge whole numbers"}
 
 
 @dataclass(frozen=True)

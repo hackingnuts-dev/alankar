@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -160,6 +160,11 @@ OPERATORS = (
                  "'the folder \"data\"' lists another folder (it fails if there is none). 'the file notes.txt exists' "
                  "and 'the folder \"data\" exists' are yes or no.",
                  'show every file in this folder that ends with ".txt"'),
+    OperatorHelp("2 to the power of 100", "Whole numbers usually go up to 9223372036854775807. A bigger number "
+                 "written out, or worked out from numbers written out, is a huge whole number, with as many digits "
+                 "as it needs; 'x as a huge number' makes one from a whole number. Plus, minus, times, power, 'is', "
+                 "'the whole part of a divided by b' and 'the remainder of' work on them (dividing by a whole "
+                 "number).", "show 2 to the power of 100"),
     OperatorHelp("a matrix of (1, 2), (3, 4)", "A grid of numbers, written row by row. 'a times b' multiplies "
                  "two matrices (the rows of a by the columns of b); plus and minus add and take away; a matrix times "
                  "a number multiplies every number in it. 'multiply matrix a by matrix b' makes a the product. A "
@@ -193,7 +198,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
-                  "match", "pattern", "regular", "expression", "real", "imaginary", "matrix"}
+                  "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -468,6 +473,9 @@ class _Parser:
                 base = _BASES[self.word(1)]  # 255 in hexadecimal
                 self.i += 2
                 value = InBase(self.line, value, base, span=self.span(start))
+            elif self.at("as", "a", "huge", "number"):
+                self.i += 4  # 1 as a huge number
+                value = AsHuge(self.line, value, span=self.span(start))
             elif self.at("as", "json"):
                 self.i += 2
                 value = AsJson(self.line, value, span=self.span(start))

@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -33,7 +33,8 @@ from ..reader.tree import (MatrixLiteral, Imaginary, ComplexPart, Matches, GetPa
                            SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat,
                            MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson)
 
-NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
+NUMBERS = (Kind.WHOLE, Kind.DECIMAL, Kind.HUGE)
+MIXABLE = {Kind.WHOLE, Kind.DECIMAL}  # whole numbers and decimals can share a list (as decimals)
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ class Checker:
         self.field_inner: dict[tuple[str, str], AnyKind] = {}  # and what they hold when they aren't (learned)
         self._chaining = 0  # reading 'a's b's c': a field that can be nothing may be read through
         self.variant_names: set[tuple[str, str]] = set()  # (sentence, name): names that hold any kind of a variant
+        self.huge_names: set[tuple[str, str]] = set()     # (sentence, name): names that hold huge whole numbers
         self.narrowed: dict[str, RecordKind] = {}  # names known (here) to hold one kind of their variant
         self.record_types: dict[str, tuple[RecordKind, int]] = {}  # each kind of record, and where it is first made
         # A taught sentence is checked (and built) once for each set of kinds it is used with: 'show the first
@@ -383,7 +385,7 @@ class Checker:
             targets.append((option.tag, instance.id))
             results.append(result)
         kinds = set(results)
-        if len(kinds) > 1 and not kinds <= set(NUMBERS):
+        if len(kinds) > 1 and not kinds <= MIXABLE:
             described = ", ".join(f"{a(r) if r is not None else 'nothing'} for {a(o)}"
                                   for r, o in zip(results, variant.options))
             raise AlankarError(f"Each '{name}' must give back the same kind of answer, so this one is known.",
@@ -615,7 +617,7 @@ class Checker:
                         f"I can't remove something from '{line.text_at(target.span)}': it is {a(kind)}.", at=line,
                         why="'remove' takes an item out of a list or set, or a key out of a table.",
                         fix="Use a list, set or table here.", span=target.span)
-                if not (given == kind.item or {given, kind.item} <= set(NUMBERS)):
+                if not (given == kind.item or {given, kind.item} <= MIXABLE):
                     raise AlankarError(
                         f"'{line.text_at(target.span)}' is a {kind}, so {a(given)} is never in it.", at=line,
                         fix="Remove a value of the same kind as its items (or keys).", span=value.span)
@@ -831,7 +833,7 @@ class Checker:
                                        fix="Give back a value, or use the sentence here with 'apply'.", span=value.span)
                 earlier = self._results.setdefault(self._current, [])
                 for other, number in earlier:
-                    if not (other == kind or {other, kind} <= set(NUMBERS)):
+                    if not (other == kind or {other, kind} <= MIXABLE):
                         raise AlankarError(
                             f"'{self.instances[self._current].teach.name}' gives back {a(other)} on line {number}, but {a(kind)} here.",
                             at=line, why="A taught sentence always gives back the same kind of answer.",
@@ -997,6 +999,12 @@ class Checker:
             if common is not None:
                 self.variant_names.add((self._current or "", name))
                 raise _Learned
+        known_now = self.names.get(name)
+        if known_now is not None and {known_now.kind, kind} == {Kind.WHOLE, Kind.HUGE}:
+            if known_now.kind is Kind.WHOLE:  # a whole number that turns out huge: huge all along
+                self._learn(self.huge_names, (self._current or "", name))
+        if (self._current or "", name) in self.huge_names and kind is Kind.WHOLE:
+            kind = Kind.HUGE
         if name in self.decimal_names and kind == MatrixKind(ListKind(Kind.WHOLE)):
             kind = MatrixKind(ListKind(Kind.DECIMAL))
         if name in self.decimal_names:  # whole numbers are stored as decimals in a decimal name
@@ -1087,15 +1095,17 @@ class Checker:
             case NumberLiteral(value=float()):
                 expr.kind = Kind.DECIMAL
             case NumberLiteral(value=int() as number):
-                if not WHOLE_MIN <= number <= WHOLE_MAX:
-                    raise AlankarError(
-                        f"The number {number} is too big.",
-                        at=expr.line,
-                        why=f"Whole numbers can go up to {WHOLE_MAX}.",
-                        fix="Use a smaller number.",
-                        span=expr.span,
-                    )
-                expr.kind = Kind.WHOLE
+                # a bigger number written out is a huge whole number, with as many digits as it needs
+                expr.kind = Kind.WHOLE if WHOLE_MIN <= number <= WHOLE_MAX else Kind.HUGE
+            case AsHuge(operand=operand):
+                if self._number(operand, "as a huge number") not in (Kind.WHOLE, Kind.HUGE):
+                    raise AlankarError("Only a whole number can be made a huge number.", at=expr.line,
+                                       fix="Use a whole number, or 'the whole part of' a decimal.", span=operand.span)
+                expr.kind = Kind.HUGE
+            case WholePart(operand=BinaryOp(op="divide", left=left, right=right) as division) if self._is_huge(left) \
+                    or self._is_huge(right):
+                self._huge_division(left, right, division)
+                division.kind = expr.kind = Kind.HUGE
             case NameRef(name=name):
                 if name not in self.names:
                     raise self._unknown_name(expr)
@@ -1238,7 +1248,7 @@ class Checker:
                 for which, found, values in (("key", key_kinds, [k for k, _ in entries]),
                                              ("value", value_kinds, [v for _, v in entries])):
                     for value, kind in zip(values, found):
-                        if not (kind == found[0] or {kind, found[0]} <= set(NUMBERS)) or kind is Kind.NOTHING:
+                        if not (kind == found[0] or {kind, found[0]} <= MIXABLE) or kind is Kind.NOTHING:
                             raise AlankarError(
                                 f"Every {which} of a table must have the same kind, but "
                                 f"'{expr.line.text_at(value.span)}' is {a(kind)} and "
@@ -1255,7 +1265,7 @@ class Checker:
                         at=expr.line, why=f"It is {a(kind)}. 'for' looks a value up in a table, like "
                                           "'prices for \"pen\"'.", fix="Use a table here.", span=table.span)
                 key_kind = self.kind_of(key)
-                if not (key_kind == kind.key or {key_kind, kind.key} <= set(NUMBERS)):
+                if not (key_kind == kind.key or {key_kind, kind.key} <= MIXABLE):
                     raise AlankarError(
                         f"The keys of '{expr.line.text_at(table.span)}' are {_PLURAL_OF(kind.key)}, so there is "
                         f"nothing for {a(key_kind)}.", at=expr.line, fix="Look up a key of the right kind.",
@@ -1282,7 +1292,7 @@ class Checker:
                 if isinstance(common, VariantKind) or (isinstance(common, ListKind) and common not in kinds):
                     kinds = [common] * len(kinds)  # circles and squares: a list of shapes
                 for item, kind in zip(items, kinds):
-                    if kind is Kind.NOTHING or not (kind == kinds[0] or {kind, kinds[0]} == set(NUMBERS)):
+                    if kind is Kind.NOTHING or not (kind == kinds[0] or {kind, kinds[0]} <= MIXABLE):
                         raise AlankarError(
                             f"Every item of a list must have the same kind, but '{expr.line.text_at(item.span)}' "
                             f"is {a(kind)} and '{expr.line.text_at(items[0].span)}' is {a(kinds[0])}.",
@@ -1530,6 +1540,27 @@ class Checker:
                     if self.kind_of(side) is not Kind.COMPLEX:
                         self._number(side, word)
                 expr.kind = Kind.COMPLEX
+            case BinaryOp(op="power", left=NumberLiteral(value=int() as base), right=NumberLiteral(value=int() as power)) \
+                    if power >= 0 and power <= 100_000 and not WHOLE_MIN <= base ** min(power, 64) <= WHOLE_MAX:
+                expr.left.kind = expr.right.kind = Kind.WHOLE  # 2 to the power of 100: worked out now, as it is huge
+                expr.worked_out = base ** power
+                expr.kind = Kind.HUGE
+            case BinaryOp(op=op, left=left, right=right, word=word) if op in ("plus", "minus", "times", "power",
+                                                                              "remainder") and (
+                    self._is_huge(left) or self._is_huge(right)):
+                kinds = [self._number(side, word) for side in (left, right)]
+                if Kind.DECIMAL in kinds and op != "remainder":
+                    expr.kind = Kind.DECIMAL  # a decimal makes the answer a decimal (the huge number is rounded)
+                elif op == "power":
+                    if kinds[1] is not Kind.WHOLE:
+                        raise AlankarError("A huge number can only be raised to a whole-number power.", at=expr.line,
+                                           fix="Use a whole number after 'to the power of'.", span=right.span)
+                    expr.kind = Kind.HUGE
+                elif op == "remainder":
+                    self._huge_division(left, right, expr)
+                    expr.kind = Kind.WHOLE  # less than the whole number divided by
+                else:
+                    expr.kind = Kind.HUGE
             case BinaryOp(op=op, left=left, right=right, word=word) if op.startswith(("bit_", "shift_")):
                 for side in (left, right):
                     if self._number(side, word) is not Kind.WHOLE:
@@ -1644,6 +1675,22 @@ class Checker:
         except AlankarError:
             return False
 
+    def _is_huge(self, expr: Expr) -> bool:
+        try:
+            return self.kind_of(expr) is Kind.HUGE
+        except AlankarError:
+            return False
+
+    def _huge_division(self, left: Expr, right: Expr, expr: Expr) -> None:
+        """A huge number is divided by a whole number (dividing by a huge number isn't built yet)."""
+        self._number(left, "divided by")
+        if self._number(right, "divided by") is not Kind.WHOLE:
+            raise AlankarError("A huge number can only be divided by a whole number, for now.", at=expr.line,
+                               fix="Divide by a whole number.", span=right.span)
+        if isinstance(right, NumberLiteral) and right.value == 0:
+            raise AlankarError("I can't divide by zero.", at=expr.line, why="Nothing can be shared out into 0 parts.",
+                               fix="Divide by a number other than 0.", span=right.span)
+
     def _is_complex(self, expr: Expr) -> bool:
         try:
             return self.kind_of(expr) is Kind.COMPLEX
@@ -1675,7 +1722,7 @@ class Checker:
             return
         if isinstance(right, (ListKind, TableKind)):
             item = right.item
-            if left == item or {left, item} <= set(NUMBERS) or item is Kind.NOTHING:
+            if left == item or {left, item} <= MIXABLE or item is Kind.NOTHING:
                 return
             raise AlankarError(
                 f"'{expr.right.line.text_at(expr.right.span)}' is a {right}, so {a(left)} is never in it.",
@@ -2118,6 +2165,8 @@ def widens(old: AnyKind, new: AnyKind) -> bool:
 
 
 def _widens(old: AnyKind, new: AnyKind) -> bool:
+    if old is Kind.HUGE and new is Kind.WHOLE:  # a whole number kept where huge ones are
+        return True
     if isinstance(old, MatrixKind) or isinstance(new, MatrixKind):  # a whole-number matrix where decimals are kept
         return old == new or (old == MatrixKind(ListKind(Kind.DECIMAL)) and new == MatrixKind(ListKind(Kind.WHOLE)))
     """Can a value of kind `new` be stored where `old` is kept? Same kind, whole into decimal, or one kind of a

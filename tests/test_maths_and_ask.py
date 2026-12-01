@@ -86,7 +86,9 @@ def test_a_taught_sentence_that_ends_without_its_answer_stops_with_a_message(tmp
 
 
 def test_a_whole_power_too_big_to_hold_stops_instead_of_giving_a_wrong_answer(tmp_path):
-    result = run("show 3 to the power of 39\nshow 2.0 to the power of 100\nshow 2 to the power of 100\n", tmp_path)
+    # (2 to the power of 100 written out is worked out while building, as a huge whole number)
+    result = run("show 3 to the power of 39\nshow 2.0 to the power of 100\nn is 100\nshow 2 to the power of n\n",
+                 tmp_path)
     assert result.returncode == 1
     assert result.stdout.decode().replace("\r\n", "\n") == "4052555153018976267\n1.26765060022823e+30\n"
     assert "The answer is too big for a whole number" in result.stderr.decode()

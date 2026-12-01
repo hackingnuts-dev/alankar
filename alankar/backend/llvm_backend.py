@@ -23,9 +23,11 @@ from ..translator.instructions import (AskFor, Calculate, Constant, InstructionL
 # How each kind of value is held in the machine.
 BOOL = ir.IntType(1)
 _MACHINE_TYPE = {Kind.TEXT: PTR, Kind.WHOLE: I64, Kind.DECIMAL: F64, Kind.YES_NO: BOOL, Kind.DATE: I64,
-                 Kind.COMPLEX: PTR}  # a complex number: where its two parts (decimals) are kept
+                 Kind.COMPLEX: PTR,  # a complex number: where its two parts (decimals) are kept
+                 Kind.HUGE: PTR}     # a huge whole number: where its sign and groups of digits are kept
 _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.DECIMAL: "alk_show_decimal",
-                Kind.YES_NO: "alk_show_yes_no", Kind.DATE: "alk_show_date", Kind.COMPLEX: "alk_show_complex"}
+                Kind.YES_NO: "alk_show_yes_no", Kind.DATE: "alk_show_date", Kind.COMPLEX: "alk_show_complex",
+                Kind.HUGE: "alk_huge_show"}
 # How each comparison is asked of the machine: signed whole numbers, ordered decimals, and
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
@@ -43,7 +45,7 @@ def machine_type(kind: AnyKind) -> ir.Type:
 
 
 _TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text", Kind.DATE: "alk_date_text",
-                Kind.COMPLEX: "alk_complex_text"}
+                Kind.COMPLEX: "alk_complex_text", Kind.HUGE: "alk_huge_text"}
 _ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number"}
 # LLVM's instruction for each kind of maths (whole numbers, decimal numbers).
 _WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "srem", "whole_divide": "sdiv",
@@ -79,6 +81,8 @@ class _FunctionBuilder:
                 return ir.Constant(PTR, None)  # nothing
             case Constant(kind=Kind.COMPLEX, value=number):
                 return _complex_constant(self.rt, number)
+            case Constant(kind=Kind.HUGE, value=number):
+                return _huge_constant(self.rt, number)
             case Constant(kind=Kind.DECIMAL, value=number) if _MODE["exact"]:
                 return ir.Constant(I64, pack_constant(number))
             case Constant(kind=kind, value=number):
@@ -139,7 +143,7 @@ class _FunctionBuilder:
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
         if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind in (
-                Kind.TEXT, Kind.COMPLEX):
+                Kind.TEXT, Kind.COMPLEX, Kind.HUGE):
             return self.b.ptrtoint(value, I64)
         match kind:
             case Kind.DECIMAL:
@@ -152,7 +156,7 @@ class _FunctionBuilder:
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
         if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind in (
-                Kind.TEXT, Kind.COMPLEX):
+                Kind.TEXT, Kind.COMPLEX, Kind.HUGE):
             return self.b.inttoptr(bits, PTR)
         match kind:
             case Kind.DECIMAL:
@@ -561,7 +565,23 @@ def _is_container(kind) -> bool:
 
 def _held_directly(kind) -> bool:
     """Is a value of this kind kept as a pointer already (so 'may be nothing' is just an empty pointer)?"""
-    return _is_container(kind) or kind in (Kind.TEXT, Kind.COMPLEX) or isinstance(kind, ChoiceKind)
+    return _is_container(kind) or kind in (Kind.TEXT, Kind.COMPLEX, Kind.HUGE) or isinstance(kind, ChoiceKind)
+
+
+def _huge_constant(rt: Runtime, number: int) -> ir.Value:
+    """A huge whole number written in the program: its sign and groups of digits, kept once."""
+    from ..runtime.huge import huge_slots
+    cache = rt.__dict__.setdefault("huge_constants", {})
+    if number not in cache:
+        slots = huge_slots(number) + [0]
+        array = ir.ArrayType(I64, len(slots))
+        gv = ir.GlobalVariable(rt.module, array, name=rt.module.get_unique_name("huge"))
+        gv.global_constant = True
+        gv.linkage = "private"
+        gv.initializer = ir.Constant(array, slots)
+        gv.type = PTR
+        cache[number] = gv
+    return cache[number]
 
 
 def _complex_constant(rt: Runtime, number: complex) -> ir.Value:
@@ -687,6 +707,8 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(rt.helper("alk_decimal_to_text"), [value])
     if kind is Kind.YES_NO:
         return b.select(value, rt.text("yes"), rt.text("no"))
+    if kind is Kind.HUGE:  # its digits (as JSON too: a number)
+        return b.call(rt.helper("alk_huge_text"), [value])
     if kind is Kind.COMPLEX:
         return b.call(rt.helper("alk_complex_text"), [value])
     if kind is Kind.DATE:
@@ -743,6 +765,8 @@ def value_json(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(rt.helper("alk_json_text"), [value])
     if kind is Kind.YES_NO:
         return b.select(value, rt.text("true"), rt.text("false"))
+    if kind is Kind.HUGE:  # its digits (as JSON too: a number)
+        return b.call(rt.helper("alk_huge_text"), [value])
     if kind is Kind.COMPLEX:  # "3 + 4i", as text
         return b.call(rt.helper("alk_json_text"), [b.call(rt.helper("alk_complex_text"), [value])])
     if kind is Kind.DATE:
@@ -879,7 +903,9 @@ def _made_comparer(rt: Runtime, item, field: int | None, largest_first: bool) ->
             bits = b.load(_record_slot(b, b.inttoptr(bits, PTR), field), typ=I64)
         sides.append(_decode(b, bits, by))
     first, second = sides
-    if by is Kind.DECIMAL and _MODE["exact"]:
+    if by is Kind.HUGE:
+        order = b.trunc(b.call(rt.helper("alk_huge_compare"), [first, second]), I32)
+    elif by is Kind.DECIMAL and _MODE["exact"]:
         order = b.trunc(b.call(rt.helper("alk_exact_compare"), [first, second]), I32)
     elif by is Kind.TEXT or isinstance(by, ChoiceKind):
         # Alphabetical whatever the capitals (asha before Dev); capitals only decide between equal words.

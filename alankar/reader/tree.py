@@ -44,6 +44,7 @@ class BinaryOp(Expr):
     left: Expr
     right: Expr
     word: str = ""  # the operator as written, e.g. "divided by", for messages
+    worked_out: int | None = field(default=None, kw_only=True)  # a huge answer worked out while building
 
 
 @dataclass
@@ -189,6 +190,12 @@ class Take(Expr):
     which: str
     items: Expr
     field: str | None = None
+
+
+@dataclass
+class AsHuge(Expr):
+    """'x as a huge number': a whole number that can grow to any number of digits."""
+    operand: Expr
 
 
 @dataclass

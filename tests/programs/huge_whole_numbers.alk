@@ -1,0 +1,19 @@
+x is 2 to the power of 100
+show x
+show x plus 1
+show x times x
+show minus 5 minus x
+factorial is 1 as a huge number
+for each n from 1 to 30:
+    multiply factorial by n
+show "30 factorial: " joined with factorial
+show the whole part of factorial divided by 1000
+show the remainder of factorial divided by 7
+show 123456789012345678901234567890 is more than x
+show (10 as a huge number) to the power of 30
+total is 9223372036854775807
+total is total plus 99999999999999999999
+show total
+show (a list of x, 3 as a huge number, 99999999999999999999) sorted
+show x as JSON
+show x divided by 2

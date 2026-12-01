@@ -437,3 +437,21 @@ def test_exact_decimals_with_too_many_digits_stop(tmp_path):
     result = run("use exact decimals\nask for n\nshow n times 1000000000000000.5\n", tmp_path, "123456\n")
     assert result.returncode == 1
     assert "This number has too many digits for an exact decimal" in result.stderr.decode()
+
+
+def test_huge_numbers_agree_with_python(tmp_path):
+    import random
+    random.seed(7)
+    numbers = [random.randint(-10 ** 40, 10 ** 40) for _ in range(6)]
+    lines, expected = [], []
+    for a, b in zip(numbers, numbers[1:]):
+        divisor = random.randint(1, 10 ** 12) * random.choice([1, -1])
+        written = f"minus {-divisor}" if divisor < 0 else str(divisor)
+        lines +=[f"a is {abs(a)} as a huge number", f"b is {abs(b)} as a huge number"]
+        lines += ["a is minus a" if a < 0 else "note: positive", "b is minus b" if b < 0 else "note: positive"]
+        lines += ["show a plus b", "show a minus b", "show a times b", f"show the whole part of a divided by {written}",
+                  f"show the remainder of a divided by {written}", "show a is less than b"]
+        quotient = abs(a) // abs(divisor) * (1 if (a >= 0) == (divisor > 0) else -1)
+        expected += [a + b, a - b, a * b, quotient, a - quotient * divisor, "yes" if a < b else "no"]
+    result = run("\n".join(lines) + "\n", tmp_path)
+    assert result.stdout.decode().split() == [str(x) for x in expected]
