@@ -121,6 +121,7 @@ class Checker:
         """Without `problems`, stop at the first mistake; with it, collect them all."""
         self.private = dict(program.private)  # names files it uses keep to themselves -> that file
         self.recording = program.recording = _keeps_a_record(program.sentences)
+        self.exact = any(isinstance(s, UseMode) and s.mode == "exact" for s in program.sentences)
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
@@ -1118,6 +1119,10 @@ class Checker:
                             f"another {len(row)}.", at=expr.line, why="A matrix is a grid.",
                             fix="Give every row the same number of numbers.", span=expr.span)
                 number = Kind.DECIMAL if Kind.DECIMAL in kinds else Kind.WHOLE
+                if number is Kind.DECIMAL and self.exact:
+                    raise AlankarError("A matrix of decimals can't be used with exact decimals yet.", at=expr.line,
+                                       fix="Use whole numbers in the matrix, or leave out 'use exact decimals'.",
+                                       span=expr.span)
                 expr.kind = MatrixKind(ListKind(number))
             case ComplexPart(operand=operand, imaginary=imaginary):
                 if self.kind_of(operand) is not Kind.COMPLEX:

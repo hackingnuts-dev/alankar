@@ -30,9 +30,11 @@
 # Lines starting with # are notes for people and are ignored.
 
 mode:
-    means: Changes how the whole program works; written at the left edge, usually at the top. "use strict mode": whole-number maths that goes past the largest (or smallest) whole number stops the program with a message instead of quietly giving a wrong answer, and warnings (such as steps that can never run) are mistakes.
+    means: Changes how the whole program works; written at the left edge, usually at the top. "use strict mode": whole-number maths that goes past the largest (or smallest) whole number stops the program with a message instead of quietly giving a wrong answer, and warnings (such as steps that can never run) are mistakes. "use exact decimals": decimal numbers are kept exactly, digit by digit, as money needs (0.10 times 3 is 0.30, and 0.1 plus 0.2 is exactly 0.3); they can have about 17 digits.
     example: use strict mode
+    example: use exact decimals
     use strict mode
+    use exact decimals
 
 use:
     means: Uses the sentences taught in another Alankar file, with its fixed values ('is always'), choices and variants, as if they were taught here. The file is found next to this one. A file used this way only teaches sentences and fixes values. Anything it keeps private ('keep ... private to this file') can't be used here.

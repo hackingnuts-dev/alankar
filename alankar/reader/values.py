@@ -668,7 +668,7 @@ class _Parser:
                 self.i += 1  # 4i, written with no space
                 return Imaginary(self.line, token.value, span=self.span(start))
             case TokenKind.NUMBER:
-                return NumberLiteral(self.line, token.value, span=token.span)
+                return NumberLiteral(self.line, token.value, span=token.span, written=token.text.replace("_", ""))
             case TokenKind.LEFT_BRACKET:
                 inner = self.choose()
                 if self.i >= len(self.tokens) or self.tokens[self.i].kind is not TokenKind.RIGHT_BRACKET:

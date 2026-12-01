@@ -29,6 +29,7 @@ class TextLiteral(Expr):
 @dataclass
 class NumberLiteral(Expr):
     value: int | float
+    written: str | None = field(default=None, kw_only=True)  # as written (0.10), for exact decimals
 
 
 @dataclass

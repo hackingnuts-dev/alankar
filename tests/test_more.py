@@ -431,3 +431,9 @@ def test_multiplying_matrices_of_sizes_that_dont_fit_stops(tmp_path):
     assert result.stderr.decode().strip() == (
         "Line 3: 'show a times b'. To multiply two matrices, the first must have as many columns as the second has "
         "rows (2 and 1 here).")
+
+
+def test_exact_decimals_with_too_many_digits_stop(tmp_path):
+    result = run("use exact decimals\nask for n\nshow n times 1000000000000000.5\n", tmp_path, "123456\n")
+    assert result.returncode == 1
+    assert "This number has too many digits for an exact decimal" in result.stderr.decode()

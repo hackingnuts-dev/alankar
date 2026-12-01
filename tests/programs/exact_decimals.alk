@@ -1,0 +1,21 @@
+use exact decimals
+price is 0.10
+show price times 3
+show 0.1 plus 0.2
+show 0.1 plus 0.2 is 0.3
+show 0.30 divided by 3
+show 1 divided by 4
+show 1 divided by 3
+show 2.50 times 2
+show the remainder of 7 divided by 2.5
+prices is a list of 1.10, 2.25, 0.5
+total is 0
+for each item in prices:
+    add item to total
+show "Total: " joined with total
+show prices sorted
+show 0.50 is in prices
+show the whole part of 7.9
+show 3.14159 with 2 decimal places
+show total as JSON
+show 0.1 times 0.1 times 0.1

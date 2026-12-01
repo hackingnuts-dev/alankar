@@ -297,6 +297,9 @@ def _same_items(rt: Runtime, fn: ir.Function, b: ir.IRBuilder, item, wanted, how
     text_answer = b.phi(ir.IntType(1))
     text_answer.add_incoming(same_text, text_check)
     text_answer.add_incoming(ir.Constant(ir.IntType(1), 0), before)
+    if getattr(rt, "exact", False):  # exact decimals (how 3): the same number, whatever its places
+        same_exact = b.icmp_signed("==", b.call(rt.helper("alk_exact_compare"), [item, wanted]), ir.Constant(I64, 0))
+        same_bits = b.select(b.icmp_signed("==", how, ir.Constant(I64, 3)), same_exact, same_bits)
     return b.select(b.icmp_signed("==", how, ir.Constant(I64, 1)), same_decimal,
                     b.select(b.icmp_signed("==", how, ir.Constant(I64, 2)), text_answer, same_bits))
 

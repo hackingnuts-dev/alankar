@@ -14,6 +14,7 @@ from llvmlite import ir
 
 from ..kinds import MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
+from ..runtime.exact import pack_constant
 from ..runtime.helpers import I8, _each_item, _field, LENGTH
 from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
@@ -28,7 +29,12 @@ _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.D
 # How each comparison is asked of the machine: signed whole numbers, ordered decimals, and
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
+_MODE = {"exact": False}  # set while a program with 'use exact decimals' is built
+
+
 def machine_type(kind: AnyKind) -> ir.Type:
+    if kind is Kind.DECIMAL and _MODE["exact"]:
+        return I64  # an exact decimal: its digits and how many come after the point, in 8 bytes
     if isinstance(kind, SentenceKind):
         return I64  # which sentence is known from the kind itself; the value is never used
     if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind is Kind.NOTHING:
@@ -73,6 +79,8 @@ class _FunctionBuilder:
                 return ir.Constant(PTR, None)  # nothing
             case Constant(kind=Kind.COMPLEX, value=number):
                 return _complex_constant(self.rt, number)
+            case Constant(kind=Kind.DECIMAL, value=number) if _MODE["exact"]:
+                return ir.Constant(I64, pack_constant(number))
             case Constant(kind=kind, value=number):
                 return ir.Constant(machine_type(kind), int(number) if kind is Kind.YES_NO else number)
             case NamedValue(name=name, kind=kind):
@@ -135,7 +143,7 @@ class _FunctionBuilder:
             return self.b.ptrtoint(value, I64)
         match kind:
             case Kind.DECIMAL:
-                return self.b.bitcast(value, I64)
+                return value if _MODE["exact"] else self.b.bitcast(value, I64)
             case Kind.TEXT:
                 return self.b.ptrtoint(value, I64)
             case Kind.YES_NO:
@@ -148,7 +156,7 @@ class _FunctionBuilder:
             return self.b.inttoptr(bits, PTR)
         match kind:
             case Kind.DECIMAL:
-                return self.b.bitcast(bits, F64)
+                return bits if _MODE["exact"] else self.b.bitcast(bits, F64)
             case Kind.TEXT:
                 return self.b.inttoptr(bits, PTR)
             case Kind.YES_NO:
@@ -231,7 +239,80 @@ class _FunctionBuilder:
         self.b.unreachable()
         self.b.position_at_end(go_on)
 
+    def to_double(self, value: ir.Value) -> ir.Value:
+        return self.call("alk_exact_to_double", value)
+
+    def exact_step(self, instruction) -> bool:
+        """'use exact decimals': the steps that work on decimals do it exactly. True if this step was one."""
+        decimal = Kind.DECIMAL
+        match instruction:
+            case Calculate(target=target, op=op, left=left, right=right) if target.kind is decimal:
+                a, b = self.value(left), self.value(right)
+                if op == "power":
+                    answer = self.b.call(self.rt.outside_function("pow", F64, [F64, F64]),
+                                         [self.to_double(a), self.to_double(b)])
+                    self.temporaries[target.number] = self.call("alk_exact_from_double", answer)
+                    return True
+                if op in ("divide", "remainder") and instruction.stop_message:
+                    self.stop_unless(self.b.not_(self.call("alk_exact_is_zero", b)), instruction.stop_message)
+                self.temporaries[target.number] = self.call(f"alk_exact_{op}", a, b)
+            case Negate(target=target, operand=operand) if target.kind is decimal:
+                self.temporaries[target.number] = self.call("alk_exact_negate", self.value(operand))
+            case ins.ToWhole(target=target, operand=operand, stop_message=message):
+                value = self.value(operand)
+                self.stop_unless(self.call("alk_exact_is_whole", value), message.replace("%", "%%").format("%g"),
+                                 self.to_double(value))
+                self.temporaries[target.number] = self.call("alk_exact_to_whole", value)
+            case ToDecimal(target=target, operand=operand):
+                self.temporaries[target.number] = self.call("alk_exact_from_whole", self.value(operand))
+            case ShowValue(operand=operand) if operand.kind is decimal:
+                self.call("alk_exact_show", self.value(operand))
+            case ToText(target=target, operand=operand) if operand.kind is decimal:
+                self.temporaries[target.number] = self.call("alk_exact_text", self.value(operand))
+            case AskFor(target=target, prompt=prompt) if target.kind is decimal:
+                typed = self.call("alk_read_number", self.value(prompt))
+                self.temporaries[target.number] = self.call("alk_exact_from_double", typed)
+            case ins.ListToDecimal(target=target, items=items):
+                self.temporaries[target.number] = self.call("alk_list_to_exact", self.value(items))
+            case ins.Compare(target=target, op=op, left=left, right=right) if left.kind is decimal:
+                order = self.call("alk_exact_compare", self.value(left), self.value(right))
+                self.temporaries[target.number] = self.b.icmp_signed(_COMPARE[op], order, ir.Constant(I64, 0))
+            case ins.MathsFunction(target=target, name="abs", operand=operand) if operand.kind is decimal:
+                self.temporaries[target.number] = self.call("alk_exact_abs", self.value(operand))
+            case ins.MathsFunction(target=target, operand=operand) if decimal in (operand.kind, target.kind):
+                # worked out the usual way, then kept exactly to its 15 digits
+                number = self.value(operand)
+                as_double = Temporary(-1, Kind.DECIMAL)
+                self.temporaries[-1] = self.to_double(number) if operand.kind is decimal else self.b.sitofp(number, F64)
+                _MODE["exact"] = False
+                try:
+                    self.step(ins.MathsFunction(Temporary(-2, Kind.DECIMAL), instruction.name, as_double,
+                                                instruction.stop_message))
+                finally:
+                    _MODE["exact"] = True
+                answer = self.temporaries.pop(-2)
+                self.temporaries[target.number] = (self.call("alk_exact_from_double", answer)
+                                                   if target.kind is decimal else answer)
+            case ins.TextTool(target=target, tool=tool, operands=operands):
+                helper = self.rt.helper(f"alk_{tool}")
+                wanted = helper.function_type.args
+                values = []
+                for operand, kind in zip(operands, wanted):
+                    value = self.value(operand)
+                    if operand.kind is decimal and kind == F64:
+                        value = self.to_double(value)
+                    values.append(value)
+                answer = self.b.call(helper, values)
+                if target.kind is decimal and helper.function_type.return_type == F64:
+                    answer = self.call("alk_exact_from_double", answer)
+                self.temporaries[target.number] = answer
+            case _:
+                return False
+        return True
+
     def step(self, instruction) -> None:
+        if _MODE["exact"] and self.exact_step(instruction):
+            return
         match instruction:
             case StoreName(name=name, operand=operand):
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
@@ -515,6 +596,8 @@ def _unwrap(b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
 def _encode(b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
     if _held_directly(kind):
         return b.ptrtoint(value, I64)
+    if kind is Kind.DECIMAL and _MODE["exact"]:
+        return value
     if kind is Kind.DECIMAL:
         return b.bitcast(value, I64)
     if kind is Kind.YES_NO:
@@ -564,12 +647,16 @@ def _by_kind(rt: Runtime, fn: ir.Function, kind: VariantKind, make) -> None:
 
 def _how(kind) -> ir.Constant:
     """How two items of this kind are compared: 0 their 8 bytes, 1 as decimals, 2 as text."""
+    if kind is Kind.DECIMAL and _MODE["exact"]:
+        return ir.Constant(I64, 3)  # exactly: 0.10 is 0.1
     return ir.Constant(I64, 1 if kind is Kind.DECIMAL else 2 if kind is Kind.TEXT or isinstance(kind, ChoiceKind) else 0)
 
 
 def _decode(b: ir.IRBuilder, bits: ir.Value, kind) -> ir.Value:
     if _held_directly(kind):
         return b.inttoptr(bits, PTR)
+    if kind is Kind.DECIMAL and _MODE["exact"]:
+        return bits
     if kind is Kind.DECIMAL:
         return b.bitcast(bits, F64)
     if kind is Kind.YES_NO:
@@ -594,6 +681,8 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return value
     if kind is Kind.WHOLE:
         return b.call(rt.helper("alk_whole_to_text"), [value])
+    if kind is Kind.DECIMAL and _MODE["exact"]:
+        return b.call(rt.helper("alk_exact_text"), [value])
     if kind is Kind.DECIMAL:
         return b.call(rt.helper("alk_decimal_to_text"), [value])
     if kind is Kind.YES_NO:
@@ -790,7 +879,9 @@ def _made_comparer(rt: Runtime, item, field: int | None, largest_first: bool) ->
             bits = b.load(_record_slot(b, b.inttoptr(bits, PTR), field), typ=I64)
         sides.append(_decode(b, bits, by))
     first, second = sides
-    if by is Kind.TEXT or isinstance(by, ChoiceKind):
+    if by is Kind.DECIMAL and _MODE["exact"]:
+        order = b.trunc(b.call(rt.helper("alk_exact_compare"), [first, second]), I32)
+    elif by is Kind.TEXT or isinstance(by, ChoiceKind):
         # Alphabetical whatever the capitals (asha before Dev); capitals only decide between equal words.
         ignoring_case = b.call(rt.outside_function("_stricmp", I32, [PTR, PTR]), [first, second])
         exactly = b.call(rt.outside_function("strcmp", I32, [PTR, PTR]), [first, second])
@@ -886,10 +977,19 @@ def _make_copy(rt: Runtime, fn: ir.Function, kind) -> None:
 
 def build_module(program: InstructionList, triple: str | None = None) -> ir.Module:
     """Write the program as LLVM IR: a `main` function that runs each instruction in order."""
+    _MODE["exact"] = program.exact
+    try:
+        return _build_module(program, triple)
+    finally:
+        _MODE["exact"] = False
+
+
+def _build_module(program: InstructionList, triple: str | None = None) -> ir.Module:
     module = ir.Module(name="alankar_program")
     module.triple = triple or llvm.get_process_triple()
     rt = Runtime(module)
     rt.recording = program.recording  # stopping with a message also records it
+    rt.exact = program.exact
 
     # Every taught sentence first, so main and the sentences themselves can use any of them.
     functions: dict[str, ir.Function] = {}

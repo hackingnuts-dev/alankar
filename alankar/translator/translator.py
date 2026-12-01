@@ -19,6 +19,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
     taught = {instance.id: instance for instance in program.instances}
     t = _Translator(program.maybe_nothing, taught)
     t.strict = "strict" in program.modes
+    t.exact = "exact" in program.modes
     t.constants = program.constants
     t.testing = testing
     for hidden, kind in program.remembered.items():  # 'remember' adds to these: they start empty
@@ -34,6 +35,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
         result_kind = _result_kind(instance)
         inside = _Translator(instance.maybe_nothing, taught, result_kind, in_sentence=True)
         inside.strict = t.strict
+        inside.exact = t.exact
         inside.constants = program.constants
         inside.testing = testing
         inside.steps(teach.body)
@@ -48,6 +50,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
         t.out.append(ins.TestSummary())
     made = InstructionList(t.out, functions, testing)
     made.recording = program.recording
+    made.exact = "exact" in program.modes
     return made
 
 
@@ -73,6 +76,7 @@ class _Translator:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
         self.constants: dict = {}       # fixed values written out ('days is always 7')
         self.strict = False             # 'use strict mode': whole-number maths that overflows stops
+        self.exact = False              # 'use exact decimals': decimals written out keep every digit
         self.testing = False            # 'alankar test': run the 'test that' sentences
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
@@ -456,6 +460,9 @@ class _Translator:
     def value(self, expr: Expr) -> Operand:
         kind = _checked(expr.kind)
         match expr:
+            case NumberLiteral(value=float(), written=str() as written) if self.exact:
+                from decimal import Decimal
+                return Constant(kind, Decimal(written))  # 0.10 keeps its two places
             case TextLiteral(value=v) | NumberLiteral(value=v) | YesNoLiteral(value=v):
                 return Constant(kind, v)
             case NameRef(name=name) if self.in_sentence and name in self.constants:
@@ -1171,7 +1178,7 @@ class _Translator:
                                   Constant(Kind.DECIMAL, 0.0))
         if operand.kind is Kind.WHOLE and kind is Kind.DECIMAL:
             if isinstance(operand, Constant):
-                return Constant(Kind.DECIMAL, float(operand.value))
+                return Constant(Kind.DECIMAL, operand.value if self.exact else float(operand.value))
             target = self.temporary(Kind.DECIMAL)
             self.out.append(ins.ToDecimal(target, operand))
             return target
