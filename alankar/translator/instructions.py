@@ -482,6 +482,7 @@ class InstructionList:
     instructions: list[Instruction]
     functions: list[Function] = field(default_factory=list)
     testing: bool = False  # built by 'alankar test': tests run, and the exit code says if any failed
+    recording: bool = False  # it keeps a record of what happens: messages it stops with are recorded too
 
     def __str__(self) -> str:
         return "\n".join(str(i) for i in self.instructions)

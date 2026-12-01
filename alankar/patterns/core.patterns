@@ -264,6 +264,15 @@ run:
     run the program {value} and call it {name}
     run the program {value}
 
+record:
+    means: "keep a record of what happens" starts a record (a log) of the program, in the file log.txt (or in the file named: "... in the file app.log"); each line starts with the date and time. "record ..." adds a line to it. If the program stops with a message, the message is recorded too.
+    example: keep a record of what happens
+    example: keep a record of what happens in the file app.log
+    example: record "The order was sent"
+    keep a record of what happens in the file {file}
+    keep a record of what happens
+    record {value}
+
 wait:
     means: Pauses the program for a while before the next step.
     example: wait 1 second

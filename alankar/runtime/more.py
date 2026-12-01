@@ -255,3 +255,33 @@ def _run_program(rt: Runtime, fn: ir.Function) -> None:
     with e.when(e.b.icmp_signed("!=", e.get(code), e.c(0, I32))):
         e.fail(e.format("The program '%s' finished with code %d.", command, e.get(code), size=4200))
     e.ret(e.get(printed))
+
+
+def _record_file(rt: Runtime) -> ir.GlobalVariable:
+    return rt.global_value("alk.record", PTR)  # the file the record is kept in (none: nothing is recorded)
+
+
+@_helper("alk_log_to", BOOL, PTR)
+def _log_to(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    e.b.store(e.outside("_strdup", PTR, [PTR], fn.args[0]), _record_file(rt))
+    e.helper("alk_log", e.text("The program started."))
+    e.ret(e.c(1, BOOL))
+
+
+@_helper("alk_log", BOOL, PTR)
+def _log(rt: Runtime, fn: ir.Function) -> None:
+    """Add a line to the record, after the date and time: 2026-11-30 14:05:03  The order was sent."""
+    from .helpers import _local_time
+    e = Emit(rt, fn)
+    path = e.b.load(_record_file(rt), typ=PTR)
+    with e.when(e.b.icmp_unsigned("==", path, ir.Constant(PTR, None))):
+        e.ret(e.c(0, BOOL))
+    handle = e.outside("fopen", PTR, [PTR, PTR], path, e.text("ab"))
+    with e.when(e.b.icmp_unsigned("==", handle, ir.Constant(PTR, None))):
+        e.ret(e.c(0, BOOL))  # the record can't be written: the program carries on without it
+    year, month, _, day, hour, minute, second, _ = (e.b.trunc(p, I32) for p in _local_time(rt, e.b))
+    e.outside("fprintf", I32, [PTR, PTR], handle, e.text("%04d-%02d-%02d %02d:%02d:%02d  %s\n"), year, month,
+              day, hour, minute, second, fn.args[0], var_arg=True)
+    e.outside("fclose", I32, [PTR], handle)
+    e.ret(e.c(1, BOOL))

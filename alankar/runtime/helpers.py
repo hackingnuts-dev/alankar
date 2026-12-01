@@ -158,6 +158,8 @@ def _stop(rt: Runtime, fn: ir.Function) -> None:
     fn.attributes.add("noreturn")
     b = ir.IRBuilder(fn.append_basic_block())
     _flush_all(rt, b)
+    if getattr(rt, "recording", False):
+        b.call(rt.helper("alk_log"), [fn.args[0]])
     fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
     b.call(fprintf, [_stream(rt, b, STDERR), rt.text("%s\n"), fn.args[0]])
     b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
@@ -171,6 +173,10 @@ def _stop_with_value(rt: Runtime, fn: ir.Function) -> None:
     _flush_all(rt, b)
     fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
     stderr = _stream(rt, b, STDERR)
+    if getattr(rt, "recording", False):
+        said = _malloc(rt, b, ir.Constant(I64, 4200))
+        b.call(rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True), [said, fn.args[0], fn.args[1]])
+        b.call(rt.helper("alk_log"), [said])
     b.call(fprintf, [stderr, fn.args[0], fn.args[1]])
     b.call(fprintf, [stderr, rt.text("\n")])
     b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
@@ -254,6 +260,10 @@ def _list_get(rt: Runtime, fn: ir.Function) -> None:
     _flush_all(rt, b)
     fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
     stderr = _stream(rt, b, STDERR)
+    if getattr(rt, "recording", False):
+        said = _malloc(rt, b, ir.Constant(I64, 4200))
+        b.call(rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True), [said, message, position, length])
+        b.call(rt.helper("alk_log"), [said])
     b.call(fprintf, [stderr, message, position, length])
     b.call(fprintf, [stderr, rt.text("\n")])
     b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
@@ -1195,6 +1205,9 @@ def _stop_if_failed(rt: Runtime, fn: ir.Function) -> None:
     b.cbranch(b.load(failed, typ=ir.IntType(1)), stop, fine)
     b.position_at_end(stop)
     _flush_all(rt, b)
+    if getattr(rt, "recording", False):
+        join = rt.helper("alk_join")
+        b.call(rt.helper("alk_log"), [b.call(join, [fn.args[0], b.load(failure, typ=PTR)])])
     fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
     b.call(fprintf, [_stream(rt, b, STDERR), rt.text("%s%s\n"), fn.args[0], b.load(failure, typ=PTR)])
     b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])

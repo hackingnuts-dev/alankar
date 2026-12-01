@@ -842,6 +842,7 @@ def build_module(program: InstructionList, triple: str | None = None) -> ir.Modu
     module = ir.Module(name="alankar_program")
     module.triple = triple or llvm.get_process_triple()
     rt = Runtime(module)
+    rt.recording = program.recording  # stopping with a message also records it
 
     # Every taught sentence first, so main and the sentences themselves can use any of them.
     functions: dict[str, ir.Function] = {}

@@ -29,6 +29,8 @@ def test_every_example_in_the_table_is_valid_alankar():
                 program = "to double a number:\n    " + program
             if sentence.name == "test":  # its example tests a taught sentence
                 program = "to double a number:\n    give back number times 2\n\n" + program
+            if example.startswith("record "):  # a line is recorded only where a record is kept
+                program = "keep a record of what happens\n" + program
             if sentence.name == "when":  # and this inside 'depending on'
                 program = "depending on 3:\n" + "\n".join("    " + l for l in program.splitlines())
             problems = [p for p in analyse(program).problems

@@ -341,3 +341,22 @@ def test_a_program_that_fails_stops_this_one_unless_tried(tmp_path):
     assert result.returncode == 1
     assert result.stderr.decode().strip() == ("Line 1: 'run the program \"cmd /c exit 4\"'. The program 'cmd /c exit "
                                               "4' finished with code 4.")
+
+
+def test_keeping_a_record_of_what_happens(tmp_path):
+    import re
+    result = run('keep a record of what happens in the file app.log\nrecord "Order sent"\ntotal is 5\nrecord total\n'
+                 'show "done"\nfail with "Out of stock"\n', tmp_path)
+    assert result.stdout.decode().strip() == "done"
+    lines = (tmp_path / "app.log").read_text(encoding="utf-8").splitlines()
+    stamp = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  "
+    assert [re.sub(stamp, "", line) for line in lines] == [
+        "The program started.", "Order sent", "5", "Line 6: 'fail with \"Out of stock\"'. Out of stock"]
+    assert all(re.match(stamp, line) for line in lines)
+
+
+def test_the_record_is_kept_in_log_txt_by_default(tmp_path):
+    run("keep a record of what happens\nshow item 3 of a list of 1\n", tmp_path)
+    lines = (tmp_path / "log.txt").read_text(encoding="utf-8").splitlines()
+    assert lines[-1].endswith("Line 2: 'show item 3 of a list of 1'. There is no item 3: the list has 1 items. "
+                              "Check the length first, with 'the length of'.")

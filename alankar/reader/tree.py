@@ -657,6 +657,20 @@ class SetEntry:
 
 
 @dataclass
+class KeepRecord:
+    """'keep a record of what happens' (in the file app.log)."""
+    line: SourceLine
+    path: Expr | None
+
+
+@dataclass
+class RecordLine:
+    """'record "The order was sent"'."""
+    line: SourceLine
+    value: Expr
+
+
+@dataclass
 class RunProgram:
     """'run the program "cmd /c echo hi"' (and call it printed: what it shows, as text)."""
     line: SourceLine
@@ -759,7 +773,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine)
 
 
 @dataclass
@@ -770,4 +784,5 @@ class Program:
     remembered: dict = field(default_factory=dict)  # 'remember ...': hidden list name -> its kind
     instances: list = field(default_factory=list)  # each taught sentence, once for each set of input kinds
     private: dict = field(default_factory=dict)  # names kept private by files it uses -> that file
-    modes: set = field(default_factory=set)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact"
+    modes: set = field(default_factory=set)
+    recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact"

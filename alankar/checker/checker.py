@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -119,6 +119,7 @@ class Checker:
     def check_program(self, program: Program, problems: list[AlankarError] | None = None) -> None:
         """Without `problems`, stop at the first mistake; with it, collect them all."""
         self.private = dict(program.private)  # names files it uses keep to themselves -> that file
+        self.recording = program.recording = _keeps_a_record(program.sentences)
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
@@ -696,6 +697,16 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case KeepRecord(path=path):
+                if path is not None:
+                    self._text(path, "the file")
+            case RecordLine(value=value, line=line):
+                self._not_a_sentence(value, self.kind_of(value, may_be_nothing=True), "recorded")
+                if not self.recording:
+                    raise AlankarError("Nothing is being recorded, so there is nowhere to add this.", at=line,
+                                       why="'record ...' adds a line to the record that 'keep a record of what "
+                                           "happens' starts.",
+                                       fix="Add 'keep a record of what happens' near the top of the program.")
             case RunProgram(command=command, name=name, name_span=span, line=line):
                 self._text(command, "run the program")
                 if name is not None:
@@ -1933,6 +1944,18 @@ def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
         case Measure(name=str() as name, name_span=span) | RunProgram(name=str() as name, name_span=span):
             return [(name, span)]
     return []
+
+
+def _keeps_a_record(sentences) -> bool:
+    for sentence in sentences:
+        if isinstance(sentence, KeepRecord):
+            return True
+        inner = (getattr(sentence, "body", None) or []) + (getattr(sentence, "otherwise", None) or [])
+        if isinstance(sentence, Depending):
+            inner = [s for case in sentence.body for s in getattr(case, "body", [])]
+        if _keeps_a_record(inner):
+            return True
+    return False
 
 
 def _changed_in(sentences) -> set[str]:

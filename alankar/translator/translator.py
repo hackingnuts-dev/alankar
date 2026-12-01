@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -46,7 +46,9 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
             f"Make sure every way through its steps ends with 'give back'."))
     if testing:
         t.out.append(ins.TestSummary())
-    return InstructionList(t.out, functions, testing)
+    made = InstructionList(t.out, functions, testing)
+    made.recording = program.recording
+    return made
 
 
 def _result_kind(instance):
@@ -323,6 +325,11 @@ class _Translator:
                 self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
             case CallSentence(call=call):
                 self.call(call)
+            case KeepRecord(path=path):
+                where = self.value(path) if path is not None else Constant(Kind.TEXT, "log.txt")
+                self.text_tool("log_to", Kind.YES_NO, where)
+            case RecordLine(value=value):
+                self.text_tool("log", Kind.YES_NO, self.as_text(self.text_or_value(value)))
             case RunProgram(command=command, name=name):
                 printed = self.text_tool("run_program", Kind.TEXT, self.value(command),
                                          Constant(Kind.WHOLE, int(name is not None)))
