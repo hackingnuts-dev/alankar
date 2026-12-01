@@ -102,7 +102,7 @@ Choosing sentences:
 - A sentence with optional settings: named values with the value used when left out,
   'to greet a person with greeting "Hello":', used as 'greet name' or 'greet name with greeting "Hi"'.
 - The same steps for every item: 'apply double to each number in numbers'. A sentence can be given to
-  another one as a value: 'run twice 3 with action double'. A sentence taught at the left edge of another's
+  another one as a value: 'twice 3 with action double'. A sentence taught at the left edge of another's
   steps can use that sentence's names (a closure).
 - Something that is one of several kinds, each with its own details: a variant,
   'a shape is a circle with radius, or a square with side', then 'depending on shape:' with

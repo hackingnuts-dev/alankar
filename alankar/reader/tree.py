@@ -657,6 +657,15 @@ class SetEntry:
 
 
 @dataclass
+class RunProgram:
+    """'run the program "cmd /c echo hi"' (and call it printed: what it shows, as text)."""
+    line: SourceLine
+    command: Expr
+    name: str | None
+    name_span: tuple[int, int] | None
+
+
+@dataclass
 class FileAction:
     """'make the folder "reports"' (action make_folder), 'delete the file old.txt' (delete_file)."""
     line: SourceLine
@@ -750,7 +759,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram)
 
 
 @dataclass

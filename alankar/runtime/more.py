@@ -201,3 +201,57 @@ def _ends(starts: bool):
 
 _helper("alk_ends_with", BOOL, PTR, PTR)(_ends(False))
 _helper("alk_starts_with", BOOL, PTR, PTR)(_ends(True))
+
+
+@_helper("alk_run_program", PTR, PTR, I64)
+def _run_program(rt: Runtime, fn: ir.Function) -> None:
+    """Run a command as a terminal would. capture 1: what it shows comes back as text (line endings made \\n,
+    the last one dropped); 0: it shows it itself. Can't start, or a code other than 0: fail."""
+    e = Emit(rt, fn)
+    command, capture = fn.args
+    e.outside("fflush", I32, [PTR], ir.Constant(PTR, None))  # what this program showed comes first
+    printed = e.var(PTR, e.text(""))
+    code = e.var(I32, 0)
+
+    def captured():
+        pipe = e.outside("_popen", PTR, [PTR, PTR], command, e.text("rb"))
+        with e.when(e.b.icmp_unsigned("==", pipe, ir.Constant(PTR, None))):
+            e.fail(e.format("I couldn't run the program '%s'.", command, size=4200))
+            e.ret(e.text(""))
+        room, used = e.var(I64, 4096), e.var(I64, 0)
+        text = e.var(PTR, e.malloc(4096))
+        got = e.var(I64, 1)
+        def read():
+            with e.when(e.b.icmp_unsigned("<", e.b.sub(e.get(room), e.get(used)), e.c(1025))):
+                e.set(room, e.b.mul(e.get(room), e.c(2)))
+                e.set(text, e.outside("realloc", PTR, [PTR, I64], e.get(text), e.get(room)))
+            e.set(got, e.outside("fread", I64, [PTR, I64, I64, PTR], e.at(e.get(text), e.get(used), I8), e.c(1),
+                                 e.c(1024), pipe))
+            e.add_to(used, e.get(got))
+        e.loop(lambda: e.b.icmp_signed(">", e.get(got), e.c(0)), read)
+        e.set(code, e.outside("_pclose", I32, [PTR], pipe))
+        # \\r\\n becomes \\n, and the last line ending goes
+        kept = e.var(I64, 0)
+        memory = e.get(text)
+        with e.counting(0, e.get(used)) as at:
+            byte = e.load(memory, at, I8)
+            with e.when(e.b.icmp_unsigned("!=", byte, e.c(13, I8))):
+                e.store(byte, memory, e.get(kept), I8)
+                e.add_to(kept)
+        def drop_last():
+            e.add_to(kept, -1)
+        e.loop(lambda: e.b.and_(e.b.icmp_signed(">", e.get(kept), e.c(0)), e.b.icmp_unsigned(
+            "==", e.load(memory, e.b.sub(e.get(kept), e.c(1)), I8), e.c(10, I8))), drop_last)
+        e.store(e.c(0, I8), memory, e.get(kept), I8)
+        e.set(printed, memory)
+
+    def shown():
+        e.set(code, e.outside("system", I32, [PTR], command))
+        with e.when(e.b.icmp_signed("==", e.get(code), e.c(-1, I32))):
+            e.fail(e.format("I couldn't run the program '%s'.", command, size=4200))
+            e.ret(e.text(""))
+
+    e.choose(e.b.icmp_signed("!=", capture, e.c(0)), captured, shown)
+    with e.when(e.b.icmp_signed("!=", e.get(code), e.c(0, I32))):
+        e.fail(e.format("The program '%s' finished with code %d.", command, e.get(code), size=4200))
+    e.ret(e.get(printed))

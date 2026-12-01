@@ -257,6 +257,13 @@ folders:
     make the folder {file}
     delete the file {file}
 
+run:
+    means: Runs another program: the command is written as it would be typed in a terminal. With "and call it", what that program shows is given to the name as text, instead of being shown. If it can't be started, or it finishes with a code other than 0, that is a failure (see "try to").
+    example: run the program "cmd /c echo hi" and call it printed
+    example: run the program "notepad notes.txt"
+    run the program {value} and call it {name}
+    run the program {value}
+
 wait:
     means: Pauses the program for a while before the next step.
     example: wait 1 second

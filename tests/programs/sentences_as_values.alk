@@ -4,7 +4,7 @@ to double a number:
 to label a name with title "Ms":
     give back title joined with " " joined with name
 
-to run twice a number with action:
+to twice a number with action:
     give back apply action to (apply action to number)
 
 numbers is a list of 1, 2, 3
@@ -12,7 +12,7 @@ show apply double to each number in numbers
 show apply double to 21
 action is double
 show apply action to 5
-show run twice 3 with action double
-show run twice "ab" with action label
+show twice 3 with action double
+show twice "ab" with action label
 names is a list of "Asha", "Ravi"
 show apply label with title "Dr" to each name in names

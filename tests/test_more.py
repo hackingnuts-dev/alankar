@@ -334,3 +334,10 @@ def test_a_missing_folder_stops_the_program_unless_tried(tmp_path):
     result = run('show the folder "nowhere"\n', tmp_path)
     assert result.returncode == 1
     assert result.stderr.decode().strip() == "Line 1: 'show the folder \"nowhere\"'. There is no folder 'nowhere'."
+
+
+def test_a_program_that_fails_stops_this_one_unless_tried(tmp_path):
+    result = run('run the program "cmd /c exit 4"\nshow "never"\n', tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == ("Line 1: 'run the program \"cmd /c exit 4\"'. The program 'cmd /c exit "
+                                              "4' finished with code 4.")
