@@ -47,7 +47,11 @@ ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very process
 - **Sorting:** at first +62% (Alankar's merge sort against libc++'s `std::sort`). Lists of numbers, text, dates
   and choices now use pattern-defeating quicksort (alankar/backend/pdqsort.py), with a branch-free partition:
   level with clang. Records sorted by a field keep the stable merge sort.
-- **Processing text, reading and writing files (+53%, +31%):** Alankar's runtime uses Microsoft's C library
-  (as Microsoft's C++ does, which is slower still); clang's build uses libc++.
+- **Processing text, reading and writing files:** at first +53% and +31%, mostly memory: every piece of text
+  was its own Microsoft `malloc` (clang's `std::string` keeps short words inside itself), and numbers became
+  text with `sprintf`. Now the runtime has its own memory (handed out in order from 1 MB blocks, one set for
+  each thread; see runtime/output.py), its own buffered output written with `WriteFile`, its own number to
+  text, and writes and reads files with Windows itself (runtime/files.py). Text is now within 10% of clang,
+  and files ahead of it.
 - **Simulating planets (+12%):** each planet is a record of its own in memory; C++ keeps them side by side.
 - **Multiplying matrices (+33%):** not looked into yet.

@@ -4,13 +4,13 @@ On Intel(R) Core(TM) Ultra 9 275HX, Windows 11, the fastest of 5 runs each. C++:
 
 | Task | MSVC C++ | clang C++ | Alankar | Alankar vs MSVC | Alankar vs clang |
 | --- | ---: | ---: | ---: | --- | --- |
-| Sorting a million numbers | 0.070 s | 0.026 s | 0.027 s | 2.62x faster (-62%) | 1.03x slower (+3%) |
-| Multiplying matrices (500 x 500) | 0.048 s | 0.021 s | 0.029 s | 1.67x faster (-40%) | 1.38x slower (+38%) |
-| Finding primes (below 2 million) | 0.189 s | 0.112 s | 0.112 s | 1.69x faster (-41%) | 1.00x faster (-0%) |
-| Simulating planets (5 million steps) | 0.166 s | 0.153 s | 0.174 s | 1.05x slower (+5%) | 1.13x slower (+13%) |
-| Processing text | 0.055 s | 0.038 s | 0.059 s | 1.06x slower (+6%) | 1.54x slower (+54%) |
-| Reading and writing files | 0.037 s | 0.018 s | 0.025 s | 1.50x faster (-33%) | 1.37x slower (+37%) |
+| Sorting a million numbers | 0.072 s | 0.026 s | 0.026 s | 2.76x faster (-64%) | 1.00x faster (-0%) |
+| Multiplying matrices (500 x 500) | 0.048 s | 0.021 s | 0.027 s | 1.79x faster (-44%) | 1.28x slower (+28%) |
+| Finding primes (below 2 million) | 0.187 s | 0.112 s | 0.112 s | 1.67x faster (-40%) | 1.01x slower (+1%) |
+| Simulating planets (5 million steps) | 0.165 s | 0.152 s | 0.178 s | 1.08x slower (+8%) | 1.17x slower (+17%) |
+| Processing text | 0.054 s | 0.038 s | 0.042 s | 1.28x faster (-22%) | 1.09x slower (+9%) |
+| Reading and writing files | 0.036 s | 0.018 s | 0.016 s | 2.22x faster (-55%) | 1.13x faster (-12%) |
 
 
-Against Microsoft C++ (cl /O2): within the plan's 10% target on 6 of 6 tasks; overall (geometric mean) Alankar takes 0.68x as long.
-Against clang C++ (-O3 -march=native): within the plan's 10% target on 2 of 6 tasks; overall (geometric mean) Alankar takes 1.23x as long.
+Against Microsoft C++ (cl /O2): within the plan's 10% target on 6 of 6 tasks; overall (geometric mean) Alankar takes 0.60x as long.
+Against clang C++ (-O3 -march=native): within the plan's 10% target on 4 of 6 tasks; overall (geometric mean) Alankar takes 1.06x as long.

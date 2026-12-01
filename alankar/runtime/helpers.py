@@ -25,6 +25,11 @@ PTR = ir.PointerType()  # LLVM's opaque pointer; text is a pointer to UTF-8 byte
 UTF8_CODE_PAGE = 65001
 
 HelperBody = Callable[["Runtime", ir.Function], None]
+
+# The C library's functions that are Alankar's own on Windows (output.py)
+_OWN = {"malloc": "alk_alloc", "calloc": "alk_calloc", "realloc": "alk_realloc", "free": "alk_free",
+        "_strdup": "alk_strdup", "fflush": "alk_flush_everything", "exit": "alk_exit", "puts": "alk_out_line",
+        "printf": "alk_printf", "putchar": "alk_putchar"}
 _HELPERS: dict[str, tuple[ir.FunctionType, HelperBody]] = {}
 
 
@@ -53,10 +58,17 @@ class Runtime:
         return fn
 
     def outside_function(self, name: str, returns: ir.Type, params: list[ir.Type], var_arg=False) -> ir.Function:
-        """Declare a function provided by the operating system or C runtime."""
+        """A function provided by the operating system or C runtime. On Windows, the C library's memory,
+        output and exit are Alankar's own instead (see output.py): faster, and in the right order."""
         if self.target == "web":
             from .web import outside_function
             return outside_function(self, name, returns, params, var_arg)
+        if name in _OWN:
+            return self.helper(_OWN[name])
+        return self.c_function(name, returns, params, var_arg)
+
+    def c_function(self, name: str, returns: ir.Type, params: list[ir.Type], var_arg=False) -> ir.Function:
+        """Declare a function of the operating system or the C library itself."""
         if name in self.module.globals:
             return self.module.globals[name]
         return ir.Function(self.module, ir.FunctionType(returns, params, var_arg=var_arg), name)
@@ -100,8 +112,7 @@ def _show_text(rt: Runtime, fn: ir.Function) -> None:
 @_helper("alk_show_whole", VOID, I64)
 def _show_whole(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
-    printf = rt.outside_function("printf", I32, [PTR], var_arg=True)
-    b.call(printf, [rt.text("%lld\n"), fn.args[0]])
+    b.call(rt.helper("alk_out_line"), [b.call(rt.helper("alk_whole_text"), [fn.args[0]])])
     b.ret_void()
 
 
@@ -1327,5 +1338,10 @@ def _number_to_text(form: str):
 
 
 # Written exactly as 'show' writes them.
-_helper("alk_whole_to_text", PTR, I64)(_number_to_text("%lld"))
+def _whole_to_text(rt: Runtime, fn: ir.Function) -> None:
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.ret(b.call(rt.helper("alk_whole_text"), [fn.args[0]]))
+
+
+_helper("alk_whole_to_text", PTR, I64)(_whole_to_text)
 _helper("alk_decimal_to_text", PTR, F64)(_number_to_text("%.15g"))
