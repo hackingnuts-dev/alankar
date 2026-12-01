@@ -10,6 +10,7 @@
     alankar parity              which Python, Java and Rust concepts Alankar can do yet
     alankar tidy hello.alk      lay the program out the standard way, and warn about likely mistakes
     alankar docs hello.alk      write hello.md: documentation made from the program's notes
+    alankar interactive         type one sentence at a time and see what it does straight away
 """
 
 from __future__ import annotations
@@ -65,6 +66,8 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("program", type=Path)
     p.add_argument("-o", "--output", type=Path, help="where to write it (default: next to the program, as .md)")
 
+    commands.add_parser("interactive", help="type one sentence at a time and see what it does straight away")
+
     p = commands.add_parser("parity", help="compare Alankar with Python, Java and Rust, concept by concept")
     p.add_argument("--details", action="store_true", help="say why each concept isn't working")
     p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown (CONCEPTS.md)")
@@ -86,6 +89,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "tidy":
         from .tidy import main as tidy
         return tidy(args.programs, check=args.check)
+    if args.command == "interactive":
+        from .interactive import main as interactive
+        for stream in (sys.stdout, sys.stderr):
+            stream.reconfigure(errors="replace")
+        return interactive()
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
