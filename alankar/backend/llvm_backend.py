@@ -262,6 +262,11 @@ class _FunctionBuilder:
             case Kind.TEXT | ChoiceKind():
                 strcmp = self.rt.outside_function("strcmp", I32, [PTR, PTR])
                 order = self.b.call(strcmp, [left, right])
+                if op not in ("is", "is not"):  # in order: alphabetical, as sorting is ('apple' before 'Zebra');
+                    ignoring_case = self.b.call(  # capitals only decide between otherwise equal words
+                        self.rt.outside_function("_stricmp", I32, [PTR, PTR]), [left, right])
+                    order = self.b.select(self.b.icmp_signed("==", ignoring_case, ir.Constant(I32, 0)), order,
+                                          ignoring_case)
                 return self.b.icmp_signed(_COMPARE[op], order, ir.Constant(I32, 0))
             case _:
                 return self.b.icmp_signed(_COMPARE[op], left, right)

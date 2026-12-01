@@ -1266,6 +1266,19 @@ class _Translator:
                 target = self.temporary(Kind.YES_NO)
                 self.out.append(ins.Not(target, found))
                 return target
+            case Compare(op=op, left=left, right=right) if isinstance(left.kind, (ListKind, RecordKind, TableKind)):
+                # Two lists (records, tables) are the same if they hold the same: compared as JSON, which writes
+                # every item unmistakably (text in quotes). Whole numbers in one and decimals in the other: decimals.
+                from ..checker.checker import widens
+                wider = right.kind if widens(right.kind, left.kind) and right.kind != left.kind else left.kind
+                texts = []
+                for side in (left, right):
+                    made = self.temporary(Kind.TEXT)
+                    self.out.append(ins.ToJson(made, self.as_kind(self.value(side), wider)))
+                    texts.append(made)
+                target = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Compare(target, op, *texts))
+                return target
             case Compare(op=op, left=left, right=right):
                 left_value, right_value = self.value(left), self.value(right)
                 if Kind.DECIMAL in (left_value.kind, right_value.kind):

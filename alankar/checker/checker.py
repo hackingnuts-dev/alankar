@@ -471,12 +471,14 @@ class Checker:
         where decimals are expected), otherwise a new one (learned, so the program is read again)."""
         signatures = self.signatures.setdefault(id(teach), [])
         for known in signatures:
-            if all(k == g or widens(k, g) for k, g in zip(known, kinds)):
+            if known == kinds:
                 return known
-        for index, known in enumerate(signatures):
-            if all(widens(g, k) for k, g in zip(known, kinds)):
-                signatures[index] = kinds  # whole numbers that turn out to be decimals: one instance for both
-                raise _Learned
+        # A use with other kinds gets a copy of its own: one given whole numbers keeps them whole, even when
+        # another use gives it decimals ('double 4611686018427387903' stays exact). (Sharing the decimal copy
+        # turned whole-number answers into decimals.) An empty list fits a copy made for a list of something.
+        for known in signatures:
+            if all(k == g or _empty_fits(k, g) for k, g in zip(known, kinds)):
+                return known
         if len(signatures) >= 16:
             raise AlankarError(f"'{teach.name}' is used with too many different kinds of value.", at=call.line,
                                why="A copy of it is made for each kind it is used with.",
@@ -1262,6 +1264,11 @@ class Checker:
 
     def give(self, name: str, kind: AnyKind, line, span) -> None:
         """Give a name a value of this kind, keeping to 'one kind for a whole life'."""
+        if name in TAKEN_WORDS:  # ('yes is 5' was accepted, then 'show yes' still showed yes)
+            raise AlankarError(
+                f"'{name}' can't be a name: it is one of Alankar's own words.", at=line,
+                why=f"Wherever '{name}' is written, it means {TAKEN_WORDS[name]}, so a value given to it could "
+                    f"never be used.", fix=f"Choose another name, for example 'my_{name}'.", span=span)
         empty = {ChannelKind(Kind.NOTHING): ChannelKind(Kind.WHOLE), ListKind(Kind.NOTHING): ListKind(Kind.WHOLE), TableKind(Kind.NOTHING, Kind.NOTHING):
                  TableKind(Kind.TEXT, Kind.WHOLE), ListKind(Kind.NOTHING, True): ListKind(Kind.WHOLE, True)}
         if kind in empty:  # an empty list or table: what it holds comes from what is put in later
@@ -2346,6 +2353,14 @@ class Checker:
             return
         if left is right is Kind.YES_NO and expr.op in ("is", "is not"):
             return
+        if isinstance(left, (ListKind, RecordKind, TableKind)) and (
+                left == right or widens(left, right) or widens(right, left)):
+            if expr.op in ("is", "is not"):  # the same items in the same order (or the same fields)
+                return
+            raise AlankarError(
+                f"I can't tell whether one {_plain_kind(left)} '{expr.word}' another.", at=expr.line,
+                why=f"They have no order of their own, so they are only compared with 'is' and 'is not'.",
+                fix="Compare their lengths, or particular items or fields, instead.", span=expr.span)
         if Kind.COMPLEX in (left, right) and {left, right} <= {Kind.COMPLEX, *NUMBERS}:
             if expr.op in ("is", "is not"):
                 return
@@ -2531,6 +2546,15 @@ def _changed_in(sentences) -> set[str]:
         for steps in inner:
             found |= _changed_in([s for s in steps if not isinstance(s, Teach)])
     return found
+
+
+TAKEN_WORDS = {"yes": "yes", "no": "no", "true": "yes", "false": "no", "nothing": "no value at all",
+               "the": "the start of 'the sum of', 'the length of' and others",
+               "minus": "a negative number, as in 'minus 5'", "not": "the opposite of a condition"}
+
+
+def _plain_kind(kind) -> str:
+    return "list" if isinstance(kind, ListKind) else "table" if isinstance(kind, TableKind) else kind.type_name
 
 
 def _whole_written_out(value: Expr) -> int | None:

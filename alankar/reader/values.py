@@ -33,6 +33,11 @@ from .tree import (PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiter
 
 
 
+# Words that go between two values ('a plus b'), or after one ('items sorted'): after 'a', 'item' or 'items',
+# they show the word is a name, not the start of 'a person with ...' or 'item 2 of ...'.
+_GOES_BETWEEN = {"plus", "minus", "times", "divided", "joined", "is", "and", "or", "rounded", "sorted", "to",
+                 "squared", "cubed", "in", "with", "as", "if", "otherwise", "for", "whose", "mod"}
+
 _TAUGHT_INDEX: dict = {}
 
 
@@ -639,7 +644,7 @@ class _Parser:
             value = int(digits.replace("_", ""), base)
         except ValueError:
             allowed = {16: "0 to 9 and a to f", 2: "0 and 1", 8: "0 to 7"}[base]
-            raise AlankarError(f"'{digits}' isn't a {name} number.", at=self.line,
+            raise AlankarError(f"'{digits}' isn't {'an' if name[0] in 'aeiou' else 'a'} {name} number.", at=self.line,
                                why=f"A {name} number uses only the digits {allowed}.",
                                fix="Check the digits.", span=(self.tokens[first].span[0], self.tokens[self.i - 1].span[1]))
         return NumberLiteral(self.line, value, span=self.span(start))
@@ -861,7 +866,8 @@ class _Parser:
                 option = self.tokens[self.i]  # 'a circle': which kind of shape (or one with no fields)
                 self.i += 1
                 return OptionLiteral(self.line, VARIANTS.get()[option.value], option.value, span=self.span(start))
-            case TokenKind.WORD if token.value in ("a", "an") and self.word() and self.word(1) == "with":
+            case TokenKind.WORD if token.value in ("a", "an") and self.word() and self.word(1) == "with" and (
+                    self.word() not in _GOES_BETWEEN):  # ('a joined with b': a name called a, not a record)
                 type_name = self.tokens[self.i].value  # a person with name "Asha" and age 20
                 self.i += 2
                 fields = []
@@ -1039,13 +1045,15 @@ class _Parser:
                 item = self.unary()
                 self.expect("in")
                 return Position(self.line, item, self.unary(), span=self.span(start))
-            case TokenKind.WORD if token.value == "items" and self.i < len(self.tokens) and self.word() != "of":
+            case TokenKind.WORD if token.value == "items" and self.i < len(self.tokens) and self.word() != "of" and (
+                    self.word() not in _GOES_BETWEEN):  # ('items sorted': a name called items)
                 first = self.power()
                 self.expect("to")
                 last = self.power()
                 self.expect("of")
                 return Slice(self.line, first, last, self.unary(), span=self.span(start))
-            case TokenKind.WORD if token.value == "item" and self.i < len(self.tokens):
+            case TokenKind.WORD if token.value == "item" and self.i < len(self.tokens) and (
+                    self.word() not in _GOES_BETWEEN):  # ('item plus 1', 'if item is 2': a name called item)
                 position = self.power()
                 self.expect("of")
                 items = self.unary()

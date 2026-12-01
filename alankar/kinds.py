@@ -42,6 +42,8 @@ class ListKind:
         what = "set" if self.unique else "list"
         if isinstance(self.item, ListKind):
             return f"{what} of lists"
+        if type(self.item).__name__ in ("TableKind", "MatrixKind", "ChannelKind"):  # (not 'whole numberss')
+            return f"{what} of {type(self.item).__name__[:-4].lower().replace('matrix', 'matrice')}s"
         return f"{what} of {_PLURAL.get(self.item, str(self.item) + 's')}"  # list of persons
 
 
