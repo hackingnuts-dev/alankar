@@ -213,6 +213,11 @@ class _FunctionBuilder:
     def field_slot(self, record: ir.Value, index: int) -> ir.Value:
         return self.b.gep(record, [ir.Constant(I64, index)], source_etype=I64)
 
+    def tagged(self, instruction, what: str):
+        """Mark a load or store with what it reads or writes (see alias_tag), and give it back."""
+        instruction.set_metadata("tbaa", alias_tag(self.rt, what))
+        return instruction
+
 
     def block(self, label: int) -> ir.Block:
         if label not in self.blocks:
@@ -402,23 +407,25 @@ class _FunctionBuilder:
             case ins.TextLength(target=target, text=text):
                 self.temporaries[target.number] = self.call("alk_text_length", self.value(text))
             case ins.ListItem(target=target, items=items, position=position, stop_message=""):
-                memory = self.b.load(_field(self.b, self.value(items), ITEMS), typ=PTR)  # known to be there
-                at = self.b.sub(self.value(position), ir.Constant(I64, 1))
-                bits = self.b.load(self.b.gep(memory, [at], source_etype=I64), typ=I64)
+                memory = self.tagged(self.b.load(_field(self.b, self.value(items), ITEMS), typ=PTR), "list")
+                at = self.b.sub(self.value(position), ir.Constant(I64, 1))  # known to be there
+                bits = self.tagged(self.b.load(self.b.gep(memory, [at], source_etype=I64), typ=I64), "list item")
                 self.temporaries[target.number] = self.decode(bits, target.kind)
             case ins.ListItem(target=target, items=items, position=position, stop_message=message):
                 bits = self.call("alk_list_get", self.value(items), self.value(position), self.rt.text(message))
                 self.temporaries[target.number] = self.decode(bits, target.kind)
             case ins.ListData(target=target, items=items):
-                self.temporaries[target.number] = self.b.load(_field(self.b, self.value(items), ITEMS), typ=PTR)
+                self.temporaries[target.number] = self.tagged(
+                    self.b.load(_field(self.b, self.value(items), ITEMS), typ=PTR), "list")
             case ins.DataGet(target=target, data=data, position=position):
                 at = self.b.sub(self.value(position), ir.Constant(I64, 1))
-                bits = self.b.load(self.b.gep(self.value(data), [at], source_etype=I64), typ=I64)
+                bits = self.tagged(self.b.load(self.b.gep(self.value(data), [at], source_etype=I64), typ=I64),
+                                   "list item")
                 self.temporaries[target.number] = self.decode(bits, target.kind)
             case ins.DataPut(data=data, position=position, value=value):
                 at = self.b.sub(self.value(position), ir.Constant(I64, 1))
-                self.b.store(self.encode(self.value(value), value.kind),
-                             self.b.gep(self.value(data), [at], source_etype=I64))
+                self.tagged(self.b.store(self.encode(self.value(value), value.kind),
+                                         self.b.gep(self.value(data), [at], source_etype=I64)), "list item")
             case ins.Call(target=target, function=name, arguments=arguments):
                 answer = self.b.call(self.functions[name], [self.value(a) for a in arguments])
                 if target is not None:
@@ -576,10 +583,16 @@ class _FunctionBuilder:
                     self.b.store(self.encode(self.value(value), value.kind), self.field_slot(record, index))
                 self.temporaries[target.number] = record
             case ins.GetField(target=target, record=record, index=index):
+                field = f"field {record.kind}.{index}" if isinstance(record.kind, RecordKind) else None
                 bits = self.b.load(self.field_slot(self.value(record), index), typ=I64)
+                if field:
+                    self.tagged(bits, field)
                 self.temporaries[target.number] = self.decode(bits, target.kind)
             case ins.SetField(record=record, index=index, value=value):
-                self.b.store(self.encode(self.value(value), value.kind), self.field_slot(self.value(record), index))
+                written = self.b.store(self.encode(self.value(value), value.kind),
+                                       self.field_slot(self.value(record), index))
+                if isinstance(record.kind, RecordKind):
+                    self.tagged(written, f"field {record.kind}.{index}")
             case ins.ListSlice(target=target, items=items, first=first, last=last, stop_message=message):
                 part = self.call("alk_list_slice", self.value(items), self.value(first), self.value(last),
                                  self.rt.text(message))
@@ -728,6 +741,25 @@ class _IntelAsm(ir.InlineAsm):
 def _ir_text(text: str) -> str:
     """Text as it is written inside quotes in LLVM IR."""
     return "".join(c if c.isprintable() and c not in '"\\' else f"\\{ord(c):02X}" for c in text)
+
+
+def alias_tag(rt: Runtime, what: str):
+    """LLVM's type-based alias information ("TBAA"): a tag saying which kind of memory a load or store is for.
+    Memory with one tag is never memory with another, so LLVM knows, for example, that changing a planet's
+    speed can't change where the list keeps its planets, and needn't read that again. The tags:
+      "list"            a list's own fields (its length, and where its items are)
+      "list item"       the 8 bytes of one item of a list
+      "field T.i"       field i of records of kind T (each field of each kind of record has its own)
+    Loads and stores without a tag (in the runtime's helpers: copying, showing, sorting, ...) may be any of
+    them, so LLVM stays careful with those."""
+    tags = rt.__dict__.setdefault("alias_tags", {})
+    if what not in tags:
+        module = rt.module
+        if "root" not in tags:
+            tags["root"] = module.add_metadata([ir.MetaDataString(module, "Alankar memory")])
+        kind = module.add_metadata([ir.MetaDataString(module, what), tags["root"], ir.Constant(I64, 0)])
+        tags[what] = module.add_metadata([kind, kind, ir.Constant(I64, 0)])
+    return tags[what]
 
 
 def _debug_shows(name: str, kind) -> bool:

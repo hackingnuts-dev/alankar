@@ -53,5 +53,10 @@ ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very process
   each thread; see runtime/output.py), its own buffered output written with `WriteFile`, its own number to
   text, and writes and reads files with Windows itself (runtime/files.py). Text is now within 10% of clang,
   and files ahead of it.
-- **Simulating planets (+12%):** each planet is a record of its own in memory; C++ keeps them side by side.
+- **Simulating planets:** at first +12%. Records made one after another now sit side by side (Alankar's own
+  memory hands it out in order), and loads and stores are tagged with LLVM's type-based alias information
+  (`alias_tag` in llvm_backend.py): a list's fields, its items, and each field of each kind of record never
+  overlap, so changing a planet's speed no longer makes LLVM read again where the planets are. Now +10%, on the
+  edge of the target: clang knows there are exactly 5 planets (`COUNT` in the C++) and unrolls the pair loops
+  completely, while Alankar's run to the list's length, known only when the program runs.
 - **Multiplying matrices (+33%):** not looked into yet.
