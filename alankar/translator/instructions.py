@@ -376,6 +376,23 @@ class Call:
 
 
 @dataclass(frozen=True)
+class ChannelSend:
+    """Put a value on a channel, waking anyone waiting for one."""
+    channel: Operand
+    value: Operand
+
+
+@dataclass(frozen=True)
+class ChannelTake:
+    """target = the value sent to the channel first, taken off it; waits while it is empty. If nothing more can
+    arrive (it is empty and no other thread is running), fail with the message. Without a channel: the value
+    'channel_next' took last."""
+    target: Temporary
+    channel: Operand | None
+    message: str
+
+
+@dataclass(frozen=True)
 class StartWork:
     """target = a new thread doing these steps. They use the names of the function they are written in
     (each name is the same memory in both), and anything that fails in them stops the program."""

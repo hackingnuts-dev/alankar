@@ -1,0 +1,1 @@
+Line 2: 'send 1 to total'. I can't send something to 'total', because it isn't a channel. It is a whole number. Make a channel first, for example 'total is a channel'.

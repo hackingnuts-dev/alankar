@@ -12,7 +12,7 @@ import re
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
+from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.exact import pack_constant
 from ..runtime.helpers import I8, _each_item, _field, LENGTH
@@ -39,7 +39,7 @@ def machine_type(kind: AnyKind) -> ir.Type:
         return I64  # an exact decimal: its digits and how many come after the point, in 8 bytes
     if isinstance(kind, SentenceKind):
         return I64  # which sentence is known from the kind itself; the value is never used
-    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind is Kind.NOTHING:
+    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind)) or kind is Kind.NOTHING:
         return PTR  # a choice is kept as its own word, like text
     return _MACHINE_TYPE[kind]
 
@@ -142,7 +142,7 @@ class _FunctionBuilder:
 
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind in (
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind)) or kind in (
                 Kind.TEXT, Kind.COMPLEX, Kind.HUGE):
             return self.b.ptrtoint(value, I64)
         match kind:
@@ -155,7 +155,7 @@ class _FunctionBuilder:
         return value
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind in (
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind)) or kind in (
                 Kind.TEXT, Kind.COMPLEX, Kind.HUGE):
             return self.b.inttoptr(bits, PTR)
         match kind:
@@ -449,6 +449,7 @@ class _FunctionBuilder:
                                    name=self.rt.module.get_unique_name("together"))
                 work.linkage = "internal"
                 inside = _FunctionBuilder(self.rt, work, self.functions)
+                inside.call("alk_thread_begin")
                 for i, (name, kind) in enumerate(names):  # the same memory as the names here
                     inside.slots[name] = inside.b.load(
                         inside.b.gep(work.args[0], [ir.Constant(I64, i)], source_etype=I64), typ=PTR, name=name)
@@ -458,6 +459,13 @@ class _FunctionBuilder:
                     inside.call("alk_thread_done")
                     inside.b.ret(ir.Constant(I32, 0))
                 self.temporaries[target.number] = self.call("alk_thread_start", work, context, ir.Constant(I64, 1))
+            case ins.ChannelSend(channel=channel, value=value):
+                self.call("alk_channel_send", self.value(channel), self.encode(self.value(value), value.kind))
+            case ins.ChannelTake(target=target, channel=None):
+                self.temporaries[target.number] = self.decode(self.call("alk_channel_last"), target.kind)
+            case ins.ChannelTake(target=target, channel=channel, message=message):
+                taken = self.call("alk_channel_take", self.value(channel), self.rt.text(message))
+                self.temporaries[target.number] = self.decode(taken, target.kind)
             case ins.FinishWork(thread=thread):
                 self.call("alk_thread_finish", self.value(thread))
             case ins.StartGenerator(target=target, function=name, arguments=arguments):
@@ -645,7 +653,8 @@ def _is_container(kind) -> bool:
 
 def _held_directly(kind) -> bool:
     """Is a value of this kind kept as a pointer already (so 'may be nothing' is just an empty pointer)?"""
-    return _is_container(kind) or kind in (Kind.TEXT, Kind.COMPLEX, Kind.HUGE) or isinstance(kind, ChoiceKind)
+    return _is_container(kind) or kind in (Kind.TEXT, Kind.COMPLEX, Kind.HUGE) or isinstance(kind, (ChoiceKind,
+                                                                                               ChannelKind))
 
 
 def _huge_constant(rt: Runtime, number: int) -> ir.Value:
@@ -807,6 +816,8 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
             rt, fn, kind, lambda b: rt.text("nothing"), lambda b, v: value_text(rt, b, v, kind.inner))), [value])
     if isinstance(kind, TableKind):
         return b.call(_made_once(rt, "table_text", kind, lambda fn: _make_table_text(rt, fn, kind)), [value])
+    if isinstance(kind, ChannelKind):
+        return rt.text("a channel")
     raise TypeError(f"no text for {kind}")
 
 

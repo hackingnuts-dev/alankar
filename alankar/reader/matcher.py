@@ -21,7 +21,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -721,6 +721,10 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         options=[(name.value, read_value(value, line) if value else None, name.span)
                  for name, value in _option_parts(captured.get("value", []), line)]),
     "together": lambda line, captured, patterns: Together(line),
+    "send": lambda line, captured, patterns: Send(
+        line, read_value(captured["value"], line),
+        read_value(captured["target"], line) if "target" in captured else
+        NameRef(line, captured["name"][0].value, span=captured["name"][0].span)),
     "start": lambda line, captured, patterns: Meanwhile(
         line, match_line(_part_of(line, captured["sentence"]), patterns)),
     "give": lambda line, captured, patterns: (GiveEach if line.tokens[1].value == "each" else GiveBack)(

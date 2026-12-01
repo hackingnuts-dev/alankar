@@ -74,6 +74,24 @@ def _thread_start(rt: Runtime, fn: ir.Function) -> None:
     e.ret(handle)
 
 
+def am_worker(rt: Runtime) -> ir.GlobalVariable:
+    """1 in a counted thread (one doing steps at the same time as others), 0 elsewhere."""
+    return rt.global_value("alk.am_worker", I64, per_thread=True)
+
+
+@_helper("alk_thread_begin", VOID)
+def _thread_begin(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    e.b.store(e.c(1), am_worker(rt))
+    e.ret()
+
+
+def others_running(e: Emit) -> ir.Value:
+    """Yes if another counted thread is still running (one that might yet send to a channel)."""
+    running = e.b.load_atomic(workers(e.rt), "seq_cst", 8, typ=I64)
+    return e.b.icmp_signed(">", e.b.sub(running, e.b.load(am_worker(e.rt), typ=I64)), e.c(0))
+
+
 @_helper("alk_thread_done", VOID)
 def _thread_done(rt: Runtime, fn: ir.Function) -> None:
     """A counted thread has finished: anyone waiting on a channel may need to know."""
@@ -173,3 +191,90 @@ def _pipe_next(rt: Runtime, fn: ir.Function) -> None:
 def _pipe_value(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)
     e.ret(e.load(fn.args[0], P_VALUE))
+
+
+# --- Channels ------------------------------------------------------------------------
+
+@_helper("alk_channel_new", PTR)
+def _channel_new(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    channel = _zeroed(e, CHANNEL_SLOTS)
+    e.store(e.b.ptrtoint(e.malloc(16 * 8), I64), channel, C_ITEMS)
+    e.store(16, channel, C_ROOM)
+    e.ret(channel)
+
+
+@_helper("alk_channel_send", VOID, PTR, I64)
+def _channel_send(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    channel, value = fn.args
+    lock(e, channel, C_LOCK)
+    items = lambda: e.b.inttoptr(e.load(channel, C_ITEMS), PTR)
+    first, count, room = (lambda s=s: e.load(channel, s) for s in (C_FIRST, C_COUNT, C_ROOM))
+    with e.when(e.b.icmp_signed("==", e.b.add(first(), count()), room())):
+        with e.when(e.b.icmp_signed(">", first(), e.c(0))):  # room at the front: move the values there
+            e.outside("memmove", PTR, [PTR, PTR, I64], items(), e.at(items(), first()), e.b.mul(count(), e.c(8)))
+            e.store(0, channel, C_FIRST)
+        with e.when(e.b.icmp_signed("==", count(), room())):  # full: twice the room
+            e.store(e.b.mul(room(), e.c(2)), channel, C_ROOM)
+            grown = e.outside("realloc", PTR, [PTR, I64], items(), e.b.mul(room(), e.c(8)))
+            e.store(e.b.ptrtoint(grown, I64), channel, C_ITEMS)
+    e.store(value, items(), e.b.add(first(), count()))
+    e.store(e.b.add(count(), e.c(1)), channel, C_COUNT)
+    wake(e, channel)
+    unlock(e, channel, C_LOCK)
+    e.ret()
+
+
+def _wait_for_a_message(e: Emit, channel: ir.Value) -> ir.Value:
+    """With the channel locked: wait while it is empty and something could still send to it.
+    Yes if there is a value to take."""
+    count = lambda: e.load(channel, C_COUNT)
+    e.loop(lambda: e.b.and_(e.b.icmp_signed("==", count(), e.c(0)), others_running(e)),
+           lambda: wait(e, channel, 20))  # wakes when a value is sent, and looks again now and then
+    return e.b.icmp_signed(">", count(), e.c(0))
+
+
+def _take(e: Emit, channel: ir.Value) -> ir.Value:
+    """With the channel locked and not empty: the value sent first, taken off it."""
+    first = e.load(channel, C_FIRST)
+    value = e.load(e.b.inttoptr(e.load(channel, C_ITEMS), PTR), first)
+    e.store(e.b.add(first, e.c(1)), channel, C_FIRST)
+    e.store(e.b.sub(e.load(channel, C_COUNT), e.c(1)), channel, C_COUNT)
+    return value
+
+
+@_helper("alk_channel_take", I64, PTR, PTR)
+def _channel_take(rt: Runtime, fn: ir.Function) -> None:
+    """The next message: waits for one. If nothing more can arrive, fail with the message given."""
+    e = Emit(rt, fn)
+    channel, message = fn.args
+    lock(e, channel, C_LOCK)
+    got = _wait_for_a_message(e, channel)
+    with e.when(e.b.not_(got)):
+        unlock(e, channel, C_LOCK)
+        e.fail(message)
+        e.ret(e.c(0))
+    value = _take(e, channel)
+    unlock(e, channel, C_LOCK)
+    e.ret(value)
+
+
+@_helper("alk_channel_next", BOOL, PTR)
+def _channel_next(rt: Runtime, fn: ir.Function) -> None:
+    """For 'for each message in results': take the next message (see alk_channel_last), or say no if nothing
+    more can arrive."""
+    e = Emit(rt, fn)
+    channel = fn.args[0]
+    lock(e, channel, C_LOCK)
+    got = _wait_for_a_message(e, channel)
+    with e.when(got):
+        e.b.store(_take(e, channel), rt.global_value("alk.message", I64, per_thread=True))
+    unlock(e, channel, C_LOCK)
+    e.ret(got)
+
+
+@_helper("alk_channel_last", I64)
+def _channel_last(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    e.ret(e.b.load(rt.global_value("alk.message", I64, per_thread=True), typ=I64))

@@ -22,9 +22,9 @@ from dataclasses import dataclass, field
 
 from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
-from ..kinds import (MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
+from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -835,6 +835,32 @@ class Checker:
                 raise AlankarError("'when it is' is only used inside 'depending on'.", at=line,
                                    why="It gives the steps for one case of the value 'depending on' looks at.",
                                    fix="Put it below a 'depending on ...:' line, moved in.")
+            case Send(value=value, channel=channel, line=line):
+                kind = self.kind_of(channel)
+                if not isinstance(kind, ChannelKind):
+                    raise AlankarError(
+                        f"I can't send something to '{line.text_at(channel.span)}', because it isn't a channel.",
+                        at=line, why=f"It is {a(kind)}.",
+                        fix=f"Make a channel first, for example '{line.text_at(channel.span)} is a channel'.",
+                        span=channel.span)
+                given = self._not_a_sentence(value, self.kind_of(value), "sent")
+                sentence.kind = kind
+                if (isinstance(channel, NameRef) and channel.name in self._guessed
+                        and channel.name not in self.nothing_kinds):
+                    self.nothing_kinds[channel.name] = ChannelKind(given)  # a new channel: the first send decides
+                    if given != kind.item:
+                        raise _Learned
+                elif given == kind.item or widens(kind.item, given):
+                    pass
+                elif isinstance(channel, NameRef) and widens(given, kind.item) and (
+                        self.nothing_kinds.get(channel.name) != ChannelKind(given)):
+                    self.nothing_kinds[channel.name] = ChannelKind(given)
+                    raise _Learned
+                else:
+                    raise AlankarError(
+                        f"I can't send {a(given)} to '{line.text_at(channel.span)}'.", at=line,
+                        why=f"It is a {kind}, and everything sent to a channel has the same kind.",
+                        fix="Send a value of the same kind, or use another channel.", span=value.span)
             case Together(body=body, line=line):
                 self._apart([[step] for step in body], line)
                 self._in_threads(body)
@@ -999,7 +1025,7 @@ class Checker:
                 self.given = before
             case ForEach(name=name, items=items, body=body, line=line):
                 kind = self.kind_of(items)
-                if not isinstance(kind, (ListKind, TableKind)):
+                if not isinstance(kind, (ListKind, TableKind, ChannelKind)):
                     raise AlankarError(
                         f"'for each' goes through a list, but '{line.text_at(items.span)}' is {a(kind)}.",
                         at=line, why="It does the steps once for every item of a list.",
@@ -1081,7 +1107,7 @@ class Checker:
 
     def give(self, name: str, kind: AnyKind, line, span) -> None:
         """Give a name a value of this kind, keeping to 'one kind for a whole life'."""
-        empty = {ListKind(Kind.NOTHING): ListKind(Kind.WHOLE), TableKind(Kind.NOTHING, Kind.NOTHING):
+        empty = {ChannelKind(Kind.NOTHING): ChannelKind(Kind.WHOLE), ListKind(Kind.NOTHING): ListKind(Kind.WHOLE), TableKind(Kind.NOTHING, Kind.NOTHING):
                  TableKind(Kind.TEXT, Kind.WHOLE), ListKind(Kind.NOTHING, True): ListKind(Kind.WHOLE, True)}
         if kind in empty:  # an empty list or table: what it holds comes from what is put in later
             known = self.names.get(name)
@@ -1384,6 +1410,17 @@ class Checker:
                 expr.kind = ListKind(self.kind_of(as_list).item, True)
             case ListLiteral(items=[]):
                 expr.kind = ListKind(Kind.NOTHING)
+            case ChannelLiteral():
+                expr.kind = ChannelKind(Kind.NOTHING)
+            case NextMessage(channel=channel, line=line):
+                kind = self.kind_of(channel)
+                if not isinstance(kind, ChannelKind):
+                    raise AlankarError(
+                        f"'{line.text_at(channel.span)}' isn't a channel, so it has no messages.", at=line,
+                        why=f"It is {a(kind)}.",
+                        fix="Take messages from a channel ('results is a channel', then 'send 5 to results').",
+                        span=channel.span)
+                expr.kind = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
             case ListLiteral(items=items):
                 kinds = [self._not_a_sentence(item, self.kind_of(item), "kept in a list") for item in items]
                 common = kinds[0]

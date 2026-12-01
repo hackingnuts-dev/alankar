@@ -1,0 +1,3 @@
+results is a channel
+send 5 to results
+send "five" to results

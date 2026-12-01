@@ -163,7 +163,21 @@ class SentenceKind:
         return f"sentence '{self.name}'"
 
 
-AnyKind = Kind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind | VariantKind | MaybeKind
+@dataclass(frozen=True)
+class ChannelKind:
+    """A channel: a queue that threads send values to and take them from, all of one kind
+    ('results is a channel', then 'send 5 to results'). Unlike a list, a channel is shared, never copied."""
+    item: "AnyKind"
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+    def __str__(self) -> str:
+        return f"channel of {_PLURAL.get(self.item, str(self.item) + 's')}"
+
+
+AnyKind = Kind | ChannelKind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind | VariantKind | MaybeKind
 
 WHOLE_MIN = -(2**63)
 WHOLE_MAX = 2**63 - 1

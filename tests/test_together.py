@@ -88,3 +88,30 @@ def test_a_failure_while_meanwhile_steps_run_still_waits_and_stops(tmp_path):
     assert result.stdout.decode().strip() == "asked"
     assert result.returncode == 1
     assert "there was no answer" in result.stderr.decode()
+
+
+def test_steps_at_the_same_time_pass_values_through_a_channel(tmp_path):
+    source = ("to slow square a number:\n    wait 0.1 seconds\n    give back number times number\n\n"
+              "results is a channel\ndo these at the same time:\n    send slow square 2 to results\n"
+              "    send slow square 3 to the results channel\n    send 1 to results\n"
+              "total is 0\nfor each message in results:\n    add message to total\nshow total\n")
+    assert run(source, tmp_path).stdout.decode().strip() == "14"
+
+
+def test_a_channel_is_shared_with_a_sentence_and_read_while_it_sends(tmp_path):
+    source = ("to fill a box:\n    for each n from 1 to 3:\n        wait 0.05 seconds\n        send n times 10 to box\n\n"
+              'box is a channel\nstart filling box, and meanwhile:\n    for each message in box:\n        show message\n'
+              'show "done"\nshow the kind of box\n')
+    assert run(source, tmp_path).stdout.decode().splitlines() == ["10", "20", "30", "done", "channel of whole numbers"]
+
+
+def test_waiting_on_a_channel_nothing_can_send_to_fails(tmp_path):
+    source = ('words is a channel\nsend "hello" to words\nshow the next message from words\n'
+              'try to show the next message from words; if that fails:\n    show "nothing more"\n'
+              'show the next message from words\n')
+    result = run(source, tmp_path)
+    assert result.stdout.decode().split() == ["hello", "nothing", "more"]
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == (
+        "Line 6: 'show the next message from words'. Nothing more can arrive on 'words': it is empty, and nothing "
+        "else is running that could send to it.")

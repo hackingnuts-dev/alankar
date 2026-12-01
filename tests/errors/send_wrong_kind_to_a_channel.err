@@ -1,0 +1,1 @@
+Line 3: 'send "five" to results'. I can't send text to 'results'. It is a channel of whole numbers, and everything sent to a channel has the same kind. Send a value of the same kind, or use another channel.

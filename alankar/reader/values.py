@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -189,6 +189,10 @@ OPERATORS = (
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
+    OperatorHelp("a channel", "A new channel: a queue that steps running at the same time pass values through. "
+                 "'send 5 to results' puts a value on it; 'the next message from results' takes the one sent first, "
+                 "waiting while it is empty ('for each message in results:' takes each until nothing more can "
+                 "arrive).", "results is a channel"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -198,7 +202,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
-                  "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge"}
+                  "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
+                  "channel", "next"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -878,6 +883,13 @@ class _Parser:
                     self.i += 1
                     items.append(self.join())
                 return ListLiteral(self.line, items, span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and self.at("channel") and (
+                    self.i + 1 == len(self.tokens) or self.word(1) not in ("of",)):
+                self.i += 1
+                return ChannelLiteral(self.line, span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("next", "message", "from"):
+                self.i += 3
+                return NextMessage(self.line, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "an" and self.at("empty", "list"):
                 self.i += 2
                 return ListLiteral(self.line, [], span=self.span(start))

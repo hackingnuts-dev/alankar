@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ..kinds import MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
+from ..reader.tree import (Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -251,6 +251,20 @@ class _Translator:
             case SetEntry(table=table, key=key, value=value, kind=kind):
                 self.out.append(ins.TablePut(self.value(table), self.as_kind(self.value(key), kind.key),
                                              self.as_kind(self.owned(self.value(value)), kind.value)))
+            case ForEach(name=name, items=items, body=body, item_kind=item_kind) if isinstance(items.kind, ChannelKind):
+                channel = self.hidden_name("channel")
+                self.out.append(ins.StoreName(channel, self.value(items)))
+                top, inside, end = self.label(), self.label(), self.label()
+                self.out.append(ins.Label(top))
+                more = self.text_tool("channel_next", Kind.YES_NO, NamedValue(channel, items.kind))
+                self.out.append(ins.Branch(more, inside, end))
+                self.out.append(ins.Label(inside))
+                item = self.temporary(items.kind.item)
+                self.out.append(ins.ChannelTake(item, None, ""))
+                self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))
+                self.loop_steps(body, top, end)
+                self.out.append(ins.Jump(top))
+                self.out.append(ins.Label(end))
             case ForEach(name=name, items=Call() as items, body=body, item_kind=item_kind) if self.makes_each(items):
                 pipe = self.hidden_name("pipe")
                 self.out.append(ins.StoreName(pipe, self.start_generator(items)))
@@ -357,6 +371,9 @@ class _Translator:
                 self.out.append(ins.Label(end))
             case GiveBack(value=value):
                 self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
+            case Send(value=value, channel=channel, kind=kind):
+                sent = self.as_kind(self.owned(self.value(value)), kind.item)
+                self.out.append(ins.ChannelSend(self.value(channel), sent))
             case Together(body=body):
                 started = [self.start_work([step]) for step in body]
                 for thread in started:
@@ -963,6 +980,16 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.MakeList(target, tuple(self.as_kind(self.owned(self.value(i)), kind.item) for i in items)))
                 return target
+            case ChannelLiteral():
+                return self.text_tool("channel_new", kind)
+            case NextMessage(channel=channel, line=line):
+                target = self.temporary(kind)
+                said = line.text_at(channel.span) if channel.span else "the channel"
+                self.out.append(ins.ChannelTake(target, self.value(channel),
+                                                f"Nothing more can arrive on '{said}': it is empty, and nothing "
+                                                f"else is running that could send to it."))
+                self.after_risky()
+                return target
             case ListLiteral(items=items):
                 target = self.temporary(kind)
                 item_kind = kind.item
@@ -1312,6 +1339,8 @@ class _Translator:
             self.out.append(ins.Wrap(target, self.as_kind(operand, kind.inner)))
             return target
         if _same_form(operand.kind, kind):  # a circle kept where shapes are: the same record
+            return _retyped(operand, kind)
+        if isinstance(kind, ChannelKind):  # a new channel: its kind comes from what is sent to it
             return _retyped(operand, kind)
         if isinstance(operand.kind, TableKind) and isinstance(kind, TableKind):
             if operand.kind.key is Kind.NOTHING and isinstance(operand, Temporary):  # an empty table

@@ -60,6 +60,17 @@ class YesNoLiteral(Expr):
 
 
 @dataclass
+class ChannelLiteral(Expr):
+    """'a channel': a new, empty channel."""
+
+
+@dataclass
+class NextMessage(Expr):
+    """'the next message from results': takes the value sent first, waiting for one if it is empty."""
+    channel: Expr
+
+
+@dataclass
 class ListLiteral(Expr):
     """'a list of 70, 85, 90', or 'an empty list' (no items)."""
     items: list[Expr]
@@ -814,6 +825,15 @@ class GiveBack:
 
 
 @dataclass
+class Send:
+    """'send total to results' (or 'to the results channel')."""
+    line: SourceLine
+    value: Expr
+    channel: Expr
+    kind: AnyKind | None = field(default=None, kw_only=True)  # the channel's kind, from the Checker
+
+
+@dataclass
 class Together:
     """'do these at the same time:': each step of its body runs in a thread of its own."""
     line: SourceLine
@@ -845,7 +865,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send)
 
 
 @dataclass

@@ -293,6 +293,13 @@ wait:
     wait {value} seconds
     wait {value} second
 
+send:
+    means: Puts a value on a channel ("results is a channel"), for whoever takes it ("the next message from results"); values are taken in the order they were sent. Steps that run at the same time can all send to the same channel: it is how they pass values to each other.
+    example: send total to results
+    example: send total to the results channel
+    send {value} to the {name} channel
+    send {value} to {target}
+
 together:
     means: Does each step moved in below it at the same time as the others, each in a thread of its own, and carries on below when every one has finished. The steps can all use the same names, but a name one step changes can't be used by another (to pass values between them, send them through a channel), so they never get in each other's way.
     example: do these at the same time:
