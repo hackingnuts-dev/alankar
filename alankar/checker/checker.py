@@ -159,6 +159,13 @@ class Checker:
                                 self._check_body(instance)
             except _Learned:
                 continue
+            except AlankarError as mistake:
+                # (a mistake in a taught sentence checked on its own, outside the program's steps: when collecting
+                # mistakes, it is one more of them, not the end of checking)
+                if problems is None:
+                    raise
+                if not any(str(m) == str(mistake) for m in found):
+                    found.append(mistake)
             for instance in self.instances.values():  # what editors show about each sentence
                 if instance.primary:
                     instance.teach.param_kind = instance.kinds[0] if instance.teach.param and instance.kinds else None
@@ -1302,7 +1309,35 @@ class Checker:
 
     def kind_of(self, expr: Expr, may_be_nothing: bool = False) -> Kind:
         """The kind of a value. `may_be_nothing`: the value is only shown, joined or copied, so a name
-        that may hold nothing is fine here; anywhere else it must be checked first."""
+        that may hold nothing is fine here; anywhere else it must be checked first.
+
+        Working out one value's kind can ask for the kinds of the values inside it several times (is it huge?
+        a date? a matrix?), and each of those asks again, down the whole value: so each answer (or mistake) is
+        remembered while one value is being worked out, and forgotten after it. Without this, a line such as
+        'show 1 plus 1 plus ... plus 1' took twice as long for every 'plus'."""
+        known = getattr(self, "_kinds_known", None)
+        top = known is None
+        if top:
+            known = self._kinds_known = {}
+        key = (id(expr), may_be_nothing, self._chaining, frozenset(self.narrowed.items()))
+        try:
+            if key in known:
+                kind, mistake = known[key]
+                if mistake is not None:
+                    raise mistake
+                return kind
+            try:
+                kind = self._kind_of(expr, may_be_nothing)
+            except AlankarError as mistake:
+                known[key] = (None, mistake)
+                raise
+            known[key] = (kind, None)
+            return kind
+        finally:
+            if top:
+                self._kinds_known = None
+
+    def _kind_of(self, expr: Expr, may_be_nothing: bool = False) -> Kind:
         match expr:
             case Call(name=name):
                 result = self._call(expr)

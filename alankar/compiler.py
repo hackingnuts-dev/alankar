@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,11 +16,35 @@ from .reader import read_program
 from .reader.tree import Program, Teach
 from .translator import InstructionList, translate
 
+# The reader, checker and translator follow a value inside a value by calling themselves, so a value nested
+# very deeply (a line of a thousand 'plus', brackets hundreds deep) needs room: more than Python's usual 1000
+# calls. Past this, it is a mistake explained in plain English (TooDeep), never a crash.
+sys.setrecursionlimit(max(sys.getrecursionlimit(), 5000))
+
+
+def too_deep() -> AlankarError:
+    return AlankarError(
+        "Something in this program is nested too deeply for me to work out.",
+        why="For example a very long chain of 'plus' on one line, or brackets inside brackets hundreds deep.",
+        fix="Split it into smaller steps, giving each part a name of its own.")
+
+
+def _guarded(work):
+    """Run a stage of the compiler; running out of room for a deeply nested value becomes a plain mistake."""
+    def run(*args, **kwargs):
+        try:
+            return work(*args, **kwargs)
+        except RecursionError:
+            raise too_deep() from None
+    run.__doc__, run.__name__ = work.__doc__, work.__name__
+    return run
+
 
 def read_source(path: Path) -> str:
     return Path(path).read_text(encoding="utf-8-sig")  # -sig: ignore the marker Notepad may add
 
 
+@_guarded
 def check_source(source: str, path: Path | None = None) -> Program:
     """Reader + Checker. Stops at the first mistake. path: where the program is (for the files it uses)."""
     program = check(read_program(source, path=path))
@@ -44,6 +69,15 @@ class Analysis:
 
 
 def analyse(source: str, path: Path | None = None) -> Analysis:
+    """Reader + Checker, finding every mistake instead of stopping at the first (a value nested too deeply to
+    work out is one mistake about the whole program)."""
+    try:
+        return _analyse(source, path)
+    except RecursionError:
+        return Analysis(Program([]), [too_deep()], {}, [])
+
+
+def _analyse(source: str, path: Path | None = None) -> Analysis:
     """Reader + Checker, finding every mistake instead of stopping at the first.
     This is what editors (through the language server) and `alankar check` use."""
     problems: list[AlankarError] = []
@@ -59,6 +93,7 @@ def analyse(source: str, path: Path | None = None) -> Analysis:
     return Analysis(program, problems, checker.names, warnings)
 
 
+@_guarded
 def to_instructions(source: str, testing: bool = False, path: Path | None = None) -> InstructionList:
     return translate(check_source(source, path), testing)
 
@@ -70,6 +105,7 @@ class BuildResult:
     warnings: list[AlankarError] = field(default_factory=list)
 
 
+@_guarded
 def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path: Path | None = None,
           debugging: bool = False, target: str = "windows", for_this_computer: bool = False) -> BuildResult:
     """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe

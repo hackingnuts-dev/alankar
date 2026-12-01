@@ -43,8 +43,8 @@ class AlankarError(Exception):
         warning: bool = False,
     ):
         self.what = what
-        self.why = why
-        self.fix = fix
+        self.why = why or ""  # (never None, whoever makes it)
+        self.fix = fix or ""
         self.line = at.number if at else None
         self.sentence = at.text if at else None
         self.file = getattr(at, "file", "") or ""  # a mistake in a file the program uses
