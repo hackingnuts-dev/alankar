@@ -38,7 +38,8 @@ def machine_type(kind: AnyKind) -> ir.Type:
 _TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text", Kind.DATE: "alk_date_text"}
 _ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number"}
 # LLVM's instruction for each kind of maths (whole numbers, decimal numbers).
-_WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "srem", "whole_divide": "sdiv"}
+_WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "srem", "whole_divide": "sdiv",
+               "bit_and": "and_", "bit_or": "or_", "bit_xor": "xor", "shift_left": "shl", "shift_right": "ashr"}
 _DECIMAL_MATHS = {"plus": "fadd", "minus": "fsub", "times": "fmul", "divide": "fdiv", "remainder": "frem"}
 
 
@@ -89,6 +90,11 @@ class _FunctionBuilder:
             if not (isinstance(step.right, Constant) and step.right.value >= 0):
                 self.stop_unless(self.b.icmp_signed(">=", right, ir.Constant(I64, 0)), step.stop_message)
             return self.call("alk_power_whole", left, right, self.rt.text(step.too_big_message))
+        if step.op.startswith("shift_"):  # more than 63 places would leave LLVM's answer undefined
+            if not (isinstance(step.right, Constant) and 0 <= step.right.value <= 63):
+                fits = self.b.icmp_unsigned("<=", right, ir.Constant(I64, 63))
+                self.stop_unless(fits, step.stop_message, self.b.sitofp(right, F64))
+            return getattr(self.b, _WHOLE_MATHS[step.op])(left, right)
         if step.stop_message and not (isinstance(step.right, Constant) and step.right.value != 0):
             self.stop_if_zero(right, step.target.kind, step.stop_message)
         table = _DECIMAL_MATHS if step.target.kind is Kind.DECIMAL else _WHOLE_MATHS

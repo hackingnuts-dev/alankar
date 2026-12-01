@@ -1,0 +1,9 @@
+show 12 bitwise and 10
+show 12 bitwise or 3
+show 12 bitwise xor 10
+show bitwise not 0
+show 1 shifted left by 4
+show 256 shifted right by 2
+flags is binary 0101
+show (flags bitwise and binary 0100) is not 0
+show (flags shifted left by 1) in binary

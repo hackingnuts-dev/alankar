@@ -1,0 +1,1 @@
+Line 1: 'show 2.5 bitwise and 1'. 'bitwise and' works on whole numbers, but '2.5' is a decimal number. It works on the bits a whole number is kept in. Use whole numbers here.

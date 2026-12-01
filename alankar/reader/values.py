@@ -142,6 +142,9 @@ OPERATORS = (
     OperatorHelp("hexadecimal ff", "A whole number written in base 16 (also 'binary 1010' and 'octal 17'). "
                  "'x in hexadecimal' (or binary, octal) writes a whole number that way, as text. Long numbers can "
                  "have underscores: 1_000_000.", "show hexadecimal ff"),
+    OperatorHelp("12 bitwise and 10", "Works on the bits of two whole numbers: bitwise and, bitwise or, bitwise "
+                 "xor; 'bitwise not x' turns every bit round; 'x shifted left by 4' and 'shifted right by' move the "
+                 "bits (by 0 to 63 places).", "show 12 bitwise and 10"),
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
                  "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
                  "show the kind of total"),
@@ -158,7 +161,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
-                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal"}
+                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -462,7 +465,15 @@ class _Parser:
     def product(self) -> Expr:
         start, left = self.i, self.unary()
         while True:
-            if self.at("times"):
+            if self.at("bitwise") and self.word(1) in ("and", "or", "xor"):
+                op = self.word(1)  # 12 bitwise and 10
+                self.i += 2
+                left = self.binary(start, "bit_" + op, left, self.unary(), "bitwise " + op)
+            elif self.at("shifted") and self.word(1) in ("left", "right") and self.word(2) == "by":
+                way = self.word(1)  # 1 shifted left by 4
+                self.i += 3
+                left = self.binary(start, "shift_" + way, left, self.unary(), f"shifted {way} by")
+            elif self.at("times"):
                 self.i += 1
                 left = self.binary(start, "times", left, self.unary(), "times")
             elif self.at("divided", "by"):
@@ -473,6 +484,11 @@ class _Parser:
 
     def unary(self) -> Expr:
         start = self.i
+        if self.at("bitwise", "not"):  # every bit turned round: bitwise not 0 is minus 1
+            self.i += 2
+            operand = self.unary()
+            every_bit = NumberLiteral(self.line, -1, span=self.span(start))
+            return self.binary(start, "bit_xor", operand, every_bit, "bitwise not")
         if self.at("minus"):
             self.i += 1
             operand = self.unary()

@@ -1400,6 +1400,14 @@ class Checker:
                 self._not_a_sentence(left, self.kind_of(left, may_be_nothing=True), "joined with text")
                 self._not_a_sentence(right, self.kind_of(right, may_be_nothing=True), "joined with text")
                 expr.kind = Kind.TEXT
+            case BinaryOp(op=op, left=left, right=right, word=word) if op.startswith(("bit_", "shift_")):
+                for side in (left, right):
+                    if self._number(side, word) is not Kind.WHOLE:
+                        raise AlankarError(f"'{word}' works on whole numbers, but '{expr.line.text_at(side.span)}' is "
+                                           f"{a(side.kind)}.", at=expr.line,
+                                           why="It works on the bits a whole number is kept in.",
+                                           fix="Use whole numbers here.", span=side.span)
+                expr.kind = Kind.WHOLE
             case BinaryOp(op=op, left=left, right=right, word=word):
                 kinds = self._number(left, word), self._number(right, word)
                 if op in ("divide", "remainder") and isinstance(right, NumberLiteral) and right.value == 0:

@@ -255,3 +255,9 @@ def test_the_run_command_finds_used_files_next_to_the_program(tmp_path, capsys):
     program = tmp_path / "garden.alk"
     program.write_text("use the sentences from lib/shapes.alk\nshow square 4\n", encoding="utf-8")
     assert cli.main(["check", str(program)]) == 0
+
+
+def test_shifting_too_far_stops_with_a_message(tmp_path):
+    result = run("ask for n\nshow 1 shifted left by the whole part of n\n", tmp_path, "70\n")
+    assert result.returncode == 1
+    assert "Bits can only be shifted by 0 to 63 places, not 70." in result.stderr.decode()

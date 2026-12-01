@@ -854,6 +854,9 @@ class _Translator:
                     too_big = (f"{line_of(expr).where}: '{line_of(expr).text}'. The answer is too big for a "
                                f"whole number, which can go up to 9223372036854775807. Write the first number as a "
                                f"decimal, for example 2.0, for an approximate answer.")
+                if op.startswith("shift_"):
+                    stop = (f"{expr.line.where}: '{expr.line.text}'. Bits can only be shifted by 0 to 63 places, not "
+                            f"%g.")
                 if op in ("divide", "remainder"):
                     line = expr.line
                     stop = (f"{line.where}: '{line.text}'. I can't divide by zero: "
