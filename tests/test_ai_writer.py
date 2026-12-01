@@ -159,6 +159,19 @@ def test_the_ai_is_taught_the_newest_sentences():
         assert value in prompt
 
 
+def test_the_ai_is_taught_the_system_and_number_sentences():
+    prompt = system_prompt()
+    for sentence in ("stop the program with code {value}", "run the program {value} and call it {name}",
+                     "get the page at {value}", "keep a record of what happens", "record {value}",
+                     "measure how long this takes:", "use exact decimals", "use strict mode", "make the folder {file}",
+                     "delete the file {file}"):
+        assert sentence in prompt
+    for value in ("this folder", "the words typed after the program's name", "the setting PATH from the environment",
+                  "x matches the pattern", "the bytes of", "hexadecimal ff", "12 bitwise and 10", "3 plus 4i",
+                  "a matrix of (1, 2), (3, 4)", "2 to the power of 100", "'use exact decimals' at the top"):
+        assert value in prompt
+
+
 def test_warnings_are_sent_back_once():
     ai = ScriptedAI("```\ndo this 2 times:\n    stop\n    show \"never\"\n```",
                     "```\ndo this 2 times:\n    show \"once\"\n    stop\n```")

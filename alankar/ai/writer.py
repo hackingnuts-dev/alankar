@@ -114,6 +114,23 @@ Choosing sentences:
   'take the first item from queue', 'take the last item from stack', 'take the smallest item from jobs'.
 - A list that must not change after it is set up: 'freeze scores'. A loop that ends only with 'stop':
   'repeat forever:'. Never write steps after 'give back', 'stop' or 'skip' in the same group: they can't run.
+- Money and prices: put 'use exact decimals' at the top, so 0.10 times 3 is exactly 0.30. A program that
+  must never get maths wrong silently: 'use strict mode'. Numbers bigger than about 9 billion billion
+  (factorials, 2 to the power of 100): 'total is 1 as a huge number'.
+- Files and folders: 'this folder' (its files), 'the folder "data"', 'the file notes.txt exists',
+  'make the folder "reports"', 'every file in this folder that ends with ".txt"'.
+- Values from outside the program: 'the words typed after the program's name' (a list of text),
+  'the setting HOME from the environment, or "unknown" if nothing'. Ending early with a code:
+  'stop the program with code 1'.
+- Other programs and the web: 'run the program "cmd /c dir" and call it listing',
+  'get the page at "https://example.com" and call it page', inside 'try to ...; if that fails:'.
+- A record of what happened: 'keep a record of what happens' at the top, then 'record "..."'.
+  Timing: 'measure how long this takes:' with the steps below it.
+- Checking the shape of text: 'if code matches the pattern "###-??":' (* any text, ? one letter,
+  # one digit), or 'matches the regular expression "[a-z]+@[a-z]+\\.com"'; 'the matches of the regular
+  expression "[0-9]+" in text' finds them all.
+- Other numbers: 'hexadecimal ff', 'x in binary', '12 bitwise and 10', '3 plus 4i' (complex),
+  'a matrix of (1, 2), (3, 4)' with 'a times b', 'the bytes of "hi"'.
 
 The sentences:
 
