@@ -216,6 +216,11 @@ wait:
     wait {value} seconds
     wait {value} second
 
+freeze:
+    means: From this line on, a name's value can't be changed: it isn't given a new value, and nothing is added to, taken from or changed inside its list, set, table or record. Write it at the left edge of the program (or of a taught sentence's steps), not inside an if or a loop. To change a frozen list, make a copy: "new_scores is scores".
+    example: freeze scores
+    freeze {name}
+
 remove:
     means: Takes a value out: an item of a list or set (the first one that matches), or a key (and its value) of a table. If it isn't there, nothing changes.
     example: remove "red" from colours

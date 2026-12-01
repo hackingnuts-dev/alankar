@@ -583,6 +583,14 @@ class SetEntry:
 
 
 @dataclass
+class Freeze:
+    """'freeze scores': from here on, scores can't be changed."""
+    line: SourceLine
+    name: str
+    name_span: tuple[int, int]
+
+
+@dataclass
 class Unpack:
     """'first and rest are the parts of numbers', 'x and y are the items of point'."""
     line: SourceLine
@@ -622,7 +630,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze)
 
 
 @dataclass

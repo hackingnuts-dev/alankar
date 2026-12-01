@@ -1,0 +1,1 @@
+Line 3: 'remove 70 from scores'. 'scores' can't be changed: line 2 ('freeze scores') froze it. A frozen name keeps its value, and everything in it, from that line on. To change a copy, give it a new name first ('new_scores is scores'), or move this step above line 2.

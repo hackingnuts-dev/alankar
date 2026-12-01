@@ -1,0 +1,1 @@
+Line 3: 'add 1 to student's age'. 'student' can't be changed: line 2 ('freeze student') froze it. A frozen name keeps its value, and everything in it, from that line on. To change a copy, give it a new name first ('new_student is student'), or move this step above line 2.

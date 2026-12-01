@@ -59,7 +59,7 @@
       }
     },
     "word-then-name": {
-      "match": "^\\s*(?i:(change|divide|let|multiply|set))\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+      "match": "^\\s*(?i:(change|divide|freeze|let|multiply|set))\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -70,7 +70,7 @@
       }
     },
     "sentence-word": {
-      "match": "^\\s*(?i:(add|ask|change|depending|display|divide|do|fail|for|give|if|let|make|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|test|to|try|wait|when|while|write))\\b",
+      "match": "^\\s*(?i:(add|ask|change|depending|display|divide|do|fail|for|freeze|give|if|let|make|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|test|to|try|wait|when|while|write))\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"

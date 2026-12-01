@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -58,6 +58,8 @@ class Checker:
         self._asked: set[str] = set()         # names whose value (so far) came from 'ask'
         self.given: set[str] = set()          # names certain to have a value at this point
         self.loops = 0                        # how many loops the current step is inside
+        self.depth = 0                        # how many ifs, loops, cases and tries the current step is inside
+        self.frozen: dict[tuple, tuple[int, str]] = {}  # (sentence or "", name) -> where 'freeze' is
         self.maybe: set[str] = set()          # names that may hold nothing (learned)
         self.nothing_kinds: dict[str, Kind] = {}  # the kind of a name first given nothing (learned)
         self.something: set[str] = set()      # names in `maybe` known to hold a value at this point
@@ -80,7 +82,7 @@ class Checker:
     def check_program(self, program: Program, problems: list[AlankarError] | None = None) -> None:
         """Without `problems`, stop at the first mistake; with it, collect them all."""
         while True:
-            self.names, self._asked, self.given, self.loops = {}, set(), set(), 0
+            self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             self.record_types = {}
@@ -131,7 +133,8 @@ class Checker:
         """Start checking a taught sentence's steps: it has its own names, and its own learned facts."""
         saved = (self.names, self._asked, self.given, self.loops, self.something, self._guessed, self._current,
                  self._outer, self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
-                 self._nothing_lines)
+                 self._nothing_lines, self.depth)
+        self.depth = 0
         self._outer = set(self.names) | self._outer
         facts = self._facts.setdefault(scope, (set(), set(), set(), {}, {}))
         self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds, self._nothing_lines = facts
@@ -146,7 +149,7 @@ class Checker:
     def _leave(self, saved: tuple) -> None:
         (self.names, self._asked, self.given, self.loops, self.something, self._guessed, self._current,
          self._outer, self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
-         self._nothing_lines) = saved
+         self._nothing_lines, self.depth) = saved
 
     def _check_body(self, name: str) -> None:
         """Check a taught sentence's steps (once per read), then learn what it gives back."""
@@ -213,7 +216,29 @@ class Checker:
                 self._found.append(mistake)  # a later line may still teach us something
 
     def check_sentence(self, sentence: Sentence) -> None:
+        changed = _changed_names(sentence)
+        fixed = next(((n, s) for n, s in changed if self._is_fixed(n)), None)
+        if fixed is not None:
+            raise self._fixed(fixed[0], sentence.line, fixed[1])
+        if isinstance(sentence, (If, Repeat, While, ForEach, ForRange, Depending, Try)):
+            self.depth += 1
+            try:
+                self._check_sentence(sentence)
+            finally:
+                self.depth -= 1
+            return
+        self._check_sentence(sentence)
+
+    def _check_sentence(self, sentence: Sentence) -> None:
         match sentence:
+            case Freeze(name=name, name_span=span, line=line):
+                if self.depth:
+                    raise AlankarError(
+                        "'freeze' is used at the left edge of the steps, not inside an if, a loop or a case.",
+                        at=line, why="Then it is certain that everything after it sees the name frozen.",
+                        fix="Move it out of the steps it is inside.")
+                self.kind_of(NameRef(line, name, span=span), may_be_nothing=True)
+                self.frozen[(self._current or "", name)] = (line.number, line.text)
             case Show(value=value):
                 self.kind_of(value, may_be_nothing=True)
             case Set(name=name, value=NothingLiteral() as value, line=line):
@@ -812,7 +837,7 @@ class Checker:
                     raise AlankarError(f"'take' takes an item out of a list a name holds, so the list must have a name.",
                                        at=expr.line, why="The list is changed: it has one item fewer afterwards.",
                                        fix="Give the list a name first, then take from it.", span=items.span)
-                if root.name in self.constants:
+                if self._is_fixed(root.name):
                     raise self._fixed(root.name, expr.line, root.span)
                 kind = self.kind_of(items)
                 if not isinstance(kind, ListKind):
@@ -1266,7 +1291,17 @@ class Checker:
             fix=fix, span=expr.span, fixes=fixes,
         )
 
+    def _is_fixed(self, name: str) -> bool:
+        return name in self.constants or (self._current or "", name) in self.frozen
+
     def _fixed(self, name: str, line, span) -> AlankarError:
+        if (self._current or "", name) in self.frozen:
+            number, text = self.frozen[(self._current or "", name)]
+            return AlankarError(
+                f"'{name}' can't be changed: line {number} ('{text}') froze it.", at=line,
+                why="A frozen name keeps its value, and everything in it, from that line on.",
+                fix=f"To change a copy, give it a new name first ('new_{name} is {name}'), or move this step above "
+                    f"line {number}.", span=span)
         number, text = self.constants[name]
         return AlankarError(
             f"'{name}' can't be changed: line {number} ('{text}') fixes its value.", at=line,
@@ -1315,6 +1350,18 @@ class Checker:
             fixes = [quote_fix]
         return AlankarError(f"I don't know the name '{ref.name}'.", at=ref.line, fix=fix,
                             span=ref.span, fixes=fixes)
+
+
+def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
+    """The names a sentence gives a new value or changes inside (with where each is written)."""
+    match sentence:
+        case Set(constant=True):
+            return []  # 'is always' says itself if the name already has a value
+        case Set() | SetEntry() | Remove() | AddToEnd() | ForEach() | ForRange() | ReadFile():
+            return [(sentence.name, sentence.name_span)]
+        case Ask(names=names) | Unpack(names=names):
+            return list(names)
+    return []
 
 
 def _written_out(value: Expr) -> bool:

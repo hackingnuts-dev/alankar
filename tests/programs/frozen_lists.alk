@@ -1,0 +1,15 @@
+scores is a list of 70, 85
+add 90 to the end of scores
+freeze scores
+show "Frozen: " joined with scores
+more is scores
+add 100 to the end of more
+show "A copy can change: " joined with more
+to total a list:
+    sum is 0
+    for each number in list:
+        add number to sum
+    freeze sum
+    give back sum
+
+show "Total: " joined with total scores

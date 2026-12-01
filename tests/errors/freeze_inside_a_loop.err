@@ -1,0 +1,1 @@
+Line 3: 'freeze scores'. 'freeze' is used at the left edge of the steps, not inside an if, a loop or a case. Then it is certain that everything after it sees the name frozen. Move it out of the steps it is inside.
