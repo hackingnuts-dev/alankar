@@ -190,3 +190,17 @@ def test_the_ai_is_taught_this_batchs_sentences():
                   "items 2 to 3 of scores", "the whole part of"):
         assert value in prompt
     assert "add a 'test that ...' line" in prompt
+
+
+def test_the_ai_is_taught_concurrency_the_ai_mocking_and_debugging():
+    prompt = system_prompt()
+    for sentence in ("give each {value}", "do these at the same time:", "start {sentence}, and meanwhile:",
+                     "send {value} to {target}", "ask the ai {value} and call it {name}",
+                     "while testing, pretend the file {file} says {value}", "pause here",
+                     "show me the value of {value}", "for each {name} in {value}, at the same time:"):
+        assert sentence in prompt
+    for value in ("a channel", "the next message from", "the average of scores",
+                  "apply sentence to each x in items at the same time", "'give each n' instead of 'give back'",
+                  "Never mix the two", "OPENROUTER_API_KEY", "only work in 'alankar test'",
+                  "Don't add these unless asked to"):
+        assert value in prompt

@@ -131,6 +131,25 @@ Choosing sentences:
   expression "[0-9]+" in text' finds them all.
 - Other numbers: 'hexadecimal ff', 'x in binary', '12 bitwise and 10', '3 plus 4i' (complex),
   'a matrix of (1, 2), (3, 4)' with 'a times b', 'the bytes of "hi"'.
+- Producing values one at a time (a sequence that may be long or never end): a taught sentence that uses
+  'give each n' instead of 'give back', used with 'for each n in count up to 10:'. Never mix the two.
+- Doing several slow things at once: 'do these at the same time:' with one step per line below it (each step
+  may give its own name a value; read those names after the group). Waiting for one slow thing while doing
+  others: 'start getting the page at address, and meanwhile:' (also 'start waiting 2 seconds',
+  'start asking the AI ...'). Steps that run at the same time must not change a name another one uses.
+- Passing values between steps that run at the same time: 'results is a channel', 'send total to results',
+  'the next message from results', 'for each message in results:'.
+- The same work for every item of a big list, using every core: 'for each photo in photos, at the same time:'
+  (send answers to a channel; the steps can't change names from outside the loop) or
+  'apply resize to each photo in photos at the same time' (a new list, in order). The average of a list of
+  numbers: 'the average of scores'; all of them added up: 'the sum of scores'.
+- Asking an AI from inside the program: 'ask the AI question and call it reply' (inside 'try to ...; if that
+  fails:', since there may be no key or no internet). It needs the OPENROUTER_API_KEY setting.
+- Tests that must not depend on real files, web pages or the AI: 'while testing, pretend the file notes.txt
+  says "hi"', 'while testing, pretend the page at "https://..." says "..."', 'while testing, pretend the AI
+  answers "Paris"'. They only work in 'alankar test'.
+- Looking inside a program: 'show me the value of total' shows "total is 5"; 'pause here' pauses it in the
+  debugger ('alankar debug') and does nothing otherwise. Don't add these unless asked to.
 
 The sentences:
 
