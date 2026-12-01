@@ -1,0 +1,1 @@
+Line 2: 'show "a" matches the pattern pattern'. The pattern must be written out in quotes. It is checked and turned into a fast table when the program is built. For example: matches the pattern "*@*.*".

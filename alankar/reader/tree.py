@@ -191,6 +191,18 @@ class Take(Expr):
 
 
 @dataclass
+class Matches(Expr):
+    """'email matches the pattern "*@*.*"', 'x matches the regular expression "[0-9]+"' (negated: 'does not
+    match'); find_all: 'the matches of the regular expression "[0-9]+" in text', a list of text."""
+    text: Expr
+    pattern: Expr
+    regular: bool
+    negated: bool = False
+    find_all: bool = False
+    dfa: object = field(default=None, kw_only=True)  # the pattern as a table, from the Checker
+
+
+@dataclass
 class FolderFiles(Expr):
     """'this folder', 'the folder "data"': the names of the files in a folder, as a list of text."""
     path: Expr

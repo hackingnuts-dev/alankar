@@ -21,9 +21,10 @@ import difflib
 from dataclasses import dataclass, field
 
 from ..errors import AlankarError, Fix
+from .patterns import PatternError, compile_pattern
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -1298,6 +1299,25 @@ class Checker:
                 expr.kind = item
             case Setting():
                 expr.kind = MaybeKind(Kind.TEXT)
+            case Matches(text=text, pattern=pattern, regular=regular, find_all=find_all):
+                self._text(text, "matches")
+                written = pattern
+                if isinstance(pattern, NameRef) and pattern.name in self.constant_values:
+                    written = self.constant_values[pattern.name]
+                if not isinstance(written, TextLiteral):
+                    self.kind_of(pattern)
+                    raise AlankarError("The pattern must be written out in quotes.", at=expr.line,
+                                       why="It is checked and turned into a fast table when the program is built.",
+                                       fix='For example: matches the pattern "*@*.*".', span=pattern.span)
+                pattern.kind = Kind.TEXT
+                try:
+                    expr.dfa = compile_pattern(written.value, regular)
+                except PatternError as mistake:
+                    raise AlankarError(str(mistake), at=expr.line,
+                                       why=None if regular else "In a pattern, * is any text, ? any one letter and # "
+                                                                "any one digit.",
+                                       fix="Change the pattern.", span=pattern.span) from None
+                expr.kind = ListKind(Kind.TEXT) if find_all else Kind.YES_NO
             case FolderFiles(path=path):
                 self._text(path, "the folder")
                 expr.kind = ListKind(Kind.TEXT)

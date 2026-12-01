@@ -1,0 +1,1 @@
+show "a" matches the regular expression "[a-z"

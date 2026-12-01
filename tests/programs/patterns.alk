@@ -1,0 +1,14 @@
+email is "a@b.com"
+if email matches the pattern "*@*.*":
+    show "looks like an email"
+show "123-45" matches the pattern "###-##"
+show "cat" matches the pattern "c?t"
+show "café" matches the pattern "caf?"
+show "x" does not match the pattern "y*"
+show "asha@example.com" matches the regular expression "[a-z]+@[a-z]+\.(com|org)"
+show "Asha@example.com" matches the regular expression "[a-z]+@[a-z]+\.(com|org)"
+show the matches of the regular expression "[0-9]+" in "rooms 12, 7 and 305"
+words is split "apple banana cherry avocado" by spaces
+show every word in words that matches the pattern "a*"
+postcode is always "[A-Z]{2}[0-9] [0-9][A-Z]{2}"
+show "SW1 2AB" matches the regular expression postcode

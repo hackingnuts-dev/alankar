@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -160,6 +160,11 @@ OPERATORS = (
                  "'the folder \"data\"' lists another folder (it fails if there is none). 'the file notes.txt exists' "
                  "and 'the folder \"data\" exists' are yes or no.",
                  'show every file in this folder that ends with ".txt"'),
+    OperatorHelp("x matches the pattern \"*@*.*\"", "Yes if the whole text fits the pattern: * is any text, ? any "
+                 "one letter, # any one digit. 'matches the regular expression \"[a-z]+[0-9]*\"' uses a regular "
+                 "expression instead; 'does not match' is the opposite. 'the matches of the regular expression "
+                 "\"[0-9]+\" in text' is a list of every part of the text that fits. The pattern is written out, and "
+                 "checked when the program is built.", 'if email matches the pattern "*@*.*":'),
     OperatorHelp("x ends with \"y\"", "Yes if the text x ends with y. Also 'x starts with y'.",
                  'if name ends with ".txt":'),
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
@@ -179,7 +184,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
-                  "environment", "typed", "bytes", "folder", "exists", "ends", "starts"}
+                  "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
+                  "match", "pattern", "regular", "expression"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -361,13 +367,19 @@ class _Parser:
 
     def comparison(self) -> Expr:
         start, left = self.i, self.join()
-        if not (self.at("is") or self.at("ends", "with") or self.at("starts", "with")):
+        if not (self.at("is") or self.at("ends", "with") or self.at("starts", "with") or self.at("matches")
+                or self.at("does", "not", "match")):
             return left
         return self.comparison_rest(start, left)
 
     def comparison_rest(self, start: int, left: Expr) -> Expr:
         """'is more than 5' after a value (also 'are', as in 'whose marks are more than 80'), or 'ends with "x"',
         'starts with "x"'."""
+        if self.at("matches") or self.at("does", "not", "match"):
+            negated = self.at("does")  # email matches the pattern "*@*.*"
+            self.i += 3 if negated else 1
+            regular = self.pattern_kind()
+            return Matches(self.line, left, self.join(), regular, negated, span=self.span(start))
         if self.at("ends", "with") or self.at("starts", "with"):
             word = f"{self.word()} with"
             self.i += 2
@@ -575,6 +587,16 @@ class _Parser:
                                fix="Check the digits.", span=(self.tokens[first].span[0], self.tokens[self.i - 1].span[1]))
         return NumberLiteral(self.line, value, span=self.span(start))
 
+    def pattern_kind(self) -> bool:
+        """'the pattern' (wildcards) or 'the regular expression': True for a regular expression."""
+        if self.at("the", "pattern"):
+            self.i += 2
+            return False
+        if self.at("the", "regular", "expression"):
+            self.i += 3
+            return True
+        raise _Stuck(self.i, "the pattern")
+
     def file_name(self) -> Expr:
         """notes.txt or lib/data (one word with a dot or slash, kept exactly as written), or a value: "my notes.txt",
         a name holding one."""
@@ -683,6 +705,12 @@ class _Parser:
                     return Item(self.line, NumberLiteral(self.line, 1, span=self.tokens[start + 1].span), items,
                                 span=self.span(start))
                 return Item(self.line, Length(self.line, items, span=items.span), items, span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("matches", "of"):
+                self.i += 2  # the matches of the regular expression "[0-9]+" in text
+                regular = self.pattern_kind()
+                pattern = self.unary()
+                self.expect("in")
+                return Matches(self.line, self.unary(), pattern, regular, find_all=True, span=self.span(start))
             case TokenKind.WORD if token.value == "this" and self.at("folder"):
                 self.i += 1  # this folder: the files where the program runs
                 return FolderFiles(self.line, TextLiteral(self.line, ".", span=self.span(start)), span=self.span(start))

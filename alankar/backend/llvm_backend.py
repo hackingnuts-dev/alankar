@@ -321,6 +321,10 @@ class _FunctionBuilder:
                 self.b.position_at_end(carry_on)
             case ins.TextTool(target=target, tool=tool, operands=operands):
                 self.temporaries[target.number] = self.call(f"alk_{tool}", *(self.value(o) for o in operands))
+            case ins.PatternMatch(target=target, text=text, dfa=dfa, find_all=find_all):
+                table, accepting = _pattern_tables(self.rt, dfa)
+                helper = "alk_pattern_find_all" if find_all else "alk_pattern_matches"
+                self.temporaries[target.number] = self.call(helper, self.value(text), table, accepting)
             case ins.ExitProgram(code=code):
                 self.b.call(self.rt.outside_function("fflush", I32, [PTR]), [ir.Constant(PTR, None)])
                 self.b.call(self.rt.outside_function("exit", VOID, [I32]), [self.b.trunc(self.value(code), I32)])
@@ -446,6 +450,23 @@ class _FunctionBuilder:
 # --- Code made for each kind of container ------------------------------------------
 # Writing a value as text, and copying it, depend on its whole kind (a list of records holding
 # lists, ...), so a small function is made for each kind a program uses, once.
+
+def _pattern_tables(rt: Runtime, dfa) -> tuple[ir.Value, ir.Value]:
+    """The pattern's table of states, kept once in the program however often it is used."""
+    cache = rt.__dict__.setdefault("pattern_tables", {})
+    if dfa not in cache:
+        made = []
+        for values, kind in ((dfa.next, I32), (tuple(int(a) for a in dfa.accepting), ir.IntType(8))):
+            array = ir.ArrayType(kind, len(values))
+            gv = ir.GlobalVariable(rt.module, array, name=rt.module.get_unique_name("pattern"))
+            gv.global_constant = True
+            gv.linkage = "private"
+            gv.initializer = ir.Constant(array, list(values))
+            gv.type = PTR
+            made.append(gv)
+        cache[dfa] = tuple(made)
+    return cache[dfa]
+
 
 def _is_container(kind) -> bool:
     return isinstance(kind, (ListKind, RecordKind, TableKind, VariantKind, MaybeKind))

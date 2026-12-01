@@ -316,6 +316,15 @@ class SetField:
 
 
 @dataclass(frozen=True)
+class PatternMatch:
+    """target = does the whole text fit the pattern's table (yes or no), or (find_all) every part that does."""
+    target: Temporary
+    text: Operand
+    dfa: object
+    find_all: bool
+
+
+@dataclass(frozen=True)
 class ExitProgram:
     """End the program now, handing back this whole number."""
     code: Operand

@@ -333,3 +333,57 @@ def _get_page(rt: Runtime, fn: ir.Function) -> None:
     e.outside("InternetCloseHandle", I32, [PTR], session)
     e.store(e.c(0, I8), e.get(text), e.get(used), I8)
     e.ret(e.get(text))
+
+
+def _walk(e: Emit, table, text, start, stop_at_end: bool):
+    """Walk the pattern's table over text[start:], one byte at a time. Gives back (the state, where it stopped,
+    the end of the longest part that fits: -1 if none)."""
+    state, at, longest = e.var(I32, 0), e.var(I64, start), e.var(I64, -1)
+    accepting = table[1]
+    with e.when(e.b.icmp_unsigned("!=", e.load(accepting, 0, I8), e.c(0, I8))):
+        e.set(longest, start)
+    def step():
+        byte = e.b.zext(e.load(text, e.get(at), I8), I64)
+        following = e.load(table[0], e.b.add(e.b.mul(e.b.sext(e.get(state), I64), e.c(256)), byte), I32)
+        e.set(state, following)
+        e.add_to(at)
+        with e.when(e.b.icmp_signed(">=", following, e.c(0, I32))):
+            with e.when(e.b.icmp_unsigned("!=", e.load(accepting, e.b.sext(following, I64), I8), e.c(0, I8))):
+                e.set(longest, e.get(at))
+    e.loop(lambda: e.b.and_(e.b.icmp_signed(">=", e.get(state), e.c(0, I32)),
+                            e.b.icmp_unsigned("!=", e.load(text, e.get(at), I8), e.c(0, I8))), step)
+    return state, at, longest
+
+
+@_helper("alk_pattern_matches", BOOL, PTR, PTR, PTR)
+def _pattern_matches(rt: Runtime, fn: ir.Function) -> None:
+    """Does the whole text fit the pattern?"""
+    e = Emit(rt, fn)
+    text, table, accepting = fn.args
+    state, at, longest = _walk(e, (table, accepting), text, e.c(0), True)
+    whole = e.outside("strlen", I64, [PTR], text)
+    e.ret(e.b.icmp_signed("==", e.get(longest), whole))
+
+
+@_helper("alk_pattern_find_all", PTR, PTR, PTR, PTR)
+def _pattern_find_all(rt: Runtime, fn: ir.Function) -> None:
+    """Every part of the text that fits the pattern, longest first from the left, not overlapping (empty parts
+    are left out)."""
+    e = Emit(rt, fn)
+    text, table, accepting = fn.args
+    found = e.helper("alk_list_new", e.c(4))
+    length = e.outside("strlen", I64, [PTR], text)
+    start = e.var(I64, 0)
+    def each():
+        _, _, longest = _walk(e, (table, accepting), text, e.get(start), False)
+        end = e.get(longest)
+        def take():
+            size = e.b.sub(end, e.get(start))
+            part = e.malloc(e.b.add(size, e.c(1)))
+            e.outside("memcpy", PTR, [PTR, PTR, I64], part, e.at(text, e.get(start), I8), size)
+            e.store(e.c(0, I8), part, size, I8)
+            e.helper("alk_list_push", found, e.b.ptrtoint(part, I64))
+            e.set(start, end)
+        e.choose(e.b.icmp_signed(">", end, e.get(start)), take, lambda: e.add_to(start))
+    e.loop(lambda: e.b.icmp_signed("<", e.get(start), length), each)
+    e.ret(found)

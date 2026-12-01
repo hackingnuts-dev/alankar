@@ -402,3 +402,24 @@ def test_getting_a_page(tmp_path):
 def test_no_answer_is_a_failure(tmp_path):
     result = run('try to get the page at "http://127.0.0.1:1/"; if that fails:\n    show "no answer"\n', tmp_path)
     assert result.stdout.decode().strip() == "no answer"
+
+
+def test_patterns_match_like_pythons_regular_expressions():
+    import re
+    from alankar.checker.patterns import compile_pattern
+
+    def fits(dfa, text):
+        state = 0
+        for byte in text.encode():
+            state = dfa.next[state * 256 + byte]
+            if state < 0:
+                return False
+        return dfa.accepting[state]
+
+    cases = {r"[a-z]+@[a-z]+\.com": ["a@b.com", "A@b.com", "a@b.co"], r"(ab|cd)*e?": ["", "abcde", "abc"],
+             r"\d{2,4}": ["1", "12", "12345"], r"[^a-c]x": ["dx", "ax", "éx"], r"colou?r": ["color", "colouur"],
+             r"^\w+\s\w+$": ["hello world", "hello  world"], "[α-ω]+": ["αβ", "ab"]}
+    for pattern, texts in cases.items():
+        dfa = compile_pattern(pattern, True)
+        for text in texts:
+            assert fits(dfa, text) == (re.fullmatch(pattern, text, re.ASCII) is not None), (pattern, text)
