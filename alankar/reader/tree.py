@@ -644,6 +644,13 @@ class SetEntry:
 
 
 @dataclass
+class UseMode:
+    """'use strict mode', 'use exact decimals': how the whole program works."""
+    line: SourceLine
+    mode: str
+
+
+@dataclass
 class StopProgram:
     """'stop the program with code 3'."""
     line: SourceLine
@@ -713,7 +720,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode)
 
 
 @dataclass
@@ -724,3 +731,4 @@ class Program:
     remembered: dict = field(default_factory=dict)  # 'remember ...': hidden list name -> its kind
     instances: list = field(default_factory=list)  # each taught sentence, once for each set of input kinds
     private: dict = field(default_factory=dict)  # names kept private by files it uses -> that file
+    modes: set = field(default_factory=set)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact"

@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -156,6 +156,7 @@ class Checker:
                     instance.teach.param_kind = instance.kinds[0] if instance.teach.param and instance.kinds else None
                     instance.teach.result_kind = self.result_kinds.get(instance.id)
             program.instances = list(self.instances.values())
+            program.modes = {s.mode for s in program.sentences if isinstance(s, UseMode) and not s.line.file}
             program.maybe_nothing = set(self.maybe)
             program.constants = dict(self.constant_values)
             program.remembered = dict(self.remembered)
@@ -695,6 +696,13 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case UseMode(line=line):
+                if self.depth or self._current is not None or line.file:
+                    raise AlankarError(
+                        f"'{line.text}' is written at the left edge of the program itself.", at=line,
+                        why="It changes how the whole program works, so it can't be inside other steps, a taught "
+                            "sentence or a file the program uses.",
+                        fix="Move it to the top of the program, at the left edge.")
             case StopProgram(code=code, line=line):
                 if code is not None and self._number(code, "with code") is not Kind.WHOLE:
                     raise AlankarError("The code a program stops with is a whole number.", at=line,

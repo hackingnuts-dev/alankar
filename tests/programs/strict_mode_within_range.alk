@@ -1,0 +1,5 @@
+use strict mode
+big is 9223372036854775806
+add 1 to big
+show big
+show minus 4611686018427387904 times 2

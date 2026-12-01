@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -18,6 +18,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
     """testing: for 'alankar test', where 'test that' sentences run (otherwise they are left out)."""
     taught = {instance.id: instance for instance in program.instances}
     t = _Translator(program.maybe_nothing, taught)
+    t.strict = "strict" in program.modes
     t.constants = program.constants
     t.testing = testing
     for hidden, kind in program.remembered.items():  # 'remember' adds to these: they start empty
@@ -32,6 +33,7 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
         teach = instance.teach
         result_kind = _result_kind(instance)
         inside = _Translator(instance.maybe_nothing, taught, result_kind, in_sentence=True)
+        inside.strict = t.strict
         inside.constants = program.constants
         inside.testing = testing
         inside.steps(teach.body)
@@ -68,6 +70,7 @@ class _Translator:
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
         self.constants: dict = {}       # fixed values written out ('days is always 7')
+        self.strict = False             # 'use strict mode': whole-number maths that overflows stops
         self.testing = False            # 'alankar test': run the 'test that' sentences
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
@@ -288,7 +291,7 @@ class _Translator:
             case FailWith(message=message):
                 self.out.append(ins.Fail(self.as_text(self.text_or_value(message))))
                 self.after_risky()
-            case Teach() | Choices() | Freeze() | Variant() | Use() | KeepPrivate():
+            case Teach() | Choices() | Freeze() | Variant() | Use() | KeepPrivate() | UseMode():
                 pass  # a taught sentence becomes a function of its own (see translate); choices need no code
             case Depending(subject=subject, body=cases):
                 looked_at = self.hidden_name("subject")
@@ -866,6 +869,12 @@ class _Translator:
                     too_big = (f"{line_of(expr).where}: '{line_of(expr).text}'. The answer is too big for a "
                                f"whole number, which can go up to 9223372036854775807. Write the first number as a "
                                f"decimal, for example 2.0, for an approximate answer.")
+                if self.strict and op in ("plus", "minus", "times") and kind is Kind.WHOLE:
+                    line = expr.line  # strict mode: past the largest (or smallest) whole number, stop
+                    stop = (f"{line.where}: '{line.text}'. The answer is too small for a whole number. Whole numbers "
+                            f"can go down to -9223372036854775808.")
+                    too_big = (f"{line.where}: '{line.text}'. The answer is too big for a whole number. Whole numbers "
+                               f"can go up to 9223372036854775807.")
                 if op.startswith("shift_"):
                     stop = (f"{expr.line.where}: '{expr.line.text}'. Bits can only be shifted by 0 to 63 places, not "
                             f"%g.")

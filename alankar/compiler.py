@@ -21,7 +21,12 @@ def read_source(path: Path) -> str:
 
 def check_source(source: str, path: Path | None = None) -> Program:
     """Reader + Checker. Stops at the first mistake. path: where the program is (for the files it uses)."""
-    return check(read_program(source, path=path))
+    program = check(read_program(source, path=path))
+    if "strict" in program.modes:  # strict mode: warnings are mistakes
+        for warning in unreachable_steps(program.sentences):
+            warning.warning = False
+            raise warning
+    return program
 
 
 @dataclass
@@ -44,8 +49,13 @@ def analyse(source: str, path: Path | None = None) -> Analysis:
     program = read_program(source, problems=problems, path=path)
     checker = Checker()
     checker.check_program(program, problems=problems)
+    warnings = unreachable_steps(program.sentences)
+    if "strict" in program.modes:  # strict mode: warnings are mistakes
+        for warning in warnings:
+            warning.warning = False
+        problems, warnings = problems + warnings, []
     problems.sort(key=lambda p: (bool(p.file), p.line or 0, (p.span or (0, 0))[0]))
-    return Analysis(program, problems, checker.names, unreachable_steps(program.sentences))
+    return Analysis(program, problems, checker.names, warnings)
 
 
 def to_instructions(source: str, testing: bool = False, path: Path | None = None) -> InstructionList:

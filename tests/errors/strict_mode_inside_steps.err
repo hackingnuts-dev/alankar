@@ -1,0 +1,1 @@
+Line 2: 'use strict mode'. 'use strict mode' is written at the left edge of the program itself. It changes how the whole program works, so it can't be inside other steps, a taught sentence or a file the program uses. Move it to the top of the program, at the left edge.

@@ -90,6 +90,19 @@ class _FunctionBuilder:
             if not (isinstance(step.right, Constant) and step.right.value >= 0):
                 self.stop_unless(self.b.icmp_signed(">=", right, ir.Constant(I64, 0)), step.stop_message)
             return self.call("alk_power_whole", left, right, self.rt.text(step.too_big_message))
+        if step.too_big_message and step.op in ("plus", "minus", "times"):  # strict mode
+            checked = {"plus": self.b.sadd_with_overflow, "minus": self.b.ssub_with_overflow,
+                       "times": self.b.smul_with_overflow}[step.op](left, right)
+            answer, overflowed = self.b.extract_value(checked, 0), self.b.extract_value(checked, 1)
+            zero = ir.Constant(I64, 0)
+            if step.op == "times":  # signs differ: the true answer is below the smallest whole number
+                too_small = self.b.xor(self.b.icmp_signed("<", left, zero), self.b.icmp_signed("<", right, zero))
+            else:
+                too_small = self.b.icmp_signed("<", left, zero)
+            with self.b.if_then(overflowed, likely=False):
+                self.b.call(self.rt.helper("alk_stop"), [self.b.select(
+                    too_small, self.rt.text(step.stop_message), self.rt.text(step.too_big_message))])
+            return answer
         if step.op.startswith("shift_"):  # more than 63 places would leave LLVM's answer undefined
             if not (isinstance(step.right, Constant) and 0 <= step.right.value <= 63):
                 fits = self.b.icmp_unsigned("<=", right, ir.Constant(I64, 63))

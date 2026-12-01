@@ -304,3 +304,19 @@ def test_a_byte_must_be_from_0_to_255(tmp_path):
     assert result.returncode == 1
     assert result.stderr.decode().strip() == ("Line 2: 'show the text from the bytes data'. A byte is a whole number "
                                               "from 0 to 255, not 300.")
+
+
+def test_strict_mode_stops_on_overflow_both_ways(tmp_path):
+    result = run("use strict mode\nask for n\nbig is the whole part of n\nshow big times 4611686018427387904\n",
+                 tmp_path, "-3\n")
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == (
+        "Line 4: 'show big times 4611686018427387904'. The answer is too small for a whole number. Whole numbers "
+        "can go down to -9223372036854775808.")
+    result = run("ask for n\nbig is the whole part of n\nshow big times 4611686018427387904\n", tmp_path, "3\n")
+    assert result.returncode == 0  # without strict mode the answer wraps round, as in C, Java and Rust's release builds
+
+
+def test_without_strict_mode_warnings_dont_stop_the_build():
+    analysis = analyse("do this 2 times:\n    stop\n    show 1\n")
+    assert not analysis.problems and len(analysis.warnings) == 1

@@ -29,6 +29,11 @@
 #
 # Lines starting with # are notes for people and are ignored.
 
+mode:
+    means: Changes how the whole program works; written at the left edge, usually at the top. "use strict mode": whole-number maths that goes past the largest (or smallest) whole number stops the program with a message instead of quietly giving a wrong answer, and warnings (such as steps that can never run) are mistakes.
+    example: use strict mode
+    use strict mode
+
 use:
     means: Uses the sentences taught in another Alankar file, with its fixed values ('is always'), choices and variants, as if they were taught here. The file is found next to this one. A file used this way only teaches sentences and fixes values. Anything it keeps private ('keep ... private to this file') can't be used here.
     example: use the sentences from shapes.alk
