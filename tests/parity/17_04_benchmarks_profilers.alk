@@ -5,5 +5,7 @@ note: alankar: measure how long this takes:
 note: wording: proposed
 note: source: [Checklist part 1: 17. Testing and tools](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 
-measure how long this takes:
+measure how long this takes and call it seconds:
     show "work"
+if seconds is at least 0:
+    show "measured"

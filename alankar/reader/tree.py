@@ -644,6 +644,15 @@ class SetEntry:
 
 
 @dataclass
+class Measure:
+    """'measure how long this takes:' (and call it seconds), with the steps to time as its body."""
+    line: SourceLine
+    name: str | None
+    name_span: tuple[int, int] | None
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class UseMode:
     """'use strict mode', 'use exact decimals': how the whole program works."""
     line: SourceLine
@@ -720,7 +729,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure)
 
 
 @dataclass

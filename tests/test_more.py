@@ -164,14 +164,14 @@ SHAPES = (
     "to square a number:\n"
     "    give back number times number\n"
     "\n"
-    "to measure the area of a shape:\n"
+    "to work out the area of a shape:\n"
     "    depending on shape:\n"
     "        when it is a circle:\n"
     "            give back pi times square shape's radius\n"
     "        when it is a square:\n"
     "            give back square shape's side\n"
     "\n"
-    "to measure the outline of a plot:\n"
+    "to work out the outline of a plot:\n"
     "    give back count sides times plot's side\n"
     "\n"
     "to count sides:\n"
@@ -193,11 +193,11 @@ def test_a_program_uses_the_sentences_of_another_file(tmp_path):
     program.write_text(
         "use the sentences from lib/shapes.alk\n"
         "bed is a circle with radius 2\n"
-        "show measure the area of bed\n"
+        "show work out the area of bed\n"
         "show square 5\n"
         "show pi\n"
         "plot is a square with side 3\n"
-        "show measure the outline of plot\n", encoding="utf-8")
+        "show work out the outline of plot\n", encoding="utf-8")
     exe = build(program.read_text(encoding="utf-8"), tmp_path / "garden.exe", path=program).exe
     result = subprocess.run([str(exe)], capture_output=True, timeout=30)
     assert result.stdout.decode().replace("\r\n", "\n") == "12.56\n25\n3.14\n12\n"
@@ -320,3 +320,11 @@ def test_strict_mode_stops_on_overflow_both_ways(tmp_path):
 def test_without_strict_mode_warnings_dont_stop_the_build():
     analysis = analyse("do this 2 times:\n    stop\n    show 1\n")
     assert not analysis.problems and len(analysis.warnings) == 1
+
+
+def test_measuring_without_a_name_shows_the_time(tmp_path):
+    import re
+    result = run('measure how long this takes:\n    show "work"\n', tmp_path)
+    lines = result.stdout.decode().splitlines()
+    assert lines[0] == "work"
+    assert re.fullmatch(r"That took \d+\.\d{3} seconds\.", lines[1])

@@ -1,5 +1,5 @@
 a shape is a circle with radius, or a square with side, or a dot
-to measure the area of a shape:
+to work out the area of a shape:
     depending on shape:
         when it is a circle:
             give back 3.14 times shape's radius squared
@@ -10,15 +10,15 @@ to measure the area of a shape:
 
 thing is a circle with radius 2
 show "Radius: " joined with thing's radius
-show "Area: " joined with measure the area of thing
+show "Area: " joined with work out the area of thing
 thing is a square with side 3
 show "Now: " joined with thing
-show "Area: " joined with measure the area of thing
+show "Area: " joined with work out the area of thing
 if thing is a square:
     show "Side: " joined with thing's side
 shapes is a list of a circle with radius 1.5, a dot
 add a square with side 2 to the end of shapes
 for each shape in shapes:
-    show the kind of shape joined with ": " joined with measure the area of shape
+    show the kind of shape joined with ": " joined with work out the area of shape
 show shapes
 show shapes as JSON

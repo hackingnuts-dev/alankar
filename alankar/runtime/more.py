@@ -107,3 +107,13 @@ def _text_from_bytes(rt: Runtime, fn: ir.Function) -> None:
         e.store(e.b.trunc(byte, I8), made, at, I8)
     e.store(e.c(0, I8), made, length, I8)
     e.ret(made)
+
+
+@_helper("alk_clock", F64)
+def _clock(rt: Runtime, fn: ir.Function) -> None:
+    """Seconds since some moment, to the nearest microsecond or better (for measuring how long things take)."""
+    e = Emit(rt, fn)
+    ticks, per_second = e.var(I64, 0), e.var(I64, 1)
+    e.outside("QueryPerformanceCounter", I32, [PTR], ticks)
+    e.outside("QueryPerformanceFrequency", I32, [PTR], per_second)
+    e.ret(e.b.fdiv(e.b.sitofp(e.get(ticks), F64), e.b.sitofp(e.get(per_second), F64)))

@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -482,7 +482,7 @@ class Checker:
         fixed = next(((n, s) for n, s in changed if self._is_fixed(n)), None)
         if fixed is not None:
             raise self._fixed(fixed[0], sentence.line, fixed[1])
-        if isinstance(sentence, (If, Repeat, While, ForEach, ForRange, Depending, Try)):
+        if isinstance(sentence, (If, Repeat, While, ForEach, ForRange, Depending, Try, Measure)):
             changed_inside = _changed_in([sentence])
             if isinstance(sentence, (Repeat, While, ForEach, ForRange)):
                 for name in changed_inside:  # a later time round may come after a change
@@ -696,6 +696,12 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case Measure(name=name, name_span=span, body=body, line=line):
+                self.check_steps(body)
+                if name is not None:
+                    self.give(name, Kind.DECIMAL, line, span)
+                    self.something.add(name)
+                    self._asked.discard(name)
             case UseMode(line=line):
                 if self.depth or self._current is not None or line.file:
                     raise AlankarError(
@@ -1906,6 +1912,8 @@ def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
             return [(sentence.name, sentence.name_span)]
         case Ask(names=names) | Unpack(names=names):
             return list(names)
+        case Measure(name=str() as name, name_span=span):
+            return [(name, span)]
     return []
 
 

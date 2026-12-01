@@ -1,0 +1,10 @@
+measure how long this takes and call it seconds:
+    total is 0
+    for each number from 1 to 100000:
+        add number to total
+    show total
+if seconds is at least 0 and seconds is less than 60:
+    show "Measured in seconds"
+measure how long this takes and call it pause:
+    wait 0.2 seconds
+show pause is at least 0.15

@@ -243,6 +243,13 @@ make:
     example: make sure total is more than 0
     make sure {value}
 
+measure:
+    means: Does the steps moved in below it and measures how long they take. On its own it then shows "That took 0.012 seconds."; with "and call it seconds" it gives that name the time instead (a decimal number of seconds), to show or compare.
+    example: measure how long this takes:
+    example: measure how long this takes and call it seconds:
+    measure how long this takes and call it {name}:
+    measure how long this takes:
+
 wait:
     means: Pauses the program for a while before the next step.
     example: wait 1 second

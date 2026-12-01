@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -323,6 +323,19 @@ class _Translator:
                 self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
             case CallSentence(call=call):
                 self.call(call)
+            case Measure(name=name, body=body):
+                started = self.hidden_name("started")
+                self.out.append(ins.StoreName(started, self.text_tool("clock", Kind.DECIMAL)))
+                self.steps(body)
+                took = self.calculate("minus", self.text_tool("clock", Kind.DECIMAL),
+                                      NamedValue(started, Kind.DECIMAL), Kind.DECIMAL)
+                if name is not None:
+                    self.store(name, took)
+                else:
+                    seconds = self.text_tool("decimal_places", Kind.TEXT, took, Constant(Kind.WHOLE, 3))
+                    said = self.calculate("join", Constant(Kind.TEXT, "That took "), seconds, Kind.TEXT)
+                    self.out.append(ins.ShowValue(self.calculate("join", said, Constant(Kind.TEXT, " seconds."),
+                                                                 Kind.TEXT)))
             case StopProgram(code=code):
                 self.out.append(ins.ExitProgram(self.value(code) if code is not None else Constant(Kind.WHOLE, 0)))
             case Stop():
