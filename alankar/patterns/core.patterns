@@ -273,6 +273,13 @@ record:
     keep a record of what happens
     record {value}
 
+get:
+    means: Gets the web page (or anything else) at a web address, and gives its text a name ("and call it ..."; without that, it is called page). If there is no answer, or the answer is an error such as 404 (not found), that is a failure (see "try to").
+    example: get the page at "https://example.com" and call it home
+    example: get the page at address
+    get the page at {value} and call it {name}
+    get the page at {value}
+
 wait:
     means: Pauses the program for a while before the next step.
     example: wait 1 second

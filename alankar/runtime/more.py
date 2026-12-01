@@ -285,3 +285,51 @@ def _log(rt: Runtime, fn: ir.Function) -> None:
               day, hour, minute, second, fn.args[0], var_arg=True)
     e.outside("fclose", I32, [PTR], handle)
     e.ret(e.c(1, BOOL))
+
+
+INTERNET_FLAGS = 0x80000000 | 0x04000000      # always ask the server (RELOAD), and keep no copy (NO_CACHE_WRITE)
+HTTP_STATUS_CODE = 19 | 0x20000000            # HTTP_QUERY_STATUS_CODE, as a number
+
+
+@_helper("alk_get_page", PTR, PTR)
+def _get_page(rt: Runtime, fn: ir.Function) -> None:
+    """The text at a web address (http or https), using Windows' WinINet. No answer, or an error answer: fail."""
+    e = Emit(rt, fn)
+    address = fn.args[0]
+    null = ir.Constant(PTR, None)
+    session = e.outside("InternetOpenA", PTR, [PTR, I32, PTR, PTR, I32], e.text("Alankar"), e.c(0, I32), null, null,
+                        e.c(0, I32))
+    with e.when(e.b.icmp_unsigned("==", session, null)):
+        e.fail(e.text("I couldn't connect to the internet."))
+        e.ret(e.text(""))
+    page = e.outside("InternetOpenUrlA", PTR, [PTR, PTR, PTR, I32, I32, I64], session, address, null, e.c(0, I32),
+                     e.c(INTERNET_FLAGS, I32), e.c(0))
+    with e.when(e.b.icmp_unsigned("==", page, null)):
+        e.outside("InternetCloseHandle", I32, [PTR], session)
+        e.fail(e.format("I couldn't get the page at '%s': there was no answer.", address, size=4200))
+        e.ret(e.text(""))
+    status, size = e.var(I32, 0), e.var(I32, 4)
+    asked = e.outside("HttpQueryInfoA", I32, [PTR, I32, PTR, PTR, PTR], page, e.c(HTTP_STATUS_CODE, I32), status,
+                      size, null)
+    refused = e.b.and_(e.b.icmp_signed("!=", asked, e.c(0, I32)), e.b.icmp_signed(">=", e.get(status), e.c(400, I32)))
+    with e.when(refused):
+        e.outside("InternetCloseHandle", I32, [PTR], page)
+        e.outside("InternetCloseHandle", I32, [PTR], session)
+        e.fail(e.format("The page at '%s' answered with code %d.", address, e.get(status), size=4200))
+        e.ret(e.text(""))
+    room, used, got = e.var(I64, 8192), e.var(I64, 0), e.var(I32, 1)
+    text = e.var(PTR, e.malloc(8192))
+    worked = e.var(I32, 1)
+    def read():
+        with e.when(e.b.icmp_unsigned("<", e.b.sub(e.get(room), e.get(used)), e.c(4097))):
+            e.set(room, e.b.mul(e.get(room), e.c(2)))
+            e.set(text, e.outside("realloc", PTR, [PTR, I64], e.get(text), e.get(room)))
+        e.set(worked, e.outside("InternetReadFile", I32, [PTR, PTR, I32, PTR], page,
+                                e.at(e.get(text), e.get(used), I8), e.c(4096, I32), got))
+        e.add_to(used, e.b.zext(e.get(got), I64))
+    e.loop(lambda: e.b.and_(e.b.icmp_signed("!=", e.get(worked), e.c(0, I32)),
+                            e.b.icmp_signed(">", e.get(got), e.c(0, I32))), read)
+    e.outside("InternetCloseHandle", I32, [PTR], page)
+    e.outside("InternetCloseHandle", I32, [PTR], session)
+    e.store(e.c(0, I8), e.get(text), e.get(used), I8)
+    e.ret(e.get(text))

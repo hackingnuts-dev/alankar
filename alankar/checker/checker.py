@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -697,6 +697,11 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case GetPage(address=address, name=name, name_span=span, line=line):
+                self._text(address, "get the page at")
+                self.give(name, Kind.TEXT, line, span)
+                self.something.add(name)
+                self._asked.discard(name)
             case KeepRecord(path=path):
                 if path is not None:
                     self._text(path, "the file")
@@ -1941,7 +1946,8 @@ def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
             return [(sentence.name, sentence.name_span)]
         case Ask(names=names) | Unpack(names=names):
             return list(names)
-        case Measure(name=str() as name, name_span=span) | RunProgram(name=str() as name, name_span=span):
+        case (Measure(name=str() as name, name_span=span) | RunProgram(name=str() as name, name_span=span)
+              | GetPage(name=name, name_span=span)):
             return [(name, span)]
     return []
 

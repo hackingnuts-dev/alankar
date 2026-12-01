@@ -360,3 +360,45 @@ def test_the_record_is_kept_in_log_txt_by_default(tmp_path):
     lines = (tmp_path / "log.txt").read_text(encoding="utf-8").splitlines()
     assert lines[-1].endswith("Line 2: 'show item 3 of a list of 1'. There is no item 3: the list has 1 items. "
                               "Check the length first, with 'the length of'.")
+
+
+def _local_server():
+    """A tiny web server on this computer: / answers with a greeting, anything else with 404."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Answer(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = "Hello from the server\nSecond line".encode() if self.path == "/" else b"missing"
+            self.send_response(200 if self.path == "/" else 404)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Answer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_getting_a_page(tmp_path):
+    server = _local_server()
+    address = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        result = run(f'get the page at "{address}/"\n'
+                     'show split page by lines\n'
+                     f'get the page at "{address}/missing" and call it other\n', tmp_path)
+    finally:
+        server.shutdown()
+    assert result.stdout.decode().strip() == "Hello from the server, Second line"
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == (
+        f"Line 3: 'get the page at \"{address}/missing\" and call it other'. The page at '{address}/missing' "
+        f"answered with code 404.")
+
+
+def test_no_answer_is_a_failure(tmp_path):
+    result = run('try to get the page at "http://127.0.0.1:1/"; if that fails:\n    show "no answer"\n', tmp_path)
+    assert result.stdout.decode().strip() == "no answer"

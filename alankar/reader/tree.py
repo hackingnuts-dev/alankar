@@ -657,6 +657,15 @@ class SetEntry:
 
 
 @dataclass
+class GetPage:
+    """'get the page at "https://example.com"' (and call it home; otherwise it is called page)."""
+    line: SourceLine
+    address: Expr
+    name: str
+    name_span: tuple[int, int]
+
+
+@dataclass
 class KeepRecord:
     """'keep a record of what happens' (in the file app.log)."""
     line: SourceLine
@@ -773,7 +782,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage)
 
 
 @dataclass
