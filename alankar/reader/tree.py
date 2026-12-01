@@ -71,6 +71,13 @@ class NextMessage(Expr):
 
 
 @dataclass
+class CCall(Expr):
+    """'abs of minus 5': a C function, used with its values."""
+    function: object  # a CFunction (alankar/cfunctions.py)
+    arguments: list
+
+
+@dataclass
 class ListLiteral(Expr):
     """'a list of 70, 85, 90', or 'an empty list' (no items)."""
     items: list[Expr]
@@ -786,6 +793,21 @@ class Use:
 
 
 @dataclass
+class UseC:
+    """'use the C function abs' (from a file: where it is, found next to the program)."""
+    line: SourceLine
+    function: object  # a CFunction
+    path: object = None  # the .obj or .lib file, or None for the C library
+
+
+@dataclass
+class CCallSentence:
+    """A C function used on its own line, its answer (if any) not needed: 'srand of 42'."""
+    line: SourceLine
+    call: CCall
+
+
+@dataclass
 class KeepPrivate:
     """'keep total private to this file'."""
     line: SourceLine
@@ -906,7 +928,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence)
 
 
 @dataclass
@@ -918,4 +940,5 @@ class Program:
     instances: list = field(default_factory=list)  # each taught sentence, once for each set of input kinds
     private: dict = field(default_factory=dict)  # names kept private by files it uses -> that file
     modes: set = field(default_factory=set)
+    c_files: list = field(default_factory=list)  # .obj and .lib files with C functions it uses, to link in
     recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact"

@@ -471,6 +471,29 @@ class _FunctionBuilder:
                     inside.call("alk_thread_done")
                     inside.b.ret(ir.Constant(I32, 0))
                 self.temporaries[target.number] = self.call("alk_thread_start", work, context, ir.Constant(I64, 1))
+            case ins.CallC(target=target, function=function, arguments=arguments):
+                c_types = {"int": I32, "bool": I32, "long long": I64, "double": F64, "text": PTR, "void": VOID}
+                outside = self.rt.outside_function(function.name, c_types[function.returns],
+                                                   [c_types[p] for p in function.params])
+                given = []
+                for operand, c_type in zip(arguments, function.params):
+                    value = self.value(operand)
+                    if c_type == "int":
+                        value = self.b.trunc(value, I32)
+                    elif c_type == "bool":
+                        value = self.b.zext(value, I32)
+                    elif c_type == "double" and _MODE["exact"]:
+                        value = self.to_double(value)
+                    given.append(value)
+                answer = self.b.call(outside, given)
+                if target is not None:
+                    if function.returns == "int":
+                        answer = self.b.sext(answer, I64)
+                    elif function.returns == "bool":
+                        answer = self.b.icmp_signed("!=", answer, ir.Constant(I32, 0))
+                    elif function.returns == "double" and _MODE["exact"]:
+                        answer = self.call("alk_exact_from_double", answer)
+                    self.temporaries[target.number] = answer
             case ins.DebugLine(line=line, text=text, pause=pause):
                 names = tuple((n, k) for n, k in self.kinds.items() if _debug_shows(n, k))
                 if names:

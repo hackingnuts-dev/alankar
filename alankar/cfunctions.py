@@ -1,0 +1,93 @@
+"""Calling functions written in C: 'use the C function abs'.
+
+A C function's kinds are never written for the functions of the C library: they are known here. For a
+function of your own (in a .obj or .lib file next to the program), the sentence says them in words:
+
+    use the C function cube from maths.obj, which takes a whole number and gives back a whole number
+    use the C function mix from colours.lib, which takes two decimal numbers and gives back a decimal number
+    use the C function beep from sounds.obj, which takes nothing and gives back nothing
+
+The C types used for a function described in words: a whole number is a `long long`, a decimal number a
+`double`, text a `const char *` (UTF-8, ending in 0), and yes or no an `int` (0 is no).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .kinds import Kind
+
+# C types: "int" (32 bits), "long long" (64), "double", "text" (char *), "void"
+C_KINDS = {"int": Kind.WHOLE, "long long": Kind.WHOLE, "double": Kind.DECIMAL, "text": Kind.TEXT,
+           "bool": Kind.YES_NO, "void": None}
+
+
+@dataclass(frozen=True)
+class CFunction:
+    name: str
+    params: tuple[str, ...]  # C types
+    returns: str             # C type
+    library: str = ""        # "" for the C library; otherwise the .obj or .lib file, as written
+
+    @property
+    def param_kinds(self) -> tuple:
+        return tuple(C_KINDS[p] for p in self.params)
+
+    @property
+    def result_kind(self):
+        return C_KINDS[self.returns]
+
+
+_D, _I, _T = "double", "int", "text"
+C_LIBRARY = {name: CFunction(name, params, returns) for name, params, returns in [
+    ("abs", (_I,), _I), ("labs", (_I,), _I), ("llabs", ("long long",), "long long"),
+    ("sqrt", (_D,), _D), ("cbrt", (_D,), _D), ("pow", (_D, _D), _D), ("exp", (_D,), _D), ("log", (_D,), _D),
+    ("log10", (_D,), _D), ("log2", (_D,), _D), ("floor", (_D,), _D), ("ceil", (_D,), _D), ("round", (_D,), _D),
+    ("trunc", (_D,), _D), ("fabs", (_D,), _D), ("fmod", (_D, _D), _D), ("hypot", (_D, _D), _D),
+    ("sin", (_D,), _D), ("cos", (_D,), _D), ("tan", (_D,), _D), ("asin", (_D,), _D), ("acos", (_D,), _D),
+    ("atan", (_D,), _D), ("atan2", (_D, _D), _D), ("fmin", (_D, _D), _D), ("fmax", (_D, _D), _D),
+    ("rand", (), _I), ("srand", (_I,), "void"), ("toupper", (_I,), _I), ("tolower", (_I,), _I),
+    ("isdigit", (_I,), _I), ("isalpha", (_I,), _I), ("isspace", (_I,), _I), ("putchar", (_I,), _I),
+    ("getchar", (), _I), ("strlen", (_T,), "long long"), ("atoi", (_T,), _I), ("atof", (_T,), _D),
+    ("puts", (_T,), _I), ("system", (_T,), _I), ("clock", (), _I),
+]}
+
+_KIND_WORDS = {("whole", "number"): "long long", ("whole", "numbers"): "long long",
+               ("decimal", "number"): "double", ("decimal", "numbers"): "double",
+               ("text",): "text", ("texts",): "text", ("yes", "or", "no"): "bool"}
+_COUNTS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+
+
+class SignatureError(ValueError):
+    """The words describing a C function's kinds can't be read."""
+
+
+def read_signature(words: list[str]) -> tuple[tuple[str, ...], str]:
+    """'takes a whole number and a decimal number and gives back text' -> (('long long', 'double'), 'text')."""
+    if not words or words[0] != "takes" or "gives" not in words:
+        raise SignatureError("say what it takes and what it gives back")
+    at = words.index("gives")
+    takes, gives = words[1:at], words[at + 1:]
+    if takes and takes[-1] == "and":
+        takes = takes[:-1]
+    if gives[:1] != ["back"]:
+        raise SignatureError("write 'gives back'")
+    returns = "void" if gives[1:] == ["nothing"] else _one_kind(gives[1:])
+    params: list[str] = []
+    if takes != ["nothing"]:
+        for part in " ".join(takes).split(" and "):
+            piece = part.split()
+            count = _COUNTS.get(piece[0], None) if piece else None
+            if count is not None:
+                piece = piece[1:]
+            params += [_one_kind(piece)] * (count or 1)
+    return tuple(params), returns
+
+
+def _one_kind(words: list[str]) -> str:
+    words = [w for w in words if w not in ("a", "an")]
+    kind = _KIND_WORDS.get(tuple(words))
+    if kind is None:
+        raise SignatureError(f"'{' '.join(words)}' isn't a kind I know; use a whole number, a decimal number, "
+                             f"text, or yes or no")
+    return kind

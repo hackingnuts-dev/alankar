@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -430,8 +430,10 @@ class _Translator:
                 self.out.append(ins.GiveEach(NamedValue(PIPE, Kind.TEXT), self.as_kind(self.owned(self.value(value)), kind)))
             case CallSentence(call=call):
                 self.call(call)
-            case PauseHere():
-                pass  # (see steps: only a program built for debugging pauses)
+            case PauseHere() | UseC():
+                pass  # (see steps: only a program built for debugging pauses; C functions are linked in)
+            case CCallSentence(call=call):
+                self.c_call(call, None)
             case ShowMe(value=value, line=line):
                 said = line.text_at(value.span) if value.span else "it"
                 shown = self.as_text(self.text_or_value(value))
@@ -1056,6 +1058,8 @@ class _Translator:
                 return target
             case ChannelLiteral():
                 return self.text_tool("channel_new", kind)
+            case CCall():
+                return self.c_call(expr, kind)
             case NextMessage(channel=channel, line=line):
                 target = self.temporary(kind)
                 said = line.text_at(channel.span) if channel.span else "the channel"
@@ -1324,6 +1328,13 @@ class _Translator:
         self.out.append(ins.Label(fine))
         return self.calculate("divide", self.as_kind(NamedValue(total, total_kind), kind),
                               self.as_kind(NamedValue(counted, Kind.WHOLE), kind), kind)
+
+    def c_call(self, call: CCall, kind) -> Temporary | None:
+        given = tuple(self.as_kind(self.value(a), wanted)
+                      for a, wanted in zip(call.arguments, call.function.param_kinds))
+        target = self.temporary(kind) if kind is not None else None
+        self.out.append(ins.CallC(target, call.function, given))
+        return target
 
     def start_work(self, steps) -> str:
         """Start these steps in a thread of their own; the answer is the hidden name holding the thread."""

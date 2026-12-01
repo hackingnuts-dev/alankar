@@ -21,8 +21,8 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
-from .values import CHOICES, TAUGHT, VARIANTS, read_call, read_value
+from .tree import UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
 
@@ -50,6 +50,7 @@ def read_program(
         problems.extend(found)
     program = Program(module.used + module.sentences)
     program.private = module.private_from_used
+    program.c_files = list(module.c_files)
     return program
 
 
@@ -63,6 +64,7 @@ class _Module:
     used: list = field(default_factory=list)      # the sentences it gets from files it uses
     private_from_used: dict = field(default_factory=dict)  # names those files keep private -> the file
     private_sentences: dict = field(default_factory=dict)  # of those, the taught sentences -> the file
+    c_files: list = field(default_factory=list)   # .obj and .lib files its C functions are in
 
 
 def _read(source: str, patterns, found: list[AlankarError], collect: bool, path: Path | None,
@@ -72,9 +74,10 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
         line.file = file
     uses = [line for line in lines if line.tokens and line.tokens[0].kind is TokenKind.WORD
             and line.tokens[0].value == "use" and find_match(line, patterns)
-            and find_match(line, patterns)[0].sentence == "use"]
+            and find_match(line, patterns)[0].sentence == "use" and "name" not in find_match(line, patterns)[1]]
     modules = [_use(line, patterns, found, collect, path, using) for line in uses]
     modules = [module for module in modules if module is not None]
+    c_functions = _c_functions(lines, patterns, found, path)
     taught = _taught_sentences(lines, patterns)
     for module in modules:  # a used file's sentences can be used here too
         for words, entry in module.taught.items():
@@ -97,6 +100,9 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
                 name + (" {value}" if takes_input else ""), f"taught on line {line_number}")
         for words, (name, takes_input, line_number, options) in taught.items()
         for with_value in ((True,) if takes_input else (False, True) if options else (False,)))
+    patterns = patterns + tuple(  # 'srand of 42' on its own line
+        Pattern("c call", (Word(name),) + ((Word("of"), Slot("value")) if f.params else ()), name, "C function")
+        for name, (f, _) in c_functions.items())
     items: list[tuple[SourceLine, Sentence | None]] = []
     private_words = _private_uses(lines, modules)
     reading = TAUGHT.set({words: (name, takes_input, options)
@@ -107,6 +113,7 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
         variants = {**module.variants, **variants}
     choosing = CHOICES.set(choices)
     varying = VARIANTS.set(variants)
+    c_using = CFUNCTIONS.set({name: f for name, (f, _) in c_functions.items()})
     try:
         for line in lines:
             try:
@@ -123,13 +130,67 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
         TAUGHT.reset(reading)
         CHOICES.reset(choosing)
         VARIANTS.reset(varying)
+        CFUNCTIONS.reset(c_using)
     sentences, _ = _group(items, 0, 0, found)
     module = _Module(sentences, taught, choices, variants)
+    module.c_files = sorted({str(where) for _, where in c_functions.values() if where is not None})
     for used in modules:
         module.used += used.used + used.sentences
         module.private_from_used.update(used.private_from_used)
         module.private_sentences.update(used.private_sentences)
     return module
+
+
+def _c_functions(lines, patterns, found: list[AlankarError], path: Path | None) -> dict:
+    """The C functions this file uses ('use the C function ...'): name -> (CFunction, the file it is in or None)."""
+    from ..cfunctions import C_LIBRARY, CFunction, SignatureError, read_signature
+    known: dict = {}
+    for line in lines:
+        if not (len(line.tokens) > 4 and [t.value for t in line.tokens[:4]] == ["use", "the", "c", "function"]):
+            continue
+        match = find_match(line, patterns)
+        if match is None or "name" not in match[1]:
+            continue
+        captured = match[1]
+        name = captured["name"][0].text
+        where = None
+        if "words" in captured:
+            try:
+                params, returns = read_signature([t.value for t in captured["words"]])
+            except SignatureError as problem:
+                found.append(AlankarError(
+                    f"I can't tell what '{name}' takes and gives back: {problem}.", at=line,
+                    fix="For example: 'which takes a whole number and a decimal number and gives back text' "
+                        "(or 'takes nothing', 'gives back nothing').", span=captured["words"][0].span))
+                continue
+            function = CFunction(name, params, returns)
+        elif name.lower() in C_LIBRARY:
+            function = C_LIBRARY[name.lower()]
+        else:
+            found.append(AlankarError(
+                f"I don't know what the C function '{name}' takes and gives back.", at=line,
+                why="The functions of the C library that I know are: " + ", ".join(sorted(C_LIBRARY)) + ".",
+                fix=f"Say it in words: 'use the C function {name} from myfile.obj, which takes a whole number and "
+                    f"gives back a whole number'.", span=captured["name"][0].span))
+            continue
+        if "file" in captured:
+            written = captured["file"][0].text if captured["file"][0].kind is TokenKind.WORD else captured["file"][0].value
+            where = ((path.parent if path else Path.cwd()) / written).resolve()
+            if where.suffix.lower() not in (".obj", ".lib", ".o", ".a"):
+                found.append(AlankarError(
+                    f"'{written}' isn't a file a C function can be linked from.", at=line,
+                    why="C functions are built into the program from a .obj or .lib file (a .dll is used through "
+                        "the .lib made with it).", fix="Name the .obj or .lib file.", span=captured["file"][0].span))
+                continue
+            if not where.is_file():
+                found.append(AlankarError(f"I can't find the file '{written}'.", at=line,
+                                          why=f"It is looked for in {where.parent}.",
+                                          fix="Check the name, and that the file is next to this program.",
+                                          span=captured["file"][0].span))
+                continue
+            function = CFunction(function.name, function.params, function.returns, written)
+        known[name.lower()] = (function, where)
+    return known
 
 
 def _use(line: SourceLine, patterns, found: list[AlankarError], collect: bool, path: Path | None,
@@ -451,6 +512,8 @@ def match_line(line: SourceLine, patterns: tuple[Pattern, ...]) -> Sentence:
     if found is None:
         raise _unknown_sentence(line, patterns)
     pattern, captured = found
+    if pattern.sentence == "c call":
+        return CCallSentence(line, read_value(line.tokens, line))
     if pattern.sentence == "call":
         words = tuple(p.word for p in pattern.parts if isinstance(p, Word))
         call = read_call(line.tokens, line, words)
@@ -711,7 +774,9 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, {"strict": "strict", "exact": "exact"}[line.tokens[1].value]),
     "exit": lambda line, captured, patterns: StopProgram(
         line, read_value(captured["value"], line) if "value" in captured else None),
-    "use": lambda line, captured, patterns: Use(line, captured["file"][0].text),
+    "use": lambda line, captured, patterns: (
+        UseC(line, CFUNCTIONS.get().get(captured["name"][0].value)) if "name" in captured
+        else Use(line, captured["file"][0].text)),
     "private": lambda line, captured, patterns: KeepPrivate(line, " ".join(t.value for t in captured["words"])),
     "freeze": lambda line, captured, patterns: Freeze(line, captured["name"][0].value, captured["name"][0].span),
     "unpack": lambda line, captured, patterns: Unpack(

@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -718,8 +718,10 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
-            case PauseHere():
+            case PauseHere() | UseC():
                 pass
+            case CCallSentence(call=call):
+                self._c_call(call)
             case ShowMe(value=value):
                 self._not_a_sentence(value, self.kind_of(value, may_be_nothing=True), "shown")
             case Pretend(what=what, key=key, value=value):
@@ -1074,6 +1076,19 @@ class Checker:
         finally:
             self.loops = saved
             self.side_by_side -= 1
+
+    def _c_call(self, call: CCall):
+        """Check the values given to a C function; the kind of its answer (None: nothing)."""
+        function = call.function
+        for argument, wanted in zip(call.arguments, function.param_kinds):
+            given = self.kind_of(argument)
+            if given == wanted or (wanted is Kind.DECIMAL and given is Kind.WHOLE):
+                continue
+            raise AlankarError(
+                f"The C function '{function.name}' takes {a(wanted)} here, but '{call.line.text_at(argument.span)}' "
+                f"is {a(given)}.", at=call.line, why="C functions need exactly the kind of value they were written for.",
+                fix="Give it a value of that kind.", span=argument.span)
+        return function.result_kind
 
     def _shared_out(self, sentence: ForEach, kind) -> None:
         """'for each ..., at the same time:': the items are done side by side, so the steps can't change a name
@@ -1458,6 +1473,12 @@ class Checker:
                 expr.kind = ListKind(Kind.NOTHING)
             case ChannelLiteral():
                 expr.kind = ChannelKind(Kind.NOTHING)
+            case CCall(function=function, line=line):
+                kind = self._c_call(expr)
+                if kind is None:
+                    raise AlankarError(f"The C function '{function.name}' gives nothing back, so it can't be used as "
+                                       f"a value.", at=line, fix=f"Use it on its own line.", span=expr.span)
+                expr.kind = kind
             case NextMessage(channel=channel, line=line):
                 kind = self.kind_of(channel)
                 if not isinstance(kind, ChannelKind):

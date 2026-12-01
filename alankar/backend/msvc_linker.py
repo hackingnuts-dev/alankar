@@ -91,11 +91,12 @@ def _find_windows_sdk_libs() -> Path:
     return versions[-1]
 
 
-def link(object_file: Path, exe_file: Path) -> None:
+def link(object_file: Path, exe_file: Path, extra: list | tuple = ()) -> None:
+    """extra: .obj and .lib files with C functions the program uses."""
     tools = find_msvc()
     command = [
         str(tools.link_exe), "/NOLOGO", "/SUBSYSTEM:CONSOLE", "/MACHINE:X64",
-        f"/OUT:{exe_file}", str(object_file), *_LIBRARIES,
+        f"/OUT:{exe_file}", str(object_file), *map(str, extra), *_LIBRARIES,
         *(f"/LIBPATH:{d}" for d in tools.library_dirs),
     ]
     result = subprocess.run(command, capture_output=True, text=True)

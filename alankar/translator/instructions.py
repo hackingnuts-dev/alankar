@@ -376,6 +376,14 @@ class Call:
 
 
 @dataclass(frozen=True)
+class CallC:
+    """target = a C function's answer (None: it gives nothing back, or the answer isn't needed)."""
+    target: Temporary | None
+    function: object  # a CFunction: its C types say how each value is passed
+    arguments: tuple
+
+
+@dataclass(frozen=True)
 class DebugLine:
     """In a program built for debugging, before each of its own lines: pause here if the debugger should
     (pause: the line says 'pause here'), and let the person look at the names this function has."""

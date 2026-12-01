@@ -82,5 +82,5 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     with tempfile.TemporaryDirectory(prefix="alankar-") as work:
         obj = Path(work) / (exe.stem + ".obj")
         obj.write_bytes(object_code)
-        link(obj, exe)
+        link(obj, exe, program.c_files)
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences))

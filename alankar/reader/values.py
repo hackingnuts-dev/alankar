@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -230,6 +230,10 @@ def operator_help(word: str) -> OperatorHelp | None:
 # of its named inputs).
 TAUGHT: contextvars.ContextVar[dict[tuple[str, ...], tuple[str, bool, tuple[str, ...]]]] = contextvars.ContextVar(
     "taught", default={})
+
+
+# The C functions this program uses ('use the C function abs'), while it is being read: name -> CFunction.
+CFUNCTIONS: contextvars.ContextVar[dict] = contextvars.ContextVar("c_functions", default={})
 
 
 # The kinds of each variant this program declares, while it is being read: 'circle' -> 'shape'.
@@ -666,6 +670,19 @@ class _Parser:
         argument = self.unary()
         return Call(self.line, name, argument, named=named, via=via, span=self.span(start))
 
+    def c_call(self, start: int) -> Expr:
+        """'abs of minus 5', 'pow of 2 and 10', 'rand' (a C function that takes nothing)."""
+        function = CFUNCTIONS.get()[self.word()]
+        self.i += 1
+        arguments = []
+        if function.params:
+            self.expect("of")
+            arguments.append(self.sum())
+            for _ in function.params[1:]:
+                self.expect("and")
+                arguments.append(self.sum())
+        return CCall(self.line, function, arguments, span=self.span(start))
+
     def primary(self) -> Expr:
         start = self.i
         if self.i >= len(self.tokens):
@@ -676,6 +693,8 @@ class _Parser:
             if self.at(*words):  # a taught sentence, e.g. 'double 21'
                 self.i += len(words)
                 return self.call(start, name, takes_input, options)
+        if self.word() in CFUNCTIONS.get():
+            return self.c_call(start)
         if self.word() in _BASES and self.i + 1 < len(self.tokens):
             return self.based(start)
         token = self.tokens[self.i]
