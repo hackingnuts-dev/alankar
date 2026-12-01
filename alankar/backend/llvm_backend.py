@@ -132,9 +132,10 @@ class _FunctionBuilder:
             self.stop_if_zero(right, step.target.kind, step.stop_message)
         table = _DECIMAL_MATHS if step.target.kind is Kind.DECIMAL else _WHOLE_MATHS
         answer = getattr(self.b, table[step.op])(left, right)
-        if step.target.kind is Kind.DECIMAL and step.op in ("plus", "minus", "times"):
+        if step.target.kind is Kind.DECIMAL and step.op in ("plus", "minus", "times") and not self.rt.strict:
             # a times b plus c may become one fused multiply-add (rounded once, so a little more exact), as C
-            # and C++ allow by default; only a processor that has the instruction does it
+            # and C++ allow by default; only a processor that has the instruction does it. Not in strict mode:
+            # there every decimal step is rounded on its own, so the answer is the same on every computer
             answer.flags.append("contract")
         return answer
 
@@ -1442,6 +1443,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     rt = Runtime(module)
     rt.recording = program.recording  # stopping with a message also records it
     rt.exact = program.exact
+    rt.strict = program.strict
     rt.debugging = program.debugging
     rt.target = program.target
 

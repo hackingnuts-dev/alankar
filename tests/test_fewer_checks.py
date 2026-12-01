@@ -48,3 +48,12 @@ def test_the_benchmark_s_row_by_row_matrix_loop_becomes_vector_instructions():
     source = read_source(BENCH_DIR / "multiply_matrices.alk")
     _, optimised = compile_to_object(build_module(translate(check_source(source))), 3)
     assert "<2 x double>" in optimised  # two decimals at once
+
+
+def test_decimals_may_be_fused_except_in_strict_mode():
+    from alankar.backend.llvm_backend import compile_to_object
+    source = "x is 1.5\ny is 2.5\nshow x times y plus x\n"
+    _, normal = compile_to_object(build_module(translate(check_source(source))), 0)
+    _, strict = compile_to_object(build_module(translate(check_source("use strict mode\n" + source))), 0)
+    assert "fmul contract" in normal and "fadd contract" in normal
+    assert "contract" not in strict

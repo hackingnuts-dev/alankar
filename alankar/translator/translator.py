@@ -65,6 +65,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
     made = InstructionList(t.out, functions, testing)
     made.recording = program.recording
     made.exact = "exact" in program.modes
+    made.strict = "strict" in program.modes
     made.debugging = debugging
     made.target = target
     return made
