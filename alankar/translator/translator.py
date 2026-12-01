@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind, VariantKind
+from ..reader.tree import (Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -97,7 +97,8 @@ class _Translator:
         match sentence:
             case Show(value=value):
                 shown = self.text_or_value(value)
-                self.out.append(ins.ShowValue(self.as_text(shown) if isinstance(shown.kind, RecordKind) else shown))
+                self.out.append(ins.ShowValue(self.as_text(shown) if isinstance(shown.kind, (RecordKind, VariantKind))
+                                              else shown))
             case Set(value=BinaryOp(left=target, right=item), kind=kind, into_set=True):
                 self.out.append(ins.ListAdd(self.value(target), self.as_kind(self.owned(self.value(item)), kind.item)))
             case TestThat(condition=condition, line=line):
@@ -274,7 +275,7 @@ class _Translator:
             case FailWith(message=message):
                 self.out.append(ins.Fail(self.as_text(self.text_or_value(message))))
                 self.after_risky()
-            case Teach() | Choices() | Freeze():
+            case Teach() | Choices() | Freeze() | Variant():
                 pass  # a taught sentence becomes a function of its own (see translate); choices need no code
             case Depending(subject=subject, body=cases):
                 looked_at = self.hidden_name("subject")
@@ -418,6 +419,17 @@ class _Translator:
                 return self.call(expr)
             case SentenceRef():
                 return Constant(kind, 0)  # which sentence is known from its kind: nothing to keep
+            case OptionLiteral():
+                target = self.temporary(kind)  # a kind with no fields: 'a no'
+                self.out.append(ins.MakeRecord(target, ()))
+                return target
+            case Compare(op=op, left=left, right=OptionLiteral() as option):
+                same = self.is_option(self.value(left), option.kind)
+                if op == "is":
+                    return same
+                target = self.temporary(Kind.YES_NO)
+                self.out.append(ins.Not(target, same))
+                return target
             case WholePart(operand=BinaryOp(op="divide", left=left, right=right) as division) if (
                     left.kind is Kind.WHOLE and right.kind is Kind.WHOLE):
                 line = division.line
@@ -514,6 +526,17 @@ class _Translator:
                                              f"Line {line.number}: '{line.text}'. There is nothing to take: "
                                              f"'{line.text_at(items.span)}' is empty."))
                 return target
+            case KindOf(operand=operand) if isinstance(operand.kind, VariantKind):
+                looked_at, chosen, done = self.value(operand), self.hidden_name("kind"), self.label()
+                for option in operand.kind.options:
+                    yes, no = self.label(), self.label()
+                    self.out.append(ins.Branch(self.is_option(looked_at, option), yes, no))
+                    self.out.append(ins.Label(yes))
+                    self.out.append(ins.StoreName(chosen, Constant(Kind.TEXT, option.type_name)))
+                    self.out.append(ins.Jump(done))
+                    self.out.append(ins.Label(no))
+                self.out.append(ins.Label(done))
+                return NamedValue(chosen, Kind.TEXT)
             case KindOf(operand=operand):
                 described = Constant(Kind.TEXT, kind_name(operand.kind))
                 if not (isinstance(operand, NameRef) and operand.name in self.maybe):
@@ -837,8 +860,19 @@ class _Translator:
         self.out.append(ins.TestResult(False, description, reason_failed=True))
         self.out.append(ins.Label(done))
 
+    def is_option(self, value: Operand, option: RecordKind) -> Operand:
+        """Is this value (of a variant) that kind of it?"""
+        if isinstance(value.kind, RecordKind):  # known when the program is built
+            return Constant(Kind.YES_NO, value.kind.tag == option.tag)
+        tag, same = self.temporary(Kind.WHOLE), self.temporary(Kind.YES_NO)
+        self.out.append(ins.RecordTag(tag, value))
+        self.out.append(ins.Compare(same, "is", tag, Constant(Kind.WHOLE, option.tag)))
+        return same
+
     def compared(self, op: str, subject: Operand, value: Expr) -> Temporary:
         """subject <op> value, for a case of 'depending on'."""
+        if isinstance(value, OptionLiteral):  # when it is a circle
+            return self.is_option(subject, value.kind)
         other = self.value(value)
         left, right = subject, other
         if Kind.DECIMAL in (left.kind, right.kind):
@@ -850,12 +884,13 @@ class _Translator:
     def owned(self, operand: Operand) -> Operand:
         """A list or record that belongs to something else (a name, a field, an item of a list) is copied
         before it is stored elsewhere, so nothing is ever shared."""
-        if not isinstance(operand.kind, (ListKind, RecordKind, TableKind)):
+        if not isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind)):
             return operand
         if isinstance(operand, Temporary) and not self.borrowed(operand):
             return operand  # made just now (a new list, a copy, ...): nobody else has it
         copy = self.temporary(operand.kind)
-        self.out.append((ins.CopyRecord if isinstance(operand.kind, RecordKind) else ins.CopyList)(copy, operand))
+        self.out.append((ins.CopyRecord if isinstance(operand.kind, (RecordKind, VariantKind)) else ins.CopyList)(
+            copy, operand))
         return copy
 
     def borrowed(self, operand: Temporary) -> bool:
@@ -892,6 +927,8 @@ class _Translator:
         """The operand as this kind; only whole number -> decimal number is ever needed (for lists too)."""
         if operand.kind == kind:
             return operand
+        if _same_form(operand.kind, kind):  # a circle kept where shapes are: the same record
+            return _retyped(operand, kind)
         if isinstance(operand.kind, TableKind) and isinstance(kind, TableKind):
             if operand.kind.key is Kind.NOTHING and isinstance(operand, Temporary):  # an empty table
                 return Temporary(operand.number, kind)
@@ -920,6 +957,15 @@ class _Translator:
         target = self.temporary(Kind.TEXT)
         self.out.append(ins.ToText(target, operand))
         return target
+
+
+def _same_form(given, wanted) -> bool:
+    """Is a value of kind `given` held the same way as one of `wanted`? (one kind of a variant as the variant)"""
+    if isinstance(wanted, VariantKind):
+        return isinstance(given, RecordKind) and given.variant == wanted.name
+    if isinstance(given, ListKind) and isinstance(wanted, ListKind):
+        return given.unique == wanted.unique and _same_form(given.item, wanted.item)
+    return False
 
 
 def _retyped(operand: Operand, kind) -> Operand:

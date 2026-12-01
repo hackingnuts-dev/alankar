@@ -1,0 +1,1 @@
+Line 4: 'show thing's radius'. 'thing' is a shape, which might be a square (only a circle has a radius). A shape is one of: circle, square. Check which it is first: 'depending on thing:' with 'when it is a circle:', and use its radius there.

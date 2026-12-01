@@ -1,0 +1,6 @@
+a shape is a circle with radius, or a square with side, or a dot
+thing is a circle with radius 2
+thing is a dot
+depending on thing:
+    when it is a circle:
+        show "round"

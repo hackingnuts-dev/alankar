@@ -59,7 +59,7 @@
       }
     },
     "word-then-name": {
-      "match": "^\\s*(?i:(change|divide|freeze|let|multiply|set))\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+      "match": "^\\s*(?i:(a|an|change|divide|freeze|let|multiply|set))\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -70,7 +70,7 @@
       }
     },
     "sentence-word": {
-      "match": "^\\s*(?i:(add|ask|change|depending|display|divide|do|fail|for|freeze|give|if|let|make|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|test|to|try|wait|when|while|write))\\b",
+      "match": "^\\s*(?i:(a|add|an|ask|change|depending|display|divide|do|fail|for|freeze|give|if|let|make|multiply|otherwise|print|read|remember|remove|repeat|say|set|show|skip|stop|subtract|test|to|try|wait|when|while|write))\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -79,7 +79,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(a|absolute|always|an|and|apply|are|at|back|be|by|call|capitals|cosine|cubed|decimal|degrees|divided|down|each|empty|end|every|fails|fields|file|first|forever|from|in|is|it|item|items|joined|json|keys|kind|largest|last|least|length|less|list|logarithm|minus|more|most|natural|not|of|on|one|or|part|parts|places|plus|position|power|radians|random|remainder|replaced|root|rounded|second|seconds|sine|smallest|sorted|spaces|split|square|squared|start|sum|sure|table|take|tangent|than|that|the|this|times|user|values|whose|with|without))\\b"
+      "match": "\\b(?i:(absolute|always|and|apply|are|at|back|be|by|call|capitals|cosine|cubed|decimal|degrees|divided|down|each|empty|end|every|fails|fields|file|first|forever|from|in|is|it|item|items|joined|json|keys|kind|largest|last|least|length|less|list|logarithm|minus|more|most|natural|not|of|on|one|or|part|parts|places|plus|position|power|radians|random|remainder|replaced|root|rounded|second|seconds|sine|smallest|sorted|spaces|split|square|squared|start|sum|sure|table|take|tangent|than|that|the|this|times|user|values|whose|with|without))\\b"
     }
   }
 }

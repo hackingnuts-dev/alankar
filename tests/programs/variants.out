@@ -1,0 +1,12 @@
+Radius: 2
+Area: 12.56
+Now: a square with side 3
+Area: 9
+Side: 3
+circle: 7.065
+dot: 0
+square: 4
+a circle with radius 1.5
+a dot
+a square with side 2
+[{"kind": "circle", "radius": 1.5}, {"kind": "dot"}, {"kind": "square", "side": 2}]

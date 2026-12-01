@@ -1,0 +1,6 @@
+a shape is a circle with radius, or a square with side
+thing is a circle with radius 2
+ask for answer
+if answer is "square":
+    thing is a square with side 3
+show thing's radius

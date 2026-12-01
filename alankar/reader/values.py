@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -173,6 +173,10 @@ def operator_help(word: str) -> OperatorHelp | None:
 # of its named inputs).
 TAUGHT: contextvars.ContextVar[dict[tuple[str, ...], tuple[str, bool, tuple[str, ...]]]] = contextvars.ContextVar(
     "taught", default={})
+
+
+# The kinds of each variant this program declares, while it is being read: 'circle' -> 'shape'.
+VARIANTS: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("variants", default={})
 
 
 # The choices this program declares, while it is being read: option -> the choice it belongs to.
@@ -591,6 +595,10 @@ class _Parser:
                 self.i += 2
                 operand = self.unary()
                 return Length(self.line, operand, span=self.span(start))
+            case TokenKind.WORD if token.value in ("a", "an") and self.word() in VARIANTS.get() and self.word(1) != "with":
+                option = self.tokens[self.i]  # 'a circle': which kind of shape (or one with no fields)
+                self.i += 1
+                return OptionLiteral(self.line, VARIANTS.get()[option.value], option.value, span=self.span(start))
             case TokenKind.WORD if token.value in ("a", "an") and self.word() and self.word(1) == "with":
                 type_name = self.tokens[self.i].value  # a person with name "Asha" and age 20
                 self.i += 2

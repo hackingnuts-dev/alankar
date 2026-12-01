@@ -316,6 +316,13 @@ class SetField:
 
 
 @dataclass(frozen=True)
+class RecordTag:
+    """target = which kind of its variant a record is (its tag: 0 for the first kind, 1 for the next, ...)."""
+    target: Temporary
+    record: Operand
+
+
+@dataclass(frozen=True)
 class CopyRecord:
     """A deep copy: records and lists inside are copied too."""
     target: Temporary

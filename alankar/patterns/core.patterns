@@ -49,6 +49,13 @@ choices:
     example: light is one of red, amber, green
     {name} is one of {names}
 
+variant:
+    means: Makes a new kind of value that is one of several kinds of record, each with its own fields. Each is made like a record ("a circle with radius 2"). 'depending on' with 'when it is a circle:' says which one a value is (every kind must be handled), and inside that case its fields can be used; 'if thing is a circle:' does too.
+    example: a shape is a circle with radius, or a square with side
+    example: a result is a success with value, or a failure with reason
+    a {name} is {value}
+    an {name} is {value}
+
 set:
     means: Gives a name a value, to remember and use later. A name keeps one kind of value (text or number) for its whole life.
     example: total is 5

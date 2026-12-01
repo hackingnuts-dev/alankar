@@ -160,6 +160,14 @@ class Call(Expr):
 
 
 @dataclass
+class OptionLiteral(Expr):
+    """'a circle' where 'a shape is a circle with radius, or ...': in 'when it is a circle:' and 'if thing is a
+    circle:' it asks which kind a value is; on its own it makes one with no fields."""
+    variant: str
+    option: str
+
+
+@dataclass
 class SentenceRef(Expr):
     """A taught sentence named as a value, without using it: the 'double' in 'action is double'."""
     name: str
@@ -455,6 +463,14 @@ class ForEach:
 
 
 @dataclass
+class Variant:
+    """'a shape is a circle with radius, or a square with side'."""
+    line: SourceLine
+    name: str
+    options: list[tuple[str, list[str], tuple[int, int]]]  # each kind, its fields, where it is written
+
+
+@dataclass
 class Choices:
     """'light is one of red, amber, green': a new kind with these choices."""
     line: SourceLine
@@ -642,7 +658,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant)
 
 
 @dataclass

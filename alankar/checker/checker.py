@@ -21,8 +21,9 @@ import difflib
 from dataclasses import dataclass, field
 
 from ..errors import AlankarError, Fix
-from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind
-from ..reader.tree import (SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
+                     VariantKind)
+from ..reader.tree import (Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -94,6 +95,9 @@ class Checker:
         self._facts = {"": (self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
                             self._nothing_lines)}
         self.decimal_fields: set[tuple[str, str]] = set()  # (person, age): record fields holding decimals (learned)
+        self.option_fields: dict[tuple[str, str], AnyKind] = {}  # (circle, radius): a variant's field kinds (learned)
+        self.variant_names: set[tuple[str, str]] = set()  # (sentence, name): names that hold any kind of a variant
+        self.narrowed: dict[str, RecordKind] = {}  # names known (here) to hold one kind of their variant
         self.record_types: dict[str, tuple[RecordKind, int]] = {}  # each kind of record, and where it is first made
         # A taught sentence is checked (and built) once for each set of kinds it is used with: 'show the first
         # item of' a list of numbers and of a list of text are two instances of one sentence.
@@ -119,6 +123,8 @@ class Checker:
             self._parents_of_taught: dict[int, str] = {}  # a sentence taught inside another -> that instance
             self._nested: dict[str, str] = {}  # sentences taught inside others -> the one they are inside
             self.record_types = {}
+            self.variants: dict[str, VariantKind] = {}
+            self.narrowed = {}
             self.choices: dict[str, ChoiceKind] = {}
             self.constants: dict[str, tuple[int, str]] = {}  # name -> (line, the sentence that fixes it)
             self.constant_values: dict[str, Expr] = {}       # those whose value is written out
@@ -225,9 +231,10 @@ class Checker:
         """Start checking a taught sentence's steps: it has its own names, and its own learned facts."""
         saved = (self.names, self._asked, self.given, self.loops, self.something, self._guessed, self._current,
                  self._outer, self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
-                 self._nothing_lines, self.depth, self._captured)
+                 self._nothing_lines, self.depth, self._captured, self.narrowed)
         self.depth = 0
         self._captured = {}
+        self.narrowed = {}
         self._outer = set(self.names) | self._outer
         facts = self._facts.setdefault(scope, (set(), set(), set(), {}, {}))
         self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds, self._nothing_lines = facts
@@ -242,7 +249,7 @@ class Checker:
     def _leave(self, saved: tuple) -> None:
         (self.names, self._asked, self.given, self.loops, self.something, self._guessed, self._current,
          self._outer, self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
-         self._nothing_lines, self.depth, self._captured) = saved
+         self._nothing_lines, self.depth, self._captured, self.narrowed) = saved
 
     def _inputs(self, teach: Teach) -> list[tuple[str, tuple[int, int] | None]]:
         """The names a sentence's inputs go by inside it: its value, then each named input."""
@@ -422,6 +429,8 @@ class Checker:
 
     def check_sentence(self, sentence: Sentence) -> None:
         changed = _changed_names(sentence)
+        for name, _ in changed:
+            self.narrowed.pop(name, None)
         borrowed = next(((n, s) for n, s in changed if n in self._captured), None)
         if borrowed is not None:
             around = self._parents.get(self._current, "")
@@ -435,11 +444,17 @@ class Checker:
         if fixed is not None:
             raise self._fixed(fixed[0], sentence.line, fixed[1])
         if isinstance(sentence, (If, Repeat, While, ForEach, ForRange, Depending, Try)):
+            changed_inside = _changed_in([sentence])
+            if isinstance(sentence, (Repeat, While, ForEach, ForRange)):
+                for name in changed_inside:  # a later time round may come after a change
+                    self.narrowed.pop(name, None)
             self.depth += 1
             try:
                 self._check_sentence(sentence)
             finally:
                 self.depth -= 1
+                for name in changed_inside:  # after it, a name it changed may hold any kind
+                    self.narrowed.pop(name, None)
             return
         self._check_sentence(sentence)
 
@@ -577,6 +592,8 @@ class Checker:
                 self.give(name, kind, line, value.span)
                 self._asked.discard(name)
                 sentence.kind = self.names[name].kind
+                if isinstance(kind, RecordKind) and isinstance(sentence.kind, VariantKind):
+                    self.narrowed[name] = kind  # just given a circle: known to be one until it changes
             case Ask(names=names, question=question, line=line):
                 if question is not None and self.kind_of(question) is not Kind.TEXT:
                     raise AlankarError(
@@ -598,7 +615,12 @@ class Checker:
                 before, before_something = set(self.given), set(self.something)
                 when_yes, when_no = _checked_for_nothing(condition)
                 self.something = before_something | when_yes
+                narrowed = dict(self.narrowed)
+                if (isinstance(condition, Compare) and condition.op == "is" and isinstance(condition.left, NameRef)
+                        and isinstance(condition.right, OptionLiteral)):
+                    self.narrowed[condition.left.name] = condition.right.kind
                 self.check_steps(body)
+                self.narrowed = narrowed
                 given_if_yes, self.given = self.given, set(before)
                 something_if_yes, self.something = self.something, before_something | when_no
                 self.check_steps(otherwise or [])
@@ -648,6 +670,28 @@ class Checker:
                     if n in self.given and (n not in self.maybe or n in self.something) and n not in self.constant_values}
             case Teach():
                 pass  # its steps are checked where it is used
+            case Variant(name=name, options=options, line=line):
+                if name in self.choices or name in self.variants or name in self.record_types:
+                    raise AlankarError(f"'{name}' already has a meaning.", at=line,
+                                       why="A variant needs a name of its own.", fix="Use another name.")
+                made = []
+                for tag, (option, fields, span) in enumerate(options):
+                    if option in self.record_types:
+                        raise AlankarError(
+                            f"'{option}' is already a kind of record (made on line {self.record_types[option][1]}).",
+                            at=line, why=f"Each kind of {name} is a new kind of record.",
+                            fix=f"Use another name, or move this line above line {self.record_types[option][1]}.",
+                            span=span)
+                    kinds = []
+                    for field_name in fields:
+                        kind = self.option_fields.get((option, field_name), Kind.WHOLE)
+                        if kind is Kind.WHOLE and (option, field_name) in self.decimal_fields:
+                            kind = Kind.DECIMAL
+                        kinds.append((field_name, kind))
+                    record = RecordKind(option, tuple(kinds), tag=tag, variant=name)
+                    self.record_types[option] = (record, line.number)
+                    made.append(record)
+                self.variants[name] = VariantKind(name, tuple(made))
             case Choices(name=name, options=options, line=line):
                 if name in self.choices or name in self.names:
                     raise AlankarError(f"'{name}' already has a meaning.", at=line,
@@ -774,6 +818,12 @@ class Checker:
                 sentence.kind = known.kind
                 if kind == item or widens(item, kind):
                     pass
+                elif self._common(item, kind) is not None and name in self._guessed:
+                    self.nothing_kinds[name] = ListKind(self._common(item, kind))
+                    raise _Learned
+                elif self._common(item, kind) is not None:
+                    self.variant_names.add((self._current or "", name))
+                    raise _Learned
                 elif name in self._guessed:  # an empty list: now we know what it holds
                     self.nothing_kinds[name] = ListKind(kind)
                     raise _Learned
@@ -849,6 +899,14 @@ class Checker:
                 kind = self.nothing_kinds.get(name, empty[kind])
                 if known is None:
                     self._guessed.add(name)
+        if (self._current or "", name) in self.variant_names:  # it holds circles and squares: shapes
+            kind = self._widest(kind)
+        known = self.names.get(name)
+        if known is not None and known.kind != kind and not widens(known.kind, kind):
+            common = self._common(known.kind, kind)
+            if common is not None:
+                self.variant_names.add((self._current or "", name))
+                raise _Learned
         if name in self.decimal_names:  # whole numbers are stored as decimals in a decimal name
             kind = {Kind.WHOLE: Kind.DECIMAL, ListKind(Kind.WHOLE): ListKind(Kind.DECIMAL),
                     ListKind(Kind.WHOLE, True): ListKind(Kind.DECIMAL, True)}.get(kind, kind)
@@ -891,6 +949,14 @@ class Checker:
                         fix=f"Use it on its own line, or add 'give back ...' to its steps.", span=expr.span,
                     )
                 expr.kind = result
+            case OptionLiteral(variant=variant, option=option):
+                record = self._option(expr)
+                if record.fields:
+                    raise AlankarError(
+                        f"A {option} needs its {' and '.join(f for f, _ in record.fields)}.", at=expr.line,
+                        why=f"'a {option}' on its own only works for a kind with no fields.",
+                        fix=f"Give it its fields: 'a {option} with {record.fields[0][0]} ...'.", span=expr.span)
+                expr.kind = record
             case SentenceRef(name=name):
                 teach = self._overloads(name, Call(expr.line, name, None, span=expr.span))[0]
                 if teach.param is None:
@@ -927,7 +993,7 @@ class Checker:
                     raise self._maybe_no_value(expr)
                 if name in self.maybe and name not in self.something and not may_be_nothing:
                     raise self._maybe_nothing(expr)
-                expr.kind = self.names[name].kind
+                expr.kind = self.narrowed.get(name, self.names[name].kind)
             case Negate(operand=operand):
                 expr.kind = self._number(operand, "minus")
             case YesNoLiteral():
@@ -989,6 +1055,22 @@ class Checker:
                 expr.kind = self.choices[choice]
             case RecordLiteral():
                 expr.kind = self._record(expr)
+            case FieldRef(record=record, field=field) if isinstance(self.kind_of(record), VariantKind):
+                kind = record.kind
+                found = {o.field(field) for o in kind.options}
+                if len(found) != 1 or None in found:
+                    having = [o.type_name for o in kind.options if o.field(field) is not None]
+                    lacking = [o.type_name for o in kind.options if o.field(field) is None]
+                    written = expr.line.text_at(record.span)
+                    raise AlankarError(
+                        f"'{written}' is {a(kind)}, which might be {a(RecordKind(lacking[0], ()))}"
+                        + (f" (only {a(RecordKind(having[0], ()))} has a {field})." if having else
+                           f", and no kind of {kind} has a {field}."),
+                        at=expr.line, why=f"A {kind} is one of: {', '.join(o.type_name for o in kind.options)}.",
+                        fix=f"Check which it is first: 'depending on {written}:' with "
+                            f"'when it is {a(RecordKind(having[0] if having else kind.options[0].type_name, ()))}:', "
+                            f"and use its {field} there.", span=expr.span)
+                expr.kind = found.pop()[1]
             case FieldRef(record=record, field=field):
                 kind = self.kind_of(record)
                 if not isinstance(kind, RecordKind):
@@ -1048,6 +1130,11 @@ class Checker:
                 expr.kind = ListKind(Kind.NOTHING)
             case ListLiteral(items=items):
                 kinds = [self._not_a_sentence(item, self.kind_of(item), "kept in a list") for item in items]
+                common = kinds[0]
+                for kind in kinds[1:]:
+                    common = self._common(common, kind) if common is not None else None
+                if isinstance(common, VariantKind) or (isinstance(common, ListKind) and common not in kinds):
+                    kinds = [common] * len(kinds)  # circles and squares: a list of shapes
                 for item, kind in zip(items, kinds):
                     if kind is Kind.NOTHING or not (kind == kinds[0] or {kind, kinds[0]} == set(NUMBERS)):
                         raise AlankarError(
@@ -1254,6 +1341,34 @@ class Checker:
                 raise TypeError(f"Checker has no rule for {type(expr).__name__}")
         return expr.kind
 
+    def _widest(self, kind):
+        """A kind of a variant as the variant itself (also inside lists)."""
+        if isinstance(kind, RecordKind) and kind.variant in self.variants:
+            return self.variants[kind.variant]
+        if isinstance(kind, ListKind):
+            return ListKind(self._widest(kind.item), kind.unique)
+        return kind
+
+    def _option(self, expr: OptionLiteral) -> RecordKind:
+        if expr.variant not in self.variants:
+            raise AlankarError(f"'{expr.option}' is used before 'a {expr.variant} is ...' says what it is.",
+                               at=expr.line, fix=f"Move the 'a {expr.variant} is ...' line above this one.",
+                               span=expr.span)
+        return self.variants[expr.variant].option(expr.option)
+
+    def _common(self, first, second):
+        """The kind that holds both: two kinds of one variant -> the variant (also for lists of them)."""
+        if first == second:
+            return first
+        if isinstance(first, ListKind) and isinstance(second, ListKind) and first.unique == second.unique:
+            item = self._common(first.item, second.item)
+            return ListKind(item, first.unique) if item is not None else None
+        names = [k.variant if isinstance(k, RecordKind) else k.name if isinstance(k, VariantKind) else None
+                 for k in (first, second)]
+        if names[0] is not None and names[0] == names[1] and names[0] in self.variants:
+            return self.variants[names[0]]
+        return None
+
     def _not_a_sentence(self, expr: Expr, kind, what: str):
         if isinstance(kind, SentenceKind):
             raise AlankarError(f"'{expr.line.text_at(expr.span)}' is a sentence, which can't be {what}.",
@@ -1326,6 +1441,8 @@ class Checker:
     def _depending(self, sentence: Depending) -> None:
         subject = sentence.subject
         kind = self.kind_of(subject)
+        if isinstance(kind, RecordKind) and kind.variant in self.variants:
+            kind = self.variants[kind.variant]  # known to be a dot here, but the cases are about any shape
         written = sentence.line.text_at(subject.span)
         covered: set = set()
         has_otherwise = False
@@ -1349,8 +1466,8 @@ class Checker:
                 try:
                     for value in case.values:
                         self._case_matches(case, subject, kind, value, "is")
-                        if isinstance(value, (ChoiceLiteral, YesNoLiteral)):
-                            covered.add(value.option if isinstance(value, ChoiceLiteral) else value.value)
+                        if isinstance(value, (ChoiceLiteral, YesNoLiteral, OptionLiteral)):
+                            covered.add(value.value if isinstance(value, YesNoLiteral) else value.option)
                     for low, high in case.ranges:
                         if kind not in NUMBERS and kind is not Kind.TEXT:
                             raise AlankarError(
@@ -1362,10 +1479,18 @@ class Checker:
                 except AlankarError as mistake:
                     self._found.append(mistake)
             self.given = set(before)
+            narrowed = dict(self.narrowed)
+            if (isinstance(subject, NameRef) and isinstance(kind, VariantKind) and case.values
+                    and len(case.values) == 1 and isinstance(case.values[0], OptionLiteral)
+                    and isinstance(case.values[0].kind, RecordKind)):
+                self.narrowed[subject.name] = case.values[0].kind
             self.check_steps(case.body)
+            self.narrowed = narrowed
             after = self.given if after is None else after & self.given
         if isinstance(kind, ChoiceKind):
             missing = [o for o in kind.options if o not in covered]
+        elif isinstance(kind, VariantKind):
+            missing = [a(o) for o in kind.options if o.type_name not in covered]
         elif kind is Kind.YES_NO:
             missing = [w for v, w in ((True, "yes"), (False, "no")) if v not in covered]
         else:
@@ -1418,6 +1543,9 @@ class Checker:
                 continue
             if widens(given, kind):  # whole numbers in one person, a decimal in another: decimals for all
                 self._learn(self.decimal_fields, (expr.type_name, field))
+            if made.variant is not None and (expr.type_name, field) not in self.option_fields:
+                self.option_fields[(expr.type_name, field)] = given  # the first circle says what a radius is
+                raise _Learned
             raise AlankarError(
                 f"This {expr.type_name}'s '{field}' is {a(given)}, but it is {a(kind)} in the {expr.type_name} on "
                 f"line {line}.", at=expr.line, why=f"A field keeps one kind in every {expr.type_name}.",
@@ -1491,6 +1619,18 @@ class Checker:
         )
 
     def _compare(self, expr: Compare) -> None:
+        if isinstance(expr.right, OptionLiteral):  # thing is a circle: which kind of shape it is
+            option = self._option(expr.right)
+            expr.right.kind = option
+            left = self.kind_of(expr.left)
+            if expr.op not in ("is", "is not") or not (
+                    (isinstance(left, VariantKind) and left.name == option.variant)
+                    or (isinstance(left, RecordKind) and left.variant == option.variant)):
+                raise AlankarError(
+                    f"'{expr.left.line.text_at(expr.left.span)}' is {a(left)}, so it is never {a(option)}.",
+                    at=expr.line, why=f"'is {a(option)}' asks which kind of {option.variant} a value is.",
+                    fix=f"Ask it of {a(RecordKind(option.variant, ()))}.", span=expr.span)
+            return
         if isinstance(expr.left, NothingLiteral) or isinstance(expr.right, NothingLiteral):
             self.kind_of(expr.left, may_be_nothing=True)
             self.kind_of(expr.right, may_be_nothing=True)
@@ -1613,6 +1753,19 @@ def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
     return []
 
 
+def _changed_in(sentences) -> set[str]:
+    """Every name these steps (and the steps inside them) give a value or change."""
+    found: set[str] = set()
+    for sentence in sentences:
+        found |= {name for name, _ in _changed_names(sentence)}
+        inner = [getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []]
+        if isinstance(sentence, Try):
+            inner.append([sentence.attempt])
+        for steps in inner:
+            found |= _changed_in([s for s in steps if not isinstance(s, Teach)])
+    return found
+
+
 def _written_out(value: Expr) -> bool:
     """A value that is the same wherever it is worked out: 7, "text", yes, minus 2, a list of those."""
     if isinstance(value, (NumberLiteral, TextLiteral, YesNoLiteral, ChoiceLiteral)):
@@ -1657,9 +1810,14 @@ def _PLURAL_OF(kind) -> str:
 
 
 def widens(old: AnyKind, new: AnyKind) -> bool:
-    """Can a value of kind `new` be stored where `old` is kept? Same kind, or whole into decimal."""
+    """Can a value of kind `new` be stored where `old` is kept? Same kind, whole into decimal, or one kind of a
+    variant where the variant is kept (a circle where shapes are)."""
     if old == new:
         return True
+    if isinstance(old, VariantKind) and isinstance(new, RecordKind):
+        return new.variant == old.name
+    if isinstance(old, ListKind) and isinstance(new, ListKind) and isinstance(old.item, VariantKind):
+        return old.unique == new.unique and widens(old.item, new.item)
     if isinstance(old, TableKind) and isinstance(new, TableKind):
         return old.key == new.key and widens(old.value, new.value)
     if isinstance(old, ListKind) and isinstance(new, ListKind):
@@ -1671,7 +1829,7 @@ def a(kind: Kind) -> str:
     """'a whole number', 'a decimal number', 'a yes or no value', 'an address', but just 'text'."""
     if isinstance(kind, RecordKind):
         return ("an " if kind.type_name[:1] in "aeiou" else "a ") + kind.type_name
-    if isinstance(kind, ChoiceKind):
+    if isinstance(kind, (ChoiceKind, VariantKind)):
         return ("an " if kind.name[:1] in "aeiou" else "a ") + kind.name
     if isinstance(kind, TableKind):
         return f"a {kind}"

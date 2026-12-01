@@ -12,7 +12,7 @@ import re
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind, VariantKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.helpers import I8, _each_item, _field, LENGTH
 from ..translator import instructions as ins
@@ -30,7 +30,7 @@ _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">
 def machine_type(kind: AnyKind) -> ir.Type:
     if isinstance(kind, SentenceKind):
         return I64  # which sentence is known from the kind itself; the value is never used
-    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind)) or kind is Kind.NOTHING:
+    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind)) or kind is Kind.NOTHING:
         return PTR  # a choice is kept as its own word, like text
     return _MACHINE_TYPE[kind]
 
@@ -105,7 +105,7 @@ class _FunctionBuilder:
 
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind)) or kind is Kind.TEXT:
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind)) or kind is Kind.TEXT:
             return self.b.ptrtoint(value, I64)
         match kind:
             case Kind.DECIMAL:
@@ -117,7 +117,7 @@ class _FunctionBuilder:
         return value
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind)) or kind is Kind.TEXT:
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind)) or kind is Kind.TEXT:
             return self.b.inttoptr(bits, PTR)
         match kind:
             case Kind.DECIMAL:
@@ -210,7 +210,7 @@ class _FunctionBuilder:
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
             case ShowValue(operand=operand) if isinstance(operand.kind, ChoiceKind):
                 self.call("alk_show_text", self.value(operand))
-            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind)):
+            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind)):
                 self.call("alk_show_text", value_text(self.rt, self.b, self.value(operand), operand.kind))
             case ShowValue(operand=operand):
                 self.call(_SHOW_HELPER[operand.kind], self.value(operand))
@@ -230,7 +230,8 @@ class _FunctionBuilder:
             case ToText(target=target, operand=operand) if operand.kind is Kind.YES_NO:
                 self.temporaries[target.number] = self.b.select(
                     self.value(operand), self.rt.text("yes"), self.rt.text("no"))
-            case ToText(target=target, operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind)):
+            case ToText(target=target, operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind,
+                                                                                     VariantKind)):
                 self.temporaries[target.number] = value_text(self.rt, self.b, self.value(operand), operand.kind)
             case ToText(target=target, operand=operand):
                 self.temporaries[target.number] = self.call(_TEXT_HELPER[operand.kind], self.value(operand))
@@ -316,8 +317,10 @@ class _FunctionBuilder:
             case ins.GiveBack(value=value):
                 self.b.ret(self.value(value))
                 self.after_jump()
+            case ins.RecordTag(target=target, record=record):
+                self.temporaries[target.number] = _record_tag(self.b, self.value(record))
             case ins.MakeRecord(target=target, values=values):
-                record = self.b.call(self.rt.outside_function("malloc", PTR, [I64]), [ir.Constant(I64, 8 * len(values))])
+                record = _new_record(self.rt, self.b, target.kind)
                 for index, value in enumerate(values):
                     self.b.store(self.encode(self.value(value), value.kind), self.field_slot(record, index))
                 self.temporaries[target.number] = record
@@ -412,7 +415,36 @@ class _FunctionBuilder:
 # lists, ...), so a small function is made for each kind a program uses, once.
 
 def _is_container(kind) -> bool:
-    return isinstance(kind, (ListKind, RecordKind, TableKind))
+    return isinstance(kind, (ListKind, RecordKind, TableKind, VariantKind))
+
+
+def _new_record(rt: Runtime, b: ir.IRBuilder, kind: RecordKind) -> ir.Value:
+    """Room for a record's fields, 8 bytes each. One kind of a variant (a circle) also keeps its tag, in the
+    8 bytes just before its first field, so any shape can be asked which kind it is."""
+    malloc = rt.outside_function("malloc", PTR, [I64])
+    if kind.tag is None:
+        return b.call(malloc, [ir.Constant(I64, 8 * max(1, len(kind.fields)))])
+    memory = b.call(malloc, [ir.Constant(I64, 8 * (len(kind.fields) + 1))])
+    b.store(ir.Constant(I64, kind.tag), memory)
+    return b.gep(memory, [ir.Constant(I64, 1)], source_etype=I64)
+
+
+def _record_tag(b: ir.IRBuilder, record: ir.Value) -> ir.Value:
+    return b.load(b.gep(record, [ir.Constant(I64, -1)], source_etype=I64), typ=I64)
+
+
+def _by_kind(rt: Runtime, fn: ir.Function, kind: VariantKind, make) -> None:
+    """A function over any kind of a variant: it asks which kind the value is and does make(b, value, option)."""
+    entry = fn.append_basic_block("entry")
+    b = ir.IRBuilder(entry)
+    tag = _record_tag(b, fn.args[0])
+    for option in kind.options:
+        this, other = fn.append_basic_block(option.type_name), fn.append_basic_block("other")
+        b.cbranch(b.icmp_signed("==", tag, ir.Constant(I64, option.tag)), this, other)
+        b.position_at_end(this)
+        b.ret(make(b, fn.args[0], option))
+        b.position_at_end(other)
+    b.ret(make(b, fn.args[0], kind.options[-1]))  # never reached: every value is one of its kinds
 
 
 def _how(kind) -> ir.Constant:
@@ -457,6 +489,9 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(_made_once(rt, "list_text", kind, lambda fn: _make_list_text(rt, fn, kind)), [value])
     if isinstance(kind, RecordKind):
         return b.call(_made_once(rt, "record_text", kind, lambda fn: _make_record_text(rt, fn, kind)), [value])
+    if isinstance(kind, VariantKind):
+        return b.call(_made_once(rt, "variant_text", kind, lambda fn: _by_kind(
+            rt, fn, kind, lambda b, v, option: value_text(rt, b, v, option))), [value])
     if isinstance(kind, TableKind):
         return b.call(_made_once(rt, "table_text", kind, lambda fn: _make_table_text(rt, fn, kind)), [value])
     raise TypeError(f"no text for {kind}")
@@ -505,6 +540,9 @@ def value_json(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(_made_once(rt, "list_json", kind, lambda fn: _make_list_json(rt, fn, kind)), [value])
     if isinstance(kind, RecordKind):
         return b.call(_made_once(rt, "record_json", kind, lambda fn: _make_record_json(rt, fn, kind)), [value])
+    if isinstance(kind, VariantKind):
+        return b.call(_made_once(rt, "variant_json", kind, lambda fn: _by_kind(
+            rt, fn, kind, lambda b, v, option: value_json(rt, b, v, option))), [value])
     if isinstance(kind, TableKind):
         return b.call(_made_once(rt, "table_json", kind, lambda fn: _make_table_json(rt, fn, kind)), [value])
     raise TypeError(f"no JSON for {kind}")
@@ -537,6 +575,8 @@ def _make_record_json(rt: Runtime, fn: ir.Function, kind: RecordKind) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
     join = rt.helper("alk_join")
     text = rt.text("{")
+    if kind.tag is not None:  # one kind of a variant says which: {"kind": "circle", "radius": 2}
+        text = rt.text('{"kind": "' + kind.type_name + '"' + (", " if kind.fields else ""))
     for index, (field, field_kind) in enumerate(kind.fields):
         bits = b.load(_record_slot(b, fn.args[0], index), typ=I64)
         part = value_json(rt, b, _decode(b, bits, field_kind), field_kind)
@@ -565,7 +605,7 @@ def _make_table_json(rt: Runtime, fn: ir.Function, kind: TableKind) -> None:
 def _make_list_text(rt: Runtime, fn: ir.Function, kind: ListKind) -> None:
     """'1, 2, 3'; a list inside a list in brackets: '(1, 2), (3, 4)'; records one per line; or 'an empty list'."""
     item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
-    gap = "\n" if isinstance(item, RecordKind) else ", "
+    gap = "\n" if isinstance(item, (RecordKind, VariantKind)) else ", "
     start = fn.append_basic_block("start")
     b = ir.IRBuilder(start)
     written = b.alloca(PTR)
@@ -597,7 +637,7 @@ def _make_record_text(rt: Runtime, fn: ir.Function, kind: RecordKind) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
     join = rt.helper("alk_join")
     article = "an" if kind.type_name[:1] in "aeiou" else "a"
-    text = rt.text(f"{article} {kind.type_name} with ")
+    text = rt.text(f"{article} {kind.type_name}" + (" with " if kind.fields else ""))
     for index, (field, field_kind) in enumerate(kind.fields):
         bits = b.load(_record_slot(b, fn.args[0], index), typ=I64)
         part = value_text(rt, b, _decode(b, bits, field_kind), field_kind)
@@ -683,10 +723,12 @@ def _make_copy(rt: Runtime, fn: ir.Function, kind) -> None:
             b.store(part, b.gep(copy, [ir.Constant(I64, which)], source_etype=PTR))
         b.ret(copy)
         return
+    if isinstance(kind, VariantKind):
+        _by_kind(rt, fn, kind, lambda b, v, option: copy_value(rt, b, v, option))
+        return
     if isinstance(kind, RecordKind):
         b = ir.IRBuilder(fn.append_basic_block())
-        malloc = rt.outside_function("malloc", PTR, [I64])
-        copy = b.call(malloc, [ir.Constant(I64, 8 * len(kind.fields))])
+        copy = _new_record(rt, b, kind)
         for index, (_, field_kind) in enumerate(kind.fields):
             bits = b.load(_record_slot(b, fn.args[0], index), typ=I64)
             if _is_container(field_kind):

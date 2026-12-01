@@ -19,8 +19,8 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
-from .values import CHOICES, TAUGHT, read_call, read_value
+from .tree import Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .values import CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
 
@@ -61,6 +61,7 @@ def read_program(
     reading = TAUGHT.set({words: (name, takes_input, options)
                           for words, (name, takes_input, _, options) in taught.items()})
     choosing = CHOICES.set(_declared_choices(lines, patterns, found))
+    varying = VARIANTS.set(_declared_variants(lines, patterns))
     try:
         for line in lines:
             try:
@@ -74,6 +75,7 @@ def read_program(
     finally:
         TAUGHT.reset(reading)
         CHOICES.reset(choosing)
+        VARIANTS.reset(varying)
     sentences, _ = _group(items, 0, 0, found)
     found.sort(key=lambda p: (p.line or 0, (p.span or (0, 0))[0]))
     if problems is None:
@@ -141,6 +143,52 @@ def _declared_choices(lines, patterns, problems) -> dict[str, str]:
                         fix="Use a different word for this choice.", span=token.span))
                     continue
                 options[token.value] = words[0]
+    return options
+
+
+def _declared_variants(lines, patterns) -> dict[str, str]:
+    """Every 'a shape is a circle with radius, or a square with side', read first: 'circle' -> 'shape'."""
+    kinds: dict[str, str] = {}
+    for line in lines:
+        words = [t.value if t.kind is TokenKind.WORD else None for t in line.tokens[:4]]
+        if len(words) < 4 or words[0] not in ("a", "an") or words[2] != "is" or words[3] not in ("a", "an"):
+            continue
+        found = find_match(line, patterns)
+        if not found or found[0].sentence != "variant":
+            continue
+        try:
+            for option, _, _ in _variant_options(found[1]["value"], line):
+                kinds.setdefault(option, words[1])
+        except AlankarError:
+            pass  # reported when the line itself is read
+    return kinds
+
+
+def _variant_options(tokens: list[Token], line: SourceLine) -> list[tuple[str, list[str], tuple[int, int]]]:
+    """'a circle with radius, or a square with side' -> [('circle', ['radius'], ...), ('square', ['side'], ...)]."""
+    parts, current = [], []
+    for token in tokens + [None]:
+        if token is None or (token.kind is TokenKind.WORD and token.value == "or"):
+            while current and current[-1].kind is TokenKind.COMMA:
+                current.pop()
+            parts.append(current)
+            current = []
+        else:
+            current.append(token)
+    options = []
+    for part in parts:
+        words = [t for t in part if t.kind is TokenKind.WORD]
+        if (len(part) < 2 or part[0].kind is not TokenKind.WORD or part[0].value not in ("a", "an")
+                or part[1].kind is not TokenKind.WORD or (len(part) > 2 and part[2].value != "with")
+                or any(t.kind not in (TokenKind.WORD, TokenKind.COMMA) for t in part)):
+            span = (part[0].span[0], part[-1].span[1]) if part else None
+            raise AlankarError(
+                "Each kind is written 'a name with field, field', and the kinds are separated by 'or'.", at=line,
+                why="For example: 'a shape is a circle with radius, or a square with side'.",
+                fix="Write each kind as 'a ...' followed by 'with' and its fields (or nothing, for a kind with no "
+                    "fields).", span=span)
+        fields = [t.value for t in words[3:] if t.value != "and"]
+        options.append((part[1].value, fields, (part[0].span[0], part[-1].span[1])))
     return options
 
 
@@ -464,6 +512,8 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         rest=any(t.kind is TokenKind.WORD and t.value == "parts" for t in line.tokens)),
     "test": lambda line, captured, patterns: TestThat(line, read_value(captured["value"], line)),
     "remember": lambda line, captured, patterns: Remember(line, read_value(captured["value"], line)),
+    "variant": lambda line, captured, patterns: Variant(
+        line, captured["name"][0].value, _variant_options(captured["value"], line)),
     "choices": lambda line, captured, patterns: Choices(
         line, captured["name"][0].value, read_names(captured["names"], line)),
     "depending": lambda line, captured, patterns: Depending(line, read_value(captured["value"], line)),

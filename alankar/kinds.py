@@ -47,6 +47,8 @@ class RecordKind:
     """A record: a person with name (text) and age (a whole number). Every person has the same fields."""
     type_name: str
     fields: tuple[tuple[str, "AnyKind"], ...]
+    tag: int | None = None       # for one kind of a variant (a circle, of shape): which one it is
+    variant: str | None = None   # and the variant it belongs to
 
     @property
     def value(self) -> str:
@@ -101,6 +103,23 @@ class TableKind:
 
 
 @dataclass(frozen=True)
+class VariantKind:
+    """One of several kinds of record: 'a shape is a circle with radius, or a square with side'."""
+    name: str
+    options: tuple[RecordKind, ...]
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+    def option(self, name: str) -> RecordKind | None:
+        return next((o for o in self.options if o.type_name == name), None)
+
+    def __str__(self) -> str:
+        return self.name
+
+
+@dataclass(frozen=True)
 class SentenceKind:
     """A taught sentence used as a value: 'apply double to each number in numbers', 'action is double'.
     Each sentence is its own kind, so it is always known which one is meant."""
@@ -114,7 +133,7 @@ class SentenceKind:
         return f"sentence '{self.name}'"
 
 
-AnyKind = Kind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind
+AnyKind = Kind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind | VariantKind
 
 WHOLE_MIN = -(2**63)
 WHOLE_MAX = 2**63 - 1
