@@ -1437,6 +1437,20 @@ def _needs_utf8_console(program: InstructionList) -> bool:
         c.kind is Kind.TEXT and not str(c.value).isascii() for c in program.constants())
 
 
+# The processor a program is built for, and what its code is tuned for, as clang sets them by default: any
+# x86-64 processor, tuned for today's typical ones ("generic"). The tuning is what makes LLVM divide with a fast
+# 32-bit instruction whenever both numbers fit in 32 bits, among other choices.
+CPU_SETTINGS = {"x86_64": ("x86-64", "generic")}
+
+
+def _with_cpu_settings(text: str, cpu: tuple[str, str]) -> str:
+    """The module's IR with every function marked with the processor and tuning (as clang marks them)."""
+    import re
+    group = "#4242"
+    marked = re.sub(r"^(define [^\n]*?)\s*$", lambda m: f"{m.group(1)} {group}", text, flags=re.MULTILINE)
+    return marked + f'\nattributes {group} = {{ "target-cpu"="{cpu[0]}" "tune-cpu"="{cpu[1]}" }}\n'
+
+
 def compile_to_object(module: ir.Module, optimise: int = 2) -> tuple[bytes, str]:
     """Hand the IR to LLVM. Returns (object file bytes, the optimised IR as text)."""
     llvm.initialize_native_target()
@@ -1446,11 +1460,13 @@ def compile_to_object(module: ir.Module, optimise: int = 2) -> tuple[bytes, str]
         llvm.initialize_all_targets()
         llvm.initialize_all_asmprinters()
 
-    compiled = llvm.parse_assembly(str(module))
+    cpu = CPU_SETTINGS.get(module.triple.split("-")[0])
+    compiled = llvm.parse_assembly(_with_cpu_settings(str(module), cpu) if cpu else str(module))
     compiled.verify()
 
     target = llvm.Target.from_triple(compiled.triple)
-    machine = target.create_target_machine(opt=optimise, reloc="default", codemodel="default")
+    machine = target.create_target_machine(cpu=cpu[0] if cpu else "", opt=optimise, reloc="default",
+                                           codemodel="default")
     compiled.data_layout = str(machine.target_data)
 
     if optimise:

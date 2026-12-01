@@ -38,12 +38,12 @@ velocities with `change item i of planets's vx to ...`, and `for each planet in 
 ## Against clang
 
 clang is the stronger opponent: against it Alankar is behind on every task (1.40x as long overall), while it is
-ahead of Microsoft's compiler (0.79x). `-march=native` isn't why: clang -O3 without it is just as fast on these
-tasks. What is known so far:
+ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very processor even without
+`-march=native`, so leaving that flag out changes nothing.) What is known so far:
 
-- **Finding primes (+58%):** clang's default tuning divides with a 32-bit instruction whenever both numbers fit
-  in 32 bits (much faster than a 64-bit divide); Alankar sets LLVM up without that tuning, so it always uses the
-  64-bit divide. Both use LLVM 22.
+- **Finding primes:** at first +58%: clang's default tuning ("tune-cpu"="generic") divides with a 32-bit
+  instruction whenever both numbers fit in 32 bits; Alankar set LLVM up with no tuning. Now every function is
+  marked as clang marks it by default (target-cpu x86-64, tune-cpu generic): level with clang.
 - **Sorting (+62%):** libc++'s `std::sort` beats Alankar's merge sort.
 - **Processing text, reading and writing files (+53%, +31%):** Alankar's runtime uses Microsoft's C library
   (as Microsoft's C++ does, which is slower still); clang's build uses libc++.
