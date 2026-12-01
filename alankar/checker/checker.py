@@ -98,6 +98,7 @@ class Checker:
         # Taught sentences. Each has its own names, so learned facts are kept per sentence ("" = the program).
         self._facts = {"": (self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
                             self._nothing_lines)}
+        self.empty_fields: dict[tuple[str, str], AnyKind] = {}  # (box, items): given an empty list, holds this
         self.decimal_fields: set[tuple[str, str]] = set()  # (person, age): record fields holding decimals (learned)
         self.option_fields: dict[tuple[str, str], AnyKind] = {}  # (circle, radius): a variant's field kinds (learned)
         self.maybe_fields: set[tuple[str, str]] = set()  # (person, home): fields that can be nothing (learned)
@@ -129,6 +130,7 @@ class Checker:
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
+            self._stops: list[tuple[int, list[set[str]]]] = []  # 'repeat forever' loops: where each can stop
             self._answers_guessed: set[str] = set()  # instances whose answer was used before it was known
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             self._yields: dict[str, list[tuple[Kind, int]]] = {}  # 'give each': what each instance gives
@@ -376,8 +378,20 @@ class Checker:
             name = held.name
         overloads = self._overloads(name, call)
         given = self.kind_of(call.argument) if call.argument is not None else None
-        if len(overloads) > 1 and isinstance(given, VariantKind):
+        # 'to speak a dog:' taught once still means a dog: a pet that may be a fish is checked kind by kind (and
+        # refused for a fish), as when 'to speak a cat:' is taught too. (It said woof for a fish.)
+        for_one_kind = len(overloads) == 1 and isinstance(given, VariantKind) and any(
+            option.type_name == overloads[0].param for option in given.options)
+        if (len(overloads) > 1 or for_one_kind) and isinstance(given, VariantKind):
             return self._dispatch(name, overloads, given, call)
+        if (len(overloads) == 1 and isinstance(given, RecordKind) and given.variant is not None
+                and given.type_name != overloads[0].param and any(
+                    isinstance(v, VariantKind) and any(o.type_name == overloads[0].param for o in v.options)
+                    for v in self.variants.values())):
+            raise AlankarError(
+                f"There is no '{name}' for {a(given)}.", at=call.line,
+                why=f"'{name}' is taught for {a(RecordKind(overloads[0].param, ()))} only.",
+                fix=f"Teach 'to {name} {a(given)}:' too.", span=call.argument.span)
         teach = overloads[0]
         if len(overloads) > 1:
             fitting = [t for t in overloads if isinstance(given, RecordKind) and t.param == given.type_name]
@@ -404,7 +418,7 @@ class Checker:
                 raise AlankarError(
                     f"There is no '{name}' for {a(option)}, and '{call.line.text_at(call.argument.span)}' might be one.",
                     at=call.line, why=f"It is {a(variant)}, which is one of: "
-                                      f"{', '.join(o.type_name for o in variant.options)}. Only {taught} are taught.",
+                                      f"{', '.join(o.type_name for o in variant.options)}. Only {taught} {'is' if len(overloads) == 1 else 'are'} taught.",
                     fix=f"Teach 'to {name} {a(option)}:' too.", span=call.argument.span)
             instance, result = self._use(name, teach, option, call)
             targets.append((option.tag, instance.id))
@@ -719,7 +733,7 @@ class Checker:
                 self.loop(sentence.body)
             case While(condition=condition, body=body):
                 self.condition(condition, "while")
-                self.loop(body)
+                self.loop(body, forever=isinstance(condition, YesNoLiteral) and condition.value is True)
             case Stop(line=line) | Skip(line=line) if not self.loops and self.side_by_side:  # (a loop's own
                 # 'skip' inside 'for each ..., at the same time' is fine: self.loops counts that loop)
                 word = "stop" if isinstance(sentence, Stop) else "skip"
@@ -736,7 +750,8 @@ class Checker:
                     fix="Move it into the steps of a 'do this ... times', 'repeat', 'while' or 'for each' loop.",
                 )
             case Stop() | Skip():
-                pass
+                if isinstance(sentence, Stop) and self._stops and self._stops[-1][0] == self.loops:
+                    self._stops[-1][1].append(set(self.given))  # what has a value when 'repeat forever' ends here
             case PauseHere() | UseC():
                 pass
             case ChangeItem(item=item, value=value, line=line):
@@ -1027,6 +1042,10 @@ class Checker:
                         at=line, why=f"It is {a(kind)}.", fix="Use a list here.", span=target.span)
                 given = self.kind_of(value)
                 sentence.kind = kind
+                record = self.kind_of(target.record)
+                if kind.item is Kind.NOTHING and isinstance(record, RecordKind) and given is not Kind.NOTHING:
+                    self.empty_fields[(record.type_name, target.field)] = ListKind(given, kind.unique)
+                    raise _Learned  # a field given an empty list: now we know what it holds
                 if not (given == kind.item or widens(kind.item, given)):
                     raise AlankarError(
                         f"I can't add {a(given)} to '{line.text_at(target.span)}'.", at=line,
@@ -1240,10 +1259,14 @@ class Checker:
                 "in turn, like the items of a list.",
             fix="Use one of the two in this sentence.")
 
-    def loop(self, body: list[Sentence]) -> None:
+    def loop(self, body: list[Sentence], forever: bool = False) -> None:
         """A loop's steps may run any number of times, even none: names first given a value inside
-        them aren't certain to have one after the loop."""
+        them aren't certain to have one after the loop. But 'repeat forever' runs until a 'stop' of its own:
+        after it, a name has a value if it had one at every such 'stop'."""
         before = set(self.given)
+        stops: list[set[str]] = []
+        if forever:
+            self._stops.append((self.loops + 1, stops))
         # A later time round may start after a step that gave a name nothing.
         given_nothing = _given_nothing_in(body)
         for name, number in given_nothing.items():
@@ -1255,7 +1278,9 @@ class Checker:
             self.check_steps(body)
         finally:
             self.loops -= 1
-        self.given = before
+            if forever:
+                self._stops.pop()
+        self.given = before | (set.intersection(*stops) if stops else set())
         self.something &= start
 
     def condition(self, expr: Expr, word: str) -> None:
@@ -2231,6 +2256,9 @@ class Checker:
                                    why="It would never end.", fix="Use a different kind of record inside.", span=value.span)
             if (expr.type_name, name) in self.decimal_fields and kind is Kind.WHOLE:
                 kind = Kind.DECIMAL
+            learned = self.empty_fields.get((expr.type_name, name))
+            if learned is not None and _empty_fits(learned, kind):  # an empty list, known to hold numbers
+                value.kind = kind = learned
             values[name] = kind
         known = self.record_types.get(expr.type_name)
         if known is None:
@@ -2286,7 +2314,14 @@ class Checker:
         line, value = sentence.line, sentence.value
         record = NameRef(line, sentence.name, span=sentence.name_span)
         kind = self.kind_of(record)
+        walked = [sentence.name]
         for field in sentence.path:
+            if isinstance(kind, MaybeKind):
+                raise AlankarError(
+                    f"'{"'s ".join(walked)}' might be nothing, so it may have no '{field}' to change.", at=line,
+                    why=f"It can be given nothing.", fix=f"Check first: 'if {"'s ".join(walked)} is not nothing:', "
+                                                       f"or give it a whole new value.", span=sentence.name_span)
+            walked.append(field)
             if not isinstance(kind, RecordKind):
                 raise AlankarError(f"'{line.text_at(record.span)}' has no '{field}': it is {a(kind)}, not a record.",
                                    at=line, why="Only a record has fields.", fix="Check the name before the 's.",
@@ -2302,10 +2337,15 @@ class Checker:
                 self._learn(self.maybe_fields, (owner.type_name, sentence.path[-1]))
             return
         given = self.kind_of(value)
+        field_at = (owner.type_name, sentence.path[-1])
+        if (isinstance(kind, MaybeKind) and field_at not in self.field_inner and kind.inner is Kind.TEXT
+                and given is not Kind.TEXT):  # first given nothing: its kind was only a guess, now known
+            self.field_inner[field_at] = given
+            raise _Learned
         if given == kind or widens(kind, given):
             return
         if widens(given, kind):
-            self._learn(self.decimal_fields, (owner.type_name, sentence.path[-1]))
+            self._learn(self.decimal_fields, field_at)
         raise AlankarError(
             f"I can't give '{sentence.name}'s {' '.join(sentence.path)}' {a(given)}.", at=line,
             why=f"A {owner.type_name}'s {sentence.path[-1]} is {a(kind)}, in every {owner.type_name}.",

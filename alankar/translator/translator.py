@@ -635,7 +635,7 @@ class _Translator:
                 self.out.append(ins.DebugLine(sentence.line.number, sentence.line.text, isinstance(sentence, PauseHere)))
             outer, self.line = self.line, sentence.line
             made_before = len(self.out)
-            if self.exact and not isinstance(sentence, Teach):
+            if (self.exact or self.strict) and not isinstance(sentence, Teach):  # (for messages while running)
                 self.out.append(ins.ExactWhere(f"{sentence.line.where}: '{sentence.line.text}'. "))
             self.sentence(sentence)
             if self.exact:
@@ -727,7 +727,7 @@ class _Translator:
                 return target
             case BinaryOp(op=op, left=left, right=right) if isinstance(kind, MatrixKind):
                 line = expr.line
-                decimal = Constant(Kind.WHOLE, int(kind.number is Kind.DECIMAL))
+                decimal = Constant(Kind.WHOLE, 1 if kind.number is Kind.DECIMAL else 2 if self.strict else 0)
                 sides = []
                 for side in (left, right):
                     value = self.value(side)

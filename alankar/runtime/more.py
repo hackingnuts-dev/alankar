@@ -529,11 +529,19 @@ def _number_at(e: Emit, row: ir.Value, at: ir.Value) -> ir.Value:
 
 
 def _maths(e: Emit, op: str, left: ir.Value, right: ir.Value, decimal: ir.Value) -> ir.Value:
-    """left op right, for two numbers kept in 8 bytes (whole, or decimal when `decimal` is 1)."""
+    """left op right, for two numbers kept in 8 bytes (whole, or decimal when `decimal` is 1; 2: whole numbers in
+    strict mode, where an answer past the largest or smallest whole number stops the program)."""
+    from .exact import _where
     as_decimal = lambda bits: e.b.bitcast(bits, F64)
-    whole = {"plus": e.b.add, "minus": e.b.sub, "times": e.b.mul}[op](left, right)
+    checked = {"plus": e.b.sadd_with_overflow, "minus": e.b.ssub_with_overflow,
+               "times": e.b.smul_with_overflow}[op](left, right)
+    overflowed = e.b.and_(e.b.icmp_signed("==", decimal, e.c(2)), e.b.extract_value(checked, 1))
+    with e.when(overflowed):
+        e.stop(_where(e, "The answer is too big (or too small) for a whole number. Whole numbers go from "
+                         "-9223372036854775808 to 9223372036854775807."))
+    whole = e.b.extract_value(checked, 0)
     fractional = {"plus": e.b.fadd, "minus": e.b.fsub, "times": e.b.fmul}[op](as_decimal(left), as_decimal(right))
-    return e.b.select(e.b.icmp_signed("!=", decimal, e.c(0)), e.b.bitcast(fractional, I64), whole)
+    return e.b.select(e.b.icmp_signed("==", decimal, e.c(1)), e.b.bitcast(fractional, I64), whole)
 
 
 @_helper("alk_matrix_times", PTR, PTR, PTR, I64, PTR)

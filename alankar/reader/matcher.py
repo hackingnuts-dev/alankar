@@ -45,6 +45,7 @@ def read_program(
     where = Path(path).resolve() if path else None
     resolver = RESOLVER.get()
     token = RESOLVER.set(Resolver.for_program(where)) if resolver is None else None
+    loaded_token = _LOADED.set({}) if _LOADED.get() is None else None
     try:
         module = _read(source, load_patterns() if patterns is None else patterns, found, problems is not None,
                        where, ())
@@ -52,6 +53,8 @@ def read_program(
     finally:
         if token is not None:
             RESOLVER.reset(token)
+        if loaded_token is not None:
+            _LOADED.reset(loaded_token)
     found.sort(key=lambda p: (bool(p.file), p.line or 0, (p.span or (0, 0))[0]))
     if problems is None:
         if found:
@@ -235,6 +238,9 @@ def _c_functions(lines, patterns, found: list[AlankarError], path: Path | None) 
 
 
 MACHINE_CODE: contextvars.ContextVar[dict] = contextvars.ContextVar("machine_code", default={})
+# Files already read while reading one program: a file used twice (or by two files the program uses) is read
+# once, so its sentences are taught once; a later use only learns their words.
+_LOADED: contextvars.ContextVar[dict | None] = contextvars.ContextVar("loaded", default=None)
 
 
 def _is_c_function(line: SourceLine) -> bool:
@@ -332,6 +338,12 @@ def _load(target: Path, written: str, line, patterns, found, path, using) -> "_M
                                   why="Each file would need the other to be read first.",
                                   fix="Move the sentences both need into a third file, and use that from both."))
         return None
+    loaded = _LOADED.get()
+    if loaded is not None and target in loaded:  # read already: its words, without teaching them again
+        known = loaded[target]
+        return _Module([], dict(known.taught), dict(known.choices), dict(known.variants),
+                       private_from_used=dict(known.private_from_used),
+                       private_sentences=dict(known.private_sentences))
     source = target.read_text(encoding="utf-8-sig")
     inner_found: list[AlankarError] = []
     module = _read(source, patterns, inner_found, True, target, using + ((path,) if path else ()), file=written)
@@ -339,7 +351,10 @@ def _load(target: Path, written: str, line, patterns, found, path, using) -> "_M
         if not mistake.file:  # a mistake with no line (it can't be shown in that file): show it here
             mistake.file = written
     found.extend(inner_found)
-    return _exported(module, written, found)
+    exported = _exported(module, written, found)
+    if loaded is not None:
+        loaded[target] = exported
+    return exported
 
 
 def _exported(module: "_Module", file: str, found: list[AlankarError]) -> "_Module":
