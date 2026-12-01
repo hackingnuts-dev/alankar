@@ -1,0 +1,18 @@
+note: Benchmark: count the prime numbers below two million, by trying to divide each odd number by the odd
+note: numbers up to its square root.
+
+limit is 2000000
+count is 1
+n is 3
+while n is less than limit:
+    prime is yes
+    divisor is 3
+    while divisor times divisor is at most n:
+        if the remainder of n divided by divisor is 0:
+            prime is no
+            stop
+        add 2 to divisor
+    if prime:
+        add 1 to count
+    add 2 to n
+show count

@@ -1,0 +1,184 @@
+"""`alankar bench`: the speed test from the plan. The same programs, written in Alankar and in C++, are built
+with full optimisation, run on this machine, and timed.
+
+    alankar bench                    build and time every task (5 runs each; the fastest run counts)
+    alankar bench --runs 10          more runs (steadier numbers)
+    alankar bench --markdown FILE    also write the table as Markdown
+
+The programs are in bench/: NAME.alk and NAME.cpp do the same work with the same steps, and must print exactly
+the same answers (the table says so if they don't). The C++ is built by Microsoft's compiler (cl /O2, the
+static C runtime, like Alankar); Alankar by LLVM at its highest level (3). Each program is timed as a whole,
+from starting to finishing, as a person running it would see it.
+
+The plan's target: Alankar within 10% of C++ on every task.
+"""
+
+from __future__ import annotations
+
+import os
+import platform
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..errors import AlankarError, BuildError
+
+BENCH_DIR = Path(__file__).resolve().parents[2] / "bench"
+TARGET = 1.10  # within 10% of C++
+TASKS = [  # (file name, what it is), in the plan's order
+    ("sort_numbers", "Sorting a million numbers"),
+    ("multiply_matrices", "Multiplying matrices (500 x 500)"),
+    ("find_primes", "Finding primes (below 2 million)"),
+    ("simulate_planets", "Simulating planets (5 million steps)"),
+    ("process_text", "Processing text"),
+    ("read_write_files", "Reading and writing files"),
+]
+
+
+@dataclass
+class Timing:
+    task: str
+    name: str
+    cpp: float | None = None
+    alankar: float | None = None
+    same_answers: bool = True
+    problem: str = ""
+
+    @property
+    def ratio(self) -> float | None:
+        return self.alankar / self.cpp if self.cpp and self.alankar else None
+
+
+def _msvc_environment():
+    """cl.exe, and the INCLUDE and LIB folders it needs (found the same way the Alankar linker finds them)."""
+    from ..backend.msvc_linker import find_msvc
+    tools = find_msvc()
+    cl = tools.link_exe.parent / "cl.exe"
+    if not cl.exists():
+        raise BuildError(f"I couldn't find Microsoft's C++ compiler at {cl}.")
+    msvc = tools.link_exe.parents[3]
+    sdk_lib = tools.library_dirs[1].parents[1]           # .../Windows Kits/10/Lib/<version>
+    sdk_include = sdk_lib.parents[1] / "Include" / sdk_lib.name
+    env = dict(os.environ)
+    env["INCLUDE"] = ";".join(str(p) for p in (msvc / "include", sdk_include / "ucrt", sdk_include / "um",
+                                               sdk_include / "shared"))
+    env["LIB"] = ";".join(str(p) for p in tools.library_dirs)
+    return cl, env
+
+
+def build_cpp(source: Path, exe: Path) -> None:
+    cl, env = _msvc_environment()
+    done = subprocess.run([str(cl), "/nologo", "/O2", "/EHsc", "/std:c++17", "/MT", str(source), f"/Fe:{exe}",
+                           f"/Fo:{exe.with_suffix('.obj')}"], capture_output=True, text=True, env=env,
+                          cwd=exe.parent)
+    if done.returncode != 0:
+        raise BuildError(f"cl couldn't build {source.name}:\n{done.stdout}{done.stderr}".strip())
+
+
+def build_alankar(source: Path, exe: Path) -> None:
+    from ..compiler import build, read_source
+    build(read_source(source), exe, optimise=3, path=source)
+
+
+def time_program(exe: Path, runs: int, work: Path) -> tuple[float, str]:
+    """The fastest of several runs, in seconds, and what the program printed."""
+    best, printed = float("inf"), ""
+    for _ in range(runs):
+        started = time.perf_counter()
+        done = subprocess.run([str(exe)], capture_output=True, cwd=work, timeout=600)
+        took = time.perf_counter() - started
+        if done.returncode != 0:
+            raise BuildError(f"{exe.name} stopped with code {done.returncode}: {done.stderr.decode(errors='replace')}")
+        best = min(best, took)
+        printed = done.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+    return best, printed
+
+
+def run(runs: int = 5, only: str | None = None, progress=print) -> list[Timing]:
+    results = []
+    with tempfile.TemporaryDirectory(prefix="alankar-bench-") as folder:
+        work = Path(folder)
+        for name, task in TASKS:
+            if only and only not in name:
+                continue
+            timing = Timing(task, name)
+            try:
+                progress(f"{task}: building...")
+                build_cpp(BENCH_DIR / f"{name}.cpp", work / f"{name}_cpp.exe")
+                build_alankar(BENCH_DIR / f"{name}.alk", work / f"{name}_alk.exe")
+                progress(f"{task}: timing ({runs} runs each)...")
+                timing.cpp, cpp_said = time_program(work / f"{name}_cpp.exe", runs, work)
+                timing.alankar, alankar_said = time_program(work / f"{name}_alk.exe", runs, work)
+                timing.same_answers = cpp_said == alankar_said
+                if not timing.same_answers:
+                    timing.problem = f"different answers: C++ {cpp_said.split()} Alankar {alankar_said.split()}"
+            except (AlankarError, BuildError, subprocess.TimeoutExpired) as problem:
+                timing.problem = str(problem)
+            results.append(timing)
+    return results
+
+
+def _seconds(value: float | None) -> str:
+    return "-" if value is None else f"{value:.3f} s"
+
+
+def difference(timing: Timing) -> str:
+    ratio = timing.ratio
+    if ratio is None:
+        return "-"
+    if ratio >= 1:
+        said = f"{ratio:.2f}x slower (+{(ratio - 1) * 100:.0f}%)"
+    else:
+        said = f"{1 / ratio:.2f}x faster ({(ratio - 1) * 100:.0f}%)"
+    return said + (" *" if not timing.same_answers else "")
+
+
+def table(results: list[Timing]) -> str:
+    rows = [("Task", "C++", "Alankar", "Difference")] + [
+        (t.task, _seconds(t.cpp), _seconds(t.alankar), difference(t)) for t in results]
+    widths = [max(len(r[i]) for r in rows) for i in range(4)]
+    line = lambda r: "  ".join(c.ljust(w) if i in (0, 3) else c.rjust(w) for i, (c, w) in enumerate(zip(r, widths)))
+    out = [line(rows[0]), "  ".join("-" * w for w in widths)] + [line(r) for r in rows[1:]]
+    timed = [t for t in results if t.ratio is not None]
+    if timed:
+        within = sum(t.ratio <= TARGET for t in timed)
+        geomean = 1.0
+        for t in timed:
+            geomean *= t.ratio
+        geomean **= 1 / len(timed)
+        out += ["", f"Within the plan's 10% target: {within} of {len(timed)} tasks. "
+                    f"Overall (geometric mean): Alankar takes {geomean:.2f}x as long as C++."]
+    for t in results:
+        if t.problem:
+            out.append(f"* {t.task}: {t.problem}")
+    return "\n".join(out)
+
+
+def machine() -> str:
+    cpu = platform.processor() or platform.machine()
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            cpu = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+    except OSError:
+        pass
+    return f"{cpu}, {platform.system()} {platform.release()}"
+
+
+def main(runs: int = 5, only: str | None = None, markdown: Path | None = None) -> int:
+    import sys
+    results = run(runs, only, progress=lambda m: print(m, file=sys.stderr, flush=True))
+    print(f"Speed test on {machine()}: the fastest of {runs} runs each.")
+    print("C++: Microsoft cl /O2. Alankar: LLVM, optimisation level 3. Times include starting the program.")
+    print()
+    print(table(results))
+    if markdown:
+        rows = ["| Task | C++ | Alankar | Difference |", "| --- | ---: | ---: | --- |"]
+        rows += [f"| {t.task} | {_seconds(t.cpp)} | {_seconds(t.alankar)} | {difference(t)} |" for t in results]
+        markdown.write_text(f"# Speed test: Alankar and C++\n\nOn {machine()}, the fastest of {runs} runs each. "
+                            f"C++: Microsoft cl /O2; Alankar: LLVM level 3.\n\n" + "\n".join(rows) + "\n\n"
+                            + "\n".join(l for l in table(results).splitlines()[len(results) + 2:]) + "\n",
+                            encoding="utf-8", newline="\n")
+    return 1 if any(t.problem for t in results) else 0

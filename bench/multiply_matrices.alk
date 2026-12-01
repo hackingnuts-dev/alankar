@@ -1,0 +1,31 @@
+note: Benchmark: multiply two 500 by 500 matrices of decimal numbers, row by column.
+
+size is 500
+a is an empty list
+b is an empty list
+for each i from 1 to size:
+    row_a is an empty list
+    row_b is an empty list
+    for each j from 1 to size:
+        add (the remainder of (i times j) divided by 7) divided by 7 to the end of row_a
+        add (the remainder of (i plus j) divided by 5) divided by 5 to the end of row_b
+    add row_a to the end of a
+    add row_b to the end of b
+
+product is an empty list
+for each i from 1 to size:
+    row is item i of a
+    answers is an empty list
+    for each j from 1 to size:
+        total is 0.0
+        for each k from 1 to size:
+            total is total plus (item k of row) times (item j of item k of b)
+        add total to the end of answers
+    add answers to the end of product
+
+check is 0.0
+for each answers in product:
+    for each value in answers:
+        check is check plus value
+show check
+show item 7 of item 3 of product

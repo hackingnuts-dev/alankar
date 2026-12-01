@@ -1,0 +1,13 @@
+note: Benchmark: write a hundred thousand lines to a file, read them back, and add up the numbers on them.
+
+write "0" to the file numbers.txt
+for each n from 1 to 100000:
+    add n times 3 to the end of the file numbers.txt
+read the file numbers.txt and call it text
+lines is split text by lines
+total is 0
+for each line in lines:
+    add the number in line to total
+show the length of lines
+show total
+delete the file numbers.txt

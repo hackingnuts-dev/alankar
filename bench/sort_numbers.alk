@@ -1,0 +1,12 @@
+note: Benchmark: sort a million numbers.
+note: The numbers come from the same simple formula in Alankar and C++, so both sort exactly the same list.
+
+seed is 42
+numbers is an empty list
+do this 1000000 times:
+    seed is the remainder of (seed times 1103515245 plus 12345) divided by 2147483648
+    add seed to the end of numbers
+in_order is numbers sorted from smallest to largest
+show item 1 of in_order
+show item 500000 of in_order
+show item 1000000 of in_order

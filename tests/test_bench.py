@@ -1,0 +1,40 @@
+"""alankar bench: the same programs in Alankar and C++, timed."""
+
+import pytest
+
+from alankar.compiler import analyse, read_source
+from alankar.errors import BuildError
+from alankar.tools.bench import BENCH_DIR, TASKS, Timing, difference, run, table
+
+
+def test_every_task_has_both_programs_and_the_alankar_one_has_no_mistakes():
+    for name, _ in TASKS:
+        assert (BENCH_DIR / f"{name}.cpp").exists(), name
+        assert not analyse(read_source(BENCH_DIR / f"{name}.alk"), BENCH_DIR / f"{name}.alk").problems, name
+
+
+def test_the_table_says_how_much_slower_or_faster():
+    results = [Timing("Sorting", "sort", 0.1, 0.15), Timing("Primes", "primes", 0.2, 0.19),
+               Timing("Text", "text", 0.1, 0.2, same_answers=False, problem="different answers")]
+    assert difference(results[0]) == "1.50x slower (+50%)"
+    assert difference(results[1]) == "1.05x faster (-5%)"
+    shown = table(results)
+    assert shown.splitlines()[0].split() == ["Task", "C++", "Alankar", "Difference"]
+    assert "Within the plan's 10% target: 1 of 3 tasks." in shown
+    assert "* Text: different answers" in shown
+
+
+def _have_cl() -> bool:
+    try:
+        from alankar.tools.bench import _msvc_environment
+        _msvc_environment()
+        return True
+    except BuildError:
+        return False
+
+
+@pytest.mark.skipif(not _have_cl(), reason="Microsoft's C++ compiler isn't installed")
+def test_both_versions_of_a_task_build_run_and_agree():
+    [timing] = run(runs=1, only="primes", progress=lambda message: None)
+    assert not timing.problem and timing.same_answers
+    assert timing.cpp > 0 and timing.alankar > 0

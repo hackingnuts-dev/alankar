@@ -16,6 +16,7 @@
     alankar interactive         type one sentence at a time and see what it does straight away
     alankar debug hello.alk     run it, pausing at 'pause here' (and --stop-at lines) to look inside
     alankar update hello.alk    choose the newest versions of the packages it uses, and lock them
+    alankar bench               time the same programs in Alankar and C++ (the plan's speed test)
 """
 
 from __future__ import annotations
@@ -87,6 +88,11 @@ def make_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("interactive", help="type one sentence at a time and see what it does straight away")
 
+    p = commands.add_parser("bench", help="time the same programs written in Alankar and in C++")
+    p.add_argument("--runs", type=int, default=5, help="how many times to run each program (the fastest counts)")
+    p.add_argument("--task", default=None, help="only the tasks whose file name has this in it (e.g. primes)")
+    p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown")
+
     p = commands.add_parser("parity", help="compare Alankar with Python, Java and Rust, concept by concept")
     p.add_argument("--details", action="store_true", help="say why each concept isn't working")
     p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown (CONCEPTS.md)")
@@ -119,6 +125,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench":
+        from .bench import main as bench
+        return bench(max(1, args.runs), args.task, args.markdown)
     if args.command == "parity":
         from .parity import main as parity
         return parity(details=args.details, markdown=args.markdown)

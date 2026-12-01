@@ -1,0 +1,31 @@
+note: Benchmark: process text. Pick half a million words, count how often each one comes, look at their
+note: lengths and capitals, then split a sentence into words a hundred thousand times.
+
+words is a list of "the", "quick", "brown", "fox", "jumps", "over", "lazy", "dog", "alankar", "speed"
+seed is 7
+picked is an empty list
+do this 500000 times:
+    seed is the remainder of (seed times 1103515245 plus 12345) divided by 2147483648
+    which is the remainder of seed divided by 10 plus 1
+    add item which of words to the end of picked
+
+counts is count each word in picked
+show counts for "fox"
+
+long_words is 0
+starting_with_s is 0
+for each word in picked:
+    if the length of word is more than 4:
+        add 1 to long_words
+    shouted is word in capitals
+    if shouted starts with "S":
+        add 1 to starting_with_s
+show long_words
+show starting_with_s
+
+sentence is "the quick brown fox jumps over the lazy dog"
+pieces_seen is 0
+do this 100000 times:
+    pieces is split sentence by spaces
+    add the length of pieces to pieces_seen
+show pieces_seen
