@@ -404,6 +404,12 @@ class CallC:
 
 
 @dataclass(frozen=True)
+class ExactWhere:
+    """'use exact decimals': the line about to be worked on, for a message if an answer has too many digits."""
+    said: str  # Line 4: 'show x times x'.
+
+
+@dataclass(frozen=True)
 class DebugLine:
     """In a program built for debugging, before each of its own lines: pause here if the debugger should
     (pause: the line says 'pause here'), and let the person look at the names this function has."""

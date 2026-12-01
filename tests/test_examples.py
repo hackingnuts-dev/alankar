@@ -12,7 +12,7 @@ import subprocess
 
 import pytest
 
-from alankar.compiler import build, check_source, read_source
+from alankar.compiler import build, read_source, to_instructions
 from alankar.errors import AlankarError
 
 HERE = Path(__file__).parent
@@ -34,8 +34,8 @@ def test_program_output(program: Path, tmp_path: Path):
 @pytest.mark.parametrize("program", BROKEN, ids=lambda p: p.stem)
 def test_error_message(program: Path):
     expected = program.with_suffix(".err").read_text(encoding="utf-8").strip()
-    with pytest.raises(AlankarError) as mistake:
-        check_source(read_source(program))
+    with pytest.raises(AlankarError) as mistake:  # (checked, then translated: some mistakes are found there)
+        to_instructions(read_source(program))
     assert str(mistake.value) == expected
 
 

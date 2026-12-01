@@ -634,7 +634,12 @@ class _Translator:
                     and not isinstance(sentence, _NOT_STEPS)):  # (for a board: which line each step is from)
                 self.out.append(ins.DebugLine(sentence.line.number, sentence.line.text, isinstance(sentence, PauseHere)))
             outer, self.line = self.line, sentence.line
+            made_before = len(self.out)
+            if self.exact and not isinstance(sentence, Teach):
+                self.out.append(ins.ExactWhere(f"{sentence.line.where}: '{sentence.line.text}'. "))
             self.sentence(sentence)
+            if self.exact:
+                self.exact_numbers_fit(self.out[made_before:], sentence.line)
             self.line = outer
 
     def finish(self) -> None:
@@ -1183,8 +1188,8 @@ class _Translator:
             case BuildingFor(target=target):
                 return Constant(Kind.YES_NO, target == self.target)
             case PinIsOn(pin=pin, on=on):
-                if self.target != "arduino":
-                    return Constant(Kind.YES_NO, False)
+                if self.target != "arduino":  # a computer's pins are always off
+                    return Constant(Kind.YES_NO, not on)
                 return self.text_tool("pin_is_on" if on else "pin_is_off", Kind.YES_NO, self.value(pin))
             case NextMessage(channel=channel, line=line):
                 target = self.temporary(kind)
@@ -1446,6 +1451,27 @@ class _Translator:
                                                               Constant(Kind.WHOLE, 1), Kind.WHOLE)))
         self.out.append(ins.Jump(top))
         self.out.append(ins.Label(end))
+
+    def exact_numbers_fit(self, made, line) -> None:
+        """'use exact decimals': every decimal worked out while building ('9223372036854775807 plus 0.5') must
+        fit in an exact decimal; if not, say so about this line (the back end could only say it without one)."""
+        from dataclasses import fields, is_dataclass
+        from ..errors import AlankarError
+        from ..runtime.exact import pack_constant
+        def look(value):
+            if isinstance(value, Constant) and value.kind is Kind.DECIMAL:
+                try:
+                    pack_constant(value.value)
+                except OverflowError as mistake:
+                    raise AlankarError(str(mistake), at=line,
+                                       fix="Use fewer digits, or leave out 'use exact decimals'.") from None
+            elif isinstance(value, (tuple, list)):
+                for inner in value:
+                    look(inner)
+            elif is_dataclass(value) and not isinstance(value, type):
+                for f in fields(value):
+                    look(getattr(value, f.name))
+        look(made)
 
     def strict_overflow(self, line) -> tuple[str, str]:
         """Strict mode's messages for an answer past the smallest, and past the largest, whole number."""
@@ -1899,8 +1925,8 @@ class _Translator:
             return operand
         if isinstance(operand.kind, ChoiceKind):  # a choice is kept as its own word
             return Constant(Kind.TEXT, operand.value) if isinstance(operand, Constant) else _retyped(operand, Kind.TEXT)
-        if isinstance(operand, Constant):
-            return Constant(Kind.TEXT, number_as_text(operand.kind, operand.value))
+        if isinstance(operand, Constant) and operand.kind in (Kind.WHOLE, Kind.HUGE, Kind.DECIMAL, Kind.YES_NO):
+            return Constant(Kind.TEXT, number_as_text(operand.kind, operand.value))  # (a date: by the runtime)
         target = self.temporary(Kind.TEXT)
         self.out.append(ins.ToText(target, operand))
         return target

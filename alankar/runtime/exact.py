@@ -22,6 +22,15 @@ TOO_MANY_DIGITS = ("This number has too many digits for an exact decimal: they c
                    "and up to 18 after the point.")
 
 
+def _where(e: Emit, message: str) -> ir.Value:
+    """The message after the line being worked on ('Line 4: 'show x times x'. '), which exact-decimal programs
+    keep up to date (see ExactWhere)."""
+    where = e.b.load(e.rt.global_value("alk_exact_where", PTR), typ=PTR)
+    known = e.b.icmp_unsigned("!=", where, ir.Constant(PTR, None))
+    return e.b.select(known, e.helper("alk_join", e.b.select(known, where, e.text("")), e.text(message)),
+                      e.text(message))
+
+
 def pack_constant(value) -> int:
     """An exact decimal written in the program (a Python Decimal, int or float), as its 8 bytes."""
     from decimal import Decimal, ROUND_HALF_EVEN
@@ -110,7 +119,7 @@ def _pack(e: Emit, coefficient: ir.Value, scale: ir.Value) -> ir.Value:
     e.loop(lambda: e.b.and_(e.b.icmp_signed(">", e.get(s), e.c(0)), e.b.or_(
         e.b.icmp_signed(">", e.get(s), e.c(MAX_SCALE)), e.b.not_(_fits(e, e.get(c))))), round_one)
     with e.when(e.b.not_(_fits(e, e.get(c)))):
-        e.stop(e.text(TOO_MANY_DIGITS))
+        e.stop(_where(e, TOO_MANY_DIGITS))
     return e.b.or_(e.b.shl(e.b.trunc(e.get(c), I64), e.c(5)), e.get(s))
 
 
@@ -168,7 +177,7 @@ def _exact_divide(rt: Runtime, fn: ir.Function) -> None:
             e.add_to(k)
     e.loop(lambda: e.b.and_(e.get(going), e.b.icmp_signed("<=", e.get(k), e.c(MAX_SCALE))), attempt)
     with e.when(e.b.icmp_signed("<", e.get(best_k), e.c(0))):
-        e.stop(e.text(TOO_MANY_DIGITS))
+        e.stop(_where(e, TOO_MANY_DIGITS))
     zero = ir.Constant(I128, 0)
     magnitude = lambda x: e.b.select(e.b.icmp_signed("<", x, zero), e.b.neg(x), x)
     twice = e.b.mul(magnitude(e.get(best_r)), ir.Constant(I128, 2))
@@ -287,7 +296,7 @@ def _exact_from_double(rt: Runtime, fn: ir.Function) -> None:
     number = fn.args[0]
     finite = e.b.fcmp_ordered("<", e.outside("fabs", F64, [F64], number), ir.Constant(F64, 1e300))
     with e.when(e.b.not_(finite)):
-        e.stop(e.text("This answer isn't a number an exact decimal can hold."))
+        e.stop(_where(e, "This answer isn't a number an exact decimal can hold."))
     e.ret(e.helper("alk_exact_from_text", e.format("%.15g", number, size=40)))
 
 

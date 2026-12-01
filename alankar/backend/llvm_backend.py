@@ -378,6 +378,8 @@ class _FunctionBuilder:
                 exact = self.b.fcmp_ordered("==", self.b.sitofp(whole, F64), value)
                 self.stop_unless(exact, message.replace("%", "%%").format("%g"), value)
                 self.temporaries[target.number] = whole
+            case ins.ExactWhere(said=said):
+                self.b.store(self.rt.text(said), self.rt.global_value("alk_exact_where", PTR))
             case ins.WholeOf(target=target, operand=operand, stop_message=message):
                 value = self.value(operand)
                 if value.type != F64:  # (an exact decimal)

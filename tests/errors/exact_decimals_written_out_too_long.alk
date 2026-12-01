@@ -1,0 +1,3 @@
+use exact decimals
+show "before"
+show 9223372036854775807 plus 0.5

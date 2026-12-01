@@ -1,0 +1,1 @@
+Line 3: 'show 9223372036854775807 plus 0.5'. This number has too many digits for an exact decimal: they can have about 17 digits in all, and up to 18 after the point. Use fewer digits, or leave out 'use exact decimals'.

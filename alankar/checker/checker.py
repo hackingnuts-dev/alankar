@@ -1336,19 +1336,20 @@ class Checker:
         top = known is None
         if top:
             known = self._kinds_known = {}
-        key = (id(expr), may_be_nothing, self._chaining, frozenset(self.narrowed.items()))
+        key = (id(expr), may_be_nothing, self._chaining, frozenset(self.narrowed.items()), id(self.something),
+               len(self.something))
         try:
-            if key in known:
-                _, kind, mistake = known[key]
+            if key in known and known[key][3] is self.something:  # (held, so its id can't be reused)
+                _, kind, mistake, _ = known[key]
                 if mistake is not None:
                     raise mistake
                 return kind
             try:
                 kind = self._kind_of(expr, may_be_nothing)
             except AlankarError as mistake:
-                known[key] = (expr, None, mistake)  # (holding expr keeps its id from being reused)
+                known[key] = (expr, None, mistake, self.something)  # (holding expr keeps its id from being reused)
                 raise
-            known[key] = (expr, kind, None)
+            known[key] = (expr, kind, None, self.something)
             return kind
         finally:
             if top:
@@ -1461,7 +1462,17 @@ class Checker:
                 expr.kind = Kind.HUGE if given is Kind.HUGE else Kind.WHOLE  # (a huge number is whole already)
             case Choose(when_yes=when_yes, condition=condition, when_no=when_no):
                 self._yes_no(condition, "if")
-                first, second = self.kind_of(when_yes), self.kind_of(when_no)
+                # As with 'if': '"none" if middle is nothing, otherwise middle' knows middle has a value after
+                # 'otherwise' (and 'middle if middle is not nothing, otherwise ...' before it).
+                when_yes_has, when_no_has = _checked_for_nothing(condition)
+                before = self.something
+                try:
+                    self.something = before | when_yes_has
+                    first = self.kind_of(when_yes)
+                    self.something = before | when_no_has
+                    second = self.kind_of(when_no)
+                finally:
+                    self.something = before
                 if first == second or widens(first, second):
                     expr.kind = first
                 elif widens(second, first):
@@ -1566,6 +1577,12 @@ class Checker:
                 kinds = []
                 for which, found, values in (("key", key_kinds, [k for k, _ in entries]),
                                              ("value", value_kinds, [v for _, v in entries])):
+                    fullest = next((k for k in found if all(o == k or _empty_fits(k, o) for o in found)), None)
+                    if fullest is not None and any(k != fullest for k in found):  # an empty list among lists
+                        for value, kind in zip(values, found):
+                            if kind != fullest:
+                                value.kind = fullest
+                        found = [fullest] * len(found)
                     for value, kind in zip(values, found):
                         if not (kind == found[0] or {kind, found[0]} <= MIXABLE) or kind is Kind.NOTHING:
                             raise AlankarError(
