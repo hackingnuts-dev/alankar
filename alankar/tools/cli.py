@@ -2,6 +2,7 @@
 
     alankar check hello.alk     report mistakes, build nothing
     alankar build hello.alk     make hello.exe next to hello.alk (or -o somewhere.exe)
+    alankar build for web hello.alk       make hello_web/: the program as WebAssembly, and a page that runs it
     alankar run hello.alk       build, then run it straight away
     alankar write "..."         describe a program in English; the AI writes it,
                                 the compiler checks it, and it is saved as a .alk file
@@ -38,9 +39,12 @@ def make_parser() -> argparse.ArgumentParser:
     p = commands.add_parser("check", help="report mistakes without building")
     p.add_argument("program", type=Path)
 
-    p = commands.add_parser("build", help="make a program you can run")
-    p.add_argument("program", type=Path)
-    p.add_argument("-o", "--output", type=Path, help="where to put the .exe (default: next to the program)")
+    p = commands.add_parser("build", help="make a program you can run ('build for web' or 'build for arduino' "
+                                          "for other computers)")
+    p.add_argument("program", nargs="+", metavar="[for web|arduino] program",
+                   help="the program, after 'for web' or 'for arduino' to build it for that computer")
+    p.add_argument("-o", "--output", type=Path, help="where to put the .exe (default: next to the program; "
+                                                     "for the web, a folder)")
     p.add_argument("--show-ir", action="store_true", help="also print the optimised LLVM IR")
 
     p = commands.add_parser("run", help="build the program and run it")
@@ -86,11 +90,14 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
+BUILD_TARGETS = ("web",)  # 'alankar build for web'
+
+
 def command_names() -> set[str]:
-    """Every command that exists, e.g. {'check', 'build', ...}."""
+    """Every command that exists, e.g. {'check', 'build', 'build for web', ...}."""
     parser = make_parser()
     return {name for action in parser._actions if isinstance(action, argparse._SubParsersAction)
-            for name in action.choices}
+            for name in action.choices} | {f"build for {target}" for target in BUILD_TARGETS}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -111,6 +118,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "parity":
         from .parity import main as parity
         return parity(details=args.details, markdown=args.markdown)
+    target = "windows"
+    if args.command == "build":
+        words = args.program
+        if len(words) == 3 and words[0].lower() == "for":
+            target, words = words[1].lower(), words[2:]
+        if len(words) != 1 or target not in ("windows", *BUILD_TARGETS):
+            print("Write 'alankar build hello.alk', or 'alankar build for web hello.alk'.", file=sys.stderr)
+            return 1
+        args.program = Path(words[0])
     try:
         if not args.program.exists():
             raise AlankarError(f"I can't find the file '{args.program}'.",
@@ -125,6 +141,14 @@ def main(argv: list[str] | None = None) -> int:
             if analysis.problems:
                 return 1
             print(f"{args.program.name}: no mistakes found.")
+            return 0
+
+        if args.command == "build" and target == "web":
+            from ..backend.web import build_for_web
+            made = build_for_web(source, args.program.resolve(), args.output)
+            _warn(made.warnings)
+            print(f"Built {made.folder}: open {made.page.name} in a browser to run it ({made.wasm.name} is the "
+                  f"program itself).")
             return 0
 
         if args.command == "build":

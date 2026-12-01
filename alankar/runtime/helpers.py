@@ -41,6 +41,7 @@ class Runtime:
     def __init__(self, module: ir.Module):
         self.module = module
         self._texts: dict[str, ir.GlobalVariable] = {}
+        self.target = "windows"  # or "web" (see web.py)
 
     def helper(self, name: str) -> ir.Function:
         if name in self.module.globals:
@@ -53,6 +54,9 @@ class Runtime:
 
     def outside_function(self, name: str, returns: ir.Type, params: list[ir.Type], var_arg=False) -> ir.Function:
         """Declare a function provided by the operating system or C runtime."""
+        if self.target == "web":
+            from .web import outside_function
+            return outside_function(self, name, returns, params, var_arg)
         if name in self.module.globals:
             return self.module.globals[name]
         return ir.Function(self.module, ir.FunctionType(returns, params, var_arg=var_arg), name)
@@ -139,6 +143,9 @@ STDIN, STDERR = 0, 2
 
 def _stream(rt: Runtime, b: ir.IRBuilder, number: int) -> ir.Value:
     """stdin or stderr: the Universal C runtime hands them out through __acrt_iob_func."""
+    if rt.target == "web":
+        from .web import stream
+        return stream(rt, b, number)
     iob = rt.outside_function("__acrt_iob_func", PTR, [I32])
     return b.call(iob, [ir.Constant(I32, number)])
 

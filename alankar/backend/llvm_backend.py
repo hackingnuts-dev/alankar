@@ -1292,6 +1292,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     rt.recording = program.recording  # stopping with a message also records it
     rt.exact = program.exact
     rt.debugging = program.debugging
+    rt.target = program.target
 
     # Every taught sentence first, so main and the sentences themselves can use any of them.
     functions: dict[str, ir.Function] = {}
@@ -1303,8 +1304,10 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
         made.linkage = "internal"
         functions[f.name] = made
 
-    m = _FunctionBuilder(rt, ir.Function(module, ir.FunctionType(I32, []), name="main"), functions)
-    if _needs_utf8_console(program):
+    # (the WASI C library calls a main that is given nothing __main_void)
+    main = "__main_void" if module.triple.startswith("wasm") else "main"
+    m = _FunctionBuilder(rt, ir.Function(module, ir.FunctionType(I32, []), name=main), functions)
+    if program.target == "windows" and _needs_utf8_console(program):
         m.call("alk_use_utf8_console")
     for instruction in program.instructions:
         m.step(instruction)
@@ -1339,6 +1342,9 @@ def compile_to_object(module: ir.Module, optimise: int = 2) -> tuple[bytes, str]
     llvm.initialize_native_target()
     llvm.initialize_native_asmprinter()
     llvm.initialize_native_asmparser()  # for machine instructions written in the program
+    if not module.triple.startswith("x86_64"):  # WebAssembly, ...
+        llvm.initialize_all_targets()
+        llvm.initialize_all_asmprinters()
 
     compiled = llvm.parse_assembly(str(module))
     compiled.verify()

@@ -588,6 +588,7 @@ class InstructionList:
     recording: bool = False  # it keeps a record of what happens: messages it stops with are recorded too
     exact: bool = False      # 'use exact decimals': every decimal is an exact decimal
     debugging: bool = False  # built for the debugger: each line may pause
+    target: str = "windows"  # the kind of computer it is built for: windows, web or arduino
 
     def __str__(self) -> str:
         return "\n".join(str(i) for i in self.instructions)
