@@ -439,12 +439,15 @@ class _FunctionBuilder:
             case ins.GiveBack(value=value):
                 self.b.ret(self.value(value))
                 self.after_jump()
-            case ins.StartWork(target=target, steps=steps):
-                names = sorted(_names_in(steps).items())
+            case ins.StartWork(target=target, steps=steps, own=own, given=given):
+                every = _names_in(steps)
+                names = sorted((n, k) for n, k in every.items() if n not in own)
                 context = self.b.call(self.rt.outside_function("malloc", PTR, [I64]),
-                                      [ir.Constant(I64, 8 * max(1, len(names)))])
+                                      [ir.Constant(I64, 8 * max(1, len(names) + len(given)))])
                 for i, (name, kind) in enumerate(names):
                     self.b.store(self.slot(name, kind), self.b.gep(context, [ir.Constant(I64, i)], source_etype=I64))
+                for i, (name, operand) in enumerate(given, start=len(names)):  # copied now: its first value
+                    self.b.store(self.value(operand), self.b.gep(context, [ir.Constant(I64, i)], source_etype=I64))
                 work = ir.Function(self.rt.module, ir.FunctionType(I32, [PTR]),
                                    name=self.rt.module.get_unique_name("together"))
                 work.linkage = "internal"
@@ -453,6 +456,10 @@ class _FunctionBuilder:
                 for i, (name, kind) in enumerate(names):  # the same memory as the names here
                     inside.slots[name] = inside.b.load(
                         inside.b.gep(work.args[0], [ir.Constant(I64, i)], source_etype=I64), typ=PTR, name=name)
+                for i, (name, operand) in enumerate(given, start=len(names)):
+                    first = inside.b.load(inside.b.gep(work.args[0], [ir.Constant(I64, i)], source_etype=I64),
+                                          typ=machine_type(operand.kind))
+                    inside.b.store(first, inside.slot(name, operand.kind))
                 for step in steps:
                     inside.step(step)
                 if not inside.b.block.is_terminated:
@@ -466,6 +473,9 @@ class _FunctionBuilder:
             case ins.ChannelTake(target=target, channel=channel, message=message):
                 taken = self.call("alk_channel_take", self.value(channel), self.rt.text(message))
                 self.temporaries[target.number] = self.decode(taken, target.kind)
+            case ins.ListPut(items=items, position=position, value=value):
+                at = self.b.sub(self.value(position), ir.Constant(I64, 1))
+                self.call("alk_list_set", self.value(items), at, self.encode(self.value(value), value.kind))
             case ins.FinishWork(thread=thread):
                 self.call("alk_thread_finish", self.value(thread))
             case ins.StartGenerator(target=target, function=name, arguments=arguments):

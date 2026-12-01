@@ -1,0 +1,4 @@
+numbers is a list of 1, 2
+for each n in numbers, at the same time:
+    if n is 2:
+        stop

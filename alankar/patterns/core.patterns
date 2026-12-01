@@ -196,10 +196,12 @@ skip:
     skip
 
 for:
-    means: Does the steps moved in below it once for every item of a list, in order, with the item under the name given. "for each number from 1 to 5:" counts instead (both ends included; "from 10 down to 1" counts down).
+    means: Does the steps moved in below it once for every item of a list, in order, with the item under the name given. "for each number from 1 to 5:" counts instead (both ends included; "from 10 down to 1" counts down). With ", at the same time" the items are shared out among the computer's cores and done side by side, in no particular order: then the steps can't change a name from outside the loop ("skip" still goes on to the next item; use a channel to collect answers).
     example: for each score in scores:
     example: for each number from 1 to 5:
+    example: for each photo in photos, at the same time:
     for each {name} from {value} down to {value}:
+    for each {name} in {value}, at the same time:
     for each {name} in {value}:
     for each {name} from {value} to {value}:
 

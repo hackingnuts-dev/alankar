@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -265,6 +265,15 @@ class _Translator:
                 self.loop_steps(body, top, end)
                 self.out.append(ins.Jump(top))
                 self.out.append(ins.Label(end))
+            case ForEach(name=name, items=items, body=body, item_kind=item_kind, together=True):
+                each = self.hidden_name("list")
+                self.out.append(ins.StoreName(each, self.value(items)))
+                end = self.label()
+
+                def item_steps(next_item: int) -> None:
+                    self.loop_steps(body, next_item, end)  # (stop can't be used here: see the Checker)
+
+                self.spread(NamedValue(each, items.kind), name, item_kind, item_steps)
             case ForEach(name=name, items=Call() as items, body=body, item_kind=item_kind) if self.makes_each(items):
                 pipe = self.hidden_name("pipe")
                 self.out.append(ins.StoreName(pipe, self.start_generator(items)))
@@ -881,6 +890,28 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.CountItems(target, self.value(items)))
                 return target
+            case ListTotal(items=items, average=average):
+                return self.list_total(self.value(items), average, kind)
+            case BuildList(each=each, name=name, source=source, together=True):
+                looked_through = self.value(source)
+                if isinstance(looked_through.kind, TableKind):
+                    keys = self.temporary(looked_through.kind.keys)
+                    self.out.append(ins.TableKeys(keys, looked_through))
+                    looked_through = keys
+                each_list = self.hidden_name("list")
+                self.out.append(ins.StoreName(each_list, looked_through))
+                length = self.temporary(Kind.WHOLE)
+                self.out.append(ins.ListLength(length, NamedValue(each_list, looked_through.kind)))
+                made, kept = self.text_tool("list_sized", kind, length), self.hidden_name("made")
+                self.out.append(ins.StoreName(kept, made))
+                item_kind = looked_through.kind.item if looked_through.kind.item is not Kind.NOTHING else Kind.WHOLE
+
+                def item_steps(next_item: int) -> None:
+                    answer = self.as_kind(self.owned(self.value(each)), kind.item)
+                    self.out.append(ins.ListPut(NamedValue(kept, kind), NamedValue(self.position, Kind.WHOLE), answer))
+
+                self.spread(NamedValue(each_list, looked_through.kind), name, item_kind, item_steps)
+                return NamedValue(kept, kind)
             case BuildList(each=each, name=name, source=source):
                 made = self.temporary(kind)
                 self.out.append(ins.MakeList(made, ()))
@@ -1133,6 +1164,123 @@ class _Translator:
             self.out.append(ins.Label(other))
         self.out.append(ins.Label(done))
         return NamedValue(answer, result_kind) if result_kind is not None else None
+
+    def spread(self, items: NamedValue, name: str, item_kind, item_steps) -> None:
+        """Share out a list's items among the cores: each thread does every so-many-th item (its first, then
+        one for each thread further on), giving `name` the item and doing item_steps(where 'skip' goes)."""
+        length = self.hidden_name("length")
+        counted = self.temporary(Kind.WHOLE)
+        self.out.append(ins.ListLength(counted, items))
+        self.out.append(ins.StoreName(length, counted))
+        workers, cores = self.hidden_name("threads"), self.text_tool("cores", Kind.WHOLE)
+        fewer, use_cores, use_items, chosen = self.temporary(Kind.YES_NO), self.label(), self.label(), self.label()
+        self.out.append(ins.Compare(fewer, "less", cores, NamedValue(length, Kind.WHOLE)))
+        self.out.append(ins.Branch(fewer, use_cores, use_items))
+        self.out.append(ins.Label(use_cores))
+        self.out.append(ins.StoreName(workers, cores))
+        self.out.append(ins.Jump(chosen))
+        self.out.append(ins.Label(use_items))
+        self.out.append(ins.StoreName(workers, NamedValue(length, Kind.WHOLE)))
+        self.out.append(ins.Label(chosen))
+        threads, started = self.hidden_name("started"), self.temporary(ListKind(Kind.TEXT))
+        self.out.append(ins.MakeList(started, ()))
+        self.out.append(ins.StoreName(threads, started))
+        # each thread's own steps
+        position, stride = self.hidden_name("position"), self.hidden_name("stride")
+        saved = self.out, self.handlers, self.loops, self.in_thread, getattr(self, "position", None)
+        self.out, self.handlers, self.loops, self.in_thread, self.position = [], [], [], True, position
+        try:
+            top, inside, next_item, end = self.label(), self.label(), self.label(), self.label()
+            self.out.append(ins.Label(top))
+            more = self.temporary(Kind.YES_NO)
+            self.out.append(ins.Compare(more, "at most", NamedValue(position, Kind.WHOLE),
+                                        NamedValue(length, Kind.WHOLE)))
+            self.out.append(ins.Branch(more, inside, end))
+            self.out.append(ins.Label(inside))
+            item = self.temporary(item_kind)
+            self.out.append(ins.ListItem(item, items, NamedValue(position, Kind.WHOLE), ""))
+            self.out.append(ins.StoreName(name, self.owned(self.as_kind(item, item_kind))))
+            item_steps(next_item)
+            self.out.append(ins.Label(next_item))
+            self.out.append(ins.StoreName(position, self.calculate(
+                "plus", NamedValue(position, Kind.WHOLE), NamedValue(stride, Kind.WHOLE), Kind.WHOLE)))
+            self.out.append(ins.Jump(top))
+            self.out.append(ins.Label(end))
+            work = self.out
+        finally:
+            self.out, self.handlers, self.loops, self.in_thread, self.position = saved
+        own = tuple(sorted({i.name for i in _every_instruction(work) if isinstance(i, ins.StoreName)}
+                           | {position, stride}))
+        counter = self.hidden_name("thread")
+        self.out.append(ins.StoreName(counter, Constant(Kind.WHOLE, 0)))
+        top, inside, end = self.label(), self.label(), self.label()
+        self.out.append(ins.Label(top))
+        more = self.temporary(Kind.YES_NO)
+        self.out.append(ins.Compare(more, "less", NamedValue(counter, Kind.WHOLE), NamedValue(workers, Kind.WHOLE)))
+        self.out.append(ins.Branch(more, inside, end))
+        self.out.append(ins.Label(inside))
+        first = self.calculate("plus", NamedValue(counter, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
+        handle = self.temporary(Kind.TEXT)
+        self.out.append(ins.StartWork(handle, tuple(work), own,
+                                      ((position, first), (stride, NamedValue(workers, Kind.WHOLE)))))
+        self.out.append(ins.ListAdd(NamedValue(threads, ListKind(Kind.TEXT)), handle))
+        self.out.append(ins.StoreName(counter, self.calculate("plus", NamedValue(counter, Kind.WHOLE),
+                                                              Constant(Kind.WHOLE, 1), Kind.WHOLE)))
+        self.out.append(ins.Jump(top))
+        self.out.append(ins.Label(end))
+        # then wait for every one of them
+        self.out.append(ins.StoreName(counter, Constant(Kind.WHOLE, 1)))
+        top, inside, end = self.label(), self.label(), self.label()
+        self.out.append(ins.Label(top))
+        more = self.temporary(Kind.YES_NO)
+        self.out.append(ins.Compare(more, "at most", NamedValue(counter, Kind.WHOLE), NamedValue(workers, Kind.WHOLE)))
+        self.out.append(ins.Branch(more, inside, end))
+        self.out.append(ins.Label(inside))
+        thread = self.temporary(Kind.TEXT)
+        self.out.append(ins.ListItem(thread, NamedValue(threads, ListKind(Kind.TEXT)), NamedValue(counter, Kind.WHOLE), ""))
+        self.out.append(ins.FinishWork(thread))
+        self.out.append(ins.StoreName(counter, self.calculate("plus", NamedValue(counter, Kind.WHOLE),
+                                                              Constant(Kind.WHOLE, 1), Kind.WHOLE)))
+        self.out.append(ins.Jump(top))
+        self.out.append(ins.Label(end))
+
+    def list_total(self, items: Operand, average: bool, kind) -> Operand:
+        """Every number of a list added up (or their average, a decimal: a failure for an empty list)."""
+        each, total, position = self.hidden_name("list"), self.hidden_name("total"), self.hidden_name("position")
+        self.out.append(ins.StoreName(each, items))
+        item_kind = items.kind.item if items.kind.item is not Kind.NOTHING else Kind.WHOLE
+        total_kind = Kind.DECIMAL if average and item_kind is Kind.WHOLE else item_kind
+        self.out.append(ins.StoreName(total, self.as_kind(Constant(Kind.WHOLE, 0), total_kind)))
+        self.out.append(ins.StoreName(position, Constant(Kind.WHOLE, 1)))
+        length = self.temporary(Kind.WHOLE)
+        self.out.append(ins.ListLength(length, NamedValue(each, items.kind)))
+        counted = self.hidden_name("length")
+        self.out.append(ins.StoreName(counted, length))
+        top, inside, end = self.label(), self.label(), self.label()
+        self.out.append(ins.Label(top))
+        more = self.temporary(Kind.YES_NO)
+        self.out.append(ins.Compare(more, "at most", NamedValue(position, Kind.WHOLE), NamedValue(counted, Kind.WHOLE)))
+        self.out.append(ins.Branch(more, inside, end))
+        self.out.append(ins.Label(inside))
+        item = self.temporary(item_kind)
+        self.out.append(ins.ListItem(item, NamedValue(each, items.kind), NamedValue(position, Kind.WHOLE), ""))
+        self.out.append(ins.StoreName(total, self.calculate("plus", NamedValue(total, total_kind),
+                                                            self.as_kind(item, total_kind), total_kind)))
+        self.out.append(ins.StoreName(position, self.calculate("plus", NamedValue(position, Kind.WHOLE),
+                                                               Constant(Kind.WHOLE, 1), Kind.WHOLE)))
+        self.out.append(ins.Jump(top))
+        self.out.append(ins.Label(end))
+        if not average:
+            return NamedValue(total, total_kind)
+        empty, fine, wrong = self.temporary(Kind.YES_NO), self.label(), self.label()
+        self.out.append(ins.Compare(empty, "is", NamedValue(counted, Kind.WHOLE), Constant(Kind.WHOLE, 0)))
+        self.out.append(ins.Branch(empty, wrong, fine))
+        self.out.append(ins.Label(wrong))
+        self.out.append(ins.Fail(Constant(Kind.TEXT, "The list is empty, so it has no average.")))
+        self.after_risky()
+        self.out.append(ins.Label(fine))
+        return self.calculate("divide", self.as_kind(NamedValue(total, total_kind), kind),
+                              self.as_kind(NamedValue(counted, Kind.WHOLE), kind), kind)
 
     def start_work(self, steps) -> str:
         """Start these steps in a thread of their own; the answer is the hidden name holding the thread."""
@@ -1394,6 +1542,14 @@ def _same_form(given, wanted) -> bool:
     if isinstance(given, ListKind) and isinstance(wanted, ListKind):
         return given.unique == wanted.unique and _same_form(given.item, wanted.item)
     return False
+
+
+def _every_instruction(steps):
+    """These instructions, and those inside them (the steps of a thread they start)."""
+    for step in steps:
+        yield step
+        if isinstance(step, ins.StartWork):
+            yield from _every_instruction(step.steps)
 
 
 def _retyped(operand: Operand, kind) -> Operand:

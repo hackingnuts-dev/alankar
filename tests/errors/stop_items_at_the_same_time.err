@@ -1,0 +1,1 @@
+Line 2: 'for each n in numbers, at the same time:'. 'stop' can't end a loop whose items are done at the same time. The other items are already being done side by side. Leave out ', at the same time', or use 'skip' to leave out an item.

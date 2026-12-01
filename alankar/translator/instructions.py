@@ -395,9 +395,20 @@ class ChannelTake:
 @dataclass(frozen=True)
 class StartWork:
     """target = a new thread doing these steps. They use the names of the function they are written in
-    (each name is the same memory in both), and anything that fails in them stops the program."""
+    (each name is the same memory in both), and anything that fails in them stops the program.
+    own: names the thread has its own copies of; given: some of those, with their first values."""
     target: Temporary
     steps: tuple
+    own: tuple = ()
+    given: tuple = ()
+
+
+@dataclass(frozen=True)
+class ListPut:
+    """Change the item at a position (counting from 1) of a list made with 'list_sized'."""
+    items: Operand
+    position: Operand
+    value: Operand
 
 
 @dataclass(frozen=True)

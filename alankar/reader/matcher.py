@@ -611,7 +611,8 @@ def _build_for(line: SourceLine, captured: Captured, patterns):
         down = any(t.kind is TokenKind.WORD and t.value == "down" for t in line.tokens)
         return ForRange(line, name.value, name.span, read_value(captured["value"], line),
                         read_value(captured["value2"], line), down)
-    return ForEach(line, name.value, name.span, read_value(captured["value"], line))
+    together = [t.text.lower() for t in line.tokens[-6:-1]] == [",", "at", "the", "same", "time"]
+    return ForEach(line, name.value, name.span, read_value(captured["value"], line), together=together)
 
 
 def _build_when(line: SourceLine, captured: Captured, patterns) -> When:

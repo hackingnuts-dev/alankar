@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -701,7 +701,8 @@ class Checker:
             case While(condition=condition, body=body):
                 self.condition(condition, "while")
                 self.loop(body)
-            case Stop(line=line) | Skip(line=line) if not self.loops and self.side_by_side:
+            case Stop(line=line) | Skip(line=line) if not self.loops and self.side_by_side:  # (a loop's own
+                # 'skip' inside 'for each ..., at the same time' is fine: self.loops counts that loop)
                 word = "stop" if isinstance(sentence, Stop) else "skip"
                 raise AlankarError(
                     f"'{word}' can't leave a loop from steps that run at the same time as others.", at=line,
@@ -1033,10 +1034,19 @@ class Checker:
                     )
                 item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
                 before = set(self.given)
+                if sentence.together:
+                    self._shared_out(sentence, kind)
                 self.give(name, item, line, sentence.name_span)
                 self.something.add(name)
                 sentence.item_kind = self.names[name].kind
-                self.loop(body)
+                if sentence.together:
+                    self.side_by_side += 1
+                    try:
+                        self.loop(body)
+                    finally:
+                        self.side_by_side -= 1
+                else:
+                    self.loop(body)
                 self.given = before
             case _:
                 raise TypeError(f"Checker has no rule for {type(sentence).__name__}")
@@ -1051,6 +1061,29 @@ class Checker:
         finally:
             self.loops = saved
             self.side_by_side -= 1
+
+    def _shared_out(self, sentence: ForEach, kind) -> None:
+        """'for each ..., at the same time:': the items are done side by side, so the steps can't change a name
+        from outside the loop, and 'stop' can't end it."""
+        from .reachable import _stops
+        if not isinstance(kind, ListKind):
+            raise AlankarError("Only the items of a list can be done at the same time.", at=sentence.line,
+                               why=f"'{sentence.line.text_at(sentence.items.span)}' is {a(kind)}.",
+                               fix="Leave out ', at the same time', or go through a list.", span=sentence.items.span)
+        outside = sorted(n for n in _touched_in(sentence.body) if n in self.names or n == " remembered")
+        if outside:
+            name = outside[0]
+            raise AlankarError(
+                ("'remember' can't be used" if name == " remembered" else f"'{name}' can't be changed") +
+                " in the steps of a loop whose items are done at the same time.", at=sentence.line,
+                why="Every item's steps would change it at once, and which one got there first would be down to "
+                    "chance.",
+                fix="Send each answer to a channel ('send answer to results'), or use 'apply ... to each ... at the "
+                    "same time', which makes a new list in order.")
+        if _stops(sentence.body):
+            raise AlankarError("'stop' can't end a loop whose items are done at the same time.", at=sentence.line,
+                               why="The other items are already being done side by side.",
+                               fix="Leave out ', at the same time', or use 'skip' to leave out an item.")
 
     def _apart(self, groups: list[list[Sentence]], line) -> None:
         """Groups of steps that run at the same time must not get in each other's way: a name one group
@@ -1570,6 +1603,21 @@ class Checker:
                     raise AlankarError(f"'count each' counts simple values, but these items are {_PLURAL_OF(kind.item)}.",
                                        at=expr.line, fix="Count a list of words, numbers or choices.", span=items.span)
                 expr.kind = TableKind(Kind.WHOLE if kind.item is Kind.NOTHING else kind.item, Kind.WHOLE)
+            case ListTotal(items=items, average=average, line=line):
+                kind = self.kind_of(items)
+                word = "the average of" if average else "the sum of"
+                if not (isinstance(kind, ListKind) and kind.item in (Kind.WHOLE, Kind.DECIMAL, Kind.HUGE,
+                                                                     Kind.NOTHING)):
+                    raise AlankarError(f"'{word}' adds up a list of numbers, but '{line.text_at(items.span)}' is "
+                                       f"{a(kind)}.", at=line, fix="Use a list of numbers, for example "
+                                                                    f"'{word} scores'.", span=items.span)
+                item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
+                expr.kind = Kind.DECIMAL if average else item
+            case BuildList(each=each, name=name, source=source, together=True) if any(
+                    isinstance(node, Take) for node in _every_node(each)):
+                raise AlankarError("Nothing can be taken from a list while the items are worked out at the same "
+                                   "time.", at=expr.line, why="Which item gets taken first would be down to chance.",
+                                   fix="Take the items before, or leave out 'at the same time'.", span=expr.span)
             case BuildList(each=each, name=name, source=source):
                 kind = self.kind_of(source)
                 if not isinstance(kind, (ListKind, TableKind)):

@@ -381,6 +381,14 @@ class BuildList(Expr):
     each: Expr
     name: str
     source: Expr
+    together: bool = field(default=False, kw_only=True)  # 'at the same time': items shared out among the cores
+
+
+@dataclass
+class ListTotal(Expr):
+    """'the sum of scores' (a whole list added up), or 'the average of scores' (average=True)."""
+    items: Expr
+    average: bool = False
 
 
 @dataclass
@@ -557,6 +565,7 @@ class ForEach:
     items: Expr
     body: list = field(default_factory=list)
     item_kind: Kind | None = field(default=None, kw_only=True)  # from the Checker
+    together: bool = field(default=False, kw_only=True)  # ', at the same time': items shared out among the cores
 
 
 @dataclass

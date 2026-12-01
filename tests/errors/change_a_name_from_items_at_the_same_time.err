@@ -1,0 +1,1 @@
+Line 3: 'for each n in numbers, at the same time:'. 'total' can't be changed in the steps of a loop whose items are done at the same time. Every item's steps would change it at once, and which one got there first would be down to chance. Send each answer to a channel ('send answer to results'), or use 'apply ... to each ... at the same time', which makes a new list in order.

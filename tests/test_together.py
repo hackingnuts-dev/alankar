@@ -115,3 +115,29 @@ def test_waiting_on_a_channel_nothing_can_send_to_fails(tmp_path):
     assert result.stderr.decode().strip() == (
         "Line 6: 'show the next message from words'. Nothing more can arrive on 'words': it is empty, and nothing "
         "else is running that could send to it.")
+
+
+def test_apply_at_the_same_time_shares_the_items_out_and_keeps_their_order(tmp_path):
+    source = ("to slow double a number:\n    wait 0.2 seconds\n    give back number times 2\n\n"
+              "numbers is a list of 1, 2, 3, 4, 5, 6, 7, 8\n"
+              "measure how long this takes and call it seconds:\n"
+              "    doubled is apply slow double to each n in numbers at the same time\n"
+              "show doubled\nshow seconds is less than 1.2\n"
+              "show apply slow double to each n in an empty list at the same time\n")
+    assert run(source, tmp_path).stdout.decode().splitlines() == ["2, 4, 6, 8, 10, 12, 14, 16", "yes", "an empty list"]
+
+
+def test_for_each_at_the_same_time_with_skip_and_a_channel(tmp_path):
+    source = ("numbers is a list of 1, 2, 3, 4, 5, 6, 7, 8\nresults is a channel\n"
+              "for each n in numbers, at the same time:\n    if n is 3:\n        skip\n"
+              "    square is n times n\n    send square to results\n"
+              "total is 0\nfor each message in results:\n    add message to total\nshow total\n")
+    assert run(source, tmp_path).stdout.decode().strip() == "195"
+
+
+def test_the_sum_and_average_of_a_list(tmp_path):
+    source = ('scores is a list of 70, 80, 90\nshow the average of scores\nshow the sum of scores\n'
+              'show the sum of 2 and 3\nshow the average of a list of 1.5, 2\n'
+              'empty is an empty list\nadd 1 to the end of empty\nremove 1 from empty\n'
+              'try to show the average of empty; if that fails:\n    show "no average"\n')
+    assert run(source, tmp_path).stdout.decode().splitlines() == ["80", "240", "5", "1.75", "no average"]

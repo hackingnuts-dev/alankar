@@ -1,0 +1,4 @@
+total is 0
+numbers is a list of 1, 2
+for each n in numbers, at the same time:
+    add n to total

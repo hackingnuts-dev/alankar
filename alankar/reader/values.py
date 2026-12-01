@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -189,6 +189,12 @@ OPERATORS = (
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
+    OperatorHelp("the average of scores", "The average (mean) of a list of numbers: all of them added up, "
+                 "divided by how many there are. 'the sum of scores' adds them up. An empty list has no average "
+                 "(a failure, see 'try to').", "show the average of scores"),
+    OperatorHelp("apply sentence to each x in items at the same time", "Like 'apply ... to each', but the "
+                 "items are shared out among the computer's cores and worked out side by side; the new list is "
+                 "still in order.", "show apply double to each number in numbers at the same time"),
     OperatorHelp("a channel", "A new channel: a queue that steps running at the same time pass values through. "
                  "'send 5 to results' puts a value on it; 'the next message from results' takes the one sent first, "
                  "waiting while it is empty ('for each message in results:' takes each until nothing more can "
@@ -203,7 +209,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
-                  "channel", "next"}
+                  "channel", "next", "average", "same"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -653,7 +659,10 @@ class _Parser:
             source = self.unary()
             item = NameRef(self.line, each.value, span=each.span)
             call = Call(self.line, name, item, named=named, via=via, span=self.span(start))
-            return BuildList(self.line, call, each.value, source, span=self.span(start))
+            together = self.at("at", "the", "same", "time")
+            if together:  # apply slow double to each number in numbers at the same time
+                self.i += 4
+            return BuildList(self.line, call, each.value, source, span=self.span(start), together=together)
         argument = self.unary()
         return Call(self.line, name, argument, named=named, via=via, span=self.span(start))
 
@@ -689,9 +698,14 @@ class _Parser:
                 self.i += 1
                 inner.span = self.span(start)
                 return inner
+            case TokenKind.WORD if token.value == "the" and self.at("average", "of"):
+                self.i += 2
+                return ListTotal(self.line, self.unary(), True, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("sum", "of"):
                 self.i += 2
                 left = self.sum()
+                if not self.at("and"):  # the sum of scores: every item added up
+                    return ListTotal(self.line, left, span=self.span(start))
                 self.expect("and")
                 return self.binary(start, "plus", left, self.sum(), "the sum of")
             case TokenKind.WORD if token.value == "split" and self.i < len(self.tokens):

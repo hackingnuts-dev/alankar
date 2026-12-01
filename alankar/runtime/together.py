@@ -278,3 +278,15 @@ def _channel_next(rt: Runtime, fn: ir.Function) -> None:
 def _channel_last(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)
     e.ret(e.b.load(rt.global_value("alk.message", I64, per_thread=True), typ=I64))
+
+
+# --- Lists worked out side by side ------------------------------------------------------
+
+@_helper("alk_list_sized", PTR, I64)
+def _list_sized(rt: Runtime, fn: ir.Function) -> None:
+    """A new list with room for exactly this many items, already that long (each thread fills in its own)."""
+    e = Emit(rt, fn)
+    count = fn.args[0]
+    made = e.helper("alk_list_new", count)
+    e.store(count, made, 0)  # its length
+    e.ret(made)
