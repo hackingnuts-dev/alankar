@@ -120,8 +120,9 @@ def _show_whole(rt: Runtime, fn: ir.Function) -> None:
 def _show_decimal(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
     printf = rt.outside_function("printf", I32, [PTR], var_arg=True)
-    # Up to 15 significant digits: 0.1 plus 0.2 shows as 0.3, the way a person expects.
-    b.call(printf, [rt.text("%.15g\n"), fn.args[0]])
+    # Up to 15 significant digits: 0.1 plus 0.2 shows as 0.3, the way a person expects. Adding 0 turns minus
+    # zero (as in minus 6 times 0.0) into zero: a person expects 0, not -0.
+    b.call(printf, [rt.text("%.15g\n"), b.fadd(fn.args[0], ir.Constant(F64, 0.0))])
     b.ret_void()
 
 
@@ -836,8 +837,14 @@ def _decimal_places(rt: Runtime, fn: ir.Function) -> None:
     places = b.select(b.icmp_signed(">", places, ir.Constant(I64, 30)), ir.Constant(I64, 30), places)
     text = _malloc(rt, b, ir.Constant(I64, 400))  # the largest decimal has 309 digits, plus 30 places
     sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
-    b.call(sprintf, [text, rt.text("%.*f"), b.trunc(places, I32), number])
-    b.ret(text)
+    b.call(sprintf, [text, rt.text("%.*f"), b.trunc(places, I32), b.fadd(number, ir.Constant(F64, 0.0))])
+    # minus a little that rounds to zero ('minus 0.001 with 2 decimal places') is 0.00, not -0.00
+    zeros = b.call(rt.outside_function("strspn", I64, [PTR, PTR]),
+                   [b.gep(text, [ir.Constant(I64, 1)], source_etype=I8), rt.text("0.")])
+    rest = b.load(b.gep(text, [b.add(zeros, ir.Constant(I64, 1))], source_etype=I8), typ=I8)
+    negative_zero = b.and_(b.icmp_unsigned("==", b.load(text, typ=I8), ir.Constant(I8, ord("-"))),
+                           b.icmp_unsigned("==", rest, ir.Constant(I8, 0)))
+    b.ret(b.select(negative_zero, b.gep(text, [ir.Constant(I64, 1)], source_etype=I8), text))
 
 
 @_helper("alk_number_in", F64, PTR)
@@ -1346,7 +1353,10 @@ def _number_to_text(form: str):
         b = ir.IRBuilder(fn.append_basic_block())
         text = _malloc(rt, b, ir.Constant(I64, 32))  # the longest number is 24 characters
         sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
-        b.call(sprintf, [text, rt.text(form), fn.args[0]])
+        value = fn.args[0]
+        if isinstance(value.type, ir.DoubleType):
+            value = b.fadd(value, ir.Constant(F64, 0.0))  # minus zero is written 0
+        b.call(sprintf, [text, rt.text(form), value])
         b.ret(text)
     return body
 
