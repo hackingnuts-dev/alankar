@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -14,7 +14,8 @@ from . import instructions as ins
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
 
 
-def translate(program: Program, testing: bool = False, debugging: bool = False) -> InstructionList:
+def translate(program: Program, testing: bool = False, debugging: bool = False,
+              target: str = "windows") -> InstructionList:
     """testing: for 'alankar test', where 'test that' sentences run (otherwise they are left out).
     debugging: for 'alankar debug', where each line of the program may pause."""
     taught = {instance.id: instance for instance in program.instances}
@@ -26,6 +27,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False) 
     pretending = testing and _pretends(program.sentences)
     t.pretending = pretending
     t.debugging = debugging
+    t.target = target
     for hidden, kind in program.remembered.items():  # 'remember' adds to these: they start empty
         empty = t.temporary(kind)
         t.out.append(ins.MakeList(empty, ()))
@@ -46,6 +48,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False) 
         inside.testing = testing
         inside.pretending = pretending
         inside.debugging = debugging
+        inside.target = target
         inside.steps(teach.body)
         inside.finish()
         inputs = ([teach.param] if teach.param else []) + [name for name, _, _ in teach.options]
@@ -118,6 +121,7 @@ class _Translator:
         self.testing = False            # 'alankar test': run the 'test that' sentences
         self.pretending = False         # and the tests pretend some things ('while testing, pretend ...')
         self.debugging = False          # 'alankar debug': each line may pause
+        self.target = "windows"         # the kind of computer it is built for ('if building for arduino:')
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
@@ -200,6 +204,10 @@ class _Translator:
                     self.out.append(ins.StoreName(name, answer))
                     if name in self.maybe:
                         self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, True)))
+            case If(condition=BuildingFor(target=target), body=body, otherwise=otherwise):
+                self.steps(body if target == self.target else otherwise or [])  # the other steps are left out
+            case If(condition=Not(operand=BuildingFor(target=target)), body=body, otherwise=otherwise):
+                self.steps(otherwise or [] if target == self.target else body)
             case If(condition=condition, body=body, otherwise=otherwise):
                 yes, no, done = self.label(), self.label(), self.label()
                 self.out.append(ins.Branch(self.value(condition), yes, no))
@@ -1060,6 +1068,8 @@ class _Translator:
                 return self.text_tool("channel_new", kind)
             case CCall():
                 return self.c_call(expr, kind)
+            case BuildingFor(target=target):
+                return Constant(Kind.YES_NO, target == self.target)
             case NextMessage(channel=channel, line=line):
                 target = self.temporary(kind)
                 said = line.text_at(channel.span) if channel.span else "the channel"

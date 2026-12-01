@@ -71,6 +71,16 @@ class NextMessage(Expr):
 
 
 @dataclass
+class BuildingFor(Expr):
+    """'building for arduino': yes when the program is being built for that kind of computer. It is decided while
+    building, so 'if building for windows:' leaves the other steps out of the program altogether."""
+    target: str
+
+
+TARGETS = ("windows", "web", "arduino")
+
+
+@dataclass
 class CCall(Expr):
     """'abs of minus 5': a C function, used with its values."""
     function: object  # a CFunction (alankar/cfunctions.py)

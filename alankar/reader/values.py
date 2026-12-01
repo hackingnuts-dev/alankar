@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -195,6 +195,10 @@ OPERATORS = (
     OperatorHelp("apply sentence to each x in items at the same time", "Like 'apply ... to each', but the "
                  "items are shared out among the computer's cores and worked out side by side; the new list is "
                  "still in order.", "show apply double to each number in numbers at the same time"),
+    OperatorHelp("building for arduino", "Yes when the program is being built for that kind of computer: windows "
+                 "(alankar build or run), web (alankar build for web) or arduino (alankar build for arduino). "
+                 "'if building for arduino:' is decided while building, so the steps for other computers are left "
+                 "out of the program altogether.", "if building for windows:"),
     OperatorHelp("a channel", "A new channel: a queue that steps running at the same time pass values through. "
                  "'send 5 to results' puts a value on it; 'the next message from results' takes the one sent first, "
                  "waiting while it is empty ('for each message in results:' takes each until nothing more can "
@@ -209,7 +213,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
-                  "channel", "next", "average", "same"}
+                  "channel", "next", "average", "same", "building", "windows", "arduino", "web"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -695,6 +699,15 @@ class _Parser:
                 return self.call(start, name, takes_input, options)
         if self.word() in CFUNCTIONS.get():
             return self.c_call(start)
+        if self.at("building", "for") and self.word(2) is not None:
+            target = self.word(2)
+            if target not in TARGETS:
+                raise AlankarError(f"Alankar can't build for '{target}'.", at=self.line,
+                                   why="It builds for windows, web (a page in a browser) and arduino (a board).",
+                                   fix="Use one of those: 'if building for arduino:'.",
+                                   span=self.tokens[self.i + 2].span)
+            self.i += 3
+            return BuildingFor(self.line, target, span=self.span(start))
         if self.word() in _BASES and self.i + 1 < len(self.tokens):
             return self.based(start)
         token = self.tokens[self.i]
