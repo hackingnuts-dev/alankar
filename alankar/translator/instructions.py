@@ -316,6 +316,27 @@ class SetField:
 
 
 @dataclass(frozen=True)
+class Wrap:
+    """target = the value, kept where it may be nothing (numbers are put in a box of their own)."""
+    target: Temporary
+    operand: Operand
+
+
+@dataclass(frozen=True)
+class Unwrap:
+    """target = the value kept in something that may be nothing (which must not be nothing)."""
+    target: Temporary
+    operand: Operand
+
+
+@dataclass(frozen=True)
+class IsSomething:
+    """target = yes if the value that may be nothing isn't."""
+    target: Temporary
+    operand: Operand
+
+
+@dataclass(frozen=True)
 class RecordTag:
     """target = which kind of its variant a record is (its tag: 0 for the first kind, 1 for the next, ...)."""
     target: Temporary

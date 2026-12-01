@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
+from ..reader.tree import (OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -111,7 +111,7 @@ class _Translator:
                 self.out.append(ins.ListAdd(NamedValue(f"remembered {kept.kind.type_name}", ListKind(kept.kind)), kept))
             case Remove(target=target, value=value, kind=kind):
                 self.out.append(ins.Remove(self.value(target), self.as_kind(self.value(value), kind.item)))
-            case Set(name=name, value=NothingLiteral()):
+            case Set(name=name, value=NothingLiteral(), path=path) if not path:
                 self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, False)))
             case Set(name=name, value=value, kind=kind, path=path) if path:
                 record: Operand = NamedValue(name, kind)
@@ -122,6 +122,19 @@ class _Translator:
                     record, kind = target, inner
                 index, field_kind = kind.field(path[-1])
                 self.out.append(ins.SetField(record, index, self.as_kind(self.owned(self.value(value)), field_kind)))
+            case Set(name=name, value=value, kind=kind) if isinstance(value.kind, MaybeKind):
+                held = self.value(value)  # 'home is student's home': home may be nothing
+                has = self.temporary(Kind.YES_NO)
+                self.out.append(ins.IsSomething(has, held))
+                self.out.append(ins.StoreName(has_value(name), has))
+                yes, done = self.label(), self.label()
+                self.out.append(ins.Branch(has, yes, done))
+                self.out.append(ins.Label(yes))
+                inner = self.temporary(value.kind.inner)
+                self.out.append(ins.Unwrap(inner, held))
+                self.out.append(ins.StoreName(name, self.as_kind(self.owned(inner), _checked(kind))))
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(done))
             case Set(name=name, value=value, kind=kind):
                 if name in self.maybe:
                     copied = isinstance(value, NameRef) and value.name in self.maybe
@@ -419,6 +432,49 @@ class _Translator:
                 return self.call(expr)
             case SentenceRef():
                 return Constant(kind, 0)  # which sentence is known from its kind: nothing to keep
+            case NothingLiteral():
+                return Constant(Kind.NOTHING, None)
+            case OrIfNothing(value=value, default=default):
+                chosen, yes, no, done = self.hidden_name("value"), self.label(), self.label(), self.label()
+                if isinstance(value.kind, MaybeKind):
+                    held = self.value(value)
+                    has = self.temporary(Kind.YES_NO)
+                    self.out.append(ins.IsSomething(has, held))
+                else:  # a name that may hold nothing
+                    held, has = None, NamedValue(has_value(value.name), Kind.YES_NO)
+                self.out.append(ins.Branch(has, yes, no))
+                self.out.append(ins.Label(yes))
+                if held is not None:
+                    inner = self.temporary(value.kind.inner)
+                    self.out.append(ins.Unwrap(inner, held))
+                else:
+                    inner = self.value(value)
+                self.out.append(ins.StoreName(chosen, self.as_kind(self.owned(inner), kind)))
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(no))
+                self.out.append(ins.StoreName(chosen, self.as_kind(self.owned(self.value(default)), kind)))
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(done))
+                return NamedValue(chosen, kind)
+            case FieldRef(record=record, field=field) if isinstance(record.kind, MaybeKind):
+                owner = self.value(record)  # read through a field that can be nothing
+                answer, yes, no, done = self.hidden_name("through"), self.label(), self.label(), self.label()
+                has = self.temporary(Kind.YES_NO)
+                self.out.append(ins.IsSomething(has, owner))
+                self.out.append(ins.Branch(has, yes, no))
+                self.out.append(ins.Label(yes))
+                inner = self.temporary(record.kind.inner)
+                self.out.append(ins.Unwrap(inner, owner))
+                index, field_kind = record.kind.inner.field(field)
+                got = self.temporary(field_kind)
+                self.out.append(ins.GetField(got, inner, index))
+                self.out.append(ins.StoreName(answer, self.as_kind(got, kind)))
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(no))
+                self.out.append(ins.StoreName(answer, Constant(kind, None)))
+                self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(done))
+                return NamedValue(answer, kind)
             case OptionLiteral():
                 target = self.temporary(kind)  # a kind with no fields: 'a no'
                 self.out.append(ins.MakeRecord(target, ()))
@@ -732,7 +788,10 @@ class _Translator:
                 return target
             case Compare(op=op, left=left, right=right) if NothingLiteral in (type(left), type(right)):
                 other = right if isinstance(left, NothingLiteral) else left
-                if isinstance(other, NameRef) and other.name in self.maybe:
+                if isinstance(other.kind, MaybeKind):
+                    has = self.temporary(Kind.YES_NO)
+                    self.out.append(ins.IsSomething(has, self.value(other)))
+                elif isinstance(other, NameRef) and other.name in self.maybe:
                     has = NamedValue(has_value(other.name), Kind.YES_NO)
                 else:  # nothing, or a value that is never nothing
                     has = Constant(Kind.YES_NO, not isinstance(other, NothingLiteral))
@@ -914,20 +973,20 @@ class _Translator:
     def owned(self, operand: Operand) -> Operand:
         """A list or record that belongs to something else (a name, a field, an item of a list) is copied
         before it is stored elsewhere, so nothing is ever shared."""
-        if not isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind)):
+        if not isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind, MaybeKind)):
             return operand
         if isinstance(operand, Temporary) and not self.borrowed(operand):
             return operand  # made just now (a new list, a copy, ...): nobody else has it
         copy = self.temporary(operand.kind)
-        self.out.append((ins.CopyRecord if isinstance(operand.kind, (RecordKind, VariantKind)) else ins.CopyList)(
-            copy, operand))
+        self.out.append((ins.CopyRecord if isinstance(operand.kind, (RecordKind, VariantKind, MaybeKind))
+                         else ins.CopyList)(copy, operand))
         return copy
 
     def borrowed(self, operand: Temporary) -> bool:
         """Was this read out of a field or a list, rather than made new?"""
         for instruction in reversed(self.out):
             if getattr(instruction, "target", None) == operand:
-                return isinstance(instruction, (ins.GetField, ins.ListItem, ins.TableGet))
+                return isinstance(instruction, (ins.GetField, ins.ListItem, ins.TableGet, ins.Unwrap))
         return False
 
     def text_or_value(self, expr: Expr) -> Operand:
@@ -957,6 +1016,14 @@ class _Translator:
         """The operand as this kind; only whole number -> decimal number is ever needed (for lists too)."""
         if operand.kind == kind:
             return operand
+        if isinstance(kind, MaybeKind):  # kept in a field that can be nothing
+            if operand.kind is Kind.NOTHING:
+                return Constant(kind, None)
+            if isinstance(operand.kind, MaybeKind):
+                return _retyped(operand, kind)
+            target = self.temporary(kind)
+            self.out.append(ins.Wrap(target, self.as_kind(operand, kind.inner)))
+            return target
         if _same_form(operand.kind, kind):  # a circle kept where shapes are: the same record
             return _retyped(operand, kind)
         if isinstance(operand.kind, TableKind) and isinstance(kind, TableKind):

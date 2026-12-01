@@ -1,0 +1,4 @@
+pune is a home with city "Pune"
+asha is a person with name "Asha" and home pune
+ravi is a person with name "Ravi" and home nothing
+show ravi's home's city, or 0 if nothing

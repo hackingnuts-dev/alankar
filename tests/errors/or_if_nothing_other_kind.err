@@ -1,0 +1,1 @@
+Line 4: 'show ravi's home's city, or 0 if nothing'. The value to use when it is nothing must be the same kind: text, not a whole number. Whichever is used is kept or shown the same way. Give text after 'or'.

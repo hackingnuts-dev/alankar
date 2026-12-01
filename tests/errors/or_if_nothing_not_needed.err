@@ -1,0 +1,1 @@
+Line 2: 'show total, or 0 if nothing'. 'total' is never nothing, so it needs no 'or ... if nothing'. Use it as it is.

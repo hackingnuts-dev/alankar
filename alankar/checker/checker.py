@@ -22,8 +22,8 @@ from dataclasses import dataclass, field
 
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
-                     VariantKind)
-from ..reader.tree import (Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+                     VariantKind, MaybeKind)
+from ..reader.tree import (OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -96,6 +96,9 @@ class Checker:
                             self._nothing_lines)}
         self.decimal_fields: set[tuple[str, str]] = set()  # (person, age): record fields holding decimals (learned)
         self.option_fields: dict[tuple[str, str], AnyKind] = {}  # (circle, radius): a variant's field kinds (learned)
+        self.maybe_fields: set[tuple[str, str]] = set()  # (person, home): fields that can be nothing (learned)
+        self.field_inner: dict[tuple[str, str], AnyKind] = {}  # and what they hold when they aren't (learned)
+        self._chaining = 0  # reading 'a's b's c': a field that can be nothing may be read through
         self.variant_names: set[tuple[str, str]] = set()  # (sentence, name): names that hold any kind of a variant
         self.narrowed: dict[str, RecordKind] = {}  # names known (here) to hold one kind of their variant
         self.record_types: dict[str, tuple[RecordKind, int]] = {}  # each kind of record, and where it is first made
@@ -504,7 +507,7 @@ class Checker:
                 self.frozen[(self._current or "", name)] = (line.number, line.text)
             case Show(value=value):
                 self._not_a_sentence(value, self.kind_of(value, may_be_nothing=True), "shown")
-            case Set(name=name, value=NothingLiteral() as value, line=line):
+            case Set(name=name, value=NothingLiteral() as value, line=line) if not sentence.path:
                 value.kind = Kind.NOTHING
                 if name not in self.maybe:
                     self._learn(self.maybe, name)
@@ -616,7 +619,13 @@ class Checker:
             case Set(name=name, value=value, line=line):
                 kind = self.kind_of(value, may_be_nothing=True)
                 copied = value.name if isinstance(value, NameRef) and value.name in self.maybe else None
-                if copied and copied not in self.something:  # 'b is a', where a may be nothing
+                if isinstance(kind, MaybeKind):  # 'home is student's home': home may be nothing
+                    kind = kind.inner
+                    if name not in self.maybe:
+                        self._learn(self.maybe, name)
+                    self._nothing_lines.setdefault(name, line.number)
+                    self.something.discard(name)
+                elif copied and copied not in self.something:  # 'b is a', where a may be nothing
                     if name not in self.maybe:
                         self._learn(self.maybe, name)
                     self._nothing_lines.setdefault(name, self._nothing_lines.get(copied, line.number))
@@ -983,6 +992,24 @@ class Checker:
                         fix=f"Use it on its own line, or add 'give back ...' to its steps.", span=expr.span,
                     )
                 expr.kind = result
+            case OrIfNothing(value=value, default=default):
+                kind = self.kind_of(value, may_be_nothing=True)
+                if isinstance(kind, MaybeKind):
+                    kind = kind.inner
+                elif not (isinstance(value, NameRef) and value.name in self.maybe):
+                    raise AlankarError(
+                        f"'{expr.line.text_at(value.span)}' is never nothing, so it needs no 'or ... if nothing'.",
+                        at=expr.line, fix="Use it as it is.", span=expr.span)
+                other = self.kind_of(default)
+                if other == kind or widens(kind, other):
+                    expr.kind = kind
+                elif widens(other, kind):
+                    expr.kind = other
+                else:
+                    raise AlankarError(
+                        f"The value to use when it is nothing must be the same kind: {a(kind)}, not {a(other)}.",
+                        at=expr.line, why="Whichever is used is kept or shown the same way.",
+                        fix=f"Give {a(kind)} after 'or'.", span=default.span)
             case OptionLiteral(variant=variant, option=option):
                 record = self._option(expr)
                 if record.fields:
@@ -1089,7 +1116,21 @@ class Checker:
                 expr.kind = self.choices[choice]
             case RecordLiteral():
                 expr.kind = self._record(expr)
-            case FieldRef(record=record, field=field) if isinstance(self.kind_of(record), VariantKind):
+            case FieldRef(record=record, field=field) if isinstance(self._chained(record), MaybeKind):
+                inner = record.kind.inner
+                looked_at = FieldRef(expr.line, NameRef(expr.line, " inner", span=record.span), field,
+                                     expr.field_span, span=expr.span)
+                self.names[" inner"] = NameInfo(" inner", inner, expr.line.number)  # the record, when there is one
+                self.given.add(" inner")
+                try:
+                    self._chaining += 1
+                    found = self.kind_of(looked_at)
+                finally:
+                    self._chaining -= 1
+                    del self.names[" inner"]
+                    self.given.discard(" inner")
+                expr.kind = found if isinstance(found, MaybeKind) else MaybeKind(found)
+            case FieldRef(record=record, field=field) if isinstance(self._chained(record), VariantKind):
                 kind = record.kind
                 found = {o.field(field) for o in kind.options}
                 if len(found) != 1 or None in found:
@@ -1373,6 +1414,13 @@ class Checker:
                     expr.kind = Kind.WHOLE if kinds == (Kind.WHOLE, Kind.WHOLE) else Kind.DECIMAL
             case _:
                 raise TypeError(f"Checker has no rule for {type(expr).__name__}")
+        if isinstance(expr.kind, MaybeKind) and not may_be_nothing and not self._chaining:
+            written = expr.line.text_at(expr.span)
+            raise AlankarError(
+                f"'{written}' might be nothing here.", at=expr.line,
+                why="It is read from a field that can be nothing, and this needs a real value.",
+                fix=f"Say what to use when it is nothing: '{written}, or ... if nothing'. Or give it a name and "
+                    f"check that first ('if ... is not nothing:').", span=expr.span)
         return expr.kind
 
     def _widest(self, kind):
@@ -1382,6 +1430,14 @@ class Checker:
         if isinstance(kind, ListKind):
             return ListKind(self._widest(kind.item), kind.unique)
         return kind
+
+    def _chained(self, record: Expr):
+        """The kind of the record in 'record's field', which may be read through a field that can be nothing."""
+        self._chaining += 1
+        try:
+            return self.kind_of(record)
+        finally:
+            self._chaining -= 1
 
     def _option(self, expr: OptionLiteral) -> RecordKind:
         if expr.variant not in self.variants:
@@ -1547,11 +1603,21 @@ class Checker:
     def _record(self, expr: RecordLiteral) -> RecordKind:
         """The kind of a new record; every record of one type (every person) has the same fields."""
         values: dict[str, AnyKind] = {}
+        nothing_given: set[str] = set()
         for name, value, span in expr.fields:
             if name in values:
                 raise AlankarError(f"This {expr.type_name} is given '{name}' twice.", at=expr.line,
                                    why="Each field has one value.", fix=f"Remove one of the '{name}' parts.", span=span)
+            if isinstance(value, NothingLiteral):  # 'home nothing': this field can be nothing
+                value.kind = Kind.NOTHING
+                if (expr.type_name, name) not in self.maybe_fields:
+                    self._learn(self.maybe_fields, (expr.type_name, name))
+                nothing_given.add(name)
+                values[name] = MaybeKind(self.field_inner.get((expr.type_name, name), Kind.TEXT))
+                continue
             kind = self._not_a_sentence(value, self.kind_of(value), "kept in a record")
+            if (expr.type_name, name) in self.maybe_fields:
+                kind = MaybeKind(kind)
             if isinstance(kind, RecordKind) and kind.type_name == expr.type_name:
                 raise AlankarError(f"A {expr.type_name} can't hold another {expr.type_name}.", at=expr.line,
                                    why="It would never end.", fix="Use a different kind of record inside.", span=value.span)
@@ -1573,8 +1639,12 @@ class Checker:
             )
         for field, kind in made.fields:
             given = values[field]
-            if given == kind or widens(kind, given):
+            if given == kind or widens(kind, given) or (field in nothing_given and isinstance(kind, MaybeKind)):
                 continue
+            if (isinstance(kind, MaybeKind) and isinstance(given, MaybeKind) and field not in nothing_given
+                    and (expr.type_name, field) not in self.field_inner):
+                self.field_inner[(expr.type_name, field)] = given.inner  # the first home says what a home is
+                raise _Learned
             if widens(given, kind):  # whole numbers in one person, a decimal in another: decimals for all
                 self._learn(self.decimal_fields, (expr.type_name, field))
             if made.variant is not None and (expr.type_name, field) not in self.option_fields:
@@ -1611,8 +1681,13 @@ class Checker:
             if found is None:
                 raise self._no_field(kind, field, line, sentence.name_span)
             owner, kind = kind, found[1]
-        given = self.kind_of(value)
         sentence.kind = self.names[sentence.name].kind
+        if isinstance(value, NothingLiteral):
+            value.kind = Kind.NOTHING
+            if not isinstance(kind, MaybeKind):
+                self._learn(self.maybe_fields, (owner.type_name, sentence.path[-1]))
+            return
+        given = self.kind_of(value)
         if given == kind or widens(kind, given):
             return
         if widens(given, kind):
@@ -1844,6 +1919,12 @@ def _PLURAL_OF(kind) -> str:
 
 
 def widens(old: AnyKind, new: AnyKind) -> bool:
+    if isinstance(old, MaybeKind):  # a field that can be nothing takes a value of its kind (or nothing)
+        return widens(old.inner, new.inner if isinstance(new, MaybeKind) else new)
+    return _widens(old, new)
+
+
+def _widens(old: AnyKind, new: AnyKind) -> bool:
     """Can a value of kind `new` be stored where `old` is kept? Same kind, whole into decimal, or one kind of a
     variant where the variant is kept (a circle where shapes are)."""
     if old == new:
@@ -1865,6 +1946,8 @@ def a(kind: Kind) -> str:
         return ("an " if kind.type_name[:1] in "aeiou" else "a ") + kind.type_name
     if isinstance(kind, (ChoiceKind, VariantKind)):
         return ("an " if kind.name[:1] in "aeiou" else "a ") + kind.name
+    if isinstance(kind, MaybeKind):
+        return f"{a(kind.inner)} (or nothing)"
     if isinstance(kind, TableKind):
         return f"a {kind}"
     return {Kind.TEXT: "text", Kind.YES_NO: "a yes-or-no value"}.get(kind, f"a {kind}")

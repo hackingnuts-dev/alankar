@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -142,6 +142,9 @@ OPERATORS = (
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
                  "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
                  "show the kind of total"),
+    OperatorHelp("x, or y if nothing", "x, unless it is nothing; then y. It reads through record fields that "
+                 "can be nothing: 'student's home's city, or \"unknown\" if nothing' is \"unknown\" when the student "
+                 "has no home.", 'show student\'s home\'s city, or "unknown" if nothing'),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -280,8 +283,21 @@ class _Parser:
         return expr
 
     def choose(self) -> Expr:
-        """'a if condition, otherwise b': the loosest of all, so either side can be any value."""
+        """'a if condition, otherwise b': the loosest of all, so either side can be any value.
+        Also 'a, or b if nothing': a, or b when a is nothing."""
         start, when_yes = self.i, self.condition()
+        if (self.i + 1 < len(self.tokens) and self.tokens[self.i].kind is TokenKind.COMMA
+                and self.word(1) == "or"):
+            back = self.i
+            self.i += 2
+            try:
+                default = self.condition()
+            except _Stuck:
+                default = None
+            if default is not None and self.at("if", "nothing"):
+                self.i += 2
+                return OrIfNothing(self.line, when_yes, default, span=self.span(start))
+            self.i = back
         if not self.at("if"):
             return when_yes
         self.i += 1

@@ -1,0 +1,1 @@
+Line 4: 'show ravi's home's city in capitals'. 'ravi's home's city' might be nothing here. It is read from a field that can be nothing, and this needs a real value. Say what to use when it is nothing: 'ravi's home's city, or ... if nothing'. Or give it a name and check that first ('if ... is not nothing:').

@@ -161,6 +161,13 @@ class Call(Expr):
 
 
 @dataclass
+class OrIfNothing(Expr):
+    """'student's home's city, or "unknown" if nothing': the value, or the other one when it is nothing."""
+    value: Expr
+    default: Expr
+
+
+@dataclass
 class OptionLiteral(Expr):
     """'a circle' where 'a shape is a circle with radius, or ...': in 'when it is a circle:' and 'if thing is a
     circle:' it asks which kind a value is; on its own it makes one with no fields."""

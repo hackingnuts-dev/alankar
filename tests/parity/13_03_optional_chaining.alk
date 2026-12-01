@@ -5,5 +5,8 @@ note: alankar: student's home's city, or "unknown" if nothing
 note: wording: proposed
 note: source: [Checklist part 1: 13. Functional programming](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 
-student is a person with name "Asha" and home nothing
+pune is a home with city "Pune"
+asha is a person with name "Asha" and home pune
+student is a person with name "Ravi" and home nothing
+show asha's home's city, or "unknown" if nothing
 show student's home's city, or "unknown" if nothing

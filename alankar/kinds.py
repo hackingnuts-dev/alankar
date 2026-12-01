@@ -120,6 +120,20 @@ class VariantKind:
 
 
 @dataclass(frozen=True)
+class MaybeKind:
+    """A record field that can be nothing ('a person with name "Ravi" and home nothing'), and anything read
+    through one ('student's home's city')."""
+    inner: "AnyKind"
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+    def __str__(self) -> str:
+        return f"{self.inner} or nothing"
+
+
+@dataclass(frozen=True)
 class SentenceKind:
     """A taught sentence used as a value: 'apply double to each number in numbers', 'action is double'.
     Each sentence is its own kind, so it is always known which one is meant."""
@@ -133,7 +147,7 @@ class SentenceKind:
         return f"sentence '{self.name}'"
 
 
-AnyKind = Kind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind | VariantKind
+AnyKind = Kind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind | VariantKind | MaybeKind
 
 WHOLE_MIN = -(2**63)
 WHOLE_MAX = 2**63 - 1

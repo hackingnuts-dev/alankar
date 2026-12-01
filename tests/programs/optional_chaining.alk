@@ -1,0 +1,16 @@
+pune is a home with city "Pune" and floor 3
+asha is a person with name "Asha" and home pune
+ravi is a person with name "Ravi" and home nothing
+for each student in a list of asha, ravi:
+    show student's name joined with ": " joined with (student's home's city, or "unknown" if nothing)
+show "Floor: " joined with (ravi's home's floor, or 0 if nothing)
+show ravi
+show ravi as JSON
+if ravi's home is nothing:
+    show "Ravi has no home yet"
+change ravi's home to a home with city "Delhi" and floor 1
+home is ravi's home
+if home is not nothing:
+    show "Ravi lives on floor " joined with home's floor
+change asha's home to nothing
+show asha's home's city, or "moved out" if nothing

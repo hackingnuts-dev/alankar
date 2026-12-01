@@ -12,7 +12,7 @@ import re
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind, VariantKind
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.helpers import I8, _each_item, _field, LENGTH
 from ..translator import instructions as ins
@@ -30,7 +30,7 @@ _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">
 def machine_type(kind: AnyKind) -> ir.Type:
     if isinstance(kind, SentenceKind):
         return I64  # which sentence is known from the kind itself; the value is never used
-    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind)) or kind is Kind.NOTHING:
+    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind is Kind.NOTHING:
         return PTR  # a choice is kept as its own word, like text
     return _MACHINE_TYPE[kind]
 
@@ -66,6 +66,8 @@ class _FunctionBuilder:
         match operand:
             case Constant(kind=Kind.TEXT, value=text) | Constant(kind=ChoiceKind(), value=text):
                 return self.rt.text(text)
+            case Constant(kind=kind, value=None) if machine_type(kind) is PTR:
+                return ir.Constant(PTR, None)  # nothing
             case Constant(kind=kind, value=number):
                 return ir.Constant(machine_type(kind), int(number) if kind is Kind.YES_NO else number)
             case NamedValue(name=name, kind=kind):
@@ -105,7 +107,7 @@ class _FunctionBuilder:
 
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind)) or kind is Kind.TEXT:
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind is Kind.TEXT:
             return self.b.ptrtoint(value, I64)
         match kind:
             case Kind.DECIMAL:
@@ -117,7 +119,7 @@ class _FunctionBuilder:
         return value
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind)) or kind is Kind.TEXT:
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind)) or kind is Kind.TEXT:
             return self.b.inttoptr(bits, PTR)
         match kind:
             case Kind.DECIMAL:
@@ -210,7 +212,8 @@ class _FunctionBuilder:
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
             case ShowValue(operand=operand) if isinstance(operand.kind, ChoiceKind):
                 self.call("alk_show_text", self.value(operand))
-            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind)):
+            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind,
+                                                                         MaybeKind)):
                 self.call("alk_show_text", value_text(self.rt, self.b, self.value(operand), operand.kind))
             case ShowValue(operand=operand):
                 self.call(_SHOW_HELPER[operand.kind], self.value(operand))
@@ -231,7 +234,7 @@ class _FunctionBuilder:
                 self.temporaries[target.number] = self.b.select(
                     self.value(operand), self.rt.text("yes"), self.rt.text("no"))
             case ToText(target=target, operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind,
-                                                                                     VariantKind)):
+                                                                                     VariantKind, MaybeKind)):
                 self.temporaries[target.number] = value_text(self.rt, self.b, self.value(operand), operand.kind)
             case ToText(target=target, operand=operand):
                 self.temporaries[target.number] = self.call(_TEXT_HELPER[operand.kind], self.value(operand))
@@ -317,6 +320,12 @@ class _FunctionBuilder:
             case ins.GiveBack(value=value):
                 self.b.ret(self.value(value))
                 self.after_jump()
+            case ins.Wrap(target=target, operand=operand):
+                self.temporaries[target.number] = _wrap(self.rt, self.b, self.value(operand), operand.kind)
+            case ins.Unwrap(target=target, operand=operand):
+                self.temporaries[target.number] = _unwrap(self.b, self.value(operand), target.kind)
+            case ins.IsSomething(target=target, operand=operand):
+                self.temporaries[target.number] = self.b.icmp_unsigned("!=", self.value(operand), ir.Constant(PTR, None))
             case ins.RecordTag(target=target, record=record):
                 self.temporaries[target.number] = _record_tag(self.b, self.value(record))
             case ins.MakeRecord(target=target, values=values):
@@ -415,7 +424,48 @@ class _FunctionBuilder:
 # lists, ...), so a small function is made for each kind a program uses, once.
 
 def _is_container(kind) -> bool:
-    return isinstance(kind, (ListKind, RecordKind, TableKind, VariantKind))
+    return isinstance(kind, (ListKind, RecordKind, TableKind, VariantKind, MaybeKind))
+
+
+def _held_directly(kind) -> bool:
+    """Is a value of this kind kept as a pointer already (so 'may be nothing' is just an empty pointer)?"""
+    return _is_container(kind) or kind is Kind.TEXT or isinstance(kind, ChoiceKind)
+
+
+def _wrap(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
+    """A value kept where it may be nothing: a pointer as it is; a number in an 8-byte box of its own."""
+    if _held_directly(kind):
+        return value
+    box = b.call(rt.outside_function("malloc", PTR, [I64]), [ir.Constant(I64, 8)])
+    b.store(_encode(b, value, kind), box)
+    return box
+
+
+def _unwrap(b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
+    if _held_directly(kind):
+        return value
+    return _decode(b, b.load(value, typ=I64), kind)
+
+
+def _encode(b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
+    if _held_directly(kind):
+        return b.ptrtoint(value, I64)
+    if kind is Kind.DECIMAL:
+        return b.bitcast(value, I64)
+    if kind is Kind.YES_NO:
+        return b.zext(value, I64)
+    return value
+
+
+def _maybe(rt: Runtime, fn: ir.Function, kind: MaybeKind, when_nothing, otherwise) -> None:
+    """A function over a value that may be nothing: when_nothing(b) for nothing, else otherwise(b, value)."""
+    entry, nothing, something = (fn.append_basic_block(n) for n in ("entry", "nothing", "something"))
+    b = ir.IRBuilder(entry)
+    b.cbranch(b.icmp_unsigned("==", fn.args[0], ir.Constant(PTR, None)), nothing, something)
+    b.position_at_end(nothing)
+    b.ret(when_nothing(b))
+    b.position_at_end(something)
+    b.ret(otherwise(b, _unwrap(b, fn.args[0], kind.inner)))
 
 
 def _new_record(rt: Runtime, b: ir.IRBuilder, kind: RecordKind) -> ir.Value:
@@ -492,6 +542,9 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
     if isinstance(kind, VariantKind):
         return b.call(_made_once(rt, "variant_text", kind, lambda fn: _by_kind(
             rt, fn, kind, lambda b, v, option: value_text(rt, b, v, option))), [value])
+    if isinstance(kind, MaybeKind):
+        return b.call(_made_once(rt, "maybe_text", kind, lambda fn: _maybe(
+            rt, fn, kind, lambda b: rt.text("nothing"), lambda b, v: value_text(rt, b, v, kind.inner))), [value])
     if isinstance(kind, TableKind):
         return b.call(_made_once(rt, "table_text", kind, lambda fn: _make_table_text(rt, fn, kind)), [value])
     raise TypeError(f"no text for {kind}")
@@ -543,6 +596,9 @@ def value_json(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
     if isinstance(kind, VariantKind):
         return b.call(_made_once(rt, "variant_json", kind, lambda fn: _by_kind(
             rt, fn, kind, lambda b, v, option: value_json(rt, b, v, option))), [value])
+    if isinstance(kind, MaybeKind):
+        return b.call(_made_once(rt, "maybe_json", kind, lambda fn: _maybe(
+            rt, fn, kind, lambda b: rt.text("null"), lambda b, v: value_json(rt, b, v, kind.inner))), [value])
     if isinstance(kind, TableKind):
         return b.call(_made_once(rt, "table_json", kind, lambda fn: _make_table_json(rt, fn, kind)), [value])
     raise TypeError(f"no JSON for {kind}")
@@ -725,6 +781,10 @@ def _make_copy(rt: Runtime, fn: ir.Function, kind) -> None:
         return
     if isinstance(kind, VariantKind):
         _by_kind(rt, fn, kind, lambda b, v, option: copy_value(rt, b, v, option))
+        return
+    if isinstance(kind, MaybeKind):
+        _maybe(rt, fn, kind, lambda b: ir.Constant(PTR, None),
+               lambda b, v: _wrap(rt, b, copy_value(rt, b, v, kind.inner), kind.inner))
         return
     if isinstance(kind, RecordKind):
         b = ir.IRBuilder(fn.append_basic_block())
