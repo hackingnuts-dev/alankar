@@ -100,7 +100,21 @@ class TableKind:
         return f"table from {_PLURAL.get(self.key, str(self.key) + 's')} to {_PLURAL.get(self.value, str(self.value) + 's')}"
 
 
-AnyKind = Kind | ListKind | RecordKind | ChoiceKind | TableKind
+@dataclass(frozen=True)
+class SentenceKind:
+    """A taught sentence used as a value: 'apply double to each number in numbers', 'action is double'.
+    Each sentence is its own kind, so it is always known which one is meant."""
+    name: str
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+    def __str__(self) -> str:
+        return f"sentence '{self.name}'"
+
+
+AnyKind = Kind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind
 
 WHOLE_MIN = -(2**63)
 WHOLE_MAX = 2**63 - 1

@@ -7,10 +7,12 @@ native object file (.obj) for this machine.
 
 from __future__ import annotations
 
+import re
+
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
+from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.helpers import I8, _each_item, _field, LENGTH
 from ..translator import instructions as ins
@@ -26,6 +28,8 @@ _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.D
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
 def machine_type(kind: AnyKind) -> ir.Type:
+    if isinstance(kind, SentenceKind):
+        return I64  # which sentence is known from the kind itself; the value is never used
     if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind)) or kind is Kind.NOTHING:
         return PTR  # a choice is kept as its own word, like text
     return _MACHINE_TYPE[kind]
@@ -282,8 +286,8 @@ class _FunctionBuilder:
             case ins.ListItem(target=target, items=items, position=position, stop_message=message):
                 bits = self.call("alk_list_get", self.value(items), self.value(position), self.rt.text(message))
                 self.temporaries[target.number] = self.decode(bits, target.kind)
-            case ins.Call(target=target, function=name, argument=argument):
-                answer = self.b.call(self.functions[name], [self.value(argument)] if argument is not None else [])
+            case ins.Call(target=target, function=name, arguments=arguments):
+                answer = self.b.call(self.functions[name], [self.value(a) for a in arguments])
                 if target is not None:
                     self.temporaries[target.number] = answer
             case ins.Fail(message=message):
@@ -717,8 +721,9 @@ def build_module(program: InstructionList, triple: str | None = None) -> ir.Modu
     functions: dict[str, ir.Function] = {}
     for f in program.functions:
         returns = machine_type(f.result_kind) if f.result_kind is not None else VOID
-        params = [machine_type(f.param_kind)] if f.param else []
-        made = ir.Function(module, ir.FunctionType(returns, params), name="taught." + f.name.replace(" ", "_"))
+        params = [machine_type(kind) for _, kind in f.params]
+        made = ir.Function(module, ir.FunctionType(returns, params),
+                           name=module.get_unique_name("taught." + re.sub(r"[^A-Za-z0-9_.]", "_", f.name)))
         made.linkage = "internal"
         functions[f.name] = made
 
@@ -732,8 +737,8 @@ def build_module(program: InstructionList, triple: str | None = None) -> ir.Modu
 
     for f in program.functions:
         body = _FunctionBuilder(rt, functions[f.name], functions)
-        if f.param:
-            body.b.store(functions[f.name].args[0], body.slot(f.param, f.param_kind))
+        for argument, (name, kind) in zip(functions[f.name].args, f.params):
+            body.b.store(argument, body.slot(name, kind))
         for instruction in f.instructions:
             body.step(instruction)
         if not body.b.block.is_terminated:

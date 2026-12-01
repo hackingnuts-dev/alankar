@@ -18,11 +18,11 @@ and it stops as soon as a read learns nothing new):
 from __future__ import annotations
 
 import difflib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..errors import AlankarError, Fix
-from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind
+from ..reader.tree import (SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -50,6 +50,30 @@ class _Learned(Exception):
     """This read of the program learned a new fact about a name; read it again."""
 
 
+DEFAULTS = " defaults"  # the scope a named input's value is worked out in when it is left out
+
+
+@dataclass
+class Instance:
+    """One taught sentence, checked (and built) for one set of input kinds."""
+    id: str                      # its name in the built program: the sentence's words, made unique
+    teach: Teach                 # the steps (a copy of them, for every instance but the first)
+    kinds: tuple | None          # the kind of each input (the value, then each named one, in order)
+    primary: bool = False        # the first instance: its mistakes are shown in its steps
+    called: bool = False         # used somewhere, so it is built
+    captures: list = field(default_factory=list)  # names of the sentence it is taught inside, which it uses
+    maybe_nothing: set = field(default_factory=set)
+    failure: AlankarError | None = None  # the first mistake in its steps (shown where it is used)
+    template: Teach | None = None        # the sentence as written (teach may be a copy of it)
+    result_kind: AnyKind | None = None   # what it gives back (None: nothing)
+
+
+def copy_steps(teach: Teach) -> Teach:
+    """A copy of a taught sentence's steps, to be checked for other kinds of input."""
+    import copy
+    return copy.deepcopy(teach)
+
+
 class Checker:
     def __init__(self) -> None:
         self.names: dict[str, NameInfo] = {}  # every name given a value so far
@@ -69,13 +93,19 @@ class Checker:
         # Taught sentences. Each has its own names, so learned facts are kept per sentence ("" = the program).
         self._facts = {"": (self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
                             self._nothing_lines)}
-        self.param_kinds: dict[str, Kind] = {}     # the kind of value each taught sentence is given (learned)
         self.decimal_fields: set[tuple[str, str]] = set()  # (person, age): record fields holding decimals (learned)
         self.record_types: dict[str, tuple[RecordKind, int]] = {}  # each kind of record, and where it is first made
-        self.result_kinds: dict[str, Kind | None] = {}  # what each gives back; None: nothing (learned)
-        self.teach: dict[str, Teach] = {}
-        self._current: str | None = None      # the taught sentence being checked, if any
+        # A taught sentence is checked (and built) once for each set of kinds it is used with: 'show the first
+        # item of' a list of numbers and of a list of text are two instances of one sentence.
+        self.signatures: dict[int, list[tuple]] = {}  # each sentence -> the kinds of inputs it is used with (learned)
+        self.result_kinds: dict[str, Kind | None] = {}  # what each instance gives back; None: nothing (learned)
+        self._copies: dict[tuple, Teach] = {}       # (sentence, kinds) -> its own copy of the steps
+        self._ids: dict[tuple, str] = {}             # (sentence, kinds) -> the instance's name
+        self.teach: dict[str, list[Teach]] = {}      # top-level taught sentences (several: one per kind of record)
+        self.instances: dict[str, Instance] = {}
+        self._current: str | None = None      # the instance being checked, if any
         self._outer: set[str] = set()         # names of the program around it
+        self._captured: dict[str, AnyKind] = {}  # inside a sentence taught inside another: that one's names
         self._checked_bodies: set[str] = set()
         self._results: dict[str, list[tuple[Kind, int]]] = {}
 
@@ -85,6 +115,9 @@ class Checker:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
+            self.instances, self._locals, self._snapshots, self._parents = {}, {}, {}, {}
+            self._parents_of_taught: dict[int, str] = {}  # a sentence taught inside another -> that instance
+            self._nested: dict[str, str] = {}  # sentences taught inside others -> the one they are inside
             self.record_types = {}
             self.choices: dict[str, ChoiceKind] = {}
             self.constants: dict[str, tuple[int, str]] = {}  # name -> (line, the sentence that fixes it)
@@ -94,10 +127,25 @@ class Checker:
             try:
                 self._find_taught(program.sentences)
                 self.check_steps(program.sentences)
-                for name in self.teach:  # a taught sentence that is never used is still checked
-                    self._check_body(name)
+                self._check_overloads()
+                for overloads in list(self.teach.values()):  # a taught sentence that is never used is still checked
+                    for teach in overloads:
+                        if not self.signatures.get(id(teach)):
+                            self._check_body(self._instance(teach, None))
+                for scope, local in list(self._locals.items()):  # and so is one taught inside another
+                    for overloads in list(local.values()):
+                        for teach in overloads:
+                            if not self.signatures.get(id(teach)):
+                                instance = self._instance(teach, None)
+                                self._parents[instance.id] = scope
+                                self._check_body(instance)
             except _Learned:
                 continue
+            for instance in self.instances.values():  # what editors show about each sentence
+                if instance.primary:
+                    instance.teach.param_kind = instance.kinds[0] if instance.teach.param and instance.kinds else None
+                    instance.teach.result_kind = self.result_kinds.get(instance.id)
+            program.instances = list(self.instances.values())
             program.maybe_nothing = set(self.maybe)
             program.constants = dict(self.constant_values)
             program.remembered = dict(self.remembered)
@@ -109,32 +157,77 @@ class Checker:
 
     # --- Taught sentences -------------------------------------------------------
 
-    def _find_taught(self, sentences: list[Sentence], top: bool = True) -> None:
+    def _find_taught(self, sentences: list[Sentence], top: bool = True, inside: Teach | None = None) -> None:
         for sentence in sentences:
             if isinstance(sentence, Teach):
-                if not top:
+                if inside is not None:  # taught inside another sentence: only that one can use it
+                    self._nested.setdefault(sentence.name, inside.name)
+                elif not top:
                     self._found.append(AlankarError(
                         "A new sentence is taught at the top of the program, not inside other steps.",
                         at=sentence.line, why="Then it can be used anywhere in the program.",
                         fix="Move it (with its steps) to the left edge, outside the other steps.",
                     ))
-                elif sentence.name in self.teach:
-                    self._found.append(AlankarError(
-                        f"'{sentence.name}' is already taught on line {self.teach[sentence.name].line.number}.",
-                        at=sentence.line, why="Each taught sentence needs its own words, so it is clear which one is meant.",
-                        fix="Use different words for this one.",
-                    ))
                 else:
-                    self.teach[sentence.name] = sentence
+                    clash = self._clash(self.teach.get(sentence.name, []), sentence)
+                    if clash is not None:
+                        self._found.append(clash)
+                    else:
+                        self.teach.setdefault(sentence.name, []).append(sentence)
+                self._find_taught(sentence.body, top=False, inside=sentence)
+                continue
             for inner in (getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []):
                 self._find_taught(inner, top=False)
+
+    def _clash(self, others: list[Teach], teach: Teach) -> AlankarError | None:
+        """Two sentences may have the same words only if each is for a different kind of record:
+        'to speak a dog:' and 'to speak a cat:'."""
+        for other in others:
+            if teach.param is None or other.param is None or other.param == teach.param:
+                return self._taught_twice(teach, other)
+        return None
+
+    def _taught_twice(self, teach: Teach, other: Teach) -> AlankarError:
+        return AlankarError(
+            f"'{teach.name}' is already taught on line {other.line.number}.",
+            at=teach.line, why="Each taught sentence needs its own words, so it is clear which one is meant.",
+            fix="Use different words for this one. (The same words are fine for different kinds of record, "
+                "such as 'to speak a dog:' and 'to speak a cat:'.)")
+
+    def _check_overloads(self) -> None:
+        """Sentences with the same words must each be for a kind of record the program makes."""
+        for name, overloads in self.teach.items():
+            if len(overloads) < 2:
+                continue
+            for teach in overloads[1:]:
+                if not all(t.param in self.record_types for t in (overloads[0], teach)):
+                    self._found.append(self._taught_twice(teach, overloads[0]))
+
+    def _instance(self, teach: Teach, kinds: tuple | None) -> "Instance":
+        """The instance of a sentence for these kinds of input (None: never used; its kinds are guessed)."""
+        signatures = self.signatures.get(id(teach), [])
+        key = (id(teach), kinds)
+        primary = kinds is None or (signatures and signatures[0] == kinds)
+        ident = self._ids.get(key)
+        if ident is None:
+            taken = set(self._ids.values())
+            ident = teach.name if teach.name not in taken else f"{teach.name} ({', '.join(map(str, kinds or ()))})"
+            n = 2
+            while ident in taken:
+                ident, n = f"{teach.name} #{n}", n + 1
+            self._ids[key] = ident
+        if ident not in self.instances:
+            copy = teach if primary else self._copies.setdefault(key, copy_steps(teach))
+            self.instances[ident] = Instance(ident, copy, kinds, primary=bool(primary), template=teach)
+        return self.instances[ident]
 
     def _enter(self, scope: str) -> tuple:
         """Start checking a taught sentence's steps: it has its own names, and its own learned facts."""
         saved = (self.names, self._asked, self.given, self.loops, self.something, self._guessed, self._current,
                  self._outer, self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
-                 self._nothing_lines, self.depth)
+                 self._nothing_lines, self.depth, self._captured)
         self.depth = 0
+        self._captured = {}
         self._outer = set(self.names) | self._outer
         facts = self._facts.setdefault(scope, (set(), set(), set(), {}, {}))
         self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds, self._nothing_lines = facts
@@ -149,58 +242,170 @@ class Checker:
     def _leave(self, saved: tuple) -> None:
         (self.names, self._asked, self.given, self.loops, self.something, self._guessed, self._current,
          self._outer, self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
-         self._nothing_lines, self.depth) = saved
+         self._nothing_lines, self.depth, self._captured) = saved
 
-    def _check_body(self, name: str) -> None:
-        """Check a taught sentence's steps (once per read), then learn what it gives back."""
-        if name in self._checked_bodies:
+    def _inputs(self, teach: Teach) -> list[tuple[str, tuple[int, int] | None]]:
+        """The names a sentence's inputs go by inside it: its value, then each named input."""
+        return ([(teach.param, teach.param_span)] if teach.param else []) + [(n, s) for n, _, s in teach.options]
+
+    def _check_body(self, instance: "Instance") -> None:
+        """Check an instance's steps (once per read), then learn what it gives back."""
+        if instance.id in self._checked_bodies:
             return  # already checked, or being checked right now (it uses itself)
-        self._checked_bodies.add(name)
-        teach = self.teach[name]
-        saved = self._enter(name)
+        self._checked_bodies.add(instance.id)
+        teach = instance.teach
+        saved = self._enter(instance.id)
+        found_before = len(self._found)
         try:
-            if teach.param:
-                kind = self.param_kinds.get(name)
-                if kind is None:  # never given a value: guess from how its steps use it, like an answer
-                    kind = Kind.DECIMAL if teach.param in self.number_answers else Kind.TEXT
+            self._captured = dict(self._snapshots.get(id(instance.template), {}))
+            for name, kind in self._captured.items():  # a sentence taught inside another uses that one's names
+                self.names[name] = NameInfo(name, kind, teach.line.number)
+                self.given.add(name)
+                self.something.add(name)
+            instance.captures = list(self._captured.items())
+            kinds = instance.kinds
+            if kinds is None:  # never used: guess from how its steps use its inputs
+                kinds = []
+                if teach.param:
+                    record = self.record_types.get(teach.param)
+                    kinds.append(record[0] if record else Kind.DECIMAL if teach.param in self.number_answers
+                                 else Kind.TEXT)
                     self._asked.add(teach.param)
-                self.give(teach.param, kind, teach.line, teach.param_span)
-                self.something.add(teach.param)
-                teach.param_kind = self.names[teach.param].kind
+                for _, default, _ in teach.options:
+                    kinds.append(self._default_kind(default) if default is not None else Kind.TEXT)
+                instance.kinds = tuple(kinds)
+            for (name, span), kind in zip(self._inputs(teach), kinds):
+                self.give(name, kind, teach.line, span)
+                self.something.add(name)
             self.check_steps(teach.body)
-            teach.maybe_nothing = set(self.maybe)
+            instance.maybe_nothing = set(self.maybe)
         finally:
             self._leave(saved)
-        kinds = [kind for kind, _ in self._results.get(name, [])]
+        if not instance.primary and len(self._found) > found_before:
+            instance.failure = self._found[found_before]  # told where it is used, not inside its steps
+            del self._found[found_before:]
+        kinds = [kind for kind, _ in self._results.get(instance.id, [])]
         result = None if not kinds else Kind.DECIMAL if Kind.DECIMAL in kinds else kinds[0]
-        if name not in self.result_kinds or self.result_kinds[name] != result:
-            self.result_kinds[name] = result
+        if instance.id not in self.result_kinds or self.result_kinds[instance.id] != result:
+            self.result_kinds[instance.id] = result
             raise _Learned
-        teach.result_kind = result
+        instance.result_kind = result
+
+    def _default_kind(self, default: Expr) -> AnyKind:
+        """The kind of a named input's value when it is left out (worked out with no names around it)."""
+        saved = self._enter(DEFAULTS)
+        try:
+            return self.kind_of(default)
+        finally:
+            self._leave(saved)
+
+    def _overloads(self, name: str, call: Call) -> list[Teach]:
+        """The sentences these words can mean here: one taught inside the sentence being checked (or one
+        around it), else one taught at the top of the program."""
+        scope = self._current
+        while scope is not None:
+            found = self._locals.get(scope, {}).get(name)
+            if found:
+                return found
+            scope = self._parents.get(scope)
+        found = self.teach.get(name)
+        if found:
+            return found
+        if name in self._nested:
+            raise AlankarError(
+                f"'{name}' is taught inside '{self._nested[name]}', so only '{self._nested[name]}' can use it "
+                f"(below the line that teaches it).", at=call.line,
+                why="A sentence taught inside another belongs to it, and uses its names.",
+                fix=f"Use it inside '{self._nested[name]}', or teach it at the left edge to use it anywhere.",
+                span=call.span)
+        raise AlankarError(f"'{name}' couldn't be taught, so it can't be used yet.", at=call.line,
+                           fix=f"Fix the line that teaches '{name}' first.", span=call.span)
 
     def _call(self, call: Call):
         """Check a use of a taught sentence; the kind of what it gives back (None: nothing)."""
-        teach = self.teach.get(call.name)
-        if teach is None:  # its 'to ...:' line had a mistake
-            raise AlankarError(f"'{call.name}' couldn't be taught, so it can't be used yet.", at=call.line,
-                               fix=f"Fix the line that teaches '{call.name}' first.", span=call.span)
-        teach.called = True
-        if call.argument is not None:
-            kind = self.kind_of(call.argument)
-            known = self.param_kinds.get(call.name)
-            if known is None or (known != kind and widens(kind, known)):
-                self.param_kinds[call.name] = kind  # first use (or whole numbers that turn out to be decimals)
-                raise _Learned
-            if not widens(known, kind):
+        name = call.name
+        if call.via is not None:  # 'apply action to 5', where action holds a sentence
+            held = self.kind_of(call.via)
+            if not isinstance(held, SentenceKind):
                 raise AlankarError(
-                    f"I can't give '{call.name}' {a(kind)}.", at=call.line,
-                    why=f"'{call.name}' is used with {a(known)} elsewhere, and its '{teach.param}' keeps one kind.",
-                    fix=f"Give it {a(known)}, or teach another sentence for {a(kind)}.", span=call.argument.span,
-                )
-        self._check_body(call.name)
-        if call.name in self.result_kinds:
-            return self.result_kinds[call.name]
+                    f"'{call.line.text_at(call.via.span)}' isn't a sentence, so it can't be applied: it is {a(held)}.",
+                    at=call.line, why="'apply' uses a taught sentence, such as 'apply double to 5'.",
+                    fix="Name a taught sentence (or a name that holds one) after 'apply'.", span=call.via.span)
+            name = held.name
+        overloads = self._overloads(name, call)
+        given = self.kind_of(call.argument) if call.argument is not None else None
+        teach = overloads[0]
+        if len(overloads) > 1:
+            fitting = [t for t in overloads if isinstance(given, RecordKind) and t.param == given.type_name]
+            if not fitting:
+                kinds = " and ".join(f"a {t.param}" for t in overloads)
+                raise AlankarError(
+                    f"There is no '{name}' for {a(given)}.", at=call.line,
+                    why=f"'{name}' is taught for {kinds}.",
+                    fix=f"Give it one of those, or teach 'to {name} a ...:' for {a(given)}.",
+                    span=call.argument.span if call.argument is not None else call.span)
+            teach = fitting[0]
+        if teach.param is not None and call.argument is None:
+            raise AlankarError(f"'{name}' needs a value to work on.", at=call.line,
+                               fix=f"Write the value after it, for example '{name} 5'.", span=call.span)
+        kinds = [given] if teach.param is not None else []
+        named = {n: (value, span) for n, value, span in call.named}
+        for option, default, _ in teach.options:
+            if option in named:
+                kinds.append(self.kind_of(named.pop(option)[0]))
+            elif default is not None:
+                kinds.append(self._default_kind(default))
+            else:
+                raise AlankarError(f"'{name}' needs a value for '{option}'.", at=call.line,
+                                   why=f"Its '{option}' has no value to use when it is left out.",
+                                   fix=f"Add 'with {option} ...' after it.", span=call.span)
+        for option, (_, span) in named.items():
+            options = [o for o, _, _ in teach.options]
+            raise AlankarError(f"'{name}' has no '{option}' to give a value.", at=call.line,
+                               why=f"Its named values are: {', '.join(options)}." if options else
+                                   f"It has no named values.",
+                               fix="Use one of its named values." if options else f"Remove 'with {option} ...'.",
+                               span=span)
+        instance = self._instance(teach, self._signature(teach, tuple(kinds), call))
+        if id(teach) in self._parents_of_taught:
+            self._parents[instance.id] = self._parents_of_taught[id(teach)]
+        instance.called = True
+        call.instance = instance.id
+        self._check_body(instance)
+        if instance.failure is not None:
+            inner = instance.failure
+            raise AlankarError(
+                f"'{name}' can't be used with {self._described(teach, instance.kinds)}.", at=call.line,
+                why=f"Its steps don't work for that: line {inner.line} ('{inner.sentence}'): {inner.what}",
+                fix=f"Give it something its steps can work with, or teach another sentence for it.",
+                span=call.span)
+        for captured, _ in instance.captures:  # names the sentence uses from the one it is taught inside
+            self.kind_of(NameRef(call.line, captured, span=call.span))
+        if instance.id in self.result_kinds:
+            return self.result_kinds[instance.id]
         return Kind.WHOLE  # it uses itself before its answer's kind is known; the next read knows it
+
+    def _described(self, teach: Teach, kinds) -> str:
+        inputs = [name for name, _ in self._inputs(teach)]
+        return " and ".join(f"{a(kind)} as its '{name}'" for name, kind in zip(inputs, kinds or ()))
+
+    def _signature(self, teach: Teach, kinds: tuple, call: Call) -> tuple:
+        """The kinds of the instance this use needs: one already made if these kinds fit it (whole numbers fit
+        where decimals are expected), otherwise a new one (learned, so the program is read again)."""
+        signatures = self.signatures.setdefault(id(teach), [])
+        for known in signatures:
+            if all(k == g or widens(k, g) for k, g in zip(known, kinds)):
+                return known
+        for index, known in enumerate(signatures):
+            if all(widens(g, k) for k, g in zip(known, kinds)):
+                signatures[index] = kinds  # whole numbers that turn out to be decimals: one instance for both
+                raise _Learned
+        if len(signatures) >= 16:
+            raise AlankarError(f"'{teach.name}' is used with too many different kinds of value.", at=call.line,
+                               why="A copy of it is made for each kind it is used with.",
+                               fix="Check for a sentence that keeps wrapping its value in a new list.", span=call.span)
+        signatures.append(kinds)
+        raise _Learned
 
     def _learn(self, facts: set[str], name: str) -> None:
         facts.add(name)
@@ -217,6 +422,15 @@ class Checker:
 
     def check_sentence(self, sentence: Sentence) -> None:
         changed = _changed_names(sentence)
+        borrowed = next(((n, s) for n, s in changed if n in self._captured), None)
+        if borrowed is not None:
+            around = self._parents.get(self._current, "")
+            around = self.instances[around].teach.name if around in self.instances else "the sentence around it"
+            raise AlankarError(
+                f"'{borrowed[0]}' belongs to '{around}', so this sentence can use it but not change it.",
+                at=sentence.line, why="A sentence taught inside another sees that one's names as they are when it "
+                                      "is used.", fix=f"Use a new name here, or change '{borrowed[0]}' in '{around}'.",
+                span=borrowed[1])
         fixed = next(((n, s) for n, s in changed if self._is_fixed(n)), None)
         if fixed is not None:
             raise self._fixed(fixed[0], sentence.line, fixed[1])
@@ -240,7 +454,7 @@ class Checker:
                 self.kind_of(NameRef(line, name, span=span), may_be_nothing=True)
                 self.frozen[(self._current or "", name)] = (line.number, line.text)
             case Show(value=value):
-                self.kind_of(value, may_be_nothing=True)
+                self._not_a_sentence(value, self.kind_of(value, may_be_nothing=True), "shown")
             case Set(name=name, value=NothingLiteral() as value, line=line):
                 value.kind = Kind.NOTHING
                 if name not in self.maybe:
@@ -415,6 +629,23 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case Teach(line=line) if self._current is not None and self._current != DEFAULTS:
+                if self.depth:
+                    raise AlankarError("A sentence taught inside another is taught at the left edge of its steps.",
+                                       at=line, why="Then it is clear which names of the sentence around it it can use.",
+                                       fix="Move it out of the steps it is inside.")
+                local = self._locals.setdefault(self._current, {}).setdefault(sentence.name, [])
+                if any(t is sentence for t in local):
+                    return
+                clash = self._clash(local, sentence)
+                if clash is not None:
+                    raise clash
+                local.append(sentence)
+                self._parents_of_taught[id(sentence)] = self._current
+                # the names it can use: those of the sentence around it that certainly have a value here
+                self._snapshots[id(sentence)] = {
+                    n: info.kind for n, info in self.names.items()
+                    if n in self.given and (n not in self.maybe or n in self.something) and n not in self.constant_values}
             case Teach():
                 pass  # its steps are checked where it is used
             case Choices(name=name, options=options, line=line):
@@ -460,11 +691,15 @@ class Checker:
                         fix="To show a value, write 'show ...'.",
                     )
                 kind = self.kind_of(value)
+                if isinstance(kind, SentenceKind):
+                    raise AlankarError("A taught sentence can't give back a sentence.", at=line,
+                                       why="A sentence is used with 'apply' where it is named.",
+                                       fix="Give back a value, or use the sentence here with 'apply'.", span=value.span)
                 earlier = self._results.setdefault(self._current, [])
                 for other, number in earlier:
                     if not (other == kind or {other, kind} <= set(NUMBERS)):
                         raise AlankarError(
-                            f"'{self._current}' gives back {a(other)} on line {number}, but {a(kind)} here.",
+                            f"'{self.instances[self._current].teach.name}' gives back {a(other)} on line {number}, but {a(kind)} here.",
                             at=line, why="A taught sentence always gives back the same kind of answer.",
                             fix="Give back the same kind of value everywhere.", span=value.span,
                         )
@@ -656,6 +891,12 @@ class Checker:
                         fix=f"Use it on its own line, or add 'give back ...' to its steps.", span=expr.span,
                     )
                 expr.kind = result
+            case SentenceRef(name=name):
+                teach = self._overloads(name, Call(expr.line, name, None, span=expr.span))[0]
+                if teach.param is None:
+                    raise AlankarError(f"'{name}' takes no value, so it can't be applied to one.", at=expr.line,
+                                       fix=f"Use it on its own line: '{name}'.", span=expr.span)
+                expr.kind = SentenceKind(name)
             case NothingLiteral():
                 if not may_be_nothing:
                     raise AlankarError(
@@ -806,7 +1047,7 @@ class Checker:
             case ListLiteral(items=[]):
                 expr.kind = ListKind(Kind.NOTHING)
             case ListLiteral(items=items):
-                kinds = [self.kind_of(item) for item in items]
+                kinds = [self._not_a_sentence(item, self.kind_of(item), "kept in a list") for item in items]
                 for item, kind in zip(items, kinds):
                     if kind is Kind.NOTHING or not (kind == kinds[0] or {kind, kinds[0]} == set(NUMBERS)):
                         raise AlankarError(
@@ -986,8 +1227,8 @@ class Checker:
                 self._compare(expr)
                 expr.kind = Kind.YES_NO
             case BinaryOp(op="join", left=left, right=right):
-                self.kind_of(left, may_be_nothing=True)
-                self.kind_of(right, may_be_nothing=True)
+                self._not_a_sentence(left, self.kind_of(left, may_be_nothing=True), "joined with text")
+                self._not_a_sentence(right, self.kind_of(right, may_be_nothing=True), "joined with text")
                 expr.kind = Kind.TEXT
             case BinaryOp(op=op, left=left, right=right, word=word):
                 kinds = self._number(left, word), self._number(right, word)
@@ -1012,6 +1253,14 @@ class Checker:
             case _:
                 raise TypeError(f"Checker has no rule for {type(expr).__name__}")
         return expr.kind
+
+    def _not_a_sentence(self, expr: Expr, kind, what: str):
+        if isinstance(kind, SentenceKind):
+            raise AlankarError(f"'{expr.line.text_at(expr.span)}' is a sentence, which can't be {what}.",
+                               at=expr.line, why="A sentence named as a value is for 'apply', or to give to another "
+                                                 "sentence.",
+                               fix=f"Use it, for example 'apply {kind.name} to 5'.", span=expr.span)
+        return kind
 
     def _number(self, expr: Expr, word: str) -> Kind:
         """The kind of a value that maths is done with: it must be a number."""
@@ -1143,7 +1392,7 @@ class Checker:
             if name in values:
                 raise AlankarError(f"This {expr.type_name} is given '{name}' twice.", at=expr.line,
                                    why="Each field has one value.", fix=f"Remove one of the '{name}' parts.", span=span)
-            kind = self.kind_of(value)
+            kind = self._not_a_sentence(value, self.kind_of(value), "kept in a record")
             if isinstance(kind, RecordKind) and kind.type_name == expr.type_name:
                 raise AlankarError(f"A {expr.type_name} can't hold another {expr.type_name}.", at=expr.line,
                                    why="It would never end.", fix="Use a different kind of record inside.", span=value.span)
@@ -1329,8 +1578,8 @@ class Checker:
         )
 
     def _unknown_name(self, ref: NameRef) -> AlankarError:
-        if self._current is not None and ref.name in self._outer:
-            teach = self.teach[self._current]
+        if self._current in self.instances and ref.name in self._outer:
+            teach = self.instances[self._current].teach
             given = f"the value it is given ('{teach.param}')" if teach.param else "nothing from outside"
             return AlankarError(
                 f"'{ref.name}' belongs to the program, and a taught sentence can't see it.", at=ref.line,

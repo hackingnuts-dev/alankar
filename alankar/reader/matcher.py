@@ -19,8 +19,8 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
-from .values import CHOICES, TAUGHT, read_value
+from .tree import SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .values import CHOICES, TAUGHT, read_call, read_value
 
 Captured = dict[str, list[Token]]
 
@@ -41,7 +41,7 @@ def read_program(
     taught = _taught_sentences(lines, patterns)
     starters = {p.first_word for p in patterns if p.first_word} - {"to"}
     clashing: set[str] = set()
-    for words, (name, _, line_number) in list(taught.items()):
+    for words, (name, _, line_number, _) in list(taught.items()):
         if words[0] in starters:  # 'to say hello:' would clash with 'say' (show)
             line = next(l for l in lines if l.number == line_number)
             found.append(AlankarError(
@@ -53,11 +53,13 @@ def read_program(
             del taught[words]
             clashing.add(name)
     patterns = patterns + tuple(
-        Pattern("call", tuple(Word(w) for w in words) + ((Slot("value"),) if takes_input else ()),
+        Pattern("call", tuple(Word(w) for w in words) + ((Slot("value"),) if with_value else ()),
                 name + (" {value}" if takes_input else ""), f"taught on line {line_number}")
-        for words, (name, takes_input, line_number) in taught.items())
+        for words, (name, takes_input, line_number, options) in taught.items()
+        for with_value in ((True,) if takes_input else (False, True) if options else (False,)))
     items: list[tuple[SourceLine, Sentence | None]] = []
-    reading = TAUGHT.set({words: (name, takes_input) for words, (name, takes_input, _) in taught.items()})
+    reading = TAUGHT.set({words: (name, takes_input, options)
+                          for words, (name, takes_input, _, options) in taught.items()})
     choosing = CHOICES.set(_declared_choices(lines, patterns, found))
     try:
         for line in lines:
@@ -82,8 +84,9 @@ def read_program(
     return Program(sentences)
 
 
-def _taught_sentences(lines, patterns) -> dict[tuple[str, ...], tuple[str, bool, int]]:
-    """Every 'to ...:' line, read first so a taught sentence can be used above where it is taught."""
+def _taught_sentences(lines, patterns) -> dict[tuple[str, ...], tuple[str, bool, int, tuple[str, ...]]]:
+    """Every 'to ...:' line, read first so a taught sentence can be used above where it is taught.
+    Several with the same words ('to speak a dog:', 'to speak a cat:') share one entry."""
     taught = {}
     for line in lines:
         first = line.tokens[0] if line.tokens else None
@@ -92,8 +95,31 @@ def _taught_sentences(lines, patterns) -> dict[tuple[str, ...], tuple[str, bool,
         found = find_match(line, patterns)
         if found and found[0].sentence == "teach":
             words = tuple(t.value for t in found[1]["words"])
-            taught.setdefault(words, (" ".join(words), "name" in found[1], line.number))
+            try:
+                options = tuple(n.value for n, _ in _option_parts(found[1].get("value", []), line))
+            except AlankarError:
+                options = ()  # reported when the line itself is read
+            name, takes, number, known = taught.get(words, (" ".join(words), "name" in found[1], line.number, ()))
+            taught[words] = (name, takes, number, known + tuple(o for o in options if o not in known))
     return taught
+
+
+def _option_parts(tokens: list[Token], line: SourceLine) -> list[tuple[Token, list[Token]]]:
+    """'greeting "Hello" and times 2' -> each named input with the tokens of its value (none: no value)."""
+    parts, current = [], []
+    for token in tokens + [None]:
+        if token is None or token.kind is TokenKind.COMMA or (token.kind is TokenKind.WORD and token.value == "and"):
+            if current:
+                if current[0].kind is not TokenKind.WORD:
+                    raise AlankarError("Each named value starts with its name.", at=line,
+                                       why="For example 'to greet a person with greeting \"Hello\":' names 'greeting' "
+                                           "and gives \"Hello\" as the value used when it is left out.",
+                                       fix="Put a name after 'with'.", span=current[0].span)
+                parts.append((current[0], current[1:]))
+            current = []
+        else:
+            current.append(token)
+    return parts
 
 
 def _declared_choices(lines, patterns, problems) -> dict[str, str]:
@@ -223,10 +249,12 @@ def match_line(line: SourceLine, patterns: tuple[Pattern, ...]) -> Sentence:
         raise _unknown_sentence(line, patterns)
     pattern, captured = found
     if pattern.sentence == "call":
-        name = " ".join(p.word for p in pattern.parts if isinstance(p, Word))
-        argument = read_value(captured["value"], line) if "value" in captured else None
-        whole = (line.tokens[0].span[0], line.tokens[-1].span[1])
-        return CallSentence(line, Call(line, name, argument, span=whole))
+        words = tuple(p.word for p in pattern.parts if isinstance(p, Word))
+        call = read_call(line.tokens, line, words)
+        if isinstance(call, SentenceRef):
+            raise AlankarError(f"'{call.name}' needs a value to work on.", at=line,
+                               fix=f"Write the value after it, for example '{call.name} 5'.")
+        return CallSentence(line, call)
     return _BUILDERS[pattern.sentence](line, captured, patterns)
 
 
@@ -443,7 +471,9 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "teach": lambda line, captured, patterns: Teach(
         line, " ".join(t.value for t in captured["words"]),
         captured["name"][0].value if "name" in captured else None,
-        captured["name"][0].span if "name" in captured else None),
+        captured["name"][0].span if "name" in captured else None,
+        options=[(name.value, read_value(value, line) if value else None, name.span)
+                 for name, value in _option_parts(captured.get("value", []), line)]),
     "give": lambda line, captured, patterns: GiveBack(line, read_value(captured["value"], line)),
     "stop": lambda line, captured, patterns: Stop(line),
     "skip": lambda line, captured, patterns: Skip(line),

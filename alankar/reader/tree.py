@@ -149,9 +149,20 @@ class RandomItem(Expr):
 
 @dataclass
 class Call(Expr):
-    """Using a taught sentence: 'double 21' (argument 21), or 'say hello' (no argument)."""
+    """Using a taught sentence: 'double 21' (argument 21), or 'say hello' (no argument).
+    'greet "Asha" with greeting "Hi"' also gives a named value; 'apply action to 5' uses the sentence a name
+    holds (via)."""
     name: str
     argument: Expr | None
+    named: list = field(default_factory=list, kw_only=True)  # (name, value, where the name is)
+    via: Expr | None = field(default=None, kw_only=True)
+    instance: str | None = field(default=None, kw_only=True)  # which instance it uses, from the Checker
+
+
+@dataclass
+class SentenceRef(Expr):
+    """A taught sentence named as a value, without using it: the 'double' in 'action is double'."""
+    name: str
 
 
 @dataclass
@@ -608,6 +619,7 @@ class Teach:
     param: str | None               # the name its input goes by inside, or None if it takes none
     param_span: tuple[int, int] | None
     body: list = field(default_factory=list)
+    options: list = field(default_factory=list)  # named inputs: (name, the value used when left out or None, span)
     # Filled in by the Checker:
     param_kind: AnyKind | None = field(default=None, kw_only=True)
     result_kind: AnyKind | None = field(default=None, kw_only=True)  # None: it gives nothing back
@@ -639,3 +651,4 @@ class Program:
     maybe_nothing: set[str] = field(default_factory=set)  # names that may hold nothing (from the Checker)
     constants: dict = field(default_factory=dict)  # name -> its written-out value, usable in taught sentences
     remembered: dict = field(default_factory=dict)  # 'remember ...': hidden list name -> its kind
+    instances: list = field(default_factory=list)  # each taught sentence, once for each set of input kinds

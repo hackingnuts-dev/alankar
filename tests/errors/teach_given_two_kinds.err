@@ -1,1 +1,1 @@
-Line 5: 'show double "x"'. I can't give 'double' text. 'double' is used with a whole number elsewhere, and its 'number' keeps one kind. Give it a whole number, or teach another sentence for text.
+Line 5: 'show double "x"'. 'double' can't be used with text as its 'number'. Its steps don't work for that: line 2 ('give back number times 2'): I can't do maths with text. Give it something its steps can work with, or teach another sentence for it.

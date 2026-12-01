@@ -1,0 +1,1 @@
+Line 8: 'show total a list of "a", "b"'. 'total' can't be used with a list of text as its 'list'. Its steps don't work for that: line 4 ('add number to sum'): I can't do maths with text. Give it something its steps can work with, or teach another sentence for it.

@@ -329,7 +329,7 @@ class Call:
     """Use a taught sentence; target gets its answer (None if it gives nothing back)."""
     target: Temporary | None
     function: str
-    argument: Operand | None
+    arguments: tuple[Operand, ...]  # its value, its named values, then names it uses from the sentence around it
 
 
 @dataclass(frozen=True)
@@ -435,10 +435,9 @@ Instruction = (StoreName | ShowValue | Calculate | Negate | ToDecimal | ToWhole 
 
 @dataclass
 class Function:
-    """A taught sentence: its own instructions, run when it is used."""
+    """A taught sentence (one instance of it): its own instructions, run when it is used."""
     name: str
-    param: str | None
-    param_kind: AnyKind | None
+    params: list[tuple[str, AnyKind]]  # the name each input goes by inside it, and its kind
     result_kind: AnyKind | None
     instructions: list[Instruction]
     no_answer_message: str  # if it reaches its end without 'give back' but must give an answer

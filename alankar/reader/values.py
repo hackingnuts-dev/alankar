@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -135,6 +135,10 @@ OPERATORS = (
                  "days from a to b'; 'a is before b', 'a is after b'.", "show the day of the week of 15 March 2024"),
     OperatorHelp("x as JSON", "The value written as JSON, the text format programs use to share data: "
                  '{"name": "Asha", "age": 20}.', "write student as JSON to the file student.json"),
+    OperatorHelp("apply sentence to each x in items", "A new list: the taught sentence used on each item. "
+                 "'apply double to 5' uses it once. A sentence named without a value is a value itself: "
+                 "'action is double', then 'apply action to 5'; it can be given to another sentence too.",
+                 "show apply double to each number in numbers"),
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
                  "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
                  "show the kind of total"),
@@ -148,7 +152,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
-                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last"}
+                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -165,8 +169,10 @@ def operator_help(word: str) -> OperatorHelp | None:
     return next((o for o in OPERATORS if word in o.written.split()), None)
 
 
-# The sentences this program teaches, while it is being read: their words -> (name, takes an input).
-TAUGHT: contextvars.ContextVar[dict[tuple[str, ...], tuple[str, bool]]] = contextvars.ContextVar("taught", default={})
+# The sentences this program teaches, while it is being read: their words -> (name, takes an input, the names
+# of its named inputs).
+TAUGHT: contextvars.ContextVar[dict[tuple[str, ...], tuple[str, bool, tuple[str, ...]]]] = contextvars.ContextVar(
+    "taught", default={})
 
 
 # The choices this program declares, while it is being read: option -> the choice it belongs to.
@@ -197,6 +203,36 @@ class _Stuck(Exception):
 class _Parser:
     def __init__(self, tokens: list[Token], line: SourceLine):
         self.tokens, self.line, self.i = tokens, line, 0
+        self.named_inputs: set[str] = set()  # 'with greeting' after a taught sentence's value starts a named value
+
+    def named_next(self) -> bool:
+        """At 'with greeting ...' or 'and greeting ...', where greeting is a named input of the sentence being used?"""
+        return (self.at("with") or self.at("and")) and self.word(1) in self.named_inputs
+
+    def call(self, start: int, name: str, takes_input: bool, options: tuple[str, ...], whole: bool = False) -> Expr:
+        """A taught sentence used: 'double 21', 'greet "Asha" with greeting "Hi"'. One that takes a value but is
+        given none is the sentence itself, as a value: 'apply double to ...', 'action is double'.
+        whole: the value runs to the end ('greet "Ravi" joined with "!"' as a sentence of its own)."""
+        if takes_input and (self.i >= len(self.tokens) or self.tokens[self.i].kind in (
+                TokenKind.COMMA, TokenKind.RIGHT_BRACKET) or self.word() in ("to", "and", "or", "is", "if", "otherwise")):
+            return SentenceRef(self.line, name, span=self.span(start))
+        argument = None
+        if takes_input:
+            outer, self.named_inputs = self.named_inputs, self.named_inputs | set(options)
+            try:
+                argument = self.choose() if whole else self.unary()
+            finally:
+                self.named_inputs = outer
+        named = []
+        while (self.at("with") or (named and self.at("and"))) and self.word(1) in options:
+            option = self.tokens[self.i + 1]
+            self.i += 2
+            outer, self.named_inputs = self.named_inputs, self.named_inputs | set(options)
+            try:
+                named.append((option.value, self.join(), option.span))
+            finally:
+                self.named_inputs = outer
+        return Call(self.line, name, argument, named=named, span=self.span(start))
 
     def word(self, ahead: int = 0) -> str | None:
         j = self.i + ahead
@@ -263,7 +299,7 @@ class _Parser:
 
     def both(self) -> Expr:
         start, left = self.i, self.negation()
-        while self.at("and"):
+        while self.at("and") and not self.named_next():
             self.i += 1
             left = Logic(self.line, "and", left, self.negation(), span=None)
             left.span = self.span(start)
@@ -369,7 +405,7 @@ class _Parser:
             elif self.at("without", "the", "spaces", "around", "it"):
                 self.i += 5
                 value = TextChange(self.line, "trim", value, span=self.span(start))
-            elif self.at("with"):
+            elif self.at("with") and not self.named_next():
                 back = self.i
                 self.i += 1
                 if self.i >= len(self.tokens):
@@ -450,15 +486,46 @@ class _Parser:
             else:
                 return base
 
+    def apply(self, start: int) -> Expr:
+        """'apply double to 5', 'apply double to each number in numbers' (a new list), 'apply greet with greeting
+        "Hi" to each name in names', 'apply action to 5' (a name holding a sentence)."""
+        self.i += 1
+        used = None
+        for words, (name, takes_input, options) in sorted(TAUGHT.get().items(), key=lambda kv: -len(kv[0])):
+            if self.at(*words):
+                self.i += len(words)
+                named = []
+                while (self.at("with") or (named and self.at("and"))) and self.word(1) in options:
+                    option = self.tokens[self.i + 1]
+                    self.i += 2
+                    named.append((option.value, self.sum(), option.span))
+                used = (name, named, None)
+                break
+        if used is None:
+            via = self.power()  # a name that holds a sentence
+            used = ("", [], via)
+        self.expect("to")
+        name, named, via = used
+        if self.at("each") and self.word(1) is not None and self.word(2) == "in":
+            each = self.tokens[self.i + 1]
+            self.i += 3
+            source = self.unary()
+            item = NameRef(self.line, each.value, span=each.span)
+            call = Call(self.line, name, item, named=named, via=via, span=self.span(start))
+            return BuildList(self.line, call, each.value, source, span=self.span(start))
+        argument = self.unary()
+        return Call(self.line, name, argument, named=named, via=via, span=self.span(start))
+
     def primary(self) -> Expr:
         start = self.i
         if self.i >= len(self.tokens):
             raise _Stuck(self.i, "a value")
-        for words, (name, takes_input) in sorted(TAUGHT.get().items(), key=lambda kv: -len(kv[0])):
+        if self.at("apply") and self.i + 1 < len(self.tokens):
+            return self.apply(start)
+        for words, (name, takes_input, options) in sorted(TAUGHT.get().items(), key=lambda kv: -len(kv[0])):
             if self.at(*words):  # a taught sentence, e.g. 'double 21'
                 self.i += len(words)
-                argument = self.unary() if takes_input else None
-                return Call(self.line, name, argument, span=self.span(start))
+                return self.call(start, name, takes_input, options)
         token = self.tokens[self.i]
         self.i += 1
         if (token.kind is TokenKind.NUMBER and self.word() in MONTHS and self.i + 1 < len(self.tokens)
@@ -534,6 +601,8 @@ class _Parser:
                     name = self.tokens[self.i]
                     self.i += 1
                     fields.append((name.value, self.join(), name.span))
+                    if self.named_next():
+                        break
                     if (self.i + 1 < len(self.tokens) and self.tokens[self.i].kind is TokenKind.COMMA
                             and self.word(1) in ("a", "an")):
                         break  # 'a list of a task with ..., a task with ...': the comma starts the next item
@@ -593,7 +662,8 @@ class _Parser:
                     self.i += 1
                     self.expect("in")
                     return BuildList(self.line, items[0], name, self.unary(), span=self.span(start))
-                while self.i < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")):
+                while self.i < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")) \
+                        and not self.named_next():
                     self.i += 1
                     items.append(self.join())
                 return ListLiteral(self.line, items, span=self.span(start))
@@ -698,6 +768,21 @@ class _Parser:
             case TokenKind.WORD:
                 return NameRef(self.line, token.value, span=token.span)
         raise _Stuck(start)
+
+
+def read_call(tokens: list[Token], line: SourceLine, words: tuple[str, ...]) -> Expr:
+    """A taught sentence used on a line of its own: its words, its value (to the end of the line, or up to a
+    named value), and any named values."""
+    parser = _Parser(tokens, line)
+    name, takes_input, options = TAUGHT.get()[words]
+    parser.i = len(words)
+    try:
+        call = parser.call(0, name, takes_input, options, whole=True)
+        if parser.i != len(tokens):
+            raise _Stuck(parser.i)
+        return call
+    except _Stuck as stuck:
+        raise _explain(tokens[len(words):] or tokens, line, stuck) from None
 
 
 def read_value(tokens: list[Token], line: SourceLine) -> Expr:

@@ -170,11 +170,15 @@ for:
     for each {name} from {value} to {value}:
 
 teach:
-    means: Teaches Alankar a new sentence. The steps moved in below it say what the sentence does; the word after "a" names the value it is given. Use it anywhere by writing its words, for example "show double 21".
+    means: Teaches Alankar a new sentence. The steps moved in below it say what the sentence does; the word after "a" names the value it is given. Use it anywhere by writing its words, for example "show double 21". The same sentence works for any kind of value its steps can handle. Named values come after "with", each with the value used when it is left out: 'to greet a person with greeting "Hello":', used as 'greet "Asha"' or 'greet "Asha" with greeting "Hi"'.
     example: to double a number:
     example: to greet a person:
+    example: to greet a person with greeting "Hello":
+    to {words} a {name} with {value}:
+    to {words} an {name} with {value}:
     to {words} a {name}:
     to {words} an {name}:
+    to {words} with {value}:
     to {words}:
 
 give:

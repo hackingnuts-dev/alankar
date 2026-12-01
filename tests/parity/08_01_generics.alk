@@ -1,7 +1,7 @@
 note: concept: Generics, generic functions and classes, type parameter syntax, default generic types
 note: means: Code written once that works for many kinds.
 note: languages: Java, Rust, Python
-note: alankar: to show the first item of a list:
+note: alankar: to describe the first item of a list:
 note: wording: proposed
 note: source: [Checklist part 1: 8. Generics and advanced types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 note: source: [Checklist part 2: Python](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
@@ -11,8 +11,8 @@ note: source: [Java spec ch. 8: Classes](https://docs.oracle.com/javase/specs/jl
 note: source: [Java spec ch. 18: Type inference](https://docs.oracle.com/javase/specs/jls/se25/html/jls-18.html)
 note: source: [Rust reference: Items](https://doc.rust-lang.org/reference/items.html)
 
-to show the first item of a list:
-    show item 1 of list
+to describe the first item of a list:
+    show "First: " joined with item 1 of list
 
-show the first item of a list of 1, 2
-show the first item of a list of "a", "b"
+describe the first item of a list of 1, 2
+describe the first item of a list of "a", "b"

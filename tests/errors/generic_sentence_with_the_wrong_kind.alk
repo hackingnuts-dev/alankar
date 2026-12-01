@@ -1,0 +1,8 @@
+to total a list:
+    sum is 0
+    for each number in list:
+        add number to sum
+    give back sum
+
+show total a list of 1, 2
+show total a list of "a", "b"

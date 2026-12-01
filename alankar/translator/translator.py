@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -16,7 +16,7 @@ from .instructions import Constant, Instruction, InstructionList, NamedValue, Op
 
 def translate(program: Program, testing: bool = False) -> InstructionList:
     """testing: for 'alankar test', where 'test that' sentences run (otherwise they are left out)."""
-    taught = {s.name: s for s in program.sentences if isinstance(s, Teach)}
+    taught = {instance.id: instance for instance in program.instances}
     t = _Translator(program.maybe_nothing, taught)
     t.constants = program.constants
     t.testing = testing
@@ -26,21 +26,29 @@ def translate(program: Program, testing: bool = False) -> InstructionList:
         t.out.append(ins.StoreName(hidden, empty))
     t.steps(program.sentences)
     functions = []
-    for teach in taught.values():
-        if not teach.called:
+    for instance in taught.values():
+        if not instance.called:
             continue  # never used, so it needs no machine code
-        inside = _Translator(teach.maybe_nothing, taught, teach.result_kind, in_sentence=True)
+        teach = instance.teach
+        result_kind = _result_kind(instance)
+        inside = _Translator(instance.maybe_nothing, taught, result_kind, in_sentence=True)
         inside.constants = program.constants
         inside.testing = testing
         inside.steps(teach.body)
         inside.finish()
+        inputs = ([teach.param] if teach.param else []) + [name for name, _, _ in teach.options]
+        params = list(zip(inputs, instance.kinds)) + list(instance.captures)
         functions.append(ins.Function(
-            teach.name, teach.param, teach.param_kind, teach.result_kind, inside.out,
+            instance.id, params, result_kind, inside.out,
             f"'{teach.name}' (taught on line {teach.line.number}) finished without giving back an answer. "
             f"Make sure every way through its steps ends with 'give back'."))
     if testing:
         t.out.append(ins.TestSummary())
     return InstructionList(t.out, functions, testing)
+
+
+def _result_kind(instance):
+    return instance.result_kind
 
 
 def number_as_text(kind: Kind, value: int | float | bool) -> str:
@@ -408,6 +416,8 @@ class _Translator:
                 return target
             case Call():
                 return self.call(expr)
+            case SentenceRef():
+                return Constant(kind, 0)  # which sentence is known from its kind: nothing to keep
             case WholePart(operand=BinaryOp(op="divide", left=left, right=right) as division) if (
                     left.kind is Kind.WHOLE and right.kind is Kind.WHOLE):
                 line = division.line
@@ -768,13 +778,22 @@ class _Translator:
         raise TypeError(f"Translator has no rule for {type(expr).__name__}")
 
     def call(self, call: Call) -> Temporary | None:
-        teach = self.taught[call.name]
-        argument = None
-        if call.argument is not None:
+        instance = self.taught[call.instance]
+        teach = instance.teach
+        kinds = iter(instance.kinds)
+        arguments = []
+        if teach.param is not None:
             argument = self.owned(self.value(call.argument))  # the sentence gets its own copy
-            argument = self.as_kind(argument, teach.param_kind)
-        target = self.temporary(teach.result_kind) if teach.result_kind is not None else None
-        self.out.append(ins.Call(target, call.name, argument))
+            arguments.append(self.as_kind(argument, next(kinds)))
+        named = {name: value for name, value, _ in call.named}
+        for (name, default, _), kind in zip(teach.options, kinds):
+            given = self.owned(self.value(named.get(name, default)))
+            arguments.append(self.as_kind(given, kind))
+        for name, kind in instance.captures:  # names of the sentence it is taught inside, as they are now
+            arguments.append(self.owned(NamedValue(name, kind)))
+        result_kind = instance.result_kind
+        target = self.temporary(result_kind) if result_kind is not None else None
+        self.out.append(ins.Call(target, instance.id, tuple(arguments)))
         self.after_risky()  # the sentence may have failed
         return target
 

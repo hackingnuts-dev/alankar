@@ -1,0 +1,24 @@
+note: one sentence, used with lists of different kinds
+to describe the first item of a list:
+    show "First: " joined with item 1 of list
+
+to count the items of a list:
+    give back the length of list
+
+to pick the largest of a list:
+    give back take the largest item from list
+
+describe the first item of a list of 3, 1, 2
+describe the first item of a list of "pear", "apple"
+describe the first item of a list of a person with name "Asha", a person with name "Ravi"
+show count the items of a list of 1.5, 2.5
+show count the items of split "a b c" by spaces
+show pick the largest of a list of 4, 9, 2
+show pick the largest of a list of "pear", "apple"
+show pick the largest of a list of 15 March 2024, 1 January 2025
+note: whole numbers and decimals share one copy, which works with decimals
+to halve a number:
+    give back number divided by 2
+
+show halve 3
+show halve 2.5
