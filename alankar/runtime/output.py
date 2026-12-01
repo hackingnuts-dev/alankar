@@ -23,6 +23,9 @@ from .helpers import Runtime, _helper
 BLOCK = 1 << 20      # each block of memory handed out piece by piece
 LARGE = 1 << 16      # pieces bigger than this come from the C library
 HEADER = 16          # bytes before each piece: its size (with LARGE_FLAG for a large one)
+ALIGN = 16           # every piece starts on a 16-byte boundary,
+WIDE = 64            # and one of at least this many bytes on a 32-byte boundary, so vector instructions' 32-byte
+                     # loads never straddle two cache lines (small text stays packed close together)
 LARGE_FLAG = 1 << 62
 OUT_BUFFER = 1 << 16
 STD_OUTPUT_HANDLE = -11
@@ -56,12 +59,18 @@ def _alloc(rt: Runtime, fn: ir.Function) -> None:
         e.b.store(e.b.or_(size, e.c(LARGE_FLAG)), base)
         e.ret(e.at(base, HEADER, I8))
     next_, end = _arena(rt)
-    need = e.b.and_(e.b.add(size, e.c(HEADER + 15)), e.c(~15))
+    need = e.b.and_(e.b.add(size, e.c(HEADER + ALIGN - 1)), e.c(-ALIGN))
+    with e.when(e.b.icmp_signed(">=", size, e.c(WIDE))):  # move on so the piece itself starts at 32 bytes
+        at = e.b.ptrtoint(e.b.load(next_, typ=PTR), I64)
+        with e.when(e.b.icmp_unsigned("!=", at, e.c(0))):
+            moved = e.b.sub(e.b.and_(e.b.add(at, e.c(HEADER + 31)), e.c(-32)), e.c(HEADER))
+            e.b.store(e.b.inttoptr(moved, PTR), next_)
     here = e.b.load(next_, typ=PTR)
     room = e.b.sub(e.b.ptrtoint(e.b.load(end, typ=PTR), I64), e.b.ptrtoint(here, I64))
     with e.when(e.b.or_(e.b.icmp_unsigned("==", here, ir.Constant(PTR, None)), e.b.icmp_signed("<", room, need))):
-        block = _c(e, "malloc", PTR, [I64], e.c(BLOCK))
-        e.b.store(block, next_)
+        block = _c(e, "malloc", PTR, [I64], e.c(BLOCK + 64))
+        start = e.b.sub(e.b.and_(e.b.add(e.b.ptrtoint(block, I64), e.c(HEADER + 31)), e.c(-32)), e.c(HEADER))
+        e.b.store(e.b.inttoptr(start, PTR), next_)
         e.b.store(e.at(block, BLOCK, I8), end)
     base = e.b.load(next_, typ=PTR)
     e.b.store(e.at(base, need, I8), next_)
@@ -92,12 +101,16 @@ def _realloc(rt: Runtime, fn: ir.Function) -> None:
             e.ret(e.at(base, HEADER, I8))
     old = e.b.and_(held, e.c(~LARGE_FLAG))
     next_, end = _arena(rt)
-    old_end = e.at(_header(e, piece), e.b.and_(e.b.add(old, e.c(HEADER + 15)), e.c(~15)), I8)
-    new_end = e.at(_header(e, piece), e.b.and_(e.b.add(size, e.c(HEADER + 15)), e.c(~15)), I8)
+    old_end = e.at(_header(e, piece), e.b.and_(e.b.add(old, e.c(HEADER + ALIGN - 1)), e.c(-ALIGN)), I8)
+    new_end = e.at(_header(e, piece), e.b.and_(e.b.add(size, e.c(HEADER + ALIGN - 1)), e.c(-ALIGN)), I8)
     last = e.b.and_(e.b.icmp_unsigned("==", old_end, e.b.load(next_, typ=PTR)),
                     e.b.icmp_signed("==", e.b.and_(held, e.c(LARGE_FLAG)), e.c(0)))
     fits = e.b.icmp_unsigned("<=", e.b.ptrtoint(new_end, I64), e.b.ptrtoint(e.b.load(end, typ=PTR), I64))
-    with e.when(e.b.and_(e.b.and_(last, fits), e.b.icmp_signed("<=", size, e.c(LARGE)))):  # grow in place
+    # growing past WIDE from a place that isn't on a 32-byte boundary: move (once) to one that is, instead
+    misplaced = e.b.and_(e.b.icmp_signed(">=", size, e.c(WIDE)),
+                         e.b.icmp_unsigned("!=", e.b.and_(e.b.ptrtoint(piece, I64), e.c(31)), e.c(0)))
+    in_place = e.b.and_(e.b.and_(e.b.and_(last, fits), e.b.icmp_signed("<=", size, e.c(LARGE))), e.b.not_(misplaced))
+    with e.when(in_place):  # grow in place
         e.b.store(new_end, next_)
         e.b.store(size, _header(e, piece))
         e.ret(piece)

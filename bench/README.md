@@ -10,7 +10,8 @@ full optimisation and timed on the same machine. The target is Alankar within 10
 Each pair does the same work with the same steps (and, for decimals, the same arithmetic in the same order),
 and `alankar bench` checks that all three print exactly the same answers. C++ is built twice: with Microsoft's
 `cl /O2` and the static C runtime, and with `clang++ -O3 -march=native` (the clang 22 that comes with Zig, from
-the ziglang package, with libc++). Alankar is built with LLVM at level 3, for any x86-64 processor. Times are whole runs, start to finish; the fastest of
+the ziglang package, with libc++). Alankar is built with LLVM at level 3 and `--for-this-computer`, so it is compared
+with clang like for like (Zig's clang builds for this processor too). Times are whole runs, start to finish; the fastest of
 the runs counts. The latest numbers are in [RESULTS.md](RESULTS.md).
 
 `simulate_planets.alk` is the classic n-body test, with a list of planets: the pairs change each other's
@@ -37,6 +38,8 @@ velocities with `change item i of planets's vx to ...`, and `for each planet in 
 
 ## Against clang
 
+All six tasks are now within 10% of clang (see RESULTS.md). How it got there:
+
 clang is the stronger opponent: against it Alankar is behind on every task (1.40x as long overall), while it is
 ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very processor even without
 `-march=native`, so leaving that flag out changes nothing.) What is known so far:
@@ -59,4 +62,10 @@ ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very process
   overlap, so changing a planet's speed no longer makes LLVM read again where the planets are. Now +10%, on the
   edge of the target: clang knows there are exactly 5 planets (`COUNT` in the C++) and unrolls the pair loops
   completely, while Alankar's run to the list's length, known only when the program runs.
-- **Multiplying matrices (+33%):** not looked into yet.
+- **Multiplying matrices:** at first +33%. Built for the same processor, Alankar's inner loop was already
+  clang's (clang for plain x86-64: 0.026 s, Alankar 0.027 s); the benchmark's clang uses this processor's AVX2
+  and fused multiply-add. So: `alankar build --for-this-computer` (what the benchmark now uses), decimal
+  `plus`, `minus` and `times` may be fused into one multiply-add as C and C++ allow, list lengths and changed
+  items are tagged for LLVM, adding to a list is written inline (only growing it is a call), and, the biggest
+  step, memory pieces of 64 bytes or more (and lists growing past that) start on 32-byte boundaries, so 32-byte
+  vector loads never straddle two cache lines. Now level with clang.

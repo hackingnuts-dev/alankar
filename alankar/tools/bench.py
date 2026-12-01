@@ -9,7 +9,7 @@ The programs are in bench/: NAME.alk and NAME.cpp do the same work with the same
 the same answers (the table says so if they don't). The C++ is built twice: by Microsoft's compiler (cl /O2,
 the static C runtime, like Alankar) and by clang++ -O3 -march=native (the clang that comes with Zig, from the
 ziglang package; -march=native lets it use every instruction this processor has). Alankar is built by LLVM at
-its highest level (3), for any x86-64 processor. Each program is timed as a whole, from starting to finishing,
+its highest level (3), for this computer too (--for-this-computer), so it is compared with clang like for like. Each program is timed as a whole, from starting to finishing,
 as a person running it would see it.
 
 The plan's target: Alankar within 10% of C++ on every task.
@@ -106,7 +106,7 @@ def build_clang(source: Path, exe: Path) -> None:
 
 def build_alankar(source: Path, exe: Path) -> None:
     from ..compiler import build, read_source
-    build(read_source(source), exe, optimise=3, path=source)
+    build(read_source(source), exe, optimise=3, path=source, for_this_computer=True)
 
 
 def time_program(exe: Path, runs: int, work: Path) -> tuple[float, str]:
@@ -222,15 +222,15 @@ def main(runs: int = 5, only: str | None = None, markdown: Path | None = None) -
     results = run(runs, only, progress=lambda m: print(m, file=sys.stderr, flush=True))
     print(f"Speed test on {machine()}: the fastest of {runs} runs each.")
     print("C++: Microsoft cl /O2, and clang++ " + " ".join(CLANG_FLAGS) + ". Alankar: LLVM, optimisation level 3, "
-          "for any x86-64. Times include starting the program.")
+          "--for-this-computer. Times include starting the program.")
     print()
     print(table(results))
     if markdown:
         lines = ["| " + " | ".join(HEADER) + " |", "| --- | ---: | ---: | ---: | --- | --- |"]
         lines += ["| " + " | ".join(r) + " |" for r in rows(results)]
         markdown.write_text(f"# Speed test: Alankar and C++\n\nOn {machine()}, the fastest of {runs} runs each. "
-                            f"C++: Microsoft cl /O2, and clang++ {' '.join(CLANG_FLAGS)}; Alankar: LLVM level 3, for "
-                            f"any x86-64.\n\n" + "\n".join(lines) + "\n\n"
+                            f"C++: Microsoft cl /O2, and clang++ {' '.join(CLANG_FLAGS)}; Alankar: LLVM level 3, "
+                            f"--for-this-computer.\n\n" + "\n".join(lines) + "\n\n"
                             + "\n".join(l for l in table(results).splitlines()[len(results) + 2:]) + "\n",
                             encoding="utf-8", newline="\n")
     return 1 if any(t.problem for t in results) else 0

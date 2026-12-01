@@ -15,7 +15,7 @@ from llvmlite import ir
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.exact import pack_constant
-from ..runtime.helpers import I8, _each_item, _field, LENGTH, ITEMS
+from ..runtime.helpers import I8, _each_item, _field, LENGTH, ITEMS, CAPACITY
 from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
                                       ShowValue, StoreName, Temporary, ToDecimal, ToText)
@@ -131,7 +131,12 @@ class _FunctionBuilder:
         if step.stop_message and not (isinstance(step.right, Constant) and step.right.value != 0):
             self.stop_if_zero(right, step.target.kind, step.stop_message)
         table = _DECIMAL_MATHS if step.target.kind is Kind.DECIMAL else _WHOLE_MATHS
-        return getattr(self.b, table[step.op])(left, right)
+        answer = getattr(self.b, table[step.op])(left, right)
+        if step.target.kind is Kind.DECIMAL and step.op in ("plus", "minus", "times"):
+            # a times b plus c may become one fused multiply-add (rounded once, so a little more exact), as C
+            # and C++ allow by default; only a processor that has the instruction does it
+            answer.flags.append("contract")
+        return answer
 
     def stop_if_zero(self, value: ir.Value, kind: Kind, message: str) -> None:
         """Dividing by zero stops the program with a message, instead of crashing."""
@@ -175,8 +180,14 @@ class _FunctionBuilder:
         bits = self.encode(self.value(item), item.kind)
         if isinstance(kind, ListKind) and kind.unique:  # a set: only if it isn't there yet
             self.call("alk_list_add_unique", items, bits, _how(item.kind))
-        else:
-            self.call("alk_list_push", items, bits)
+        else:  # written here: the list's length and room, and the item; only growing it is a call
+            length = self.tagged(self.b.load(_field(self.b, items, LENGTH), typ=I64), "list")
+            room = self.tagged(self.b.load(_field(self.b, items, CAPACITY), typ=I64), "list")
+            with self.b.if_then(self.b.icmp_signed("==", length, room), likely=False):
+                self.call("alk_list_grow", items)
+            memory = self.tagged(self.b.load(_field(self.b, items, ITEMS), typ=PTR), "list")
+            self.tagged(self.b.store(bits, self.b.gep(memory, [length], source_etype=I64)), "list item")
+            self.tagged(self.b.store(self.b.add(length, ir.Constant(I64, 1)), _field(self.b, items, LENGTH)), "list")
 
     def table_part(self, table: ir.Value, which: int) -> ir.Value:
         """A table's keys (0) or values (1) list."""
@@ -391,7 +402,8 @@ class _FunctionBuilder:
                 counted = self.value(items)
                 if isinstance(items.kind, TableKind):
                     counted = self.table_part(counted, 0)
-                self.temporaries[target.number] = self.call("alk_list_length", counted)
+                self.temporaries[target.number] = self.tagged(
+                    self.b.load(_field(self.b, counted, LENGTH), typ=I64), "list")
             case ins.MakeTable(target=target, entries=entries):
                 made = self.call("alk_table_new")
                 for key, value in entries:
@@ -550,7 +562,9 @@ class _FunctionBuilder:
                 if message:  # the same check as reading an item: the stop message if it isn't there
                     self.call("alk_list_get", self.value(items), self.value(position), self.rt.text(message))
                 at = self.b.sub(self.value(position), ir.Constant(I64, 1))
-                self.call("alk_list_set", self.value(items), at, self.encode(self.value(value), value.kind))
+                memory = self.tagged(self.b.load(_field(self.b, self.value(items), ITEMS), typ=PTR), "list")
+                self.tagged(self.b.store(self.encode(self.value(value), value.kind),
+                                         self.b.gep(memory, [at], source_etype=I64)), "list item")
             case ins.FinishWork(thread=thread):
                 self.call("alk_thread_finish", self.value(thread))
             case ins.StartGenerator(target=target, function=name, arguments=arguments):
@@ -1480,16 +1494,26 @@ def _needs_utf8_console(program: InstructionList) -> bool:
 CPU_SETTINGS = {"x86_64": ("x86-64", "generic")}
 
 
-def _with_cpu_settings(text: str, cpu: tuple[str, str]) -> str:
+def this_computer() -> tuple[str, str, str]:
+    """The processor of the computer the compiler runs on, its features, and clang's tuning: for a program built
+    for this computer only ('--for-this-computer'), which may use instructions older processors don't have."""
+    llvm.initialize_native_target()
+    return llvm.get_host_cpu_name(), llvm.get_host_cpu_features().flatten(), "generic"
+
+
+def _with_cpu_settings(text: str, cpu: tuple) -> str:
     """The module's IR with every function marked with the processor and tuning (as clang marks them)."""
     import re
     group = "#4242"
     marked = re.sub(r"^(define [^\n]*?)\s*$", lambda m: f"{m.group(1)} {group}", text, flags=re.MULTILINE)
-    return marked + f'\nattributes {group} = {{ "target-cpu"="{cpu[0]}" "tune-cpu"="{cpu[1]}" }}\n'
+    features = f' "target-features"="{cpu[1]}"' if len(cpu) > 2 and cpu[1] else ""
+    tune = cpu[-1]
+    return marked + f'\nattributes {group} = {{ "target-cpu"="{cpu[0]}"{features} "tune-cpu"="{tune}" }}\n'
 
 
-def compile_to_object(module: ir.Module, optimise: int = 2) -> tuple[bytes, str]:
-    """Hand the IR to LLVM. Returns (object file bytes, the optimised IR as text)."""
+def compile_to_object(module: ir.Module, optimise: int = 2, for_this_computer: bool = False) -> tuple[bytes, str]:
+    """Hand the IR to LLVM. Returns (object file bytes, the optimised IR as text).
+    for_this_computer: use every instruction this computer's processor has (the program may not run on others)."""
     llvm.initialize_native_target()
     llvm.initialize_native_asmprinter()
     llvm.initialize_native_asmparser()  # for machine instructions written in the program
@@ -1498,12 +1522,14 @@ def compile_to_object(module: ir.Module, optimise: int = 2) -> tuple[bytes, str]
         llvm.initialize_all_asmprinters()
 
     cpu = CPU_SETTINGS.get(module.triple.split("-")[0])
+    if cpu and for_this_computer:
+        cpu = this_computer()
     compiled = llvm.parse_assembly(_with_cpu_settings(str(module), cpu) if cpu else str(module))
     compiled.verify()
 
     target = llvm.Target.from_triple(compiled.triple)
-    machine = target.create_target_machine(cpu=cpu[0] if cpu else "", opt=optimise, reloc="default",
-                                           codemodel="default")
+    machine = target.create_target_machine(cpu=cpu[0] if cpu else "", features=cpu[1] if cpu and len(cpu) > 2 else "",
+                                           opt=optimise, reloc="default", codemodel="default")
     compiled.data_layout = str(machine.target_data)
 
     if optimise:

@@ -71,7 +71,7 @@ class BuildResult:
 
 
 def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path: Path | None = None,
-          debugging: bool = False, target: str = "windows") -> BuildResult:
+          debugging: bool = False, target: str = "windows", for_this_computer: bool = False) -> BuildResult:
     """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe
     testing: for 'alankar test', where the 'test that' sentences run. path: where the program is.
     debugging: for 'alankar debug', where each line may pause (see alankar/runtime/debug.py)."""
@@ -81,7 +81,7 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     instructions = translate(program, testing, debugging, target)
     check_machine_code(instructions)  # (only programs with machine instructions have any to check)
     module = build_module(instructions)
-    object_code, optimised_ir = compile_to_object(module, optimise)
+    object_code, optimised_ir = compile_to_object(module, optimise, for_this_computer)
     exe = Path(exe).resolve()
     exe.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="alankar-") as work:

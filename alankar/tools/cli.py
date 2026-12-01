@@ -49,6 +49,9 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", type=Path, help="where to put the .exe (default: next to the program; "
                                                      "for the web, a folder)")
     p.add_argument("--show-ir", action="store_true", help="also print the optimised LLVM IR")
+    p.add_argument("--for-this-computer", action="store_true",
+                   help="use every instruction this computer's processor has: faster, but the program may not run "
+                        "on older computers")
     p.add_argument("--board", default=None, help="for arduino: the board (default: arduino:avr:uno)")
     p.add_argument("--port", default=None, help="for arduino: put the program on the board on this port (COM3)")
 
@@ -177,7 +180,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "build":
-            result = build(source, args.output or args.program.with_suffix(".exe"), path=args.program)
+            result = build(source, args.output or args.program.with_suffix(".exe"), path=args.program,
+                           for_this_computer=args.for_this_computer)
             _warn(result.warnings)
             if args.show_ir:
                 print(result.llvm_ir)

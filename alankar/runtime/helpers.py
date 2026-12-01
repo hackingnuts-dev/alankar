@@ -260,6 +260,20 @@ def _list_push(rt: Runtime, fn: ir.Function) -> None:
     b.ret_void()
 
 
+@_helper("alk_list_grow", VOID, PTR)
+def _list_grow(rt: Runtime, fn: ir.Function) -> None:
+    """Twice the room for a full list's items (the rare part of adding an item; the rest is written inline)."""
+    fn.attributes.add("noinline")
+    b = ir.IRBuilder(fn.append_basic_block())
+    items = fn.args[0]
+    bigger = b.mul(b.load(_field(b, items, CAPACITY), typ=I64), ir.Constant(I64, 2))
+    realloc = rt.outside_function("realloc", PTR, [PTR, I64])
+    moved = b.call(realloc, [b.load(_field(b, items, ITEMS), typ=PTR), b.mul(bigger, ir.Constant(I64, 8))])
+    b.store(bigger, _field(b, items, CAPACITY))
+    b.store(moved, _field(b, items, ITEMS))
+    b.ret_void()
+
+
 @_helper("alk_list_length", I64, PTR)
 def _list_length(rt: Runtime, fn: ir.Function) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
