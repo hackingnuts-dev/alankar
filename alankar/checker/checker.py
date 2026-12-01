@@ -2219,6 +2219,7 @@ class Checker:
         else:
             missing = None  # numbers and text can't all be listed: cases that don't match do nothing
         complete = has_otherwise or missing == []
+        sentence.complete = complete  # (every value has a case: see reachable.py)
         self.given = before | (after or set()) if complete and after is not None else before
         if missing and not has_otherwise:
             listed = " or ".join(missing) if len(missing) <= 2 else ", ".join(missing[:-1]) + " or " + missing[-1]

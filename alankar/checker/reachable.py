@@ -78,8 +78,9 @@ def _always_leaves(sentence) -> tuple[str, int] | None:
             return f"'stop the program' on line {number} always ends it first", number
         case If(body=body, otherwise=otherwise) if otherwise is not None and _leaves(body) and _leaves(otherwise):
             return f"every way through the if on line {number} leaves first", number
-        case Depending(body=cases) if cases and isinstance(cases[-1], When) and cases[-1].values is None and all(
-                isinstance(c, When) and _leaves(c.body) for c in cases):
+        case Depending(body=cases) if cases and isinstance(cases[-1], When) and (
+                cases[-1].values is None or getattr(sentence, "complete", False)) and all(
+                isinstance(c, When) and _leaves(c.body) for c in cases):  # (complete: yes and no, every choice)
             return f"every case of the 'depending on' on line {number} leaves first", number
         case While(condition=YesNoLiteral(value=True), body=body) if not _stops(body):
             return f"'repeat forever' on line {number} never ends (nothing inside it says 'stop')", number

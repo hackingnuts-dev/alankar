@@ -485,6 +485,12 @@ class _FunctionBuilder:
                 helper = "alk_pattern_find_all" if find_all else "alk_pattern_matches"
                 self.temporaries[target.number] = self.call(helper, self.value(text), table, accepting)
             case ins.ExitProgram(code=code):
+                value = self.value(code)
+                # An exit code is 32 bits: 4294967296 was cut to 0, which says the program succeeded.
+                fits = self.b.and_(self.b.icmp_signed(">=", value, ir.Constant(I64, -2147483648)),
+                                   self.b.icmp_signed("<=", value, ir.Constant(I64, 4294967295)))
+                self.stop_unless(fits, "%.0f can't be an exit code: they go from -2147483648 to 4294967295.",
+                                 self.b.sitofp(value, F64))
                 self.b.call(self.rt.outside_function("fflush", I32, [PTR]), [ir.Constant(PTR, None)])
                 self.b.call(self.rt.outside_function("exit", VOID, [I32]), [self.b.trunc(self.value(code), I32)])
                 self.b.unreachable()

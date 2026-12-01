@@ -1215,13 +1215,24 @@ def _date_json(rt: Runtime, fn: ir.Function) -> None:
 
 @_helper("alk_wait", VOID, F64)
 def _wait(rt: Runtime, fn: ir.Function) -> None:
-    b = ir.IRBuilder(fn.append_basic_block())
+    """Wait that many seconds. Windows' Sleep takes at most about 49.7 days of milliseconds (32 bits, and its
+    largest is 'forever'), so a longer wait is made of waits of up to 24 days (it returned at once)."""
+    from .emit import Emit
+    e = Emit(rt, fn)
+    b = e.b
     seconds = fn.args[0]
-    positive = b.fcmp_ordered(">", seconds, ir.Constant(F64, 0))
-    milliseconds = b.fptoui(b.fmul(b.select(positive, seconds, ir.Constant(F64, 0)), ir.Constant(F64, 1000)), I32)
+    positive = b.fcmp_ordered(">", seconds, ir.Constant(F64, 0))  # (and not 'not a number')
+    left = e.var(F64, b.fmul(b.select(positive, seconds, ir.Constant(F64, 0)), ir.Constant(F64, 1000)))
     _flush_all(rt, b)  # show everything so far before pausing
-    b.call(rt.outside_function("Sleep", VOID, [I32]), [milliseconds])
-    b.ret_void()
+    most = ir.Constant(F64, 2073600000.0)  # 24 days, in milliseconds
+
+    def wait_some():
+        part = b.select(b.fcmp_ordered(">", e.get(left), most), most, e.get(left))
+        b.call(rt.outside_function("Sleep", VOID, [I32]), [b.fptoui(part, I32)])
+        e.set(left, b.fsub(e.get(left), part))
+
+    e.loop(lambda: b.fcmp_ordered(">=", e.get(left), ir.Constant(F64, 1.0)), wait_some)
+    e.ret()
 
 
 # --- Failures --------------------------------------------------------------------
