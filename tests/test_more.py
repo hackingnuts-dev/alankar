@@ -137,7 +137,7 @@ def test_unpacking_items_needs_exactly_that_many(tmp_path):
     result = run("a and b are the items of a list of 1, 2, 3\nshow a\n", tmp_path)
     assert result.returncode == 1
     assert result.stderr.decode().strip() == ("Line 1: 'a and b are the items of a list of 1, 2, 3'. There are 2 "
-                                              "names, so the list must have exactly 2 items, and it doesn't.")
+                                              "names, so the list must have exactly 2 items, but it has 3.")
 
 
 def test_unpacking_parts_needs_an_item_for_each_name_but_the_last(tmp_path):

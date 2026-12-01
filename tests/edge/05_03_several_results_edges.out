@@ -9,4 +9,4 @@ a point with x 0 and y 0
 2
 a summary with count 0 and total 0 and name é
 2 4 é
-Line 41: 'a, b and c are the items of min and max of a list of 1, 2'. There are 3 names, so the list must have exactly 3 items, and it doesn't.
+Line 41: 'a, b and c are the items of min and max of a list of 1, 2'. There are 3 names, so the list must have exactly 3 items, but it has 2.

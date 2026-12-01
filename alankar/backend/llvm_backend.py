@@ -495,6 +495,10 @@ class _FunctionBuilder:
                 self.b.call(self.rt.outside_function("exit", VOID, [I32]), [self.b.trunc(self.value(code), I32)])
                 self.b.unreachable()
                 self.after_jump()
+            case ins.Stop(message=message, value=value) if value is not None:
+                self.call("alk_stop_with", self.rt.text(message), self.b.sitofp(self.value(value), F64))
+                self.b.unreachable()
+                self.after_jump()
             case ins.Stop(message=message):
                 self.call("alk_stop", self.rt.text(message))
                 self.b.unreachable()

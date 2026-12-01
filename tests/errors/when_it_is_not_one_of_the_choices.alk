@@ -1,0 +1,7 @@
+light is one of red, amber, green
+l is red
+depending on l:
+    when it is purple:
+        show 1
+    otherwise:
+        show 2

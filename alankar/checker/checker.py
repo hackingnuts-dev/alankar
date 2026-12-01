@@ -730,6 +730,11 @@ class Checker:
                         why=f"'{line.text_at(count.span)}' is {a(kind)}, and the number of times must be a whole number.",
                         fix="Use a whole number, for example 'do this 3 times:'.", span=count.span,
                     )
+                if isinstance(count, NumberLiteral) and isinstance(count.value, float) and not count.value.is_integer():
+                    raise AlankarError(  # (written out, it is known now: no need to wait until the program runs)
+                        f"I can't do something {line.text_at(count.span)} times.", at=line,
+                        why="The number of times must be a whole number.",
+                        fix=f"Use a whole number, for example 'do this {int(count.value)} times:'.", span=count.span)
                 self.loop(sentence.body)
             case While(condition=condition, body=body):
                 self.condition(condition, "while")
@@ -2188,6 +2193,12 @@ class Checker:
             else:
                 try:
                     for value in case.values:
+                        if (isinstance(kind, ChoiceKind) and isinstance(value, NameRef)
+                                and value.name not in self.names):  # 'when it is purple:', purple not a light
+                            raise AlankarError(
+                                f"'{value.name}' isn't one of the choices for {written}.", at=case.line,
+                                why=f"{written} is {a(kind)}, which is one of: {', '.join(kind.options)}.",
+                                fix=f"Use one of those, or add '{value.name}' to the choices.", span=value.span)
                         self._case_matches(case, subject, kind, value, "is")
                         if isinstance(value, (ChoiceLiteral, YesNoLiteral, OptionLiteral)):
                             covered.add(value.value if isinstance(value, YesNoLiteral) else value.option)

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextvars
 import difflib
+import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
@@ -982,6 +983,18 @@ def _unknown_sentence(line: SourceLine, patterns: tuple[Pattern, ...]) -> Alanka
     fixes = []
     if first.kind is TokenKind.WORD:
         close = difflib.get_close_matches(first.value, starters, n=1, cutoff=0.6)
+        if first.value in starters:  # the first word is right ('subtract 1 to count'): how its sentences go
+            forms = []
+            for p in patterns:
+                if p.first_word == first.value:
+                    form = re.sub(r"\{(\w+?)\d*\}", lambda m: {"target": "a name", "name": "a name",
+                                                              "names": "names"}.get(m.group(1), "..."), p.written)
+                    if form not in forms:
+                        forms.append(form)
+            shown = "; ".join(f"'{f}'" for f in forms[:4])
+            return AlankarError(f"I don't recognise this '{first.value}' sentence.", at=line,
+                                why=f"A sentence starting with '{first.value}' is written like this: {shown}.",
+                                fix="Check the words after it, and their order.", span=first.span)
         if close:
             fix = f"Did you mean '{close[0]}'?"
             fixes = [Fix(f"Change to '{close[0]}'", close[0])]

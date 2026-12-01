@@ -596,8 +596,9 @@ class _Translator:
             self.out.append(ins.Compare(same, "is", length, Constant(Kind.WHOLE, count)))
             self.out.append(ins.Branch(same, fine, different))
             self.out.append(ins.Label(different))
-            self.out.append(ins.Stop(f"{line.where}: '{line.text}'. There are {count} names, so the list must "
-                                     f"have exactly {count} items, and it doesn't."))
+            said_here = line.text.replace("%", "%%")
+            self.out.append(ins.Stop(f"{line.where}: '{said_here}'. There are {count} names, so the list must "
+                                     f"have exactly {count} items, but it has %.0f.", length))
             self.out.append(ins.Label(fine))
         for position, ((name, _), kind) in enumerate(zip(names[:count], kinds), start=1):
             part = self.temporary(whole.kind.item if whole.kind.item is not Kind.NOTHING else Kind.WHOLE)

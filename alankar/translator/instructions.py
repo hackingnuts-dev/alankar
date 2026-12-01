@@ -555,8 +555,9 @@ class StopIfFailed:
 
 @dataclass(frozen=True)
 class Stop:
-    """Stop the program with a message."""
+    """Stop the program with a message (with value: a printf form, filled in with that whole number as %.0f)."""
     message: str
+    value: "Operand | None" = None
 
 
 @dataclass(frozen=True)
