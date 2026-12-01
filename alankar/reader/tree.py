@@ -191,6 +191,13 @@ class Take(Expr):
 
 
 @dataclass
+class InBase(Expr):
+    """'x in hexadecimal': a whole number written in another base, as text."""
+    number: Expr
+    base: int
+
+
+@dataclass
 class KindOf(Expr):
     """'the kind of total': the kind of a value, as text ("whole number")."""
     operand: Expr

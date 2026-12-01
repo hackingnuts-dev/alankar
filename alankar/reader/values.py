@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -139,6 +139,9 @@ OPERATORS = (
                  "'apply double to 5' uses it once. A sentence named without a value is a value itself: "
                  "'action is double', then 'apply action to 5'; it can be given to another sentence too.",
                  "show apply double to each number in numbers"),
+    OperatorHelp("hexadecimal ff", "A whole number written in base 16 (also 'binary 1010' and 'octal 17'). "
+                 "'x in hexadecimal' (or binary, octal) writes a whole number that way, as text. Long numbers can "
+                 "have underscores: 1_000_000.", "show hexadecimal ff"),
     OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
                  "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
                  "show the kind of total"),
@@ -155,7 +158,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
-                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each"}
+                  "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -185,6 +188,8 @@ VARIANTS: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("varia
 # The choices this program declares, while it is being read: option -> the choice it belongs to.
 CHOICES: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("choices", default={})
 
+
+_BASES = {"hexadecimal": 16, "binary": 2, "octal": 8}
 
 _DATE_PARTS = [  # 'the <words> of a date', longest first
     (("day", "of", "the", "week"), "weekday"), (("day",), "day"), (("month",), "month"), (("year",), "year"),
@@ -413,6 +418,10 @@ class _Parser:
                     value = Round(self.line, value, "places", places, span=self.span(start))
                 else:
                     value = Round(self.line, value, "nearest", span=self.span(start))
+            elif self.at("in") and self.word(1) in _BASES:
+                base = _BASES[self.word(1)]  # 255 in hexadecimal
+                self.i += 2
+                value = InBase(self.line, value, base, span=self.span(start))
             elif self.at("as", "json"):
                 self.i += 2
                 value = AsJson(self.line, value, span=self.span(start))
@@ -506,6 +515,27 @@ class _Parser:
             else:
                 return base
 
+    def based(self, start: int) -> Expr:
+        """'hexadecimal ff', 'binary 1010', 'octal 17': a whole number written in another base. The digits are
+        the tokens straight after, written with no spaces between them (1f is a number and a word)."""
+        name, base = self.word(), _BASES[self.word()]
+        self.i += 1
+        first = self.i
+        digits = self.tokens[self.i].text
+        self.i += 1
+        while (self.i < len(self.tokens) and self.tokens[self.i].kind in (TokenKind.WORD, TokenKind.NUMBER)
+               and self.tokens[self.i].span[0] == self.tokens[self.i - 1].span[1]):
+            digits += self.tokens[self.i].text
+            self.i += 1
+        try:
+            value = int(digits.replace("_", ""), base)
+        except ValueError:
+            allowed = {16: "0 to 9 and a to f", 2: "0 and 1", 8: "0 to 7"}[base]
+            raise AlankarError(f"'{digits}' isn't a {name} number.", at=self.line,
+                               why=f"A {name} number uses only the digits {allowed}.",
+                               fix="Check the digits.", span=(self.tokens[first].span[0], self.tokens[self.i - 1].span[1]))
+        return NumberLiteral(self.line, value, span=self.span(start))
+
     def apply(self, start: int) -> Expr:
         """'apply double to 5', 'apply double to each number in numbers' (a new list), 'apply greet with greeting
         "Hi" to each name in names', 'apply action to 5' (a name holding a sentence)."""
@@ -546,6 +576,8 @@ class _Parser:
             if self.at(*words):  # a taught sentence, e.g. 'double 21'
                 self.i += len(words)
                 return self.call(start, name, takes_input, options)
+        if self.word() in _BASES and self.i + 1 < len(self.tokens):
+            return self.based(start)
         token = self.tokens[self.i]
         self.i += 1
         if (token.kind is TokenKind.NUMBER and self.word() in MONTHS and self.i + 1 < len(self.tokens)

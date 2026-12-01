@@ -1,0 +1,10 @@
+show hexadecimal ff
+show hexadecimal 1F plus 1
+show binary 1010
+show octal 17
+show 1_000_000 plus 2_500.5
+colour is hexadecimal ff8800
+show "Colour: " joined with colour in hexadecimal
+show 10 in binary
+show minus 255 in hexadecimal
+show 8 in octal

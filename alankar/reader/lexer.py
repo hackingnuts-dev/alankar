@@ -81,7 +81,7 @@ _PUNCTUATION = {
 # Editors such as Word turn " into curly quotes; accept those too.
 _OPEN_QUOTES = '"“”'
 _CLOSE_QUOTES = '"”“'
-_NUMBER = re.compile(r"\d+(\.\d+)?")
+_NUMBER = re.compile(r"\d+(?:_\d+)*(\.\d+(?:_\d+)*)?")  # 1_000_000 is one million
 # A word, or a file name written as one: notes.txt, results.final.csv
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*")
 # A path to a file, written as one word: lib/shapes.alk, ../data/notes.txt (it must end with .something)
@@ -184,7 +184,8 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
 
         if m := _NUMBER.match(raw, i):
             written = m.group()
-            value = float(written) if "." in written else int(written)
+            plain = written.replace("_", "")
+            value = float(plain) if "." in plain else int(plain)
             tokens.append(Token(TokenKind.NUMBER, written, value, column))
             i = m.end()
             continue
