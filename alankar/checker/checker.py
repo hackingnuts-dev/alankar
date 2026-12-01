@@ -130,7 +130,8 @@ class Checker:
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
-            self._stops: list[tuple[int, list[set[str]]]] = []  # 'repeat forever' loops: where each can stop
+            self._stops: list[tuple[int, list[set[str]]]] = []
+            self._answers_named: dict[str, str] = {}  # for-each names that aren't a list's item -> what they are  # 'repeat forever' loops: where each can stop
             self._answers_guessed: set[str] = set()  # instances whose answer was used before it was known
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             self._yields: dict[str, list[tuple[Kind, int]]] = {}  # 'give each': what each instance gives
@@ -664,6 +665,13 @@ class Checker:
                     raise AlankarError(
                         f"'{line.text_at(target.span)}' is a {kind}, so {a(given)} is never in it.", at=line,
                         fix="Remove a value of the same kind as its items (or keys).", span=value.span)
+            case Set(name=name, line=line, path=path) if not path and name in self._answers_named:
+                raise AlankarError(
+                    f"'{name}' can't be given a new value here: it is {self._answers_named[name]}, not an item of a "
+                    f"list.", at=line,
+                    why=f"In 'for each', the name is the item itself, so giving it a new value changes the list; "
+                        f"here there is no list item to change.",
+                    fix=f"Use a name of your own: '{name}_now is ...'.", span=sentence.name_span)
             case Set(name=name, value=value, line=line, path=path) if path:
                 self._set_field(sentence)
             case Set(name=name, value=value, line=line):
@@ -1120,6 +1128,15 @@ class Checker:
                 frozen_items = isinstance(items, NameRef) and (scope, items.name) in self.frozen
                 if frozen_items:
                     self.frozen[(scope, name)] = self.frozen[(scope, items.name)]
+                # The name is the list's own item, so giving it a new value changes the list. Going through a
+                # table's keys, a channel's messages or a sentence's answers, there is no item to change.
+                not_items = ("a key of the table" if isinstance(kind, TableKind) else
+                             "a message from the channel" if isinstance(kind, ChannelKind) else
+                             "one of the sentence's answers" if isinstance(items, Call) and items.instance in
+                             self.instances and self.instances[items.instance].generator else None)
+                outer_answer = self._answers_named.pop(name, None)
+                if not_items:
+                    self._answers_named[name] = not_items
                 if sentence.together:
                     self.side_by_side += 1
                     try:
@@ -1130,6 +1147,9 @@ class Checker:
                     self.loop(body)
                 if frozen_items:
                     del self.frozen[(scope, name)]
+                self._answers_named.pop(name, None)
+                if outer_answer:
+                    self._answers_named[name] = outer_answer
                 self.given = before
             case _:
                 raise TypeError(f"Checker has no rule for {type(sentence).__name__}")

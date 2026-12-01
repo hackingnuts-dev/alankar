@@ -150,6 +150,7 @@ class _Translator:
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
+        self.loop_items: dict = {}       # a for-each name -> (its list, the position it is at): it IS that item
         self.maybe = set(maybe_nothing)
         self.taught = taught or {}
         self.result_kind = result_kind  # inside a taught sentence: the kind of what it gives back
@@ -222,11 +223,13 @@ class _Translator:
                     value.kind = kind  # a table written out is built with decimals straight away
                 stored = self.owned(self.value(value))  # 'b is a' gives b its own copy of a list or record
                 self.out.append(ins.StoreName(name, self.as_kind(stored, _checked(kind))))
+                self.write_back(name, kind)
             case Ask(names=names, question=question, kinds=kinds):
                 for (name, _span), kind in zip(names, kinds, strict=True):
                     answer = self.temporary(kind)
                     self.out.append(ins.AskFor(answer, self.prompt(name, question)))
                     self.out.append(ins.StoreName(name, answer))
+                    self.write_back(name, kind)
                     if name in self.maybe:
                         self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, True)))
             case If(condition=BuildingFor(target=target), body=body, otherwise=otherwise):
@@ -387,7 +390,15 @@ class _Translator:
                 item = self.temporary(Kind.WHOLE if kind.item is Kind.NOTHING else kind.item)
                 self.out.append(ins.ListItem(item, NamedValue(each, kind), NamedValue(position, Kind.WHOLE), ""))
                 self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))  # the list's own item
-                self.loop_steps(body, next_round, end)
+                outer_item = self.loop_items.get(name)
+                if kind.item is not Kind.NOTHING and not isinstance(items.kind, TableKind):
+                    self.loop_items[name] = (NamedValue(each, kind), position)
+                try:
+                    self.loop_steps(body, next_round, end)
+                finally:
+                    self.loop_items.pop(name, None)
+                    if outer_item is not None:
+                        self.loop_items[name] = outer_item
                 self.out.append(ins.Label(next_round))
                 added = self.calculate("plus", NamedValue(position, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
                 self.out.append(ins.StoreName(position, added))
@@ -1409,7 +1420,13 @@ class _Translator:
             item = self.temporary(item_kind)
             self.out.append(ins.ListItem(item, items, NamedValue(position, Kind.WHOLE), ""))
             self.out.append(ins.StoreName(name, self.as_kind(item, item_kind)))  # the list's own item
-            item_steps(next_item)
+            outer_item, self.loop_items[name] = self.loop_items.get(name), (items, position)
+            try:
+                item_steps(next_item)  # (each thread changes only its own items: no two touch one)
+            finally:
+                self.loop_items.pop(name, None)
+                if outer_item is not None:
+                    self.loop_items[name] = outer_item
             self.out.append(ins.Label(next_item))
             self.out.append(ins.StoreName(position, self.calculate(
                 "plus", NamedValue(position, Kind.WHOLE), NamedValue(stride, Kind.WHOLE), Kind.WHOLE)))
@@ -1473,6 +1490,25 @@ class _Translator:
                 for f in fields(value):
                     look(getattr(value, f.name))
         look(made)
+
+    def write_back(self, name: str, kind) -> None:
+        """A for-each name is the list's own item (the same rule for every kind of item): a new value given to it
+        ('change n to 0', 'add 1 to n') goes into the list too, at the item's place."""
+        found = self.loop_items.get(name)
+        if found is None:
+            return
+        items, position = found
+        item_kind = items.kind.item
+        said = (self.line.text if self.line else "").replace("%", "%%")
+        where = f"{self.line.where}: '{said}'. " if self.line else ""
+        self.out.append(ins.ListPut(items, NamedValue(position, Kind.WHOLE),
+                                    self.as_kind(NamedValue(name, _checked(kind)), item_kind),
+                                    f"{where}Item %lld, which '{name}' is, is no longer in the list (it has %lld "
+                                    f"items)."))
+        if isinstance(item_kind, (ListKind, RecordKind, TableKind, VariantKind)):
+            again = self.temporary(item_kind)  # and the name is that item again (a record kept in the list itself)
+            self.out.append(ins.ListItem(again, items, NamedValue(position, Kind.WHOLE), ""))
+            self.out.append(ins.StoreName(name, self.as_kind(again, _checked(kind))))
 
     def strict_overflow(self, line) -> tuple[str, str]:
         """Strict mode's messages for an answer past the smallest, and past the largest, whole number."""
