@@ -146,6 +146,32 @@ def _use_utf8_console(rt: Runtime, fn: ir.Function) -> None:
     b.ret_void()
 
 
+@_helper("alk_guard_stack", VOID)
+def _guard_stack(rt: Runtime, fn: ir.Function) -> None:
+    """A sentence that uses itself too deeply runs out of stack: instead of vanishing (and losing what it showed),
+    the program stops with a message. Windows keeps 64 KB of stack back so the message can be written."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    kept = b.alloca(I32)
+    b.store(ir.Constant(I32, 65536), kept)
+    b.call(rt.outside_function("SetThreadStackGuarantee", I32, [PTR]), [kept])
+    handler = ir.Function(rt.module, ir.FunctionType(I32, [PTR]), name="alk_on_crash")
+    handler.linkage = "internal"
+    h = ir.IRBuilder(handler.append_basic_block())
+    record = h.load(handler.args[0], typ=PTR)  # EXCEPTION_POINTERS -> EXCEPTION_RECORD; its code comes first
+    code = h.load(record, typ=I32)
+    too_deep, other = handler.append_basic_block("too_deep"), handler.append_basic_block("other")
+    h.cbranch(h.icmp_unsigned("==", code, ir.Constant(I32, 0xC00000FD)), too_deep, other)
+    h.position_at_end(too_deep)
+    h.call(rt.helper("alk_stop"), [rt.text(
+        "The program went too deep: a sentence used itself (or others used each other) so many times, one inside "
+        "another, that there was no room left. Check that it stops using itself, or use a loop instead.")])
+    h.unreachable()
+    h.position_at_end(other)
+    h.ret(ir.Constant(I32, 0))  # not ours: let Windows carry on
+    b.call(rt.outside_function("AddVectoredExceptionHandler", PTR, [I32, PTR]), [ir.Constant(I32, 1), handler])
+    b.ret_void()
+
+
 # --- Small pieces of the C runtime ----------------------------------------------
 
 I8 = ir.IntType(8)

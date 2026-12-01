@@ -541,19 +541,28 @@ class _FunctionBuilder:
                     self.b.store(value, self.slot(name, Kind.WHOLE))
             case ins.CallC(target=target, function=function, arguments=arguments):
                 c_types = {"int": I32, "bool": I32, "long long": I64, "double": F64, "text": PTR, "void": VOID}
-                outside = self.rt.outside_function(function.name, c_types[function.returns],
-                                                   [c_types[p] for p in function.params])
+                # The C function itself (not Alankar's own version of it, as for puts), under its C name.
+                symbol = {"abs": "llabs", "labs": "llabs"}.get(function.name, function.name)  # (whole numbers whole)
+                outside = self.rt.c_function(symbol, c_types[function.returns], [c_types[p] for p in function.params])
                 given = []
                 for operand, c_type in zip(arguments, function.params):
                     value = self.value(operand)
-                    if c_type == "int":
+                    if c_type == "int":  # it must fit in C's int, or C would see another number
+                        fits = self.b.icmp_signed("==", self.b.sext(self.b.trunc(value, I32), I64), value)
+                        self.stop_unless(fits, f"%.0f doesn't fit in what the C function '{function.name}' takes: "
+                                               f"a C int, from -2147483648 to 2147483647.", self.b.sitofp(value, F64))
                         value = self.b.trunc(value, I32)
                     elif c_type == "bool":
                         value = self.b.zext(value, I32)
                     elif c_type == "double" and _MODE["exact"]:
                         value = self.to_double(value)
                     given.append(value)
+                writes = function.library or function.name in ("puts", "putchar", "system")
+                if writes and self.rt.target != "web":  # C's output and Alankar's, in the order they were made
+                    self.call("alk_out_flush")
                 answer = self.b.call(outside, given)
+                if writes and self.rt.target != "web":
+                    self.b.call(self.rt.c_function("fflush", I32, [PTR]), [ir.Constant(PTR, None)])
                 if target is not None:
                     if function.returns == "int":
                         answer = self.b.sext(answer, I64)
@@ -1092,6 +1101,8 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(_made_once(rt, "table_text", kind, lambda fn: _make_table_text(rt, fn, kind)), [value])
     if isinstance(kind, ChannelKind):
         return rt.text("a channel")
+    if kind is Kind.NOTHING:  # the items of an empty table or list: there are none to write
+        return rt.text("nothing")
     raise TypeError(f"no text for {kind}")
 
 
@@ -1150,6 +1161,8 @@ def value_json(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
             rt, fn, kind, lambda b: rt.text("null"), lambda b, v: value_json(rt, b, v, kind.inner))), [value])
     if isinstance(kind, TableKind):
         return b.call(_made_once(rt, "table_json", kind, lambda fn: _make_table_json(rt, fn, kind)), [value])
+    if kind is Kind.NOTHING:  # the items of an empty table or list: there are none to write
+        return rt.text("null")
     raise TypeError(f"no JSON for {kind}")
 
 
@@ -1226,7 +1239,7 @@ def _make_list_text(rt: Runtime, fn: ir.Function, kind: ListKind) -> None:
         b.store(b.call(join, [so_far, text]), written)
 
     def finish(b, length):
-        b.ret(b.select(b.icmp_signed("==", length, ir.Constant(I64, 0)), rt.text("an empty list"),
+        b.ret(b.select(b.icmp_signed("==", length, ir.Constant(I64, 0)), rt.text("an empty set" if kind.unique else "an empty list"),
                        b.load(written, typ=PTR)))
 
     _each_item(rt, fn, fn.args[0], step, finish)
@@ -1484,6 +1497,8 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     m = _FunctionBuilder(rt, ir.Function(module, ir.FunctionType(I32, []), name=main), functions)
     if program.target == "windows" and _needs_utf8_console(program):
         m.call("alk_use_utf8_console")
+    if program.target == "windows" and program.functions:  # (only a taught sentence can use itself)
+        m.call("alk_guard_stack")
     for instruction in program.instructions:
         m.step(instruction)
     # exit code 0 means "finished without problems" ('alankar test': 1 if a test failed)

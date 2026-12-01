@@ -262,7 +262,17 @@ def _flush_everything(rt: Runtime, fn: ir.Function) -> None:
 def _exit(rt: Runtime, fn: ir.Function) -> None:
     fn.attributes.add("noreturn")
     e = Emit(rt, fn)
-    _c(e, "exit", VOID, [I32], fn.args[0])  # (it runs alk_out_flush, registered with atexit)
+    if rt.target == "web":
+        _c(e, "exit", VOID, [I32], fn.args[0])  # (it runs alk_out_flush, registered with atexit)
+        e.b.unreachable()
+        return
+    # What the program showed and wrote is written out, then the process ends at once. (The C library's exit
+    # also takes itself apart, and a thread still running at the same time, as when one thread stops the
+    # program while another waits, could crash in what was taken apart.)
+    e.helper("alk_out_flush")
+    e.helper("alk_files_settle")
+    _c(e, "fflush", I32, [PTR], ir.Constant(PTR, None))
+    e.outside("ExitProcess", VOID, [I32], e.b.trunc(fn.args[0], I32) if fn.args[0].type != I32 else fn.args[0])
     e.b.unreachable()
 
 

@@ -96,6 +96,7 @@ def link(object_file: Path, exe_file: Path, extra: list | tuple = ()) -> None:
     tools = find_msvc()
     command = [
         str(tools.link_exe), "/NOLOGO", "/SUBSYSTEM:CONSOLE", "/MACHINE:X64",
+        "/STACK:268435456",  # 256 MB for a sentence that uses itself deeply (only what is used is taken)
         f"/OUT:{exe_file}", str(object_file), *map(str, extra), *_LIBRARIES,
         *(f"/LIBPATH:{d}" for d in tools.library_dirs),
     ]

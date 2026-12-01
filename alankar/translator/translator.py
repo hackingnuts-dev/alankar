@@ -374,7 +374,15 @@ class _Translator:
                 self.out.append(ins.Label(top))
                 more = self.temporary(Kind.YES_NO)
                 self.out.append(ins.Compare(more, "at most", NamedValue(position, Kind.WHOLE), NamedValue(length, Kind.WHOLE)))
-                self.out.append(ins.Branch(more, inside, end))
+                still_there = self.label()
+                self.out.append(ins.Branch(more, still_there, end))
+                # Items taken from the list inside the loop: it ends early, instead of reading past the list's
+                # end (items that grow it are not gone through: only the items it had when the loop began).
+                self.out.append(ins.Label(still_there))
+                now, fits = self.temporary(Kind.WHOLE), self.temporary(Kind.YES_NO)
+                self.out.append(ins.ListLength(now, NamedValue(each, kind)))
+                self.out.append(ins.Compare(fits, "at most", NamedValue(position, Kind.WHOLE), now))
+                self.out.append(ins.Branch(fits, inside, end))
                 self.out.append(ins.Label(inside))
                 item = self.temporary(Kind.WHOLE if kind.item is Kind.NOTHING else kind.item)
                 self.out.append(ins.ListItem(item, NamedValue(each, kind), NamedValue(position, Kind.WHOLE), ""))
@@ -980,8 +988,19 @@ class _Translator:
                 start_day, end_day = self.value(first), self.value(last)
                 return self.calculate("minus", _retyped(end_day, Kind.WHOLE), _retyped(start_day, Kind.WHOLE), Kind.WHOLE)
             case BinaryOp(op=op, left=left, right=right) if kind is Kind.COMPLEX:
-                return self.text_tool(f"complex_{op}", kind, self.as_kind(self.value(left), kind),
-                                      self.as_kind(self.value(right), kind))
+                left_value, right_value = self.as_kind(self.value(left), kind), self.as_kind(self.value(right), kind)
+                if op == "divide":  # dividing by 0 (0 + 0i) stops, as with other numbers (it gave nan + nani)
+                    size, zero = self.text_tool("complex_abs", Kind.DECIMAL, right_value), self.temporary(Kind.YES_NO)
+                    stop, fine = self.label(), self.label()
+                    self.out.append(ins.Compare(zero, "is", size, Constant(Kind.DECIMAL, 0.0)))
+                    self.out.append(ins.Branch(zero, stop, fine))
+                    self.out.append(ins.Label(stop))
+                    line = expr.line
+                    self.out.append(ins.Stop(f"{line.where}: '{line.text}'. I can't divide by zero: "
+                                             f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before "
+                                             f"dividing."))
+                    self.out.append(ins.Label(fine))
+                return self.text_tool(f"complex_{op}", kind, left_value, right_value)
             case Compare(op=op, left=left, right=right) if Kind.COMPLEX in (left.kind, right.kind):
                 same = self.text_tool("complex_equal", Kind.YES_NO, self.as_kind(self.value(left), Kind.COMPLEX),
                                       self.as_kind(self.value(right), Kind.COMPLEX))

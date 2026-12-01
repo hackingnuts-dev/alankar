@@ -40,7 +40,8 @@ class CFunction:
 
 _D, _I, _T = "double", "int", "text"
 C_LIBRARY = {name: CFunction(name, params, returns) for name, params, returns in [
-    ("abs", (_I,), _I), ("labs", (_I,), _I), ("llabs", ("long long",), "long long"),
+    ("abs", ("long long",), "long long"), ("labs", ("long long",), "long long"),  # (both call llabs)
+    ("llabs", ("long long",), "long long"),
     ("sqrt", (_D,), _D), ("cbrt", (_D,), _D), ("pow", (_D, _D), _D), ("exp", (_D,), _D), ("log", (_D,), _D),
     ("log10", (_D,), _D), ("log2", (_D,), _D), ("floor", (_D,), _D), ("ceil", (_D,), _D), ("round", (_D,), _D),
     ("trunc", (_D,), _D), ("fabs", (_D,), _D), ("fmod", (_D, _D), _D), ("hypot", (_D, _D), _D),
