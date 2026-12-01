@@ -1,0 +1,1 @@
+Line 2: 'name and city are the parts of student'. A person has no 'city', so there is no part to give it. A record's parts go to the names that match its fields: name and age. Use the names of its fields.

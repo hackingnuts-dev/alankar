@@ -573,6 +573,16 @@ class SetEntry:
 
 
 @dataclass
+class Unpack:
+    """'first and rest are the parts of numbers', 'x and y are the items of point'."""
+    line: SourceLine
+    names: list[tuple[str, tuple[int, int]]]
+    value: Expr
+    rest: bool  # "parts": the last name takes the rest of a list
+    kinds: list = field(default_factory=list, kw_only=True)  # each name's kind, from the Checker
+
+
+@dataclass
 class Teach:
     """'to double a number:': teaches the sentence 'double', whose input is called 'number'."""
     line: SourceLine
@@ -602,7 +612,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack)
 
 
 @dataclass

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -257,6 +257,39 @@ class Checker:
                         f"I can't add {a(given)} to '{line.text_at(target.span)}', a {kind}.", at=line,
                         why="Every item of a set has the same kind.", fix="Add a value of the same kind.",
                         span=item.span)
+            case Unpack(names=names, line=line) if any(n in self.constants for n, _ in names):
+                name, span = next((n, s) for n, s in names if n in self.constants)
+                raise self._fixed(name, line, span)
+            case Unpack(names=names, value=value, rest=rest, line=line):
+                kind = self.kind_of(value)
+                written = line.text_at(value.span)
+                if isinstance(kind, RecordKind) and rest:
+                    kinds = []
+                    for name, span in names:
+                        found = kind.field(name)
+                        if found is None:
+                            raise AlankarError(
+                                f"A {kind.type_name} has no '{name}', so there is no part to give it.", at=line,
+                                why=f"A record's parts go to the names that match its fields: "
+                                    f"{' and '.join(f for f, _ in kind.fields)}.",
+                                fix="Use the names of its fields.", span=span)
+                        kinds.append(found[1])
+                elif isinstance(kind, ListKind):
+                    item = Kind.WHOLE if kind.item is Kind.NOTHING else kind.item
+                    kinds = [item] * len(names)
+                    if rest:
+                        kinds[-1] = ListKind(item)
+                else:
+                    raise AlankarError(
+                        f"'{written}' is {a(kind)}, which has no {'parts' if rest else 'items'} to give out.", at=line,
+                        why="'are the parts of' takes apart a list or a record; 'are the items of' takes apart a list.",
+                        fix="Use a list (or a record) here.", span=value.span)
+                sentence.kinds = []
+                for (name, span), part in zip(names, kinds):
+                    self.give(name, part, line, span)
+                    self.something.add(name)
+                    self._asked.discard(name)
+                    sentence.kinds.append(self.names[name].kind)
             case TestThat(condition=condition):
                 before = set(self.given)
                 self.condition(condition, "test that")

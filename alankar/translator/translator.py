@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -95,6 +95,8 @@ class _Translator:
             case TestThat(condition=condition, line=line):
                 if self.testing:
                     self.test(condition, f"Line {line.number}: {line.text}")
+            case Unpack(names=names, value=value, rest=rest, kinds=kinds, line=line):
+                self.unpack(names, value, rest, kinds, line)
             case Remember(value=value):
                 kept = self.owned(self.value(value))
                 self.out.append(ins.ListAdd(NamedValue(f"remembered {kept.kind.type_name}", ListKind(kept.kind)), kept))
@@ -301,6 +303,53 @@ class _Translator:
                 self.out.append(ins.Jump(self.loops[-1][0]))
             case _:
                 raise TypeError(f"Translator has no rule for {type(sentence).__name__}")
+
+    def unpack(self, names, value, rest: bool, kinds, line) -> None:
+        taken_apart = self.hidden_name("parts")
+        whole = self.value(value)
+        self.out.append(ins.StoreName(taken_apart, whole))
+        source = NamedValue(taken_apart, whole.kind)
+        said = line.text.replace("%", "%%")
+        if isinstance(whole.kind, RecordKind):
+            for (name, _), kind in zip(names, kinds):
+                part = self.temporary(kind)
+                self.out.append(ins.GetField(part, source, whole.kind.field(name)[0]))
+                self.store(name, self.owned(part))
+            return
+        count = len(names) - 1 if rest else len(names)
+        if not rest:
+            length = self.temporary(Kind.WHOLE)
+            self.out.append(ins.ListLength(length, source))
+            same, fine, different = self.temporary(Kind.YES_NO), self.label(), self.label()
+            self.out.append(ins.Compare(same, "is", length, Constant(Kind.WHOLE, count)))
+            self.out.append(ins.Branch(same, fine, different))
+            self.out.append(ins.Label(different))
+            self.out.append(ins.Stop(f"Line {line.number}: '{line.text}'. There are {count} names, so the list must "
+                                     f"have exactly {count} items, and it doesn't."))
+            self.out.append(ins.Label(fine))
+        for position, ((name, _), kind) in enumerate(zip(names[:count], kinds), start=1):
+            part = self.temporary(whole.kind.item if whole.kind.item is not Kind.NOTHING else Kind.WHOLE)
+            self.out.append(ins.ListItem(part, source, Constant(Kind.WHOLE, position),
+                                         f"Line {line.number}: '{said}'. There is no item %lld to give '{name}': "
+                                         f"the list has %lld items."))
+            self.store(name, self.owned(self.as_kind(part, kind)))
+        if rest:
+            length = self.temporary(Kind.WHOLE)
+            self.out.append(ins.ListLength(length, source))
+            remaining = self.temporary(ListKind(part_kind := (whole.kind.item if whole.kind.item is not Kind.NOTHING
+                                                               else Kind.WHOLE)))
+            self.out.append(ins.ListSlice(remaining, source, Constant(Kind.WHOLE, count + 1), length,
+                                          f"Line {line.number}: '{said}'. The list has too few items to give "
+                                          f"each name one (items %lld to %lld of %lld)."))
+            copied = self.temporary(remaining.kind)
+            self.out.append(ins.CopyList(copied, remaining))  # its own items, not shared ones
+            self.store(names[-1][0], self.as_kind(copied, kinds[-1]))
+
+    def store(self, name: str, value: Operand) -> None:
+        """Give a name a value (and, if it may be nothing, mark that it now has one)."""
+        self.out.append(ins.StoreName(name, value))
+        if name in self.maybe:
+            self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, True)))
 
     def loop_steps(self, body, skip_to: int, stop_to: int) -> None:
         self.loops.append((skip_to, stop_to))

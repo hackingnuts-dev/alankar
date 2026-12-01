@@ -131,3 +131,16 @@ def test_warnings_are_shown_but_the_program_still_builds(tmp_path, capsys):
     assert "Warning: Line 3: 'show 1'. This step can never run" in capsys.readouterr().err
     result = build(program.read_text(encoding="utf-8"), tmp_path / "warned.exe")
     assert len(result.warnings) == 1
+
+
+def test_unpacking_items_needs_exactly_that_many(tmp_path):
+    result = run("a and b are the items of a list of 1, 2, 3\nshow a\n", tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == ("Line 1: 'a and b are the items of a list of 1, 2, 3'. There are 2 "
+                                              "names, so the list must have exactly 2 items, and it doesn't.")
+
+
+def test_unpacking_parts_needs_an_item_for_each_name_but_the_last(tmp_path):
+    result = run("a, b and rest are the parts of a list of 1\nshow a\n", tmp_path)
+    assert result.returncode == 1
+    assert "There is no item 2 to give 'b': the list has 1 items." in result.stderr.decode()

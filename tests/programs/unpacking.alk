@@ -1,0 +1,13 @@
+numbers is a list of 1, 2, 3
+first and rest are the parts of numbers
+show "First: " joined with first
+show "Rest: " joined with rest
+a, b and others are the parts of a list of "x", "y"
+show "Others: " joined with the length of others
+x, y and z are the items of a list of 1.5, 2, 3
+show x plus y plus z
+student is a person with name "Asha" and age 20 and marks a list of 80, 90
+name and marks are the parts of student
+add 100 to the end of marks
+show name joined with ": " joined with marks
+show student's marks

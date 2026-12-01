@@ -63,6 +63,14 @@ set:
     change {target} for {value} to {value}
     {target} for {value} is {value}
 
+unpack:
+    means: Gives several names a value at once, from the parts of a list or a record. With "parts", each name but the last takes one item and the last takes the rest of the list; a record's fields go to the names that match them. With "items", each name takes exactly one item (the list must have that many).
+    example: first and rest are the parts of numbers
+    example: name and age are the parts of student
+    example: x, y and z are the items of point
+    {names} are the parts of {value}
+    {names} are the items of {value}
+
 ask:
     means: Asks the person using the program to type an answer, and remembers it under a name. If the program does maths with the answer it is a number (the program asks again until a number is typed); otherwise it is text.
     example: ask for age
