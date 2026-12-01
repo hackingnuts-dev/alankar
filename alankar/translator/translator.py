@@ -11,6 +11,7 @@ from ..reader.tree import (ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFo
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from . import instructions as ins
+from .checks import plan
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
 
 
@@ -142,6 +143,7 @@ class _Translator:
         self.pretending = False         # and the tests pretend some things ('while testing, pretend ...')
         self.debugging = False          # 'alankar debug': each line may pause
         self.target = "windows"         # the kind of computer it is built for ('if building for arduino:')
+        self.direct: dict[int, str] = {}  # items read or changed with no check: Item/ChangeItem -> hidden data name
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
@@ -272,7 +274,7 @@ class _Translator:
                 items = self.value(target) if isinstance(target, FieldRef) else NamedValue(name, kind)
                 added = self.as_kind(self.owned(self.value(value)), kind.item)
                 self.out.append((ins.ListAddFirst if at_start else ins.ListAdd)(items, added))
-            case ForRange(name=name, start=start, end=end, down=down, body=body, line=line):
+            case ForRange(name=name, start=start, end=end, down=down, body=body, line=line) as loop:
                 edges = []
                 for edge in (start, end):
                     value = self.value(edge)
@@ -286,6 +288,9 @@ class _Translator:
                 counter, last = self.hidden_name("count"), self.hidden_name("last")
                 self.out.append(ins.StoreName(counter, edges[0]))
                 self.out.append(ins.StoreName(last, edges[1]))
+                if self.target != "arduino" and (found := plan(loop)) is not None:
+                    self.counting_without_checks(loop, found, counter, last)
+                    return
                 top, inside, next_round, end_label = self.label(), self.label(), self.label(), self.label()
                 self.out.append(ins.Label(top))
                 more = self.temporary(Kind.YES_NO)
@@ -464,6 +469,21 @@ class _Translator:
                 self.c_call(call, None)
             case MachineCode(instructions=instructions, line=line):
                 self.machine_code(instructions, line)
+            case ChangeItem(item=item, value=value, kind=kind) if id(sentence) in self.direct:
+                data = NamedValue(self.direct[id(sentence)], Kind.TEXT)
+                where = self.value(item.position)
+                given = self.as_kind(self.owned(self.value(value)), kind)
+                if not item.then:
+                    self.out.append(ins.DataPut(data, where, given))
+                else:
+                    record = self.temporary(item.items.kind.item)
+                    self.out.append(ins.DataGet(record, data, where))
+                    for field_name in item.then[:-1]:
+                        index, inner = record.kind.field(field_name)
+                        part = self.temporary(inner)
+                        self.out.append(ins.GetField(part, record, index))
+                        record = part
+                    self.out.append(ins.SetField(record, record.kind.field(item.then[-1])[0], given))
             case ChangeItem(item=item, value=value, kind=kind, line=line):
                 said = line.text.replace("%", "%%")
                 where = self.whole_position(item.position, line)
@@ -1139,6 +1159,15 @@ class _Translator:
                 else:
                     self.out.append(ins.ListLength(target, measured))
                 return target
+            case Item(position=position, items=items) if id(expr) in self.direct:
+                target = self.temporary(items.kind.item if expr.then else kind)
+                self.out.append(ins.DataGet(target, NamedValue(self.direct[id(expr)], Kind.TEXT), self.value(position)))
+                for field_name in expr.then:
+                    index, inner = target.kind.field(field_name)
+                    part = self.temporary(inner)
+                    self.out.append(ins.GetField(part, target, index))
+                    target = part
+                return target
             case Item(position=position, items=items):
                 line = expr.line
                 said = line.text.replace("%", "%%")
@@ -1415,6 +1444,83 @@ class _Translator:
         words = {w.lower() for _, text in instructions for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", text)}
         clobbers = sorted({_REGISTERS[w] for w in words if w in _REGISTERS})
         self.out.append(ins.MachineCode("\n".join(texts), tuple(names), tuple(clobbers), tuple(instructions), line))
+
+    def counting_without_checks(self, loop, found, counter: str, last: str) -> None:
+        """A counting loop whose position checks can be left out once its start and end are checked (see
+        checks.py): the checks, then the loop without them; if they don't pass, the loop with them."""
+        checked, done = self.label(), self.label()
+        data_names = []
+        for group in found.lists:
+            items = self.safe_list(group.items, checked)  # (item k of b: only if k is there)
+            if not group.proven:
+                start_ok, length = self.temporary(Kind.YES_NO), self.temporary(Kind.WHOLE)
+                after = self.label()
+                self.out.append(ins.Compare(start_ok, "at least", NamedValue(counter, Kind.WHOLE), Constant(Kind.WHOLE, 1)))
+                self.out.append(ins.Branch(start_ok, after, checked))
+                self.out.append(ins.Label(after))
+                self.out.append(ins.ListLength(length, items))
+                end_ok, after = self.temporary(Kind.YES_NO), self.label()
+                self.out.append(ins.Compare(end_ok, "at most", NamedValue(last, Kind.WHOLE), length))
+                self.out.append(ins.Branch(end_ok, after, checked))
+                self.out.append(ins.Label(after))
+            data, where = self.hidden_name("items"), self.temporary(Kind.TEXT)
+            self.out.append(ins.ListData(where, items))
+            self.out.append(ins.StoreName(data, where))
+            data_names.append((group, data))
+        for group, data in data_names:
+            for node in group.reads + group.writes:
+                self.direct[id(node)] = data
+        try:
+            self.counting(loop, counter, last)
+        finally:
+            for group, _ in data_names:
+                for node in group.reads + group.writes:
+                    self.direct.pop(id(node), None)
+        self.out.append(ins.Jump(done))
+        self.out.append(ins.Label(checked))
+        if found.needs_guard:
+            self.counting(loop, counter, last)
+        self.out.append(ins.Label(done))
+
+    def safe_list(self, items, fail_to: int) -> Operand:
+        """A list worked out before a loop without stopping the program: 'item k of b' jumps to fail_to if b has
+        no item k (the loop with every check then says so, at the right moment)."""
+        if isinstance(items, Item):
+            outer = self.safe_list(items.items, fail_to)
+            where, length = self.value(items.position), self.temporary(Kind.WHOLE)
+            self.out.append(ins.ListLength(length, outer))
+            low, high, after = self.temporary(Kind.YES_NO), self.temporary(Kind.YES_NO), self.label()
+            self.out.append(ins.Compare(low, "at least", where, Constant(Kind.WHOLE, 1)))
+            self.out.append(ins.Branch(low, after, fail_to))
+            self.out.append(ins.Label(after))
+            after = self.label()
+            self.out.append(ins.Compare(high, "at most", where, length))
+            self.out.append(ins.Branch(high, after, fail_to))
+            self.out.append(ins.Label(after))
+            inner = self.temporary(items.kind)
+            self.out.append(ins.ListItem(inner, outer, where, ""))
+            kept = self.hidden_name("list")
+            self.out.append(ins.StoreName(kept, inner))
+            return NamedValue(kept, items.kind)
+        return self.value(items)
+
+    def counting(self, loop, counter: str, last: str) -> None:
+        """The counting loop itself (from the counter's value up to last)."""
+        top, inside, next_round, end_label = self.label(), self.label(), self.label(), self.label()
+        start = self.hidden_name("from")
+        self.out.append(ins.StoreName(start, NamedValue(counter, Kind.WHOLE)))
+        self.out.append(ins.Label(top))
+        more = self.temporary(Kind.YES_NO)
+        self.out.append(ins.Compare(more, "at most", NamedValue(start, Kind.WHOLE), NamedValue(last, Kind.WHOLE)))
+        self.out.append(ins.Branch(more, inside, end_label))
+        self.out.append(ins.Label(inside))
+        self.out.append(ins.StoreName(loop.name, NamedValue(start, Kind.WHOLE)))
+        self.loop_steps(loop.body, next_round, end_label)
+        self.out.append(ins.Label(next_round))
+        step = self.calculate("plus", NamedValue(start, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
+        self.out.append(ins.StoreName(start, step))
+        self.out.append(ins.Jump(top))
+        self.out.append(ins.Label(end_label))
 
     def whole_position(self, position: Expr, line) -> Operand:
         where = self.value(position)

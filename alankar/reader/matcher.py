@@ -847,8 +847,8 @@ def _change_item(line: SourceLine, captured: Captured) -> ChangeItem:
     item = Item(line, read_value(captured["value"], line), read_value(captured["value2"], line),
                 span=(line.tokens[1].span[0], captured["value2"][-1].span[1]))
     root = item.items
-    while hasattr(root, "record"):
-        root = root.record
+    while hasattr(root, "record") or isinstance(root, Item):
+        root = root.items if isinstance(root, Item) else root.record
     name = getattr(root, "name", "")
     return ChangeItem(line, item, read_value(captured["value3"], line), name, getattr(root, "span", None))
 

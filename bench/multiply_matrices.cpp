@@ -1,4 +1,4 @@
-// Benchmark: multiply two 500 by 500 matrices of decimal numbers (the same steps as multiply_matrices.alk).
+// Benchmark: multiply two 500 by 500 matrices of decimal numbers row by row (the same steps as multiply_matrices.alk).
 #include <cstdio>
 #include <vector>
 
@@ -16,12 +16,10 @@ int main() {
     }
     std::vector<std::vector<double>> product;
     for (int i = 0; i < size; i++) {
-        const std::vector<double> &row = a[i];
-        std::vector<double> answers;
-        for (int j = 0; j < size; j++) {
-            double total = 0.0;
-            for (int k = 0; k < size; k++) total = total + row[k] * b[k][j];
-            answers.push_back(total);
+        std::vector<double> answers(size, 0.0);
+        for (int k = 0; k < size; k++) {
+            double r = a[i][k];
+            for (int j = 0; j < size; j++) answers[j] = answers[j] + r * b[k][j];
         }
         product.push_back(answers);
     }

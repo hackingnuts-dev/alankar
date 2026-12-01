@@ -1,4 +1,4 @@
-note: Benchmark: multiply two 500 by 500 matrices of decimal numbers, row by column.
+note: Benchmark: multiply two 500 by 500 matrices of decimal numbers, row by row (each answer is added up in the same order as row by column).
 
 size is 500
 a is an empty list
@@ -14,13 +14,13 @@ for each i from 1 to size:
 
 product is an empty list
 for each i from 1 to size:
-    row is item i of a
     answers is an empty list
-    for each j from 1 to size:
-        total is 0.0
-        for each k from 1 to size:
-            total is total plus (item k of row) times (item j of item k of b)
-        add total to the end of answers
+    do this size times:
+        add 0.0 to the end of answers
+    for each k from 1 to size:
+        r is item k of item i of a
+        for each j from 1 to size:
+            change item j of answers to item j of answers plus r times item j of item k of b
     add answers to the end of product
 
 check is 0.0

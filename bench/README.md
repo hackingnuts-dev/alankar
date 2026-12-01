@@ -21,8 +21,11 @@ velocities with `change item i of planets's vx to ...`, and `for each planet in 
   faster than C++).
 - **Sorting a million numbers (+32%):** Alankar sorts with the C library's `qsort`, which calls a comparing
   function through a pointer for every comparison; C++'s `std::sort` has the comparison built in.
-- **Multiplying matrices (+18%):** every `item k of row` is a call that checks the position is inside the list;
-  C++'s `row[k]` checks nothing, and its inner loop can be vectorised.
+- **Multiplying matrices:** at first +18%: every `item k of row` was a call that checked the position. Now
+  checks that can't fail are left out (see alankar/translator/checks.py) and the list's memory is read
+  directly, so LLVM turns the inner loop into vector instructions. Both versions now multiply row by row
+  (`answers[j] += r * b[k][j]`), the order whose inner loop can be vectorised at all; each answer is still added
+  up in the same order, so the results are the same as row by column.
 - **Reading and writing files:** at first about 370 times slower, because `add ... to the end of the file` opened
   the file, added one line and closed it again, a hundred thousand times (C++ written that way took as long).
   Now the file is kept open behind the scenes with a 64 KB buffer, and flushed and closed whenever anything

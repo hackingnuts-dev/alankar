@@ -15,7 +15,7 @@ from llvmlite import ir
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.exact import pack_constant
-from ..runtime.helpers import I8, _each_item, _field, LENGTH
+from ..runtime.helpers import I8, _each_item, _field, LENGTH, ITEMS
 from ..translator import instructions as ins
 from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
                                       ShowValue, StoreName, Temporary, ToDecimal, ToText)
@@ -401,9 +401,24 @@ class _FunctionBuilder:
                 self.temporaries[target.number] = self.table_get(self.value(table), key, name, target.kind)
             case ins.TextLength(target=target, text=text):
                 self.temporaries[target.number] = self.call("alk_text_length", self.value(text))
+            case ins.ListItem(target=target, items=items, position=position, stop_message=""):
+                memory = self.b.load(_field(self.b, self.value(items), ITEMS), typ=PTR)  # known to be there
+                at = self.b.sub(self.value(position), ir.Constant(I64, 1))
+                bits = self.b.load(self.b.gep(memory, [at], source_etype=I64), typ=I64)
+                self.temporaries[target.number] = self.decode(bits, target.kind)
             case ins.ListItem(target=target, items=items, position=position, stop_message=message):
                 bits = self.call("alk_list_get", self.value(items), self.value(position), self.rt.text(message))
                 self.temporaries[target.number] = self.decode(bits, target.kind)
+            case ins.ListData(target=target, items=items):
+                self.temporaries[target.number] = self.b.load(_field(self.b, self.value(items), ITEMS), typ=PTR)
+            case ins.DataGet(target=target, data=data, position=position):
+                at = self.b.sub(self.value(position), ir.Constant(I64, 1))
+                bits = self.b.load(self.b.gep(self.value(data), [at], source_etype=I64), typ=I64)
+                self.temporaries[target.number] = self.decode(bits, target.kind)
+            case ins.DataPut(data=data, position=position, value=value):
+                at = self.b.sub(self.value(position), ir.Constant(I64, 1))
+                self.b.store(self.encode(self.value(value), value.kind),
+                             self.b.gep(self.value(data), [at], source_etype=I64))
             case ins.Call(target=target, function=name, arguments=arguments):
                 answer = self.b.call(self.functions[name], [self.value(a) for a in arguments])
                 if target is not None:

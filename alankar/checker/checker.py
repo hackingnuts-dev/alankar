@@ -722,7 +722,10 @@ class Checker:
                 pass
             case ChangeItem(item=item, value=value, line=line):
                 kind = self.kind_of(item)
-                if not isinstance(item.items, (NameRef, FieldRef)):
+                root = item.items
+                while isinstance(root, (FieldRef, Item)):
+                    root = root.record if isinstance(root, FieldRef) else root.items
+                if not isinstance(root, NameRef):
                     raise AlankarError("Only an item of a list that has a name can be changed.", at=line,
                                        why="Otherwise the change would be made to a copy, and lost.",
                                        fix="Give the list a name first.", span=item.items.span)

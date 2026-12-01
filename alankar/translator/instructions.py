@@ -432,6 +432,30 @@ class StartWork:
 
 
 @dataclass(frozen=True)
+class ListData:
+    """target = where a list's items are kept (for DataGet and DataPut; valid while its length doesn't change)."""
+    target: Temporary
+    items: Operand
+
+
+@dataclass(frozen=True)
+class DataGet:
+    """target = the item at a position (counting from 1), read straight from where the items are kept: the
+    position is known to be there."""
+    target: Temporary
+    data: Operand
+    position: Operand
+
+
+@dataclass(frozen=True)
+class DataPut:
+    """Change the item at a position (counting from 1), straight where the items are kept (known to be there)."""
+    data: Operand
+    position: Operand
+    value: Operand
+
+
+@dataclass(frozen=True)
 class ListPut:
     """Change the item at a position (counting from 1) of a list. If there is no such item, stop with the message
     (a printf form given the position and the length), unless the message is empty."""
