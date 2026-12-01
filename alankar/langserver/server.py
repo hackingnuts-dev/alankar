@@ -280,5 +280,18 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
     return None
 
 
+@server.feature(lsp.TEXT_DOCUMENT_FORMATTING)
+def formatting(ls: LanguageServer, params: lsp.DocumentFormattingParams) -> list[lsp.TextEdit]:
+    """Format Document: what 'alankar tidy' does, as one edit of the whole text."""
+    from ..tools.tidy import tidy_text, _shape
+    doc = ls.workspace.get_text_document(params.text_document.uri)
+    tidied = tidy_text(doc.source)
+    if tidied == doc.source.replace("\r\n", "\n") or _shape(tidied) != _shape(doc.source):
+        return []
+    lines = doc.source.split("\n")
+    end = lsp.Position(len(lines) - 1, len(lines[-1].encode("utf-16-le")) // 2)
+    return [lsp.TextEdit(range=lsp.Range(lsp.Position(0, 0), end), new_text=tidied)]
+
+
 def main() -> None:
     server.start_io()

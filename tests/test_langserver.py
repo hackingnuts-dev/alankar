@@ -168,3 +168,12 @@ def test_steps_that_can_never_run_are_warnings():
     [warning] = found
     assert warning.severity == lsp.DiagnosticSeverity.Warning
     assert warning.message.startswith("This step can never run, because 'stop' on line 2 always leaves first.")
+
+
+def test_format_document_tidies_the_program():
+    async def ask(client):
+        return await client.text_document_formatting_async(lsp.DocumentFormattingParams(
+            text_document=doc(), options=lsp.FormattingOptions(tab_size=4, insert_spaces=True)))
+
+    _, edits = run('total is 5\nif total is more than 3 :\n  Show  "big"\n', ask)
+    assert [e.new_text for e in edits] == ['total is 5\nif total is more than 3:\n    show "big"\n']

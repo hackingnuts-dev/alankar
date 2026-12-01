@@ -8,6 +8,7 @@
                                 (add --run to run it straight away)
     alankar test hello.alk      run the program's 'test that' sentences and say which pass
     alankar parity              which Python, Java and Rust concepts Alankar can do yet
+    alankar tidy hello.alk      lay the program out the standard way, and warn about likely mistakes
 """
 
 from __future__ import annotations
@@ -55,6 +56,10 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default=None, help="the OpenRouter model to use")
     p.add_argument("--run", action="store_true", help="run the program straight after saving it")
 
+    p = commands.add_parser("tidy", help="lay programs out the standard way, and warn about likely mistakes")
+    p.add_argument("programs", type=Path, nargs="+")
+    p.add_argument("--check", action="store_true", help="only say whether they are tidy (exit code 1 if not)")
+
     p = commands.add_parser("parity", help="compare Alankar with Python, Java and Rust, concept by concept")
     p.add_argument("--details", action="store_true", help="say why each concept isn't working")
     p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown (CONCEPTS.md)")
@@ -73,6 +78,9 @@ def main(argv: list[str] | None = None) -> int:
     args = make_parser().parse_args(argv)
     if args.command == "write":
         return _write(args)
+    if args.command == "tidy":
+        from .tidy import main as tidy
+        return tidy(args.programs, check=args.check)
     if args.command == "parity":
         from .parity import main as parity
         return parity(details=args.details, markdown=args.markdown)
