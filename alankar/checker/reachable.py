@@ -15,7 +15,7 @@ is still built.
 from __future__ import annotations
 
 from ..errors import AlankarError
-from ..reader.tree import (Depending, FailWith, GiveBack, If, Repeat, Skip, Stop, Teach, While, When, ForEach,
+from ..reader.tree import (StopProgram, Depending, FailWith, GiveBack, If, Repeat, Skip, Stop, Teach, While, When, ForEach,
                            ForRange, YesNoLiteral)
 
 _LOOPS = (Repeat, While, ForEach, ForRange)
@@ -70,6 +70,8 @@ def _always_leaves(sentence) -> tuple[str, int] | None:
             return f"'skip' on line {number} always leaves first", number
         case FailWith():
             return f"'fail with' on line {number} always leaves first", number
+        case StopProgram():
+            return f"'stop the program' on line {number} always ends it first", number
         case If(body=body, otherwise=otherwise) if otherwise is not None and _leaves(body) and _leaves(otherwise):
             return f"every way through the if on line {number} leaves first", number
         case Depending(body=cases) if cases and isinstance(cases[-1], When) and cases[-1].values is None and all(

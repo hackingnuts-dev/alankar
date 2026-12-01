@@ -261,3 +261,14 @@ def test_shifting_too_far_stops_with_a_message(tmp_path):
     result = run("ask for n\nshow 1 shifted left by the whole part of n\n", tmp_path, "70\n")
     assert result.returncode == 1
     assert "Bits can only be shifted by 0 to 63 places, not 70." in result.stderr.decode()
+
+
+def test_the_program_hands_back_its_code(tmp_path):
+    result = run('show "stopping"\nstop the program with code 3\nshow "never"\n', tmp_path)
+    assert result.returncode == 3
+    assert result.stdout.decode().strip() == "stopping"
+
+
+def test_a_step_after_stopping_the_program_is_warned_about():
+    [warning] = analyse("stop the program\nshow 1\n").warnings
+    assert "because 'stop the program' on line 1 always ends it first" in str(warning)

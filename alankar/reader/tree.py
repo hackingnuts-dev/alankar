@@ -625,6 +625,13 @@ class SetEntry:
 
 
 @dataclass
+class StopProgram:
+    """'stop the program with code 3'."""
+    line: SourceLine
+    code: Expr | None
+
+
+@dataclass
 class Use:
     """'use the sentences from shapes.alk'."""
     line: SourceLine
@@ -687,7 +694,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram)
 
 
 @dataclass

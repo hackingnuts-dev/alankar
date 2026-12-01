@@ -1,0 +1,12 @@
+to check an age:
+    if age is less than 0:
+        show "That can't be an age."
+        stop the program with code 2
+    give back age
+
+show check 30
+for each number from 1 to 5:
+    show number
+    if number is 2:
+        stop the program
+show "never shown"

@@ -316,6 +316,12 @@ class SetField:
 
 
 @dataclass(frozen=True)
+class ExitProgram:
+    """End the program now, handing back this whole number."""
+    code: Operand
+
+
+@dataclass(frozen=True)
 class Wrap:
     """target = the value, kept where it may be nothing (numbers are put in a box of their own)."""
     target: Temporary

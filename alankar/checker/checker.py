@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -695,6 +695,10 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case StopProgram(code=code, line=line):
+                if code is not None and self._number(code, "with code") is not Kind.WHOLE:
+                    raise AlankarError("The code a program stops with is a whole number.", at=line,
+                                       fix="For example 'stop the program with code 3'.", span=code.span)
             case Use() | KeepPrivate():
                 pass  # read with the program (see the Reader)
             case Teach(line=line) if self._current is not None and self._current != DEFAULTS:

@@ -169,6 +169,13 @@ while:
     while {value}:
     repeat forever:
 
+exit:
+    means: Ends the whole program straight away. "with code 3" is the number the program hands back to whatever started it: 0 means all went well, and other numbers usually mean something went wrong.
+    example: stop the program with code 3
+    example: stop the program
+    stop the program with code {value}
+    stop the program
+
 stop:
     means: Leaves the loop it is in straight away; the program carries on after the loop.
     example: stop

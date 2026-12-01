@@ -308,6 +308,11 @@ class _FunctionBuilder:
                 self.b.position_at_end(carry_on)
             case ins.TextTool(target=target, tool=tool, operands=operands):
                 self.temporaries[target.number] = self.call(f"alk_{tool}", *(self.value(o) for o in operands))
+            case ins.ExitProgram(code=code):
+                self.b.call(self.rt.outside_function("fflush", I32, [PTR]), [ir.Constant(PTR, None)])
+                self.b.call(self.rt.outside_function("exit", VOID, [I32]), [self.b.trunc(self.value(code), I32)])
+                self.b.unreachable()
+                self.after_jump()
             case ins.Stop(message=message):
                 self.call("alk_stop", self.rt.text(message))
                 self.b.unreachable()
