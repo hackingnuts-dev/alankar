@@ -33,3 +33,18 @@ def test_an_item_that_is_not_there_stops_with_a_message(tmp_path):
     assert result.returncode == 1
     assert result.stderr.decode().strip() == ("Line 2: 'change item 9 of numbers to 1'. There is no item 9 to change: "
                                               "the list has 2 items. Check the length first, with 'the length of'.")
+
+
+def test_the_same_rule_for_lists_inside_lists(tmp_path):
+    source = ('grid is a list of (a list of 1, 2), (a list of 3, 4)\n'
+              'for each row in grid:\n    change item 1 of row to 0\n    add 9 to the end of row\nshow grid\n'
+              'copy is item 1 of grid\nchange item 2 of copy to 7\nshow item 1 of grid\n')
+    assert _run(source, tmp_path).stdout.decode().splitlines() == ["(0, 2, 9), (0, 4, 9)", "0, 2, 9"]
+
+
+def test_lists_made_from_other_lists_are_their_own(tmp_path):
+    source = ('p is a body with x 1\nbodies is a list of p, p\n'
+              'kept is every body in bodies whose x is 1\nchange item 1 of kept\'s x to 5\n'
+              'grid is a list of (a list of 1), (a list of 2)\nrows is a list of row for each row in grid\n'
+              'change item 1 of item 1 of rows to 8\nshow item 1 of bodies\'s x\nshow grid\n')
+    assert _run(source, tmp_path).stdout.decode().splitlines() == ["1", "(1), (2)"]

@@ -8,8 +8,9 @@ full optimisation and timed on the same machine. The target is Alankar within 10
     alankar bench --markdown bench/RESULTS.md
 
 Each pair does the same work with the same steps (and, for decimals, the same arithmetic in the same order),
-and `alankar bench` checks that they print exactly the same answers. C++ is built with Microsoft's `cl /O2`
-and the static C runtime; Alankar with LLVM at level 3. Times are whole runs, start to finish; the fastest of
+and `alankar bench` checks that all three print exactly the same answers. C++ is built twice: with Microsoft's
+`cl /O2` and the static C runtime, and with `clang++ -O3 -march=native` (the clang 22 that comes with Zig, from
+the ziglang package, with libc++). Alankar is built with LLVM at level 3, for any x86-64 processor. Times are whole runs, start to finish; the fastest of
 the runs counts. The latest numbers are in [RESULTS.md](RESULTS.md).
 
 `simulate_planets.alk` is the classic n-body test, with a list of planets: the pairs change each other's
@@ -33,3 +34,18 @@ velocities with `change item i of planets's vx to ...`, and `for each planet in 
   the file, added one line and closed it again, a hundred thousand times (C++ written that way took as long).
   Now the file is kept open behind the scenes with a 64 KB buffer, and flushed and closed whenever anything
   else could look at it: Alankar is now faster than the C++ version.
+
+## Against clang
+
+clang is the stronger opponent: against it Alankar is behind on every task (1.40x as long overall), while it is
+ahead of Microsoft's compiler (0.79x). `-march=native` isn't why: clang -O3 without it is just as fast on these
+tasks. What is known so far:
+
+- **Finding primes (+58%):** clang's default tuning divides with a 32-bit instruction whenever both numbers fit
+  in 32 bits (much faster than a 64-bit divide); Alankar sets LLVM up without that tuning, so it always uses the
+  64-bit divide. Both use LLVM 22.
+- **Sorting (+62%):** libc++'s `std::sort` beats Alankar's merge sort.
+- **Processing text, reading and writing files (+53%, +31%):** Alankar's runtime uses Microsoft's C library
+  (as Microsoft's C++ does, which is slower still); clang's build uses libc++.
+- **Simulating planets (+12%):** each planet is a record of its own in memory; C++ keeps them side by side.
+- **Multiplying matrices (+33%):** not looked into yet.

@@ -18,9 +18,13 @@ def test_the_table_says_how_much_slower_or_faster():
                Timing("Text", "text", 0.1, 0.2, same_answers=False, problem="different answers")]
     assert difference(results[0]) == "1.50x slower (+50%)"
     assert difference(results[1]) == "1.05x faster (-5%)"
+    results[0].clang = 0.075
+    assert difference(results[0], results[0].clang_ratio) == "2.00x slower (+100%)"
     shown = table(results)
-    assert shown.splitlines()[0].split() == ["Task", "C++", "Alankar", "Difference"]
-    assert "Within the plan's 10% target: 1 of 3 tasks." in shown
+    assert shown.splitlines()[0].split() == ["Task", "MSVC", "C++", "clang", "C++", "Alankar", "Alankar", "vs", "MSVC",
+                                             "Alankar", "vs", "clang"]
+    assert "Against Microsoft C++ (cl /O2): within the plan's 10% target on 1 of 3 tasks" in shown
+    assert "Against clang C++ (-O3 -march=native): within the plan's 10% target on 0 of 1 tasks" in shown
     assert "* Text: different answers" in shown
 
 
@@ -37,4 +41,4 @@ def _have_cl() -> bool:
 def test_both_versions_of_a_task_build_run_and_agree():
     [timing] = run(runs=1, only="primes", progress=lambda message: None)
     assert not timing.problem and timing.same_answers
-    assert timing.cpp > 0 and timing.alankar > 0
+    assert timing.cpp > 0 and timing.alankar > 0 and timing.clang > 0

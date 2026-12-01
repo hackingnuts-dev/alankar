@@ -6,9 +6,11 @@ with full optimisation, run on this machine, and timed.
     alankar bench --markdown FILE    also write the table as Markdown
 
 The programs are in bench/: NAME.alk and NAME.cpp do the same work with the same steps, and must print exactly
-the same answers (the table says so if they don't). The C++ is built by Microsoft's compiler (cl /O2, the
-static C runtime, like Alankar); Alankar by LLVM at its highest level (3). Each program is timed as a whole,
-from starting to finishing, as a person running it would see it.
+the same answers (the table says so if they don't). The C++ is built twice: by Microsoft's compiler (cl /O2,
+the static C runtime, like Alankar) and by clang++ -O3 -march=native (the clang that comes with Zig, from the
+ziglang package; -march=native lets it use every instruction this processor has). Alankar is built by LLVM at
+its highest level (3), for any x86-64 processor. Each program is timed as a whole, from starting to finishing,
+as a person running it would see it.
 
 The plan's target: Alankar within 10% of C++ on every task.
 """
@@ -41,14 +43,19 @@ TASKS = [  # (file name, what it is), in the plan's order
 class Timing:
     task: str
     name: str
-    cpp: float | None = None
+    cpp: float | None = None       # Microsoft C++
     alankar: float | None = None
     same_answers: bool = True
     problem: str = ""
+    clang: float | None = None     # clang C++
 
     @property
     def ratio(self) -> float | None:
         return self.alankar / self.cpp if self.cpp and self.alankar else None
+
+    @property
+    def clang_ratio(self) -> float | None:
+        return self.alankar / self.clang if self.clang and self.alankar else None
 
 
 def _msvc_environment():
@@ -75,6 +82,26 @@ def build_cpp(source: Path, exe: Path) -> None:
                           cwd=exe.parent)
     if done.returncode != 0:
         raise BuildError(f"cl couldn't build {source.name}:\n{done.stdout}{done.stderr}".strip())
+
+
+CLANG_FLAGS = ["-O3", "-march=native", "-std=c++17"]
+
+
+def clang() -> list[str] | None:
+    """clang++ (Zig's, from the ziglang package), or None if it isn't installed."""
+    try:
+        import ziglang  # noqa: F401
+    except ImportError:
+        return None
+    import sys
+    return [sys.executable, "-m", "ziglang", "c++"]
+
+
+def build_clang(source: Path, exe: Path) -> None:
+    done = subprocess.run([*clang(), *CLANG_FLAGS, "-o", str(exe), str(source)], capture_output=True, text=True,
+                          cwd=exe.parent)
+    if done.returncode != 0:
+        raise BuildError(f"clang++ couldn't build {source.name}:\n{done.stdout}{done.stderr}".strip())
 
 
 def build_alankar(source: Path, exe: Path) -> None:
@@ -107,9 +134,16 @@ def run(runs: int = 5, only: str | None = None, progress=print) -> list[Timing]:
             try:
                 progress(f"{task}: building...")
                 build_cpp(BENCH_DIR / f"{name}.cpp", work / f"{name}_cpp.exe")
+                if clang():
+                    build_clang(BENCH_DIR / f"{name}.cpp", work / f"{name}_clang.exe")
                 build_alankar(BENCH_DIR / f"{name}.alk", work / f"{name}_alk.exe")
                 progress(f"{task}: timing ({runs} runs each)...")
                 timing.cpp, cpp_said = time_program(work / f"{name}_cpp.exe", runs, work)
+                if clang():
+                    timing.clang, clang_said = time_program(work / f"{name}_clang.exe", runs, work)
+                    if clang_said != cpp_said:
+                        timing.problem = (f"clang's answers differ from Microsoft's: {clang_said.split()} and "
+                                          f"{cpp_said.split()}")
                 timing.alankar, alankar_said = time_program(work / f"{name}_alk.exe", runs, work)
                 timing.same_answers = cpp_said == alankar_said
                 if not timing.same_answers:
@@ -124,8 +158,8 @@ def _seconds(value: float | None) -> str:
     return "-" if value is None else f"{value:.3f} s"
 
 
-def difference(timing: Timing) -> str:
-    ratio = timing.ratio
+def difference(timing: Timing, ratio: float | None = None) -> str:
+    ratio = timing.ratio if ratio is None else ratio
     if ratio is None:
         return "-"
     if ratio >= 1:
@@ -135,21 +169,37 @@ def difference(timing: Timing) -> str:
     return said + (" *" if not timing.same_answers else "")
 
 
+HEADER = ("Task", "MSVC C++", "clang C++", "Alankar", "Alankar vs MSVC", "Alankar vs clang")
+
+
+def rows(results: list[Timing]) -> list[tuple]:
+    return [(t.task, _seconds(t.cpp), _seconds(t.clang), _seconds(t.alankar), difference(t),
+             difference(t, t.clang_ratio)) for t in results]
+
+
+def _summary(results: list[Timing], ratio, against: str) -> str | None:
+    timed = [ratio(t) for t in results if ratio(t) is not None]
+    if not timed:
+        return None
+    geomean = 1.0
+    for r in timed:
+        geomean *= r
+    geomean **= 1 / len(timed)
+    within = sum(r <= TARGET for r in timed)
+    return (f"Against {against}: within the plan's 10% target on {within} of {len(timed)} tasks; overall "
+            f"(geometric mean) Alankar takes {geomean:.2f}x as long.")
+
+
 def table(results: list[Timing]) -> str:
-    rows = [("Task", "C++", "Alankar", "Difference")] + [
-        (t.task, _seconds(t.cpp), _seconds(t.alankar), difference(t)) for t in results]
-    widths = [max(len(r[i]) for r in rows) for i in range(4)]
-    line = lambda r: "  ".join(c.ljust(w) if i in (0, 3) else c.rjust(w) for i, (c, w) in enumerate(zip(r, widths)))
-    out = [line(rows[0]), "  ".join("-" * w for w in widths)] + [line(r) for r in rows[1:]]
-    timed = [t for t in results if t.ratio is not None]
-    if timed:
-        within = sum(t.ratio <= TARGET for t in timed)
-        geomean = 1.0
-        for t in timed:
-            geomean *= t.ratio
-        geomean **= 1 / len(timed)
-        out += ["", f"Within the plan's 10% target: {within} of {len(timed)} tasks. "
-                    f"Overall (geometric mean): Alankar takes {geomean:.2f}x as long as C++."]
+    lines = [HEADER] + rows(results)
+    widths = [max(len(r[i]) for r in lines) for i in range(len(HEADER))]
+    line = lambda r: "  ".join(c.ljust(w) if i in (0, 4, 5) else c.rjust(w)
+                               for i, (c, w) in enumerate(zip(r, widths))).rstrip()
+    out = [line(lines[0]), "  ".join("-" * w for w in widths)] + [line(r) for r in lines[1:]]
+    said = [s for s in (_summary(results, lambda t: t.ratio, "Microsoft C++ (cl /O2)"),
+                        _summary(results, lambda t: t.clang_ratio, "clang C++ (-O3 -march=native)")) if s]
+    if said:
+        out += [""] + said
     for t in results:
         if t.problem:
             out.append(f"* {t.task}: {t.problem}")
@@ -171,14 +221,16 @@ def main(runs: int = 5, only: str | None = None, markdown: Path | None = None) -
     import sys
     results = run(runs, only, progress=lambda m: print(m, file=sys.stderr, flush=True))
     print(f"Speed test on {machine()}: the fastest of {runs} runs each.")
-    print("C++: Microsoft cl /O2. Alankar: LLVM, optimisation level 3. Times include starting the program.")
+    print("C++: Microsoft cl /O2, and clang++ " + " ".join(CLANG_FLAGS) + ". Alankar: LLVM, optimisation level 3, "
+          "for any x86-64. Times include starting the program.")
     print()
     print(table(results))
     if markdown:
-        rows = ["| Task | C++ | Alankar | Difference |", "| --- | ---: | ---: | --- |"]
-        rows += [f"| {t.task} | {_seconds(t.cpp)} | {_seconds(t.alankar)} | {difference(t)} |" for t in results]
+        lines = ["| " + " | ".join(HEADER) + " |", "| --- | ---: | ---: | ---: | --- | --- |"]
+        lines += ["| " + " | ".join(r) + " |" for r in rows(results)]
         markdown.write_text(f"# Speed test: Alankar and C++\n\nOn {machine()}, the fastest of {runs} runs each. "
-                            f"C++: Microsoft cl /O2; Alankar: LLVM level 3.\n\n" + "\n".join(rows) + "\n\n"
+                            f"C++: Microsoft cl /O2, and clang++ {' '.join(CLANG_FLAGS)}; Alankar: LLVM level 3, for "
+                            f"any x86-64.\n\n" + "\n".join(lines) + "\n\n"
                             + "\n".join(l for l in table(results).splitlines()[len(results) + 2:]) + "\n",
                             encoding="utf-8", newline="\n")
     return 1 if any(t.problem for t in results) else 0

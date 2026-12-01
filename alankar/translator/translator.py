@@ -1055,7 +1055,7 @@ class _Translator:
                 item_kind = looked_through.kind.item if looked_through.kind.item is not Kind.NOTHING else Kind.WHOLE
                 item = self.temporary(item_kind)
                 self.out.append(ins.ListItem(item, NamedValue(each_list, looked_through.kind), NamedValue(position, Kind.WHOLE), ""))
-                self.out.append(ins.StoreName(name, self.owned(item)))
+                self.out.append(ins.StoreName(name, item))  # the list's own item, as in for each
                 self.out.append(ins.ListAdd(NamedValue(kept, kind), self.as_kind(self.owned(self.value(each)), kind.item)))
                 added = self.calculate("plus", NamedValue(position, Kind.WHOLE), Constant(Kind.WHOLE, 1), Kind.WHOLE)
                 self.out.append(ins.StoreName(position, added))
@@ -1084,7 +1084,7 @@ class _Translator:
                 self.out.append(ins.Label(inside))
                 item = self.temporary(looked_through.kind.item if looked_through.kind.item is not Kind.NOTHING else Kind.WHOLE)
                 self.out.append(ins.ListItem(item, NamedValue(each, looked_through.kind), NamedValue(position, Kind.WHOLE), ""))
-                self.out.append(ins.StoreName(name, self.owned(self.as_kind(item, kind.item))))
+                self.out.append(ins.StoreName(name, self.as_kind(item, kind.item)))  # the list's own item, as in for each
                 if condition is not None:
                     self.out.append(ins.Branch(self.value(condition), keep, next_round))
                 self.out.append(ins.Label(keep))
