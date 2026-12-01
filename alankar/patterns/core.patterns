@@ -135,9 +135,11 @@ repeat:
     repeat {value} times:
 
 while:
-    means: Does the steps moved in below it again and again, as long as the condition is yes. The condition is checked before each time round.
+    means: Does the steps moved in below it again and again, as long as the condition is yes. The condition is checked before each time round. "repeat forever:" never ends by itself: a "stop" inside it leaves.
     example: while count is at most 5:
+    example: repeat forever:
     while {value}:
+    repeat forever:
 
 stop:
     means: Leaves the loop it is in straight away; the program carries on after the loop.

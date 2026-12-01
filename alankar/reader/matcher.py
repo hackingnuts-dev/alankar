@@ -19,7 +19,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, read_value
 
 Captured = dict[str, list[Token]]
@@ -410,7 +410,9 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "if": _build_if,
     "otherwise": _build_otherwise,
     "repeat": lambda line, captured, patterns: Repeat(line, read_value(captured["value"], line)),
-    "while": lambda line, captured, patterns: While(line, read_value(captured["value"], line)),
+    "while": lambda line, captured, patterns: While(
+        line, read_value(captured["value"], line) if "value" in captured else  # repeat forever:
+        YesNoLiteral(line, True, span=(line.tokens[1].span[0], line.tokens[1].span[1]))),
     "append": _build_append,
     "for": _build_for,
     "try": lambda line, captured, patterns: Try(line, match_line(_part_of(line, captured["sentence"]), patterns)),

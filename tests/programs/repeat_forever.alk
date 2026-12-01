@@ -1,0 +1,8 @@
+note: keep asking until the person types done
+names is an empty list
+repeat forever:
+    ask "Name (or done):" and call it name
+    if name is "done":
+        stop
+    add name to the end of names
+show "Names: " joined with names
