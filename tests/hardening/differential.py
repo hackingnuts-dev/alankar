@@ -81,8 +81,14 @@ def power(a, b):
 
 
 def places(x, n):
-    """'x with n decimal places': rounded as printf rounds; minus zero is written 0."""
-    text = format(float(x) + 0.0, f".{n}f")
+    """'x with n decimal places': the number as written (15 significant digits) rounded, halves away from zero, as
+    'rounded' does; minus zero is written 0."""
+    import decimal
+    x = float(x)
+    if abs(x * 10 ** n) < 1e15:
+        written = decimal.Decimal(format(x * 10 ** n, ".15g"))
+        x = float(written.quantize(decimal.Decimal(1), rounding=decimal.ROUND_HALF_UP)) / 10 ** n
+    text = format(x + 0.0, f".{n}f")
     return text[1:] if text.startswith("-") and set(text[1:]) <= set("0.") else text
 
 

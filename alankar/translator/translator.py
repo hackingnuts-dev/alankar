@@ -689,7 +689,7 @@ class _Translator:
                 return self.text_tool(f"huge_{op}", kind, self.as_kind(self.value(left), kind),
                                       self.as_kind(self.value(right), kind))
             case Compare(op=op, left=left, right=right) if Kind.HUGE in (left.kind, right.kind) and \
-                    Kind.DECIMAL not in (left.kind, right.kind):
+                    Kind.DECIMAL not in (left.kind, right.kind) and op not in ("in", "not in"):
                 order = self.text_tool("huge_compare", Kind.WHOLE, self.as_kind(self.value(left), Kind.HUGE),
                                        self.as_kind(self.value(right), Kind.HUGE))
                 target = self.temporary(Kind.YES_NO)
@@ -802,8 +802,10 @@ class _Translator:
                 stop = (f"{line.where}: '{line.text}'. I can't divide by zero: "
                         f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing.")
                 return self.calculate("whole_divide", self.value(left), self.value(right), Kind.WHOLE, stop)
+            case WholePart(operand=operand) if operand.kind in (Kind.WHOLE, Kind.HUGE):
+                return self.value(operand)  # already whole
             case WholePart(operand=operand):
-                return self.text_tool("whole_part", Kind.WHOLE, self.as_kind(self.value(operand), Kind.DECIMAL))
+                return self.to_whole(self.as_kind(self.value(operand), Kind.DECIMAL), expr.line)
             case Choose(when_yes=when_yes, condition=condition, when_no=when_no):
                 chosen = self.hidden_name("chosen")
                 yes, no, done = self.label(), self.label(), self.label()
@@ -818,6 +820,8 @@ class _Translator:
                 return self.text_tool(op, Kind.TEXT, self.value(text))
             case Replace(text=text, old=old, new=new):
                 return self.text_tool("replace", Kind.TEXT, self.value(text), self.value(old), self.value(new))
+            case DecimalPlaces(number=number, places=places) if number.kind is Kind.WHOLE:
+                return self.text_tool("whole_places", Kind.TEXT, self.value(number), self.value(places))
             case DecimalPlaces(number=number, places=places):
                 return self.text_tool("decimal_places", Kind.TEXT, self.as_kind(self.value(number), Kind.DECIMAL),
                                       self.value(places))
@@ -982,6 +986,8 @@ class _Translator:
                 return self.text_tool("complex_sqrt" if name == "sqrt" else "complex_abs", kind, number)
             case MathsFunction(name=name, operand=operand, radians=radians):
                 number = self.value(operand)
+                if name == "abs" and kind is Kind.HUGE:
+                    return self.text_tool("huge_abs", kind, number)
                 if name == "abs":
                     target = self.temporary(kind)
                     self.out.append(ins.MathsFunction(target, "abs", number))
@@ -997,13 +1003,15 @@ class _Translator:
                 target = self.temporary(Kind.DECIMAL)
                 self.out.append(ins.MathsFunction(target, name, number, stop.get(name, "")))
                 return target
+            case Round(operand=operand, how=how) if how != "places" and operand.kind in (Kind.WHOLE, Kind.HUGE):
+                return self.value(operand)  # a whole number rounded is itself
             case Round(operand=operand, how=how, places=places):
                 number = self.as_kind(self.value(operand), Kind.DECIMAL)
                 if how == "places":
                     return self.text_tool("round_places", Kind.DECIMAL, number, self.value(places))
                 target = self.temporary(Kind.DECIMAL)
                 self.out.append(ins.MathsFunction(target, {"nearest": "round", "up": "ceil", "down": "floor"}[how], number))
-                return self.text_tool("whole_part", Kind.WHOLE, target)
+                return self.to_whole(target, expr.line)
             case CountEach(items=items):
                 target = self.temporary(kind)
                 self.out.append(ins.CountItems(target, self.value(items)))
@@ -1214,8 +1222,11 @@ class _Translator:
                     item = self.as_kind(item, Kind.DECIMAL)
                 elif isinstance(container.kind, ListKind) and container.kind.item is Kind.WHOLE and item.kind is Kind.DECIMAL:
                     container = self.as_kind(container, ListKind(Kind.DECIMAL))
-                found = self.temporary(Kind.YES_NO)
-                self.out.append(ins.Contains(found, container, item))
+                if isinstance(container.kind, ListKind) and container.kind.item is Kind.HUGE:
+                    found = self.huge_in_list(self.as_kind(item, Kind.HUGE), container)
+                else:
+                    found = self.temporary(Kind.YES_NO)
+                    self.out.append(ins.Contains(found, container, item))
                 if op == "in":
                     return found
                 target = self.temporary(Kind.YES_NO)
@@ -1384,6 +1395,33 @@ class _Translator:
         self.out.append(ins.Jump(top))
         self.out.append(ins.Label(end))
 
+    def huge_in_list(self, item: Operand, items: Operand) -> Operand:
+        """Is this huge number in a list of them? Compared by value (each is kept in memory of its own)."""
+        each, position, found = self.hidden_name("list"), self.hidden_name("position"), self.hidden_name("found")
+        self.out.append(ins.StoreName(each, items))
+        self.out.append(ins.StoreName(position, Constant(Kind.WHOLE, 1)))
+        self.out.append(ins.StoreName(found, Constant(Kind.YES_NO, False)))
+        length = self.temporary(Kind.WHOLE)
+        self.out.append(ins.ListLength(length, NamedValue(each, items.kind)))
+        top, inside, same, end = self.label(), self.label(), self.label(), self.label()
+        self.out.append(ins.Label(top))
+        more = self.temporary(Kind.YES_NO)
+        self.out.append(ins.Compare(more, "at most", NamedValue(position, Kind.WHOLE), length))
+        self.out.append(ins.Branch(more, inside, end))
+        self.out.append(ins.Label(inside))
+        candidate = self.temporary(Kind.HUGE)
+        self.out.append(ins.ListItem(candidate, NamedValue(each, items.kind), NamedValue(position, Kind.WHOLE), ""))
+        order = self.text_tool("huge_compare", Kind.WHOLE, candidate, item)
+        equal = self.temporary(Kind.YES_NO)
+        self.out.append(ins.Compare(equal, "is", order, Constant(Kind.WHOLE, 0)))
+        self.out.append(ins.StoreName(position, self.calculate("plus", NamedValue(position, Kind.WHOLE),
+                                                               Constant(Kind.WHOLE, 1), Kind.WHOLE)))
+        self.out.append(ins.Branch(equal, same, top))
+        self.out.append(ins.Label(same))
+        self.out.append(ins.StoreName(found, Constant(Kind.YES_NO, True)))
+        self.out.append(ins.Label(end))
+        return NamedValue(found, Kind.YES_NO)
+
     def list_total(self, items: Operand, average: bool, kind) -> Operand:
         """Every number of a list added up (or their average, a decimal: a failure for an empty list)."""
         each, total, position = self.hidden_name("list"), self.hidden_name("total"), self.hidden_name("position")
@@ -1404,8 +1442,11 @@ class _Translator:
         self.out.append(ins.Label(inside))
         item = self.temporary(item_kind)
         self.out.append(ins.ListItem(item, NamedValue(each, items.kind), NamedValue(position, Kind.WHOLE), ""))
-        self.out.append(ins.StoreName(total, self.calculate("plus", NamedValue(total, total_kind),
-                                                            self.as_kind(item, total_kind), total_kind)))
+        if total_kind is Kind.HUGE:  # (huge numbers are added up by the runtime, not one machine step)
+            added = self.text_tool("huge_plus", Kind.HUGE, NamedValue(total, total_kind), item)
+        else:
+            added = self.calculate("plus", NamedValue(total, total_kind), self.as_kind(item, total_kind), total_kind)
+        self.out.append(ins.StoreName(total, added))
         self.out.append(ins.StoreName(position, self.calculate("plus", NamedValue(position, Kind.WHOLE),
                                                                Constant(Kind.WHOLE, 1), Kind.WHOLE)))
         self.out.append(ins.Jump(top))
@@ -1614,6 +1655,15 @@ class _Translator:
         target = self.temporary(result_kind) if result_kind is not None else None
         self.out.append(ins.Call(target, instance.id, tuple(arguments)))
         self.after_risky()  # the sentence may have failed
+        return target
+
+    def to_whole(self, number, line):
+        """The whole part of a decimal, which must fit in a whole number (otherwise the program stops: converting
+        it would give a meaningless number)."""
+        target = self.temporary(Kind.WHOLE)
+        said = line.text.replace("%", "%%")
+        self.out.append(ins.WholeOf(target, number, f"{line.where}: '{said}'. %g is too big to be a whole number "
+                                                    f"(they go from -9223372036854775808 to 9223372036854775807)."))
         return target
 
     def text_tool(self, tool: str, kind, *operands: Operand) -> Temporary:

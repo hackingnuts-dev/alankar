@@ -27,4 +27,4 @@ def test_minus_zero_is_shown_as_zero(tmp_path):
               'show a list of x, 1.5\nshow minus 2.5\nshow (minus 0.6) with 0 decimal places\n')
     exe = build(source, tmp_path / "p.exe").exe
     shown = subprocess.run([str(exe)], capture_output=True).stdout.decode().splitlines()
-    assert shown == ["0", "x=0", "0.00", "0.00", "0", "0, 1.5", "-2.5", "-1"]
+    assert shown == ["0", "x=0", "0.00", "0.00", "-1", "0, 1.5", "-2.5", "-1"]  # (halves away from 0)

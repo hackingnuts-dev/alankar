@@ -1332,16 +1332,16 @@ class Checker:
         key = (id(expr), may_be_nothing, self._chaining, frozenset(self.narrowed.items()))
         try:
             if key in known:
-                kind, mistake = known[key]
+                _, kind, mistake = known[key]
                 if mistake is not None:
                     raise mistake
                 return kind
             try:
                 kind = self._kind_of(expr, may_be_nothing)
             except AlankarError as mistake:
-                known[key] = (None, mistake)
+                known[key] = (expr, None, mistake)  # (holding expr keeps its id from being reused)
                 raise
-            known[key] = (kind, None)
+            known[key] = (expr, kind, None)
             return kind
         finally:
             if top:
@@ -1450,8 +1450,8 @@ class Checker:
             case YesNoLiteral():
                 expr.kind = Kind.YES_NO
             case WholePart(operand=operand):
-                self._number(operand, "the whole part of")
-                expr.kind = Kind.WHOLE
+                given = self._number(operand, "the whole part of")
+                expr.kind = Kind.HUGE if given is Kind.HUGE else Kind.WHOLE  # (a huge number is whole already)
             case Choose(when_yes=when_yes, condition=condition, when_no=when_no):
                 self._yes_no(condition, "if")
                 first, second = self.kind_of(when_yes), self.kind_of(when_no)
@@ -1477,6 +1477,9 @@ class Checker:
                 if self._number(places, "decimal places") is not Kind.WHOLE:
                     raise AlankarError("The number of decimal places must be a whole number.", at=expr.line,
                                        fix="For example 'with 2 decimal places'.", span=places.span)
+                if isinstance(places, Negate) or (isinstance(places, NumberLiteral) and places.value < 0):
+                    raise AlankarError("The number of decimal places can't be negative.", at=expr.line,
+                                       fix="Use 0 or more, for example 'with 2 decimal places'.", span=places.span)
                 expr.kind = Kind.TEXT
             case Split(text=text, separator=separator):
                 self._text(text, "split")
@@ -1622,6 +1625,12 @@ class Checker:
                     common = self._common(common, kind) if common is not None else None
                 if isinstance(common, VariantKind) or (isinstance(common, ListKind) and common not in kinds):
                     kinds = [common] * len(kinds)  # circles and squares: a list of shapes
+                fullest = next((k for k in kinds if all(o == k or _empty_fits(k, o) for o in kinds)), None)
+                if fullest is not None and any(k != fullest for k in kinds):
+                    for item, kind in zip(items, kinds):  # an empty list among lists of numbers: one of them
+                        if kind != fullest:
+                            item.kind = fullest
+                    kinds = [fullest] * len(kinds)
                 for item, kind in zip(items, kinds):
                     if kind is Kind.NOTHING or not (kind == kinds[0] or {kind, kinds[0]} <= MIXABLE):
                         raise AlankarError(
@@ -1750,11 +1759,11 @@ class Checker:
                 self._number(operand, {"sqrt": "the square root of", "abs": "the absolute value of"}.get(name, "the " + name))
                 expr.kind = self.kind_of(operand) if name == "abs" else Kind.DECIMAL
             case Round(operand=operand, how=how, places=places):
-                self._number(operand, "rounded")
+                given = self._number(operand, "rounded")
                 if places is not None and self._number(places, "decimal places") is not Kind.WHOLE:
                     raise AlankarError("The number of decimal places must be a whole number.", at=expr.line,
                                        fix="For example 'rounded to 2 decimal places'.", span=places.span)
-                expr.kind = Kind.DECIMAL if how == "places" else Kind.WHOLE
+                expr.kind = (Kind.DECIMAL if how == "places" else Kind.HUGE if given is Kind.HUGE else Kind.WHOLE)
             case CountEach(items=items):
                 kind = self.kind_of(items)
                 if not isinstance(kind, ListKind):
@@ -2564,6 +2573,17 @@ def widens(old: AnyKind, new: AnyKind) -> bool:
     return _widens(old, new)
 
 
+def _empty_fits(old: AnyKind, new: AnyKind) -> bool:
+    """An empty list (or table) where a list (or table) of something is kept: 'add an empty list to the end of
+    rows', where rows holds lists of numbers. It holds nothing, so it can be a list of anything."""
+    if isinstance(old, ListKind) and isinstance(new, ListKind) and old.unique == new.unique:
+        return new.item is Kind.NOTHING or _empty_fits(old.item, new.item)
+    if isinstance(old, TableKind) and isinstance(new, TableKind):
+        return (new.key is Kind.NOTHING and new.value is Kind.NOTHING) or (
+            old.key == new.key and _empty_fits(old.value, new.value))
+    return False
+
+
 def _widens(old: AnyKind, new: AnyKind) -> bool:
     if old is Kind.HUGE and new is Kind.WHOLE:  # a whole number kept where huge ones are
         return True
@@ -2572,6 +2592,8 @@ def _widens(old: AnyKind, new: AnyKind) -> bool:
     """Can a value of kind `new` be stored where `old` is kept? Same kind, whole into decimal, or one kind of a
     variant where the variant is kept (a circle where shapes are)."""
     if old == new:
+        return True
+    if _empty_fits(old, new):
         return True
     if isinstance(old, VariantKind) and isinstance(new, RecordKind):
         return new.variant == old.name

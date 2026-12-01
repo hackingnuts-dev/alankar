@@ -86,6 +86,15 @@ class ToDecimal:
 
 
 @dataclass(frozen=True)
+class WholeOf:
+    """The whole part of a decimal (towards zero), which must fit in a whole number: stops with the message (a printf
+    form for the decimal) if it doesn't, or if it is not a number at all."""
+    target: Temporary
+    operand: Operand
+    stop_message: str
+
+
+@dataclass
 class ToWhole:
     """A decimal number that must be whole, as a whole number: 3.0 -> 3. Stops with the message if it isn't."""
     target: Temporary

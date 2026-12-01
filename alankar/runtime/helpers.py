@@ -837,6 +837,17 @@ def _decimal_places(rt: Runtime, fn: ir.Function) -> None:
     places = b.select(b.icmp_signed(">", places, ir.Constant(I64, 30)), ir.Constant(I64, 30), places)
     text = _malloc(rt, b, ir.Constant(I64, 400))  # the largest decimal has 309 digits, plus 30 places
     sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
+    # Round the number as it is written, halves away from zero, as 'rounded' does: 2.5 -> 3, 2.675 -> 2.68, 0.125
+    # -> 0.13. (printf alone rounds the nearest binary fraction, 2.67499999..., and ties to even.) Scaled up, the
+    # number is written with 15 significant digits, so 267.49999999999997 reads back as 267.5, then rounded.
+    scale = b.call(rt.outside_function("pow", F64, [F64, F64]), [ir.Constant(F64, 10.0), b.sitofp(places, F64)])
+    scaled = b.fmul(number, scale)
+    written = _malloc(rt, b, ir.Constant(I64, 400))
+    b.call(sprintf, [written, rt.text("%.15g"), scaled])
+    read_back = b.call(rt.outside_function("strtod", F64, [PTR, PTR]), [written, ir.Constant(PTR, None)])
+    rounded = b.fdiv(b.call(rt.outside_function("round", F64, [F64]), [read_back]), scale)
+    small = b.fcmp_ordered("<", b.call(rt.outside_function("fabs", F64, [F64]), [scaled]), ir.Constant(F64, 1e15))
+    number = b.select(small, rounded, number)  # (past 15 digits there is nothing after the point to round)
     b.call(sprintf, [text, rt.text("%.*f"), b.trunc(places, I32), b.fadd(number, ir.Constant(F64, 0.0))])
     # minus a little that rounds to zero ('minus 0.001 with 2 decimal places') is 0.00, not -0.00
     zeros = b.call(rt.outside_function("strspn", I64, [PTR, PTR]),
@@ -845,6 +856,22 @@ def _decimal_places(rt: Runtime, fn: ir.Function) -> None:
     negative_zero = b.and_(b.icmp_unsigned("==", b.load(text, typ=I8), ir.Constant(I8, ord("-"))),
                            b.icmp_unsigned("==", rest, ir.Constant(I8, 0)))
     b.ret(b.select(negative_zero, b.gep(text, [ir.Constant(I64, 1)], source_etype=I8), text))
+
+
+@_helper("alk_whole_places", PTR, I64, I64)
+def _whole_places(rt: Runtime, fn: ir.Function) -> None:
+    """A whole number with decimal places: every digit exactly, then the zeros (9223372036854775807 with 2
+    decimal places is 9223372036854775807.00; through a decimal it lost its last digits)."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    number, places = fn.args
+    places = b.select(b.icmp_signed("<", places, ir.Constant(I64, 0)), ir.Constant(I64, 0), places)
+    places = b.select(b.icmp_signed(">", places, ir.Constant(I64, 30)), ir.Constant(I64, 30), places)
+    text = _malloc(rt, b, ir.Constant(I64, 64))
+    sprintf = rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True)
+    b.call(sprintf, [text, rt.text("%lld%s%.*s"), number,
+                     b.select(b.icmp_signed(">", places, ir.Constant(I64, 0)), rt.text("."), rt.text("")),
+                     b.trunc(places, I32), rt.text("0" * 30)])
+    b.ret(text)
 
 
 @_helper("alk_number_in", F64, PTR)

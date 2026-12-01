@@ -269,3 +269,14 @@ def _huge_to_double(rt: Runtime, fn: ir.Function) -> None:
     with e.counting(e.b.sub(_count(e, h), e.c(1)), -1, step=-1) as i:
         e.set(total, e.b.fadd(e.b.fmul(e.get(total), ir.Constant(F64, float(BASE))), e.b.sitofp(_group(e, h, i), F64)))
     e.ret(e.b.fmul(e.get(total), e.b.sitofp(_sign(e, h), F64)))
+
+
+@_helper("alk_huge_abs", PTR, PTR)
+def _huge_abs(rt: Runtime, fn: ir.Function) -> None:
+    """The absolute value: the same groups with a sign that isn't negative (values are never changed, so a copy)."""
+    e = Emit(rt, fn)
+    h = fn.args[0]
+    made = _new(e, _count(e, h), e.b.select(e.b.icmp_signed("<", _sign(e, h), e.c(0)), e.c(1), _sign(e, h)))
+    with e.counting(0, _count(e, h)) as i:
+        _set_group(e, made, i, _group(e, h, i))
+    e.ret(made)

@@ -359,6 +359,14 @@ class _FunctionBuilder:
                 exact = self.b.fcmp_ordered("==", self.b.sitofp(whole, F64), value)
                 self.stop_unless(exact, message.replace("%", "%%").format("%g"), value)
                 self.temporaries[target.number] = whole
+            case ins.WholeOf(target=target, operand=operand, stop_message=message):
+                value = self.value(operand)
+                if value.type != F64:  # (an exact decimal)
+                    value = self.to_double(value)
+                fits = self.b.and_(self.b.fcmp_ordered(">=", value, ir.Constant(F64, -9223372036854775808.0)),
+                                   self.b.fcmp_ordered("<", value, ir.Constant(F64, 9223372036854775808.0)))
+                self.stop_unless(fits, message, value)  # (a number that isn't a number, nan, doesn't fit either)
+                self.temporaries[target.number] = self.b.fptosi(value, I64)
             case ToDecimal(target=target, operand=operand):
                 self.temporaries[target.number] = self.b.sitofp(self.value(operand), F64)
             case ToText(target=target, operand=operand) if operand.kind is Kind.YES_NO:
