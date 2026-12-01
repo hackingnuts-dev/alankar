@@ -588,11 +588,10 @@ class _FunctionBuilder:
                 self.temporaries[target.number] = part
             case ins.SortList(target=target, items=items, field=field, largest_first=largest_first):
                 copy = copy_value(self.rt, self.b, self.value(items), target.kind)
-                compare = _made_comparer(self.rt, target.kind.item, field, largest_first)
-                qsort = self.rt.outside_function("qsort", VOID, [PTR, I64, I64, PTR])
+                sort = _made_sorter(self.rt, target.kind.item, field, largest_first)
                 memory = self.b.load(self.b.gep(copy, [ir.Constant(I32, 0), ir.Constant(I32, 2)],
                                                 source_etype=ir.LiteralStructType([I64, I64, PTR])), typ=PTR)
-                self.b.call(qsort, [memory, self.call("alk_list_length", copy), ir.Constant(I64, 8), compare])
+                self.b.call(sort, [memory, self.call("alk_list_length", copy)])
                 self.temporaries[target.number] = copy
             case ins.TestResult(passed=passed, description=description, detail=detail, reason_failed=reason_failed):
                 if reason_failed:
@@ -1177,20 +1176,104 @@ def _make_record_text(rt: Runtime, fn: ir.Function, kind: RecordKind) -> None:
     b.ret(text)
 
 
-def _made_comparer(rt: Runtime, item, field: int | None, largest_first: bool) -> ir.Function:
-    """A function qsort can use to put two 8-byte items in order (by a record field if given)."""
+def _made_sorter(rt: Runtime, item, field: int | None, largest_first: bool) -> ir.Function:
+    """sort(memory, count): puts a list's 8-byte items in order, with the comparison built in (so LLVM can
+    inline it, unlike qsort's function pointer). A merge sort: equal items keep their order, and it takes the
+    same time whatever order the items start in. Short runs are put in order first by insertion."""
     cache = rt.__dict__.setdefault("made_for_kinds", {})
-    key = ("compare", repr(item), field, largest_first)
+    key = ("sort", repr(item), field, largest_first)
     if key in cache:
         return cache[key]
-    fn = ir.Function(rt.module, ir.FunctionType(I32, [PTR, PTR]), name=rt.module.get_unique_name("compare"))
+    from ..runtime.emit import Emit
+    fn = ir.Function(rt.module, ir.FunctionType(VOID, [PTR, I64]), name=rt.module.get_unique_name("sort"))
+    fn.linkage = "internal"
+    cache[key] = fn
+    e = Emit(rt, fn)
+    memory, count = fn.args
+    compare = _made_comparer(rt, item, field, largest_first, on_bits=True)
+    before = lambda a, b: e.b.icmp_signed("<", e.b.call(compare, [a, b]), ir.Constant(I32, 0))
+    load = lambda where, at: e.load(where, at)
+    smaller = lambda a, b: e.b.select(e.b.icmp_signed("<", a, b), a, b)
+    run = 24
+    with e.when(e.b.icmp_signed("<", count, e.c(2))):
+        e.ret()
+    # 1. each run of `run` items, in order by insertion
+    start = e.var(I64, 0)
+    def runs():
+        end = smaller(e.b.add(e.get(start), e.c(run)), count)
+        with e.counting(e.b.add(e.get(start), e.c(1)), end) as i:
+            held = e.var(I64, load(memory, i))
+            j = e.var(I64, i)
+            def moving():
+                inside = e.b.icmp_signed(">", e.get(j), e.get(start))
+                # (both sides are worked out: the item looked at must be in the list even when j is at the start)
+                previous = e.b.select(inside, e.b.sub(e.get(j), e.c(1)), e.get(start))
+                return e.b.and_(inside, before(e.get(held), load(memory, previous)))
+            def move():
+                e.store(load(memory, e.b.sub(e.get(j), e.c(1))), memory, e.get(j))
+                e.add_to(j, -1)
+            e.loop(moving, move)
+            e.store(e.get(held), memory, e.get(j))
+        e.add_to(start, run)
+    e.loop(lambda: e.b.icmp_signed("<", e.get(start), count), runs)
+    with e.when(e.b.icmp_signed("<=", count, e.c(run))):
+        e.ret()
+    # 2. merge runs of twice the width, back and forth between the list and a second piece of memory
+    spare = e.malloc(e.b.mul(count, e.c(8)))
+    source, target = e.var(PTR, memory), e.var(PTR, spare)
+    width = e.var(I64, run)
+    def one_width():
+        left = e.var(I64, 0)
+        def merge():
+            src, dst = e.get(source), e.get(target)
+            middle = smaller(e.b.add(e.get(left), e.get(width)), count)
+            right = smaller(e.b.add(e.get(left), e.b.mul(e.get(width), e.c(2))), count)
+            i, j, k = e.var(I64, e.get(left)), e.var(I64, middle), e.var(I64, e.get(left))
+            def both():
+                return e.b.and_(e.b.icmp_signed("<", e.get(i), middle), e.b.icmp_signed("<", e.get(j), right))
+            def take():
+                a, b = load(src, e.get(i)), load(src, e.get(j))
+                from_right = before(b, a)  # only when strictly before: equal items keep their order
+                e.store(e.b.select(from_right, b, a), dst, e.get(k))
+                e.set(j, e.b.add(e.get(j), e.b.zext(from_right, I64)))
+                e.set(i, e.b.add(e.get(i), e.b.zext(e.b.not_(from_right), I64)))
+                e.add_to(k)
+            e.loop(both, take)
+            rest = lambda frm, end: e.outside("memcpy", PTR, [PTR, PTR, I64], e.at(dst, e.get(k)), e.at(src, frm),
+                                              e.b.mul(e.b.sub(end, frm), e.c(8)))
+            rest(e.get(i), middle)
+            e.set(k, e.b.add(e.get(k), e.b.sub(middle, e.get(i))))
+            rest(e.get(j), right)
+            e.set(left, e.b.add(e.get(left), e.b.mul(e.get(width), e.c(2))))
+        e.loop(lambda: e.b.icmp_signed("<", e.get(left), count), merge)
+        held = e.get(source)
+        e.set(source, e.get(target))
+        e.set(target, held)
+        e.set(width, e.b.mul(e.get(width), e.c(2)))
+    e.loop(lambda: e.b.icmp_signed("<", e.get(width), count), one_width)
+    with e.when(e.b.icmp_unsigned("!=", e.get(source), memory)):
+        e.outside("memcpy", PTR, [PTR, PTR, I64], memory, e.get(source), e.b.mul(count, e.c(8)))
+    e.outside("free", VOID, [PTR], spare)
+    e.ret()
+    return fn
+
+
+def _made_comparer(rt: Runtime, item, field: int | None, largest_first: bool, on_bits: bool = False) -> ir.Function:
+    """A function that puts two 8-byte items in order (by a record field if given): negative, 0 or positive.
+    It is given where the two items are (as qsort wants), or (on_bits) the two items themselves."""
+    cache = rt.__dict__.setdefault("made_for_kinds", {})
+    key = ("compare", repr(item), field, largest_first, on_bits)
+    if key in cache:
+        return cache[key]
+    fn = ir.Function(rt.module, ir.FunctionType(I32, [I64, I64] if on_bits else [PTR, PTR]),
+                     name=rt.module.get_unique_name("compare"))
     fn.linkage = "internal"
     cache[key] = fn
     b = ir.IRBuilder(fn.append_basic_block())
     by = item.fields[field][1] if field is not None else item
     sides = []
     for pointer in fn.args:
-        bits = b.load(pointer, typ=I64)
+        bits = pointer if on_bits else b.load(pointer, typ=I64)
         if field is not None:
             bits = b.load(_record_slot(b, b.inttoptr(bits, PTR), field), typ=I64)
         sides.append(_decode(b, bits, by))

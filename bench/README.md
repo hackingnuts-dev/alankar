@@ -15,12 +15,15 @@ the runs counts. The latest numbers are in [RESULTS.md](RESULTS.md).
 `simulate_planets.alk` is the classic n-body test, with a list of planets: the pairs change each other's
 velocities with `change item i of planets's vx to ...`, and `for each planet in planets:` moves each one.
 
-## What the first results say (no optimising yet)
+## What the results say
 
-- **Finding primes, simulating planets, processing text:** within the 10% target (planets and primes slightly
-  faster than C++).
-- **Sorting a million numbers (+32%):** Alankar sorts with the C library's `qsort`, which calls a comparing
-  function through a pointer for every comparison; C++'s `std::sort` has the comparison built in.
+- **Finding primes, processing text:** within 3% of C++ from the start.
+- **Simulating planets:** +5%. Each planet is a record of its own, and after each change to a planet's speed
+  LLVM reads where the planet is again, since it can't tell the two apart; C++ keeps the planets side by side.
+- **Sorting a million numbers:** at first +32%: Alankar sorted with the C library's `qsort`, which calls a
+  comparing function through a pointer for every comparison. Now each kind of list gets its own merge sort with
+  the comparison built in (and the next item chosen without a branch), so it is faster than `std::sort`; equal
+  items now keep their order.
 - **Multiplying matrices:** at first +18%: every `item k of row` was a call that checked the position. Now
   checks that can't fail are left out (see alankar/translator/checks.py) and the list's memory is read
   directly, so LLVM turns the inner loop into vector instructions. Both versions now multiply row by row
