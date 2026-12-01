@@ -32,7 +32,6 @@ NOT_ON_THE_WEB = {
     "CommandLineToArgvW": "the words typed after the program's name", "GetCommandLineW": "the words typed after "
                                                                                        "the program's name",
     "GetActiveProcessorCount": "working on the items of a list at the same time",
-    "AcquireSRWLockExclusive": "doing things at the same time",
 }
 
 
@@ -158,5 +157,10 @@ def _local_time(rt, fn):
     b.ret_void()
 
 
-_STAND_INS = {"rand_s": _rand_s, "Sleep": _sleep, "QueryPerformanceCounter": _counter,
+def _nothing(rt, fn):
+    """A lock: a page runs one thing at a time, so there is nothing to wait for."""
+    ir.IRBuilder(fn.append_basic_block()).ret_void()
+
+
+_STAND_INS = {"AcquireSRWLockExclusive": _nothing, "ReleaseSRWLockExclusive": _nothing, "rand_s": _rand_s, "Sleep": _sleep, "QueryPerformanceCounter": _counter,
               "QueryPerformanceFrequency": _frequency, "GetLocalTime": _local_time}

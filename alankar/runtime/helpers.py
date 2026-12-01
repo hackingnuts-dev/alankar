@@ -887,7 +887,7 @@ def _read_file(rt: Runtime, fn: ir.Function) -> None:
     b.ret(text)
 
 
-@_helper("alk_write_file", ir.IntType(1), PTR, PTR, I64)
+@_helper("alk_write_file_now", ir.IntType(1), PTR, PTR, I64)
 def _write_file(rt: Runtime, fn: ir.Function) -> None:
     """Write the text and a line ending; replace the file, or (append 1) add to its end. If it can't: fail."""
     entry, cannot, opened = (fn.append_basic_block(n) for n in ("entry", "cannot", "opened"))
