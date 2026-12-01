@@ -1,0 +1,6 @@
+to scale a list with factor 2:
+    to stretch a number:
+        give back number times factor
+    give back apply stretch to each number in list
+
+show stretch 5
