@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -464,6 +464,9 @@ class _Translator:
                 self.c_call(call, None)
             case MachineCode(instructions=instructions, line=line):
                 self.machine_code(instructions, line)
+            case TurnPin(pin=pin, on=on):
+                if self.target == "arduino":  # a computer has no pins: nothing to do
+                    self.text_tool("pin_on" if on else "pin_off", Kind.YES_NO, self.value(pin))
             case ShowMe(value=value, line=line):
                 said = line.text_at(value.span) if value.span else "it"
                 shown = self.as_text(self.text_or_value(value))
@@ -572,7 +575,8 @@ class _Translator:
 
     def steps(self, sentences) -> None:
         for sentence in sentences:
-            if self.debugging and not sentence.line.file and not isinstance(sentence, _NOT_STEPS):
+            if ((self.debugging or self.target == "arduino") and not sentence.line.file
+                    and not isinstance(sentence, _NOT_STEPS)):  # (for a board: which line each step is from)
                 self.out.append(ins.DebugLine(sentence.line.number, sentence.line.text, isinstance(sentence, PauseHere)))
             outer, self.line = self.line, sentence.line
             self.sentence(sentence)
@@ -1092,6 +1096,10 @@ class _Translator:
                 return self.c_call(expr, kind)
             case BuildingFor(target=target):
                 return Constant(Kind.YES_NO, target == self.target)
+            case PinIsOn(pin=pin, on=on):
+                if self.target != "arduino":
+                    return Constant(Kind.YES_NO, False)
+                return self.text_tool("pin_is_on" if on else "pin_is_off", Kind.YES_NO, self.value(pin))
             case NextMessage(channel=channel, line=line):
                 target = self.temporary(kind)
                 said = line.text_at(channel.span) if channel.span else "the channel"

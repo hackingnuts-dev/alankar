@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -199,6 +199,8 @@ OPERATORS = (
                  "(alankar build or run), web (alankar build for web) or arduino (alankar build for arduino). "
                  "'if building for arduino:' is decided while building, so the steps for other computers are left "
                  "out of the program altogether.", "if building for windows:"),
+    OperatorHelp("pin 2 is on", "On a board: yes if pin 2 is getting a signal ('pin 2 is off' for the opposite). "
+                 "On a computer it is always no.", "if pin 2 is on:"),
     OperatorHelp("a channel", "A new channel: a queue that steps running at the same time pass values through. "
                  "'send 5 to results' puts a value on it; 'the next message from results' takes the one sent first, "
                  "waiting while it is empty ('for each message in results:' takes each until nothing more can "
@@ -699,6 +701,13 @@ class _Parser:
                 return self.call(start, name, takes_input, options)
         if self.word() in CFUNCTIONS.get():
             return self.c_call(start)
+        if (self.at("pin") and self.i + 3 < len(self.tokens) and self.tokens[self.i + 1].kind is TokenKind.NUMBER
+                and self.word(2) == "is" and self.word(3) in ("on", "off")):
+            pin = NumberLiteral(self.line, self.tokens[self.i + 1].value, span=self.tokens[self.i + 1].span,
+                                written=self.tokens[self.i + 1].text)
+            on = self.word(3) == "on"
+            self.i += 4
+            return PinIsOn(self.line, pin, on, span=self.span(start))
         if self.at("building", "for") and self.word(2) is not None:
             target = self.word(2)
             if target not in TARGETS:

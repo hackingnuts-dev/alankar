@@ -3,6 +3,8 @@
     alankar check hello.alk     report mistakes, build nothing
     alankar build hello.alk     make hello.exe next to hello.alk (or -o somewhere.exe)
     alankar build for web hello.alk       make hello_web/: the program as WebAssembly, and a page that runs it
+    alankar build for arduino blink.alk   make blink_arduino/: a sketch and its .hex (--port COM3 puts it on
+                                          the board; --board arduino:avr:nano for another board)
     alankar run hello.alk       build, then run it straight away
     alankar write "..."         describe a program in English; the AI writes it,
                                 the compiler checks it, and it is saved as a .alk file
@@ -46,6 +48,8 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", type=Path, help="where to put the .exe (default: next to the program; "
                                                      "for the web, a folder)")
     p.add_argument("--show-ir", action="store_true", help="also print the optimised LLVM IR")
+    p.add_argument("--board", default=None, help="for arduino: the board (default: arduino:avr:uno)")
+    p.add_argument("--port", default=None, help="for arduino: put the program on the board on this port (COM3)")
 
     p = commands.add_parser("run", help="build the program and run it")
     p.add_argument("program", type=Path)
@@ -90,7 +94,7 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
-BUILD_TARGETS = ("web",)  # 'alankar build for web'
+BUILD_TARGETS = ("web", "arduino")  # 'alankar build for web'
 
 
 def command_names() -> set[str]:
@@ -124,7 +128,8 @@ def main(argv: list[str] | None = None) -> int:
         if len(words) == 3 and words[0].lower() == "for":
             target, words = words[1].lower(), words[2:]
         if len(words) != 1 or target not in ("windows", *BUILD_TARGETS):
-            print("Write 'alankar build hello.alk', or 'alankar build for web hello.alk'.", file=sys.stderr)
+            print("Write 'alankar build hello.alk', 'alankar build for web hello.alk' or "
+                  "'alankar build for arduino hello.alk'.", file=sys.stderr)
             return 1
         args.program = Path(words[0])
     try:
@@ -141,6 +146,17 @@ def main(argv: list[str] | None = None) -> int:
             if analysis.problems:
                 return 1
             print(f"{args.program.name}: no mistakes found.")
+            return 0
+
+        if args.command == "build" and target == "arduino":
+            from ..backend.arduino import DEFAULT_BOARD, build_for_arduino
+            made = build_for_arduino(source, args.program.resolve(), args.output, args.board or DEFAULT_BOARD,
+                                     args.port)
+            print(f"Built {made.sketch.parent}: {made.sketch.name} (the sketch)"
+                  + (f" and {made.hex.name}" if made.hex else "") + ".")
+            print(f"Put it on the board on {args.port}." if made.uploaded else
+                  "To put it on a board, add --port and the board's port (for example --port COM3); "
+                  "'arduino-cli board list' shows it.")
             return 0
 
         if args.command == "build" and target == "web":

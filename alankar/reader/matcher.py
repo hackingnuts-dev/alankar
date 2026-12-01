@@ -22,7 +22,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -915,6 +915,8 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         options=[(name.value, read_value(value, line) if value else None, name.span)
                  for name, value in _option_parts(captured.get("value", []), line)]),
     "together": lambda line, captured, patterns: Together(line),
+    "pin": lambda line, captured, patterns: TurnPin(line, read_value(captured["value"], line),
+                                                    line.tokens[-1].value == "on"),
     "machine": lambda line, captured, patterns: MachineCode(line, MACHINE_CODE.get().get(line.number, [])),
     "pretend": _build_pretend,
     "pause": lambda line, captured, patterns: PauseHere(line),

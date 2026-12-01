@@ -24,7 +24,7 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -720,6 +720,8 @@ class Checker:
                 pass
             case PauseHere() | UseC():
                 pass
+            case TurnPin(pin=pin, line=line):
+                self._pin(pin, line)
             case MachineCode(instructions=instructions, line=line):
                 self._machine_code(sentence)
             case CCallSentence(call=call):
@@ -1102,6 +1104,15 @@ class Checker:
                         at=sentence.line, why=f"Line {number}: '{text}'. A whole number fits in one 64-bit register.",
                         fix="Use a whole-number name.")
                 self.something.add(name)
+
+    def _pin(self, pin: Expr, line) -> None:
+        if self.kind_of(pin) is not Kind.WHOLE:
+            raise AlankarError("A pin is named by a whole number.", at=line, fix="For example 'turn pin 13 on'.",
+                               span=pin.span)
+        if isinstance(pin, NumberLiteral) and not 0 <= pin.value <= 69:
+            raise AlankarError(f"There is no pin {pin.value} on an Arduino board.", at=line,
+                               why="An Uno has pins 0 to 19 (A0 to A5 are 14 to 19); a Mega has 0 to 69.",
+                               fix="Use the number printed next to the pin on the board.", span=pin.span)
 
     def _c_call(self, call: CCall):
         """Check the values given to a C function; the kind of its answer (None: nothing)."""
@@ -1500,6 +1511,9 @@ class Checker:
             case ChannelLiteral():
                 expr.kind = ChannelKind(Kind.NOTHING)
             case BuildingFor():
+                expr.kind = Kind.YES_NO
+            case PinIsOn(pin=pin, line=line):
+                self._pin(pin, line)
                 expr.kind = Kind.YES_NO
             case CCall(function=function, line=line):
                 kind = self._c_call(expr)

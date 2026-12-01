@@ -70,7 +70,7 @@
       }
     },
     "sentence-word": {
-      "match": "^\\s*(?i:(a|add|an|ask|change|delete|depending|display|divide|do|fail|for|freeze|get|give|if|keep|let|make|measure|multiply|otherwise|pause|print|read|record|remember|remove|repeat|run|say|send|set|show|skip|start|stop|subtract|test|to|try|use|wait|when|while|write))\\b",
+      "match": "^\\s*(?i:(a|add|an|ask|change|delete|depending|display|divide|do|fail|for|freeze|get|give|if|keep|let|make|measure|multiply|otherwise|pause|print|read|record|remember|remove|repeat|run|say|send|set|show|skip|start|stop|subtract|test|to|try|turn|use|wait|when|while|write))\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -79,7 +79,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(absolute|ai|always|and|answers|apply|arduino|are|at|average|back|be|binary|bitwise|building|by|bytes|c|call|capitals|channel|code|cosine|cubed|decimal|decimals|degrees|divided|down|each|empty|end|ends|environment|every|exact|exists|expression|fails|fields|file|first|folder|forever|from|function|happens|here|hexadecimal|how|huge|imaginary|in|instructions|is|it|item|items|joined|json|keys|kind|largest|last|least|left|length|less|library|list|logarithm|long|machine|match|matches|matrix|me|meanwhile|minus|mode|more|most|natural|next|not|octal|of|on|one|or|package|page|part|parts|pattern|places|plus|position|power|pretend|private|program|radians|random|real|regular|remainder|replaced|right|root|rounded|same|says|second|seconds|sentences|setting|shifted|sine|smallest|sorted|spaces|split|square|squared|starts|strict|sum|sure|table|take|takes|tangent|testing|than|that|the|these|this|time|times|typed|user|value|values|version|web|what|which|whose|windows|with|without|xor))\\b"
+      "match": "\\b(?i:(absolute|ai|always|and|answers|apply|arduino|are|at|average|back|be|binary|bitwise|building|by|bytes|c|call|capitals|channel|code|cosine|cubed|decimal|decimals|degrees|divided|down|each|empty|end|ends|environment|every|exact|exists|expression|fails|fields|file|first|folder|forever|from|function|happens|here|hexadecimal|how|huge|imaginary|in|instructions|is|it|item|items|joined|json|keys|kind|largest|last|least|left|length|less|library|list|logarithm|long|machine|match|matches|matrix|me|meanwhile|minus|mode|more|most|natural|next|not|octal|of|off|on|one|or|package|page|part|parts|pattern|pin|places|plus|position|power|pretend|private|program|radians|random|real|regular|remainder|replaced|right|root|rounded|same|says|second|seconds|sentences|setting|shifted|sine|smallest|sorted|spaces|split|square|squared|starts|strict|sum|sure|table|take|takes|tangent|testing|than|that|the|these|this|time|times|typed|user|value|values|version|web|what|which|whose|windows|with|without|xor))\\b"
     }
   }
 }

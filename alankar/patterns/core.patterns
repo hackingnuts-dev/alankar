@@ -330,6 +330,13 @@ get:
     get the page at {value} and call it {name}
     get the page at {value}
 
+pin:
+    means: On a board ("alankar build for arduino"): turns a pin on (5 volts, which lights an LED wired to it) or off. Pin 13 is the LED on the board itself. "pin 2 is on" says whether a pin is getting a signal (a button wired from it to ground makes it off while pressed). On a computer, which has no pins, turning one does nothing, and "pin 2 is on" is no.
+    example: turn pin 13 on
+    example: turn pin 13 off
+    turn pin {value} on
+    turn pin {value} off
+
 wait:
     means: Pauses the program for a while before the next step.
     example: wait 1 second

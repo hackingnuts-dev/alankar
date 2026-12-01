@@ -81,6 +81,13 @@ TARGETS = ("windows", "web", "arduino")
 
 
 @dataclass
+class PinIsOn(Expr):
+    """'pin 2 is on' (or 'is off'): whether a board's pin is getting a signal."""
+    pin: Expr
+    on: bool = True
+
+
+@dataclass
 class CCall(Expr):
     """'abs of minus 5': a C function, used with its values."""
     function: object  # a CFunction (alankar/cfunctions.py)
@@ -811,6 +818,14 @@ class UseC:
 
 
 @dataclass
+class TurnPin:
+    """'turn pin 13 on' (or off)."""
+    line: SourceLine
+    pin: Expr
+    on: bool
+
+
+@dataclass
 class MachineCode:
     """'run these machine instructions:' with x86-64 instructions (in Intel syntax) below it, kept as written:
     each is (its line number, its text). Names in braces ({total}) are whole-number names they use."""
@@ -947,7 +962,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin)
 
 
 @dataclass
