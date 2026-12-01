@@ -44,7 +44,9 @@ ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very process
 - **Finding primes:** at first +58%: clang's default tuning ("tune-cpu"="generic") divides with a 32-bit
   instruction whenever both numbers fit in 32 bits; Alankar set LLVM up with no tuning. Now every function is
   marked as clang marks it by default (target-cpu x86-64, tune-cpu generic): level with clang.
-- **Sorting (+62%):** libc++'s `std::sort` beats Alankar's merge sort.
+- **Sorting:** at first +62% (Alankar's merge sort against libc++'s `std::sort`). Lists of numbers, text, dates
+  and choices now use pattern-defeating quicksort (alankar/backend/pdqsort.py), with a branch-free partition:
+  level with clang. Records sorted by a field keep the stable merge sort.
 - **Processing text, reading and writing files (+53%, +31%):** Alankar's runtime uses Microsoft's C library
   (as Microsoft's C++ does, which is slower still); clang's build uses libc++.
 - **Simulating planets (+12%):** each planet is a record of its own in memory; C++ keeps them side by side.

@@ -588,7 +588,12 @@ class _FunctionBuilder:
                 self.temporaries[target.number] = part
             case ins.SortList(target=target, items=items, field=field, largest_first=largest_first):
                 copy = copy_value(self.rt, self.b, self.value(items), target.kind)
-                sort = _made_sorter(self.rt, target.kind.item, field, largest_first)
+                if field is None:  # numbers, text, ...: equal ones are the same, so the fastest sort
+                    from .pdqsort import made_pdqsort
+                    sort = made_pdqsort(self.rt, _made_comparer(self.rt, target.kind.item, None, largest_first,
+                                                                on_bits=True))
+                else:  # records by a field: equal ones keep their order
+                    sort = _made_sorter(self.rt, target.kind.item, field, largest_first)
                 memory = self.b.load(self.b.gep(copy, [ir.Constant(I32, 0), ir.Constant(I32, 2)],
                                                 source_etype=ir.LiteralStructType([I64, I64, PTR])), typ=PTR)
                 self.b.call(sort, [memory, self.call("alk_list_length", copy)])
