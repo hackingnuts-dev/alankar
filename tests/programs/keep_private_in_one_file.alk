@@ -1,0 +1,4 @@
+note: in a program no other file uses, keeping a name private changes nothing
+total is always 5
+keep total private to this file
+show total

@@ -121,7 +121,7 @@ def known_commands() -> set[str]:
 def try_concept(concept: Concept, work: Path, commands: set[str]) -> Concept:
     """Check, build and run one concept's program, and fill in its status."""
     source = read_source(concept.path)
-    analysis = analyse(source)
+    analysis = analyse(source, concept.path)
     problems = analysis.problems
     expected_warning = concept.path.with_suffix(".warn")
     if expected_warning.exists():
@@ -140,7 +140,7 @@ def try_concept(concept: Concept, work: Path, commands: set[str]) -> Concept:
     elif not concept.why_not:
         typed = concept.path.with_suffix(".in")
         try:
-            exe = build(source, work / (concept.path.stem + ".exe")).exe
+            exe = build(source, work / (concept.path.stem + ".exe"), path=concept.path).exe
             run = subprocess.run([str(exe)], input=typed.read_bytes() if typed.exists() else b"",
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, cwd=work)
             printed = run.stdout.decode("utf-8", "replace").replace("\r\n", "\n")

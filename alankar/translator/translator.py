@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -103,7 +103,7 @@ class _Translator:
                 self.out.append(ins.ListAdd(self.value(target), self.as_kind(self.owned(self.value(item)), kind.item)))
             case TestThat(condition=condition, line=line):
                 if self.testing:
-                    self.test(condition, f"Line {line.number}: {line.text}")
+                    self.test(condition, f"{line.where}: {line.text}")
             case Unpack(names=names, value=value, rest=rest, kinds=kinds, line=line):
                 self.unpack(names, value, rest, kinds, line)
             case Remember(value=value):
@@ -165,7 +165,7 @@ class _Translator:
                 if times.kind is Kind.DECIMAL:
                     whole = self.temporary(Kind.WHOLE)
                     said = line.text.replace("{", "{{").replace("}", "}}")  # the message is filled in with {}
-                    self.out.append(ins.ToWhole(whole, times, f"Line {line.number}: '{said}'. "
+                    self.out.append(ins.ToWhole(whole, times, f"{line.where}: '{said}'. "
                                                 f"I can't do something {{}} times: the number of times must be a whole number."))
                     times = whole
                 limit, done_so_far = self.hidden_name("times"), self.hidden_name("round")
@@ -202,7 +202,7 @@ class _Translator:
                     if value.kind is Kind.DECIMAL:  # an answer from ask: it must be whole
                         whole = self.temporary(Kind.WHOLE)
                         said = line.text.replace("{", "{{").replace("}", "}}")
-                        self.out.append(ins.ToWhole(whole, value, f"Line {line.number}: '{said}'. "
+                        self.out.append(ins.ToWhole(whole, value, f"{line.where}: '{said}'. "
                                                     f"I can't count from or to {{}}: use whole numbers."))
                         value = whole
                     edges.append(value)
@@ -282,13 +282,13 @@ class _Translator:
                 fine, wrong = self.label(), self.label()
                 self.out.append(ins.Branch(self.value(condition), fine, wrong))
                 self.out.append(ins.Label(wrong))
-                self.out.append(ins.Stop(f"Line {line.number}: '{line.text}'. This isn't true, so the program "
+                self.out.append(ins.Stop(f"{line.where}: '{line.text}'. This isn't true, so the program "
                                          f"stopped here."))
                 self.out.append(ins.Label(fine))
             case FailWith(message=message):
                 self.out.append(ins.Fail(self.as_text(self.text_or_value(message))))
                 self.after_risky()
-            case Teach() | Choices() | Freeze() | Variant():
+            case Teach() | Choices() | Freeze() | Variant() | Use() | KeepPrivate():
                 pass  # a taught sentence becomes a function of its own (see translate); choices need no code
             case Depending(subject=subject, body=cases):
                 looked_at = self.hidden_name("subject")
@@ -347,13 +347,13 @@ class _Translator:
             self.out.append(ins.Compare(same, "is", length, Constant(Kind.WHOLE, count)))
             self.out.append(ins.Branch(same, fine, different))
             self.out.append(ins.Label(different))
-            self.out.append(ins.Stop(f"Line {line.number}: '{line.text}'. There are {count} names, so the list must "
+            self.out.append(ins.Stop(f"{line.where}: '{line.text}'. There are {count} names, so the list must "
                                      f"have exactly {count} items, and it doesn't."))
             self.out.append(ins.Label(fine))
         for position, ((name, _), kind) in enumerate(zip(names[:count], kinds), start=1):
             part = self.temporary(whole.kind.item if whole.kind.item is not Kind.NOTHING else Kind.WHOLE)
             self.out.append(ins.ListItem(part, source, Constant(Kind.WHOLE, position),
-                                         f"Line {line.number}: '{said}'. There is no item %lld to give '{name}': "
+                                         f"{line.where}: '{said}'. There is no item %lld to give '{name}': "
                                          f"the list has %lld items."))
             self.store(name, self.owned(self.as_kind(part, kind)))
         if rest:
@@ -362,7 +362,7 @@ class _Translator:
             remaining = self.temporary(ListKind(part_kind := (whole.kind.item if whole.kind.item is not Kind.NOTHING
                                                                else Kind.WHOLE)))
             self.out.append(ins.ListSlice(remaining, source, Constant(Kind.WHOLE, count + 1), length,
-                                          f"Line {line.number}: '{said}'. The list has too few items to give "
+                                          f"{line.where}: '{said}'. The list has too few items to give "
                                           f"each name one (items %lld to %lld of %lld)."))
             copied = self.temporary(remaining.kind)
             self.out.append(ins.CopyList(copied, remaining))  # its own items, not shared ones
@@ -403,7 +403,7 @@ class _Translator:
                 self.leave_label = self.label()
             self.out.append(ins.IfFailed(self.leave_label))
         else:
-            self.out.append(ins.StopIfFailed(f"Line {self.line.number}: '{self.line.text}'. " if self.line else ""))
+            self.out.append(ins.StopIfFailed(f"{self.line.where}: '{self.line.text}'. " if self.line else ""))
 
     def prompt(self, name: str, question: Expr | None) -> Operand:
         """'ask for first_name' asks 'first name? '; a question gets a space after it."""
@@ -489,7 +489,7 @@ class _Translator:
             case WholePart(operand=BinaryOp(op="divide", left=left, right=right) as division) if (
                     left.kind is Kind.WHOLE and right.kind is Kind.WHOLE):
                 line = division.line
-                stop = (f"Line {line.number}: '{line.text}'. I can't divide by zero: "
+                stop = (f"{line.where}: '{line.text}'. I can't divide by zero: "
                         f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing.")
                 return self.calculate("whole_divide", self.value(left), self.value(right), Kind.WHOLE, stop)
             case WholePart(operand=operand):
@@ -522,7 +522,7 @@ class _Translator:
                     if value.kind is Kind.DECIMAL:  # an answer from ask: it must be whole
                         whole = self.temporary(Kind.WHOLE)
                         line = expr.line.text.replace("{", "{{").replace("}", "}}")
-                        self.out.append(ins.ToWhole(whole, value, f"Line {expr.line.number}: '{line}'. "
+                        self.out.append(ins.ToWhole(whole, value, f"{expr.line.where}: '{line}'. "
                                                     f"I can't pick between {{}}: use whole numbers."))
                         value = whole
                     ends.append(value)
@@ -535,7 +535,7 @@ class _Translator:
                 target = self.temporary(kind)
                 line = expr.line
                 self.out.append(ins.ListItem(target, chosen, position,
-                                             f"Line {line.number}: '{line.text.replace('%', '%%')}'. The list is "
+                                             f"{line.where}: '{line.text.replace('%', '%%')}'. The list is "
                                              f"empty (picked %lld of %lld), so there is nothing to pick."))
                 return target
             case NumberIn(text=text):
@@ -579,7 +579,7 @@ class _Translator:
                 target = self.temporary(kind)
                 line = expr.line
                 self.out.append(ins.TakeItem(target, taken_from, which, index,
-                                             f"Line {line.number}: '{line.text}'. There is nothing to take: "
+                                             f"{line.where}: '{line.text}'. There is nothing to take: "
                                              f"'{line.text_at(items.span)}' is empty."))
                 return target
             case KindOf(operand=operand) if isinstance(operand.kind, VariantKind):
@@ -639,9 +639,9 @@ class _Translator:
                     number = self.calculate("times", number, Constant(Kind.DECIMAL, 3.141592653589793 / 180), Kind.DECIMAL)
                 line = expr.line
                 said = line.text.replace("%", "%%")
-                stop = {"sqrt": f"Line {line.number}: '{said}'. A negative number (%g) has no square root.",
-                        "log10": f"Line {line.number}: '{said}'. Only a number more than 0 has a logarithm (not %g).",
-                        "ln": f"Line {line.number}: '{said}'. Only a number more than 0 has a logarithm (not %g)."}
+                stop = {"sqrt": f"{line.where}: '{said}'. A negative number (%g) has no square root.",
+                        "log10": f"{line.where}: '{said}'. Only a number more than 0 has a logarithm (not %g).",
+                        "ln": f"{line.where}: '{said}'. Only a number more than 0 has a logarithm (not %g)."}
                 target = self.temporary(Kind.DECIMAL)
                 self.out.append(ins.MathsFunction(target, name, number, stop.get(name, "")))
                 return target
@@ -742,13 +742,13 @@ class _Translator:
                     if value.kind is Kind.DECIMAL:
                         whole = self.temporary(Kind.WHOLE)
                         said = line.text.replace("{", "{{").replace("}", "}}")
-                        self.out.append(ins.ToWhole(whole, value, f"Line {line.number}: '{said}'. There is no item {{}}: "
+                        self.out.append(ins.ToWhole(whole, value, f"{line.where}: '{said}'. There is no item {{}}: "
                                                     f"items are counted in whole numbers."))
                         value = whole
                     edges.append(value)
                 target = self.temporary(kind)
                 self.out.append(ins.ListSlice(target, self.value(items), edges[0], edges[1],
-                                              f"Line {line.number}: '{line.text.replace('%', '%%')}'. Items %lld to %lld "
+                                              f"{line.where}: '{line.text.replace('%', '%%')}'. Items %lld to %lld "
                                               f"aren't all in the list, which has %lld items."))
                 return target
             case SetLiteral(items=items):
@@ -774,12 +774,12 @@ class _Translator:
                 where = self.value(position)
                 if where.kind is Kind.DECIMAL:
                     whole = self.temporary(Kind.WHOLE)
-                    self.out.append(ins.ToWhole(whole, where, f"Line {line.number}: '{said.replace('{', '{{').replace('}', '}}')}'"
+                    self.out.append(ins.ToWhole(whole, where, f"{line.where}: '{said.replace('{', '{{').replace('}', '}}')}'"
                                                 f". There is no item {{}}: items are counted in whole numbers."))
                     where = whole
                 target = self.temporary(kind)
                 self.out.append(ins.ListItem(target, self.value(items), where,
-                                             f"Line {line.number}: '{said}'. There is no item %lld: the list has %lld "
+                                             f"{line.where}: '{said}'. There is no item %lld: the list has %lld "
                                              f"items. Check the length first, with 'the length of'."))
                 return target
             case Not(operand=operand):
@@ -846,15 +846,15 @@ class _Translator:
                 stop = ""
                 too_big = ""
                 if op == "power" and kind is Kind.WHOLE:
-                    stop = (f"Line {line_of(expr).number}: '{line_of(expr).text}'. A whole number to a negative "
+                    stop = (f"{line_of(expr).where}: '{line_of(expr).text}'. A whole number to a negative "
                             f"power isn't a whole number. Write the first number as a decimal, for example 2.0, "
                             f"if you want a decimal answer.")
-                    too_big = (f"Line {line_of(expr).number}: '{line_of(expr).text}'. The answer is too big for a "
+                    too_big = (f"{line_of(expr).where}: '{line_of(expr).text}'. The answer is too big for a "
                                f"whole number, which can go up to 9223372036854775807. Write the first number as a "
                                f"decimal, for example 2.0, for an approximate answer.")
                 if op in ("divide", "remainder"):
                     line = expr.line
-                    stop = (f"Line {line.number}: '{line.text}'. I can't divide by zero: "
+                    stop = (f"{line.where}: '{line.text}'. I can't divide by zero: "
                             f"'{line.text_at(right.span)}' is 0 here. Make sure it isn't 0 before dividing.")
                 return self.calculate(op, left_value, right_value, kind, stop, too_big)
         raise TypeError(f"Translator has no rule for {type(expr).__name__}")

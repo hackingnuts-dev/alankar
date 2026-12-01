@@ -19,9 +19,9 @@ def read_source(path: Path) -> str:
     return Path(path).read_text(encoding="utf-8-sig")  # -sig: ignore the marker Notepad may add
 
 
-def check_source(source: str) -> Program:
-    """Reader + Checker. Stops at the first mistake."""
-    return check(read_program(source))
+def check_source(source: str, path: Path | None = None) -> Program:
+    """Reader + Checker. Stops at the first mistake. path: where the program is (for the files it uses)."""
+    return check(read_program(source, path=path))
 
 
 @dataclass
@@ -37,19 +37,19 @@ class Analysis:
         return {s.name: s for s in self.program.sentences if isinstance(s, Teach)}
 
 
-def analyse(source: str) -> Analysis:
+def analyse(source: str, path: Path | None = None) -> Analysis:
     """Reader + Checker, finding every mistake instead of stopping at the first.
     This is what editors (through the language server) and `alankar check` use."""
     problems: list[AlankarError] = []
-    program = read_program(source, problems=problems)
+    program = read_program(source, problems=problems, path=path)
     checker = Checker()
     checker.check_program(program, problems=problems)
-    problems.sort(key=lambda p: (p.line or 0, (p.span or (0, 0))[0]))
+    problems.sort(key=lambda p: (bool(p.file), p.line or 0, (p.span or (0, 0))[0]))
     return Analysis(program, problems, checker.names, unreachable_steps(program.sentences))
 
 
-def to_instructions(source: str, testing: bool = False) -> InstructionList:
-    return translate(check_source(source), testing)
+def to_instructions(source: str, testing: bool = False, path: Path | None = None) -> InstructionList:
+    return translate(check_source(source, path), testing)
 
 
 @dataclass
@@ -59,10 +59,10 @@ class BuildResult:
     warnings: list[AlankarError] = field(default_factory=list)
 
 
-def build(source: str, exe: Path, optimise: int = 2, testing: bool = False) -> BuildResult:
+def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path: Path | None = None) -> BuildResult:
     """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe
-    testing: for 'alankar test', where the 'test that' sentences run."""
-    program = check_source(source)
+    testing: for 'alankar test', where the 'test that' sentences run. path: where the program is."""
+    program = check_source(source, path)
     module = build_module(translate(program, testing))
     object_code, optimised_ir = compile_to_object(module, optimise)
     exe = Path(exe).resolve()

@@ -19,6 +19,7 @@ the editor can never disagree with `alankar build`.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from lsprotocol import types as lsp
 from pygls.lsp.server import LanguageServer
@@ -50,11 +51,27 @@ def _line_text(doc: TextDocument, line0: int) -> str:
     return doc.lines[line0].rstrip("\r\n") if 0 <= line0 < len(doc.lines) else ""
 
 
+def _path(doc: TextDocument):
+    """Where the document is on disk, so the files it uses are found next to it (None if it isn't saved)."""
+    try:
+        path = Path(doc.path)
+    except (TypeError, ValueError):
+        return None
+    return path if path.is_absolute() else None
+
+
 # --- Diagnostics (red underlines) ----------------------------------------------
 
 def problem_to_diagnostic(doc: TextDocument, problem: AlankarError) -> lsp.Diagnostic:
     line0 = (problem.line or 1) - 1
     raw = _line_text(doc, line0)
+    if problem.file:  # a mistake in a file this one uses: shown on the line that uses it
+        line0 = next((i for i, text in enumerate(doc.lines) if problem.file in text), 0)
+        raw = _line_text(doc, line0)
+        start, end = len(raw) - len(raw.lstrip()), len(raw.rstrip())
+        return lsp.Diagnostic(range=_server_range(doc, line0, start, max(end, start + 1)), message=str(problem),
+                              severity=lsp.DiagnosticSeverity.Warning if problem.warning else
+                              lsp.DiagnosticSeverity.Error, source=SOURCE)
     if problem.span:
         start, end = problem.span
     else:  # the whole sentence, without surrounding spaces
@@ -70,7 +87,7 @@ def problem_to_diagnostic(doc: TextDocument, problem: AlankarError) -> lsp.Diagn
 
 def _publish(ls: LanguageServer, uri: str) -> None:
     doc = ls.workspace.get_text_document(uri)
-    analysis = analyse(doc.source)
+    analysis = analyse(doc.source, _path(doc))
     problems = analysis.problems + analysis.warnings
     ls.text_document_publish_diagnostics(lsp.PublishDiagnosticsParams(
         uri=uri, version=doc.version,
@@ -160,7 +177,7 @@ def completion(ls: LanguageServer, params: lsp.CompletionParams) -> lsp.Completi
     items: list[lsp.CompletionItem] = []
 
     # Names given a value above this line (using a name before that is a mistake).
-    for info in analyse(doc.source).names.values():
+    for info in analyse(doc.source, _path(doc)).names.values():
         if info.line - 1 < pos.line:
             items.append(lsp.CompletionItem(
                 label=info.name,
@@ -170,7 +187,7 @@ def completion(ls: LanguageServer, params: lsp.CompletionParams) -> lsp.Completi
             ))
 
     # Sentences this program teaches, usable as a sentence or inside a value.
-    for name, teach in analyse(doc.source).taught.items():
+    for name, teach in analyse(doc.source, _path(doc)).taught.items():
         written = teach.line.text.rstrip(":")
         items.append(lsp.CompletionItem(
             label=name,
@@ -242,7 +259,7 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
         return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)
 
     # A sentence this program teaches.
-    analysis = analyse(doc.source)
+    analysis = analyse(doc.source, _path(doc))
     for name, teach in analysis.taught.items():
         words = name.split()
         starts = [i for i, t in enumerate(line.tokens) if t.kind is TokenKind.WORD and t.value == words[0]]
@@ -256,7 +273,7 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
                 return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)
 
     # A name.
-    info = analyse(doc.source).names.get(token.value)
+    info = analyse(doc.source, _path(doc)).names.get(token.value)
     if info:
         text = f"**{info.name}**: a name holding a {info.kind}, first given a value on line {info.line}."
         return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)

@@ -618,6 +618,20 @@ class SetEntry:
 
 
 @dataclass
+class Use:
+    """'use the sentences from shapes.alk'."""
+    line: SourceLine
+    path: str
+
+
+@dataclass
+class KeepPrivate:
+    """'keep total private to this file'."""
+    line: SourceLine
+    name: str
+
+
+@dataclass
 class Freeze:
     """'freeze scores': from here on, scores can't be changed."""
     line: SourceLine
@@ -666,7 +680,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate)
 
 
 @dataclass
@@ -676,3 +690,4 @@ class Program:
     constants: dict = field(default_factory=dict)  # name -> its written-out value, usable in taught sentences
     remembered: dict = field(default_factory=dict)  # 'remember ...': hidden list name -> its kind
     instances: list = field(default_factory=list)  # each taught sentence, once for each set of input kinds
+    private: dict = field(default_factory=dict)  # names kept private by files it uses -> that file

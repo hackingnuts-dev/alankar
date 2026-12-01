@@ -47,6 +47,7 @@ class AlankarError(Exception):
         self.fix = fix
         self.line = at.number if at else None
         self.sentence = at.text if at else None
+        self.file = getattr(at, "file", "") or ""  # a mistake in a file the program uses
         # Columns in the line as written: start inclusive, end exclusive, counted from 0.
         # None means "the whole sentence".
         self.span = span
@@ -59,7 +60,8 @@ class AlankarError(Exception):
         return " ".join(p for p in (self.what, self.why, self.fix) if p)
 
     def __str__(self) -> str:
-        where = f"Line {self.line}: '{self.sentence}'. " if self.line is not None else ""
+        line = f"{self.file}, line {self.line}" if self.file else f"Line {self.line}"
+        where = f"{line}: '{self.sentence}'. " if self.line is not None else ""
         return where + self.explanation()
 
 

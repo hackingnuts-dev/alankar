@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         source = read_source(args.program)
 
         if args.command == "check":
-            analysis = analyse(source)
+            analysis = analyse(source, args.program)
             for mistake in analysis.problems:
                 print(mistake, file=sys.stderr)
             _warn(analysis.warnings)
@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "build":
-            result = build(source, args.output or args.program.with_suffix(".exe"))
+            result = build(source, args.output or args.program.with_suffix(".exe"), path=args.program)
             _warn(result.warnings)
             if args.show_ir:
                 print(result.llvm_ir)
@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             return _run(source, args.program)
 
         if args.command == "test":
-            if not any(isinstance(s, TestThat) for s in _every_sentence(analyse(source).program.sentences)):
+            if not any(isinstance(s, TestThat) for s in _every_sentence(analyse(source, args.program).program.sentences)):
                 print(f"{args.program.name} has no 'test that' sentences yet. Add one, for example: "
                       f"test that double 21 is 42")
                 return 0
@@ -132,7 +132,7 @@ def _every_sentence(sentences):
 def _run(source: str, program: Path, testing: bool = False) -> int:
     """Build into a temporary folder and run it here, so the person can answer its questions."""
     with tempfile.TemporaryDirectory(prefix="alankar-run-") as work:
-        result = build(source, Path(work) / program.with_suffix(".exe").name, testing=testing)
+        result = build(source, Path(work) / program.with_suffix(".exe").name, testing=testing, path=program)
         _warn(result.warnings)
         sys.stdout.flush()
         return subprocess.run([str(result.exe)]).returncode

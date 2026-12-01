@@ -29,6 +29,17 @@
 #
 # Lines starting with # are notes for people and are ignored.
 
+use:
+    means: Uses the sentences taught in another Alankar file, with its fixed values ('is always'), choices and variants, as if they were taught here. The file is found next to this one. A file used this way only teaches sentences and fixes values. Anything it keeps private ('keep ... private to this file') can't be used here.
+    example: use the sentences from shapes.alk
+    example: use the sentences from lib/shapes.alk
+    use the sentences from {file}
+
+private:
+    means: In a file other programs use: keeps a taught sentence or a fixed value for this file's own sentences, so a program that uses the file can't use it (or clash with it).
+    example: keep total private to this file
+    keep {words} private to this file
+
 show:
     means: Writes a value on the screen, then moves to a new line.
     example: show "Hello, world"

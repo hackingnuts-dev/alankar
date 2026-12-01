@@ -153,3 +153,105 @@ def test_taking_from_an_empty_list_stops_with_a_message(tmp_path):
     assert result.stdout.decode().strip() == "1"
     assert result.stderr.decode().strip() == ("Line 4: 'show take the first item from queue'. There is nothing "
                                               "to take: 'queue' is empty.")
+
+
+SHAPES = (
+    "note: sentences about shapes, for other programs to use\n"
+    "pi is always 3.14\n"
+    "sides is always 4\n"
+    "keep sides private to this file\n"
+    "a shape is a circle with radius, or a square with side\n"
+    "to square a number:\n"
+    "    give back number times number\n"
+    "\n"
+    "to measure the area of a shape:\n"
+    "    depending on shape:\n"
+    "        when it is a circle:\n"
+    "            give back pi times square shape's radius\n"
+    "        when it is a square:\n"
+    "            give back square shape's side\n"
+    "\n"
+    "to measure the outline of a plot:\n"
+    "    give back count sides times plot's side\n"
+    "\n"
+    "to count sides:\n"
+    "    give back sides\n"
+    "\n"
+    "keep count sides private to this file\n"
+    "test that square 3 is 9\n"
+)
+
+
+def write_shapes(tmp_path: Path) -> None:
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "shapes.alk").write_text(SHAPES, encoding="utf-8")
+
+
+def test_a_program_uses_the_sentences_of_another_file(tmp_path):
+    write_shapes(tmp_path)
+    program = tmp_path / "garden.alk"
+    program.write_text(
+        "use the sentences from lib/shapes.alk\n"
+        "bed is a circle with radius 2\n"
+        "show measure the area of bed\n"
+        "show square 5\n"
+        "show pi\n"
+        "plot is a square with side 3\n"
+        "show measure the outline of plot\n", encoding="utf-8")
+    exe = build(program.read_text(encoding="utf-8"), tmp_path / "garden.exe", path=program).exe
+    result = subprocess.run([str(exe)], capture_output=True, timeout=30)
+    assert result.stdout.decode().replace("\r\n", "\n") == "12.56\n25\n3.14\n12\n"
+
+
+def mistakes(tmp_path: Path, source: str) -> list[str]:
+    program = tmp_path / "main.alk"
+    program.write_text(source, encoding="utf-8")
+    return [str(p) for p in analyse(source, program).problems]
+
+
+def test_what_a_file_keeps_private_cannot_be_used(tmp_path):
+    write_shapes(tmp_path)
+    assert mistakes(tmp_path, "use the sentences from lib/shapes.alk\nshow sides\n") == [
+        "Line 2: 'show sides'. 'sides' is kept private to lib/shapes.alk, so it can't be used here. "
+        "lib/shapes.alk says 'keep sides private to this file'. Give this program its own 'sides'."]
+    assert mistakes(tmp_path, "use the sentences from lib/shapes.alk\nshow count sides\n") == [
+        "Line 2: 'show count sides'. 'count sides' is kept private to lib/shapes.alk, so it can't be used "
+        "here. lib/shapes.alk says 'keep count sides private to this file': only its own sentences use it. "
+        "Use the sentences lib/shapes.alk doesn't keep private."]
+    assert mistakes(tmp_path, "use the sentences from lib/shapes.alk\nsides is 6\nshow sides\n") == []
+
+
+def test_mistakes_in_a_used_file_say_which_file(tmp_path):
+    (tmp_path / "helpers.alk").write_text("to double a number:\n    give back numbr times 2\n\nshow 1\n",
+                                          encoding="utf-8")
+    found = mistakes(tmp_path, "use the sentences from helpers.alk\nshow double 2\n")
+    assert any(m.startswith("helpers.alk, line 2: 'give back numbr times 2'. I don't know the name 'numbr'.")
+               for m in found)
+    assert any(m.startswith("helpers.alk, line 4: 'show 1'. A file that other programs use only teaches "
+                            "sentences and fixes values") for m in found)
+
+
+def test_a_missing_file_and_files_that_use_each_other(tmp_path):
+    assert mistakes(tmp_path, "use the sentences from nowhere.alk\n")[0].startswith(
+        "Line 1: 'use the sentences from nowhere.alk'. I can't find the file 'nowhere.alk'.")
+    (tmp_path / "a.alk").write_text("use the sentences from main.alk\n", encoding="utf-8")
+    assert any("'main.alk' uses this file, so this file can't use it back." in m
+               for m in mistakes(tmp_path, "use the sentences from a.alk\n"))
+
+
+def test_a_stop_inside_a_used_sentence_says_which_file(tmp_path):
+    (tmp_path / "helpers.alk").write_text("to first of a list:\n    give back item 1 of list\n", encoding="utf-8")
+    program = tmp_path / "main.alk"
+    program.write_text("use the sentences from helpers.alk\nnumbers is an empty list\nadd 1 to the end of numbers\n"
+                       "remove 1 from numbers\nshow first of numbers\n", encoding="utf-8")
+    exe = build(program.read_text(encoding="utf-8"), tmp_path / "main.exe", path=program).exe
+    result = subprocess.run([str(exe)], capture_output=True, timeout=30)
+    assert result.returncode == 1
+    assert result.stderr.decode().startswith("helpers.alk, line 2: 'give back item 1 of list'. There is no item 1")
+
+
+def test_the_run_command_finds_used_files_next_to_the_program(tmp_path, capsys):
+    write_shapes(tmp_path)
+    program = tmp_path / "garden.alk"
+    program.write_text("use the sentences from lib/shapes.alk\nshow square 4\n", encoding="utf-8")
+    assert cli.main(["check", str(program)]) == 0

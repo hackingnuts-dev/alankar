@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from ..errors import AlankarError, Fix
 from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -118,6 +118,7 @@ class Checker:
 
     def check_program(self, program: Program, problems: list[AlankarError] | None = None) -> None:
         """Without `problems`, stop at the first mistake; with it, collect them all."""
+        self.private = dict(program.private)  # names files it uses keep to themselves -> that file
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
@@ -138,8 +139,8 @@ class Checker:
                 self.check_steps(program.sentences)
                 self._check_overloads()
                 for overloads in list(self.teach.values()):  # a taught sentence that is never used is still checked
-                    for teach in overloads:
-                        if not self.signatures.get(id(teach)):
+                    for teach in overloads:  # (one from a file this program uses is checked with that file)
+                        if not self.signatures.get(id(teach)) and not teach.line.file:
                             self._check_body(self._instance(teach, None))
                 for scope, local in list(self._locals.items()):  # and so is one taught inside another
                     for overloads in list(local.values()):
@@ -278,8 +279,8 @@ class Checker:
                 kinds = []
                 if teach.param:
                     record = self.record_types.get(teach.param)
-                    kinds.append(record[0] if record else Kind.DECIMAL if teach.param in self.number_answers
-                                 else Kind.TEXT)
+                    kinds.append(record[0] if record else self.variants[teach.param] if teach.param in self.variants
+                                 else Kind.DECIMAL if teach.param in self.number_answers else Kind.TEXT)
                     self._asked.add(teach.param)
                 for _, default, _ in teach.options:
                     kinds.append(self._default_kind(default) if default is not None else Kind.TEXT)
@@ -694,6 +695,8 @@ class Checker:
                 )
             case Stop() | Skip():
                 pass
+            case Use() | KeepPrivate():
+                pass  # read with the program (see the Reader)
             case Teach(line=line) if self._current is not None and self._current != DEFAULTS:
                 if self.depth:
                     raise AlankarError("A sentence taught inside another is taught at the left edge of its steps.",
@@ -1836,6 +1839,11 @@ class Checker:
                 fix=f"Give '{ref.name}' to the sentence as its value, or give it a value inside the sentence.",
                 span=ref.span,
             )
+        if ref.name in getattr(self, "private", {}):
+            file = self.private[ref.name]
+            return AlankarError(f"'{ref.name}' is kept private to {file}, so it can't be used here.", at=ref.line,
+                                why=f"{file} says 'keep {ref.name} private to this file'.",
+                                fix=f"Give this program its own '{ref.name}'.", span=ref.span)
         quoted = f'"{ref.name}"'
         quote_fix = Fix(f"Put {quoted} in double quotes", quoted)
         close = difflib.get_close_matches(ref.name, self.names, n=1, cutoff=0.6)

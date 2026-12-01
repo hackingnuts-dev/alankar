@@ -14,12 +14,14 @@ moved in further; they become its `body`:
 from __future__ import annotations
 
 import difflib
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -29,16 +31,54 @@ def read_program(
     source: str,
     patterns: tuple[Pattern, ...] | None = None,
     problems: list[AlankarError] | None = None,
+    path: Path | None = None,
 ) -> Program:
     """Reader entry point: program text in, sentence tree out.
 
     Without `problems`, the first mistake stops reading. With it, mistakes are
     collected and every line that can be read is still read.
+    path: where the program is, so the files it uses ('use the sentences from ...') are found next to it.
     """
-    patterns = load_patterns() if patterns is None else patterns
     found: list[AlankarError] = []
-    lines = read_lines(source, found if problems is not None else None)
+    module = _read(source, load_patterns() if patterns is None else patterns, found, problems is not None,
+                   Path(path).resolve() if path else None, ())
+    found.sort(key=lambda p: (bool(p.file), p.line or 0, (p.span or (0, 0))[0]))
+    if problems is None:
+        if found:
+            raise found[0]
+    else:
+        problems.extend(found)
+    program = Program(module.used + module.sentences)
+    program.private = module.private_from_used
+    return program
+
+
+@dataclass
+class _Module:
+    """One file, read: its sentences, and what files that use it can use."""
+    sentences: list
+    taught: dict = field(default_factory=dict)    # words -> (name, takes input, line, named inputs)
+    choices: dict = field(default_factory=dict)
+    variants: dict = field(default_factory=dict)
+    used: list = field(default_factory=list)      # the sentences it gets from files it uses
+    private_from_used: dict = field(default_factory=dict)  # names those files keep private -> the file
+    private_sentences: dict = field(default_factory=dict)  # of those, the taught sentences -> the file
+
+
+def _read(source: str, patterns, found: list[AlankarError], collect: bool, path: Path | None,
+          using: tuple[Path, ...], file: str = "") -> _Module:
+    lines = read_lines(source, found if collect else None)
+    for line in lines:
+        line.file = file
+    uses = [line for line in lines if line.tokens and line.tokens[0].kind is TokenKind.WORD
+            and line.tokens[0].value == "use" and find_match(line, patterns)
+            and find_match(line, patterns)[0].sentence == "use"]
+    modules = [_use(line, patterns, found, collect, path, using) for line in uses]
+    modules = [module for module in modules if module is not None]
     taught = _taught_sentences(lines, patterns)
+    for module in modules:  # a used file's sentences can be used here too
+        for words, entry in module.taught.items():
+            taught.setdefault(words, entry)
     starters = {p.first_word for p in patterns if p.first_word} - {"to"}
     clashing: set[str] = set()
     for words, (name, _, line_number, _) in list(taught.items()):
@@ -58,13 +98,20 @@ def read_program(
         for words, (name, takes_input, line_number, options) in taught.items()
         for with_value in ((True,) if takes_input else (False, True) if options else (False,)))
     items: list[tuple[SourceLine, Sentence | None]] = []
+    private_words = _private_uses(lines, modules)
     reading = TAUGHT.set({words: (name, takes_input, options)
                           for words, (name, takes_input, _, options) in taught.items()})
-    choosing = CHOICES.set(_declared_choices(lines, patterns, found))
-    varying = VARIANTS.set(_declared_variants(lines, patterns))
+    choices, variants = _declared_choices(lines, patterns, found), _declared_variants(lines, patterns)
+    for module in modules:
+        choices = {**module.choices, **choices}
+        variants = {**module.variants, **variants}
+    choosing = CHOICES.set(choices)
+    varying = VARIANTS.set(variants)
     try:
         for line in lines:
             try:
+                if line in private_words:
+                    raise private_words[line]
                 sentence = match_line(line, patterns)
                 if isinstance(sentence, Teach) and sentence.name in clashing:
                     sentence = None  # already reported; leave out its steps too, so they add no more mistakes
@@ -77,13 +124,121 @@ def read_program(
         CHOICES.reset(choosing)
         VARIANTS.reset(varying)
     sentences, _ = _group(items, 0, 0, found)
-    found.sort(key=lambda p: (p.line or 0, (p.span or (0, 0))[0]))
-    if problems is None:
-        if found:
-            raise found[0]
-    else:
-        problems.extend(found)
-    return Program(sentences)
+    module = _Module(sentences, taught, choices, variants)
+    for used in modules:
+        module.used += used.used + used.sentences
+        module.private_from_used.update(used.private_from_used)
+        module.private_sentences.update(used.private_sentences)
+    return module
+
+
+def _use(line: SourceLine, patterns, found: list[AlankarError], collect: bool, path: Path | None,
+         using: tuple[Path, ...]) -> "_Module | None":
+    """Read the file a 'use the sentences from ...' line names: what this program can use from it."""
+    pattern, captured = find_match(line, patterns)
+    tokens = captured["file"]
+    if len(tokens) != 1 or (tokens[0].kind is TokenKind.WORD and "." not in tokens[0].text):
+        found.append(AlankarError("Write the file's name itself, for example 'use the sentences from shapes.alk'.",
+                                  at=line, why="The file is read when the program is built, not when it runs.",
+                                  fix="Write the name of an Alankar file, ending in .alk."))
+        return None
+    written = tokens[0].text if tokens[0].kind is TokenKind.WORD else tokens[0].value
+    base = path.parent if path else Path.cwd()
+    target = (base / written).resolve()
+    if target in using or target == path:
+        found.append(AlankarError(f"'{written}' uses this file, so this file can't use it back.", at=line,
+                                  why="Each file would need the other to be read first.",
+                                  fix="Move the sentences both need into a third file, and use that from both."))
+        return None
+    if not target.is_file():
+        found.append(AlankarError(f"I can't find the file '{written}'.", at=line,
+                                  why=f"It is looked for in {base}.",
+                                  fix="Check the name, and that the file is next to this program (or in a folder "
+                                      "next to it, like lib/shapes.alk)."))
+        return None
+    source = target.read_text(encoding="utf-8-sig")
+    inner_found: list[AlankarError] = []
+    module = _read(source, patterns, inner_found, True, target, using + ((path,) if path else ()), file=written)
+    for mistake in inner_found:
+        if not mistake.file:  # a mistake with no line (it can't be shown in that file): show it here
+            mistake.file = written
+    found.extend(inner_found)
+    return _exported(module, written, found)
+
+
+def _exported(module: "_Module", file: str, found: list[AlankarError]) -> "_Module":
+    """What a program can use from a file it uses: its taught sentences, fixed values, choices and variants,
+    except those it keeps private (they are renamed, so only that file's own sentences can use them)."""
+    private = {s.name for s in module.sentences if isinstance(s, KeepPrivate)}
+    kept: list = []
+    for sentence in module.sentences:
+        if isinstance(sentence, (Teach, Choices, Variant)) or (isinstance(sentence, Set) and sentence.constant):
+            kept.append(sentence)
+        elif not isinstance(sentence, (KeepPrivate, TestThat, Use)):
+            found.append(AlankarError(
+                "A file that other programs use only teaches sentences and fixes values, so this step would never "
+                "run.", at=sentence.line,
+                why="'use the sentences from ...' takes its sentences, fixed values, choices and variants, not "
+                    "its other steps.",
+                fix="Move this step into a program of its own, or into a taught sentence."))
+    names = {s.name for s in kept if isinstance(s, (Teach, Set))}
+    for name in sorted(private - names):
+        line = next(s.line for s in module.sentences if isinstance(s, KeepPrivate) and s.name == name)
+        found.append(AlankarError(f"This file teaches no sentence and fixes no value called '{name}'.", at=line,
+                                  fix="Use the words of a sentence it teaches, or a name it fixes with 'is always'."))
+    hidden = {name: f"{file}: {name}" for name in private & names}
+    taught_names = {s.name for s in kept if isinstance(s, Teach)}
+    _rename(kept, hidden)
+    taught = {words: entry for words, entry in module.taught.items() if entry[0] not in private}
+    exported = _Module(kept, taught, module.choices, module.variants)
+    exported.used = module.used
+    exported.private_from_used = {**module.private_from_used, **{name: file for name in private & names}}
+    exported.private_sentences = {**module.private_sentences, **{name: file for name in private & taught_names}}
+    return exported
+
+
+def _rename(node, hidden: dict[str, str]) -> None:
+    """Give private names their hidden names, everywhere in these sentences."""
+    if not hidden:
+        return
+    if isinstance(node, list):
+        for item in node:
+            _rename(item, hidden)
+        return
+    if not hasattr(node, "__dataclass_fields__"):
+        return
+    if isinstance(node, (Teach, Call, SentenceRef, NameRef, Set)) and getattr(node, "name", None) in hidden:
+        node.name = hidden[node.name]
+    for name in node.__dataclass_fields__:
+        value = getattr(node, name)
+        if isinstance(value, list):
+            for item in value:
+                if isinstance(item, tuple):
+                    for part in item:
+                        _rename(part, hidden)
+                else:
+                    _rename(item, hidden)
+        elif hasattr(value, "__dataclass_fields__") and not isinstance(value, SourceLine):
+            _rename(value, hidden)
+
+
+def _private_uses(lines, modules) -> dict:
+    """Lines of this file that start with the words of a sentence a used file keeps private."""
+    private = {}
+    for module in modules:
+        for name, file in module.private_sentences.items():
+            private[tuple(name.split())] = (name, file)
+    found = {}
+    for line in lines:
+        words = tuple(t.value for t in line.tokens if t.kind is TokenKind.WORD)
+        for private_words, (name, file) in private.items():
+            size = len(private_words)
+            if any(words[i:i + size] == private_words for i in range(len(words) - size + 1)):
+                found[line] = AlankarError(
+                    f"'{name}' is kept private to {file}, so it can't be used here.", at=line,
+                    why=f"{file} says 'keep {name} private to this file': only its own sentences use it.",
+                    fix=f"Use the sentences {file} doesn't keep private.")
+    return found
 
 
 def _taught_sentences(lines, patterns) -> dict[tuple[str, ...], tuple[str, bool, int, tuple[str, ...]]]:
@@ -506,6 +661,8 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "always": lambda line, captured, patterns: Set(
         line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line), constant=True),
     "remove": _build_remove,
+    "use": lambda line, captured, patterns: Use(line, captured["file"][0].text),
+    "private": lambda line, captured, patterns: KeepPrivate(line, " ".join(t.value for t in captured["words"])),
     "freeze": lambda line, captured, patterns: Freeze(line, captured["name"][0].value, captured["name"][0].span),
     "unpack": lambda line, captured, patterns: Unpack(
         line, read_names(captured["names"], line), read_value(captured["value"], line),

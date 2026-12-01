@@ -48,13 +48,19 @@ class Token:
         return self.column - 1, self.column - 1 + len(self.text)
 
 
-@dataclass
+@dataclass(eq=False)
 class SourceLine:
     number: int          # 1-based line number in the file
     indent: int          # number of leading spaces
     text: str            # the sentence without surrounding spaces, for error messages
     tokens: list[Token]
     raw: str = ""        # the line exactly as written (token columns index into this)
+    file: str = ""       # for a line of another file the program uses: that file, as the program names it
+
+    @property
+    def where(self) -> str:
+        """'Line 3', or 'shapes.alk, line 3' for a line of a file the program uses."""
+        return f"{self.file}, line {self.number}" if self.file else f"Line {self.number}"
 
     def span(self, tokens: list[Token]) -> str:
         """The original characters covered by these tokens, spacing and all."""
@@ -78,6 +84,8 @@ _CLOSE_QUOTES = '"”“'
 _NUMBER = re.compile(r"\d+(\.\d+)?")
 # A word, or a file name written as one: notes.txt, results.final.csv
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*")
+# A path to a file, written as one word: lib/shapes.alk, ../data/notes.txt (it must end with .something)
+_PATH = re.compile(r"(?:\.\.?|[A-Za-z_][A-Za-z0-9_.-]*)(?:[/\\][A-Za-z0-9_.-]+)+")
 
 
 # Symbols people reach for out of habit, and the words Alankar uses instead.
@@ -167,6 +175,11 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
                 )
             tokens.append(Token(TokenKind.TEXT, raw[i : end + 1], raw[i + 1 : end], column))
             i = end + 1
+            continue
+
+        if (m := _PATH.match(raw, i)) and re.search(r"\.[A-Za-z0-9]+$", m.group()):
+            tokens.append(Token(TokenKind.WORD, m.group(), m.group(), column))  # lib/shapes.alk
+            i = m.end()
             continue
 
         if m := _NUMBER.match(raw, i):
