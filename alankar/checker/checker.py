@@ -22,9 +22,9 @@ from dataclasses import dataclass, field
 
 from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
-from ..kinds import (WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
+from ..kinds import (MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -996,6 +996,8 @@ class Checker:
             if common is not None:
                 self.variant_names.add((self._current or "", name))
                 raise _Learned
+        if name in self.decimal_names and kind == MatrixKind(ListKind(Kind.WHOLE)):
+            kind = MatrixKind(ListKind(Kind.DECIMAL))
         if name in self.decimal_names:  # whole numbers are stored as decimals in a decimal name
             kind = {Kind.WHOLE: Kind.DECIMAL, ListKind(Kind.WHOLE): ListKind(Kind.DECIMAL),
                     ListKind(Kind.WHOLE, True): ListKind(Kind.DECIMAL, True)}.get(kind, kind)
@@ -1107,6 +1109,16 @@ class Checker:
                 expr.kind = self._number(operand, "minus")
             case Imaginary():
                 expr.kind = Kind.COMPLEX
+            case MatrixLiteral(rows=rows):
+                kinds = [self._number(item, "a matrix of") for row in rows for item in row]
+                for row in rows[1:]:
+                    if len(row) != len(rows[0]):
+                        raise AlankarError(
+                            f"Every row of a matrix must have the same length, but one has {len(rows[0])} numbers and "
+                            f"another {len(row)}.", at=expr.line, why="A matrix is a grid.",
+                            fix="Give every row the same number of numbers.", span=expr.span)
+                number = Kind.DECIMAL if Kind.DECIMAL in kinds else Kind.WHOLE
+                expr.kind = MatrixKind(ListKind(number))
             case ComplexPart(operand=operand, imaginary=imaginary):
                 if self.kind_of(operand) is not Kind.COMPLEX:
                     self._number(operand, "the imaginary part of" if imaginary else "the real part of")
@@ -1494,6 +1506,19 @@ class Checker:
                 self._not_a_sentence(left, self.kind_of(left, may_be_nothing=True), "joined with text")
                 self._not_a_sentence(right, self.kind_of(right, may_be_nothing=True), "joined with text")
                 expr.kind = Kind.TEXT
+            case BinaryOp(op=op, left=left, right=right, word=word) if op in ("plus", "minus", "times") and (
+                    self._is_matrix(left) or self._is_matrix(right)):
+                kinds = [self.kind_of(side) for side in (left, right)]
+                for side, kind in zip((left, right), kinds):
+                    if not isinstance(kind, MatrixKind):
+                        if op != "times":
+                            raise AlankarError(
+                                f"A matrix can only be added to (or taken from) another matrix, but "
+                                f"'{expr.line.text_at(side.span)}' is {a(kind)}.", at=expr.line,
+                                fix="Use two matrices of the same size.", span=side.span)
+                        self._number(side, word)
+                numbers = [k.number if isinstance(k, MatrixKind) else k for k in kinds]
+                expr.kind = MatrixKind(ListKind(Kind.DECIMAL if Kind.DECIMAL in numbers else Kind.WHOLE))
             case BinaryOp(op=op, left=left, right=right, word=word) if op in ("plus", "minus", "times", "divide") and (
                     self._is_complex(left) or self._is_complex(right)):
                 for side in (left, right):
@@ -1607,6 +1632,12 @@ class Checker:
             at=line, why=f"'{written}' is {a(kind)}, and '{word}' needs numbers.", fix=fix,
             span=expr.span, fixes=fixes,
         )
+
+    def _is_matrix(self, expr: Expr) -> bool:
+        try:
+            return isinstance(self.kind_of(expr), MatrixKind)
+        except AlankarError:
+            return False
 
     def _is_complex(self, expr: Expr) -> bool:
         try:
@@ -2082,6 +2113,8 @@ def widens(old: AnyKind, new: AnyKind) -> bool:
 
 
 def _widens(old: AnyKind, new: AnyKind) -> bool:
+    if isinstance(old, MatrixKind) or isinstance(new, MatrixKind):  # a whole-number matrix where decimals are kept
+        return old == new or (old == MatrixKind(ListKind(Kind.DECIMAL)) and new == MatrixKind(ListKind(Kind.WHOLE)))
     """Can a value of kind `new` be stored where `old` is kept? Same kind, whole into decimal, or one kind of a
     variant where the variant is kept (a circle where shapes are)."""
     if old == new:

@@ -489,3 +489,138 @@ def _show_complex(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)
     e.helper("alk_show_text", e.helper("alk_complex_text", fn.args[0]))
     e.ret()
+
+
+# --- Matrices: a list of rows, each a list of 8-byte numbers (whole, or decimal when `decimal` is 1) --------
+
+def _rows(e: Emit, matrix: ir.Value) -> ir.Value:
+    return e.helper("alk_list_length", matrix)
+
+
+def _row(e: Emit, matrix: ir.Value, at: ir.Value) -> ir.Value:
+    return e.b.inttoptr(e.helper("alk_list_get", matrix, e.b.add(at, e.c(1)), e.text("")), PTR)
+
+
+def _number_at(e: Emit, row: ir.Value, at: ir.Value) -> ir.Value:
+    return e.helper("alk_list_get", row, e.b.add(at, e.c(1)), e.text(""))
+
+
+def _maths(e: Emit, op: str, left: ir.Value, right: ir.Value, decimal: ir.Value) -> ir.Value:
+    """left op right, for two numbers kept in 8 bytes (whole, or decimal when `decimal` is 1)."""
+    as_decimal = lambda bits: e.b.bitcast(bits, F64)
+    whole = {"plus": e.b.add, "minus": e.b.sub, "times": e.b.mul}[op](left, right)
+    fractional = {"plus": e.b.fadd, "minus": e.b.fsub, "times": e.b.fmul}[op](as_decimal(left), as_decimal(right))
+    return e.b.select(e.b.icmp_signed("!=", decimal, e.c(0)), e.b.bitcast(fractional, I64), whole)
+
+
+@_helper("alk_matrix_times", PTR, PTR, PTR, I64, PTR)
+def _matrix_times(rt: Runtime, fn: ir.Function) -> None:
+    """The product of two matrices: row i of a by column j of b. The sizes must fit: stop with the message."""
+    e = Emit(rt, fn)
+    a, b, decimal, message = fn.args
+    rows, inner = _rows(e, a), _rows(e, b)
+    columns = e.var(I64, 0)
+    with e.when(e.b.icmp_signed(">", inner, e.c(0))):
+        e.set(columns, e.helper("alk_list_length", _row(e, b, e.c(0))))
+    with e.counting(0, rows) as i:
+        width = e.helper("alk_list_length", _row(e, a, i))
+        with e.when(e.b.icmp_signed("!=", width, inner)):
+            e.outside("fflush", I32, [PTR], ir.Constant(PTR, None))
+            stderr = e.outside("__acrt_iob_func", PTR, [I32], e.c(2, I32))
+            e.outside("fprintf", I32, [PTR, PTR], stderr, message, width, inner, var_arg=True)
+            e.outside("fprintf", I32, [PTR, PTR], stderr, e.text("\n"), var_arg=True)
+            e.outside("exit", VOID, [I32], e.c(1, I32))
+            e.b.unreachable()
+    product = e.helper("alk_list_new", rows)
+    with e.counting(0, rows) as i:
+        row = e.helper("alk_list_new", e.get(columns))
+        with e.counting(0, e.get(columns)) as j:
+            total = e.var(I64, 0)  # 0, whole or decimal, has the same 8 bytes
+            with e.counting(0, inner) as k:
+                term = _maths(e, "times", _number_at(e, _row(e, a, i), k), _number_at(e, _row(e, b, k), j), decimal)
+                e.set(total, _maths(e, "plus", e.get(total), term, decimal))
+            e.helper("alk_list_push", row, e.get(total))
+        e.helper("alk_list_push", product, e.b.ptrtoint(row, I64))
+    e.ret(product)
+
+
+def _matrix_each(op: str):
+    """a plus b, a minus b: number by number. The sizes must be the same: stop with the message."""
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        e = Emit(rt, fn)
+        a, b, decimal, message = fn.args
+        rows = _rows(e, a)
+        with e.when(e.b.icmp_signed("!=", rows, _rows(e, b))):
+            e.stop(message)
+        made = e.helper("alk_list_new", rows)
+        with e.counting(0, rows) as i:
+            left, right = _row(e, a, i), _row(e, b, i)
+            width = e.helper("alk_list_length", left)
+            with e.when(e.b.icmp_signed("!=", width, e.helper("alk_list_length", right))):
+                e.stop(message)
+            row = e.helper("alk_list_new", width)
+            with e.counting(0, width) as j:
+                e.helper("alk_list_push", row, _maths(e, op, _number_at(e, left, j), _number_at(e, right, j), decimal))
+            e.helper("alk_list_push", made, e.b.ptrtoint(row, I64))
+        e.ret(made)
+    return body
+
+
+_helper("alk_matrix_plus", PTR, PTR, PTR, I64, PTR)(_matrix_each("plus"))
+_helper("alk_matrix_minus", PTR, PTR, PTR, I64, PTR)(_matrix_each("minus"))
+
+
+@_helper("alk_matrix_scale", PTR, PTR, I64, I64)
+def _matrix_scale(rt: Runtime, fn: ir.Function) -> None:
+    """Every number in the matrix times a number (given as its 8 bytes)."""
+    e = Emit(rt, fn)
+    a, by, decimal = fn.args
+    rows = _rows(e, a)
+    made = e.helper("alk_list_new", rows)
+    with e.counting(0, rows) as i:
+        source = _row(e, a, i)
+        width = e.helper("alk_list_length", source)
+        row = e.helper("alk_list_new", width)
+        with e.counting(0, width) as j:
+            e.helper("alk_list_push", row, _maths(e, "times", _number_at(e, source, j), by, decimal))
+        e.helper("alk_list_push", made, e.b.ptrtoint(row, I64))
+    e.ret(made)
+
+
+@_helper("alk_decimal_bits", I64, F64)
+def _decimal_bits(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    e.ret(e.b.bitcast(fn.args[0], I64))
+
+
+@_helper("alk_matrix_to_decimal", PTR, PTR)
+def _matrix_to_decimal(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    rows = _rows(e, fn.args[0])
+    made = e.helper("alk_list_new", rows)
+    with e.counting(0, rows) as i:
+        e.helper("alk_list_push", made, e.b.ptrtoint(e.helper("alk_list_to_decimal", _row(e, fn.args[0], i)), I64))
+    e.ret(made)
+
+
+@_helper("alk_matrix_text", PTR, PTR, I64)
+def _matrix_text(rt: Runtime, fn: ir.Function) -> None:
+    """One row per line: '1, 2' then '3, 4'."""
+    e = Emit(rt, fn)
+    matrix, decimal = fn.args
+    text = e.var(PTR, e.text(""))
+    rows = _rows(e, matrix)
+    with e.counting(0, rows) as i:
+        with e.when(e.b.icmp_signed(">", i, e.c(0))):
+            e.set(text, e.helper("alk_join", e.get(text), e.text("\n")))
+        row = _row(e, matrix, i)
+        with e.counting(0, e.helper("alk_list_length", row)) as j:
+            with e.when(e.b.icmp_signed(">", j, e.c(0))):
+                e.set(text, e.helper("alk_join", e.get(text), e.text(", ")))
+            bits = _number_at(e, row, j)
+            written = e.var(PTR)
+            e.choose(e.b.icmp_signed("!=", decimal, e.c(0)),
+                     lambda: e.set(written, e.helper("alk_decimal_to_text", e.b.bitcast(bits, F64))),
+                     lambda: e.set(written, e.helper("alk_whole_to_text", bits)))
+            e.set(text, e.helper("alk_join", e.get(text), e.get(written)))
+    e.ret(e.get(text))

@@ -44,6 +44,19 @@ class ListKind:
 
 
 @dataclass(frozen=True)
+class MatrixKind(ListKind):
+    """A grid of numbers: a list of rows that all have the same length ('a matrix of (1, 2), (3, 4)').
+    item is the kind of a row: a list of whole or decimal numbers."""
+
+    @property
+    def number(self) -> "Kind":
+        return self.item.item
+
+    def __str__(self) -> str:
+        return f"matrix of {_PLURAL.get(self.item.item, str(self.item.item))}"
+
+
+@dataclass(frozen=True)
 class RecordKind:
     """A record: a person with name (text) and age (a whole number). Every person has the same fields."""
     type_name: str

@@ -191,6 +191,12 @@ class Take(Expr):
 
 
 @dataclass
+class MatrixLiteral(Expr):
+    """'a matrix of (1, 2), (3, 4)': its rows."""
+    rows: list[list[Expr]]
+
+
+@dataclass
 class Imaginary(Expr):
     """'4i': a number times i, the square root of minus 1."""
     value: int | float

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -160,6 +160,10 @@ OPERATORS = (
                  "'the folder \"data\"' lists another folder (it fails if there is none). 'the file notes.txt exists' "
                  "and 'the folder \"data\" exists' are yes or no.",
                  'show every file in this folder that ends with ".txt"'),
+    OperatorHelp("a matrix of (1, 2), (3, 4)", "A grid of numbers, written row by row. 'a times b' multiplies "
+                 "two matrices (the rows of a by the columns of b); plus and minus add and take away; a matrix times "
+                 "a number multiplies every number in it. 'multiply matrix a by matrix b' makes a the product. A "
+                 "matrix shows one row per line.", "show a times b"),
     OperatorHelp("3 plus 4i", "A complex number: a number written straight before i (4i) is that many times i, "
                  "the square root of minus 1. 'the square root of minus 1' is i. Plus, minus, times, divided by and "
                  "'is' work on them; 'the real part of z', 'the imaginary part of z' and 'the absolute value of z' "
@@ -189,7 +193,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
-                  "match", "pattern", "regular", "expression", "real", "imaginary"}
+                  "match", "pattern", "regular", "expression", "real", "imaginary", "matrix"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -829,6 +833,29 @@ class _Parser:
                 values = self.word() == "values"
                 self.i += 2
                 return KeysOf(self.line, self.unary(), values, span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and self.at("matrix", "of"):
+                self.i += 2  # a matrix of (1, 2), (3, 4)
+                rows = []
+                while True:
+                    if self.i >= len(self.tokens) or self.tokens[self.i].kind is not TokenKind.LEFT_BRACKET:
+                        raise _Stuck(self.i, "(")
+                    self.i += 1
+                    row = [self.join()]
+                    while self.i < len(self.tokens) and self.tokens[self.i].kind is TokenKind.COMMA:
+                        self.i += 1
+                        row.append(self.join())
+                    if self.i >= len(self.tokens) or self.tokens[self.i].kind is not TokenKind.RIGHT_BRACKET:
+                        raise _Stuck(self.i, ")")
+                    self.i += 1
+                    rows.append(row)
+                    if self.i + 1 < len(self.tokens) and (self.tokens[self.i].kind is TokenKind.COMMA or self.at("and")) \
+                            and self.tokens[self.i + 1].kind is TokenKind.LEFT_BRACKET:
+                        self.i += 1
+                        continue
+                    return MatrixLiteral(self.line, rows, span=self.span(start))
+            case TokenKind.WORD if token.value == "matrix" and self.word() is not None and self.word() not in \
+                    OPERATOR_JOINING_WORDS:
+                return self.unary()  # 'matrix a': just a, said to be a matrix
             case TokenKind.WORD if token.value == "a" and self.at("list", "of"):
                 self.i += 2
                 items = [self.join()]

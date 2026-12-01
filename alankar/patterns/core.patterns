@@ -137,8 +137,10 @@ subtract:
     subtract {value} from {target}
 
 multiply:
-    means: Multiplies the value a name holds by a number.
+    means: Multiplies the value a name holds by a number (or a matrix by another matrix: "multiply matrix a by matrix b" makes a the product).
     example: multiply total by 3
+    example: multiply matrix a by matrix b
+    multiply matrix {target} by matrix {value}
     multiply {target} by {value}
 
 divide:

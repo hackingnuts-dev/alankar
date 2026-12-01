@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..kinds import MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
+from ..reader.tree import (MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -462,6 +462,35 @@ class _Translator:
                 return self.value(self.constants[name])  # a taught sentence works out the fixed value itself
             case NameRef(name=name):
                 return NamedValue(name, kind)
+            case MatrixLiteral(rows=rows):
+                target = self.temporary(kind)
+                made_rows = []
+                for row in rows:
+                    made = self.temporary(kind.item)
+                    self.out.append(ins.MakeList(made, tuple(self.as_kind(self.value(i), kind.number) for i in row)))
+                    made_rows.append(made)
+                self.out.append(ins.MakeList(target, tuple(made_rows)))
+                return target
+            case BinaryOp(op=op, left=left, right=right) if isinstance(kind, MatrixKind):
+                line = expr.line
+                decimal = Constant(Kind.WHOLE, int(kind.number is Kind.DECIMAL))
+                sides = []
+                for side in (left, right):
+                    value = self.value(side)
+                    if isinstance(value.kind, MatrixKind):
+                        sides.append(self.as_kind(value, kind))
+                    else:  # a number: every number in the matrix is multiplied by it
+                        sides.append(self.as_kind(value, kind.number))
+                if not isinstance(sides[0].kind, MatrixKind):
+                    sides.reverse()  # 2 times a is a times 2
+                if not isinstance(sides[1].kind, MatrixKind):
+                    return self.text_tool("matrix_scale", kind, sides[0], sides[1] if kind.number is Kind.WHOLE else
+                                          self.text_tool("decimal_bits", Kind.WHOLE, sides[1]), decimal)
+                said = (f"{line.where}: '{line.text}'. "
+                        + ("To multiply two matrices, the first must have as many columns as the second has rows "
+                           "(%lld and %lld here)." if op == "times" else
+                           "To add or take away matrices, they must be the same size."))
+                return self.text_tool(f"matrix_{op}", kind, sides[0], sides[1], decimal, Constant(Kind.TEXT, said))
             case Imaginary(value=value):
                 return Constant(Kind.COMPLEX, complex(0, value))
             case ComplexPart(operand=operand, imaginary=imaginary):
@@ -1127,6 +1156,8 @@ class _Translator:
             if operand.kind.key is Kind.NOTHING and isinstance(operand, Temporary):  # an empty table
                 return Temporary(operand.number, kind)
             raise TypeError(f"Translator can't turn a {operand.kind} into a {kind}")
+        if isinstance(operand.kind, MatrixKind) and isinstance(kind, MatrixKind):  # whole numbers to decimals
+            return self.text_tool("matrix_to_decimal", kind, operand)
         if isinstance(operand.kind, ListKind) and isinstance(kind, ListKind):
             if operand.kind.item is Kind.NOTHING and isinstance(operand, Temporary):  # an empty list
                 return Temporary(operand.number, kind)

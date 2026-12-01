@@ -12,7 +12,7 @@ import re
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
+from ..kinds import MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.helpers import I8, _each_item, _field, LENGTH
 from ..translator import instructions as ins
@@ -602,6 +602,8 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(rt.helper("alk_complex_text"), [value])
     if kind is Kind.DATE:
         return b.call(rt.helper("alk_date_text"), [value])
+    if isinstance(kind, MatrixKind):  # one row per line
+        return b.call(rt.helper("alk_matrix_text"), [value, ir.Constant(I64, int(kind.number is Kind.DECIMAL))])
     if isinstance(kind, ListKind):
         return b.call(_made_once(rt, "list_text", kind, lambda fn: _make_list_text(rt, fn, kind)), [value])
     if isinstance(kind, RecordKind):

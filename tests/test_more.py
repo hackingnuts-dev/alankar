@@ -423,3 +423,11 @@ def test_patterns_match_like_pythons_regular_expressions():
         dfa = compile_pattern(pattern, True)
         for text in texts:
             assert fits(dfa, text) == (re.fullmatch(pattern, text, re.ASCII) is not None), (pattern, text)
+
+
+def test_multiplying_matrices_of_sizes_that_dont_fit_stops(tmp_path):
+    result = run("a is a matrix of (1, 2), (3, 4)\nb is a matrix of (1, 2, 3)\nshow a times b\n", tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.decode().strip() == (
+        "Line 3: 'show a times b'. To multiply two matrices, the first must have as many columns as the second has "
+        "rows (2 and 1 here).")
