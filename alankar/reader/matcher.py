@@ -39,9 +39,18 @@ def read_program(
     collected and every line that can be read is still read.
     path: where the program is, so the files it uses ('use the sentences from ...') are found next to it.
     """
+    from ..packages import RESOLVER, Resolver
     found: list[AlankarError] = []
-    module = _read(source, load_patterns() if patterns is None else patterns, found, problems is not None,
-                   Path(path).resolve() if path else None, ())
+    where = Path(path).resolve() if path else None
+    resolver = RESOLVER.get()
+    token = RESOLVER.set(Resolver.for_program(where)) if resolver is None else None
+    try:
+        module = _read(source, load_patterns() if patterns is None else patterns, found, problems is not None,
+                       where, ())
+        resolver = RESOLVER.get()
+    finally:
+        if token is not None:
+            RESOLVER.reset(token)
     found.sort(key=lambda p: (bool(p.file), p.line or 0, (p.span or (0, 0))[0]))
     if problems is None:
         if found:
@@ -51,6 +60,7 @@ def read_program(
     program = Program(module.used + module.sentences)
     program.private = module.private_from_used
     program.c_files = list(module.c_files)
+    program.packages = resolver  # the package versions chosen, for the lock file
     return program
 
 
@@ -74,7 +84,7 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
         line.file = file
     uses = [line for line in lines if line.tokens and line.tokens[0].kind is TokenKind.WORD
             and line.tokens[0].value == "use" and find_match(line, patterns)
-            and find_match(line, patterns)[0].sentence == "use" and "name" not in find_match(line, patterns)[1]]
+            and find_match(line, patterns)[0].sentence == "use" and not _is_c_function(line)]
     modules = [_use(line, patterns, found, collect, path, using) for line in uses]
     modules = [module for module in modules if module is not None]
     c_functions = _c_functions(lines, patterns, found, path)
@@ -193,10 +203,72 @@ def _c_functions(lines, patterns, found: list[AlankarError], path: Path | None) 
     return known
 
 
+def _is_c_function(line: SourceLine) -> bool:
+    return [t.value for t in line.tokens[1:4]] == ["the", "c", "function"]
+
+
+def _package(line: SourceLine, captured, found: list[AlankarError], path: Path | None) -> tuple[Path, str] | None:
+    """The file a 'use the shapes package, version 1' line means, and how to name it in messages."""
+    from ..packages import RESOLVER, Resolver
+    name = captured["name"][0].text
+    wanted = None
+    if "value" in captured:
+        wanted = "".join(t.value if t.kind is TokenKind.TEXT else t.text for t in captured["value"])
+        from ..packages import is_version
+        if not is_version(wanted):
+            found.append(AlankarError(f"'{wanted}' isn't a version.", at=line,
+                                      why="A version is one to three whole numbers with dots between: 1, 1.2 or 1.2.3.",
+                                      fix=f"For example 'use the {name} package, version 1'.",
+                                      span=(captured["value"][0].span[0], captured["value"][-1].span[1])))
+            return None
+    resolver = RESOLVER.get() or Resolver.for_program(path)
+    start = path.parent if path else Path.cwd()
+    chosen = resolver.choose(name, wanted, start)
+    asked = f"version {wanted} of the {name} package" if wanted else f"the {name} package"
+    lock = "alankar.lock"
+    if isinstance(chosen, tuple):
+        pass
+    elif chosen == "missing":
+        found.append(AlankarError(
+            f"I can't find the {name} package.", at=line,
+            why=f"Packages are looked for in a 'packages' folder next to the program or in a folder above it, one "
+                f"folder for each version: packages/{name}/1.0.0/{name}.alk.",
+            fix=f"Put the package there (or check its name).", span=captured["name"][0].span))
+        return None
+    elif chosen.startswith("no version "):
+        found.append(AlankarError(
+            f"There is no {asked}.", at=line, why=f"The versions there are: {chosen[len('no version '):]}.",
+            fix="Ask for one of those, or add the version you need to the packages folder."))
+        return None
+    elif chosen.startswith("locked "):
+        found.append(AlankarError(
+            f"{lock} says to use the {name} package {chosen.split()[1]}, but it isn't in the packages folder.",
+            at=line, why="The lock file records the exact version this program was built with.",
+            fix="Put that version back, or choose again with 'alankar update' and the program's name."))
+        return None
+    elif chosen.startswith("changed "):
+        found.append(AlankarError(
+            f"The {name} package {chosen.split()[1]} has changed since {lock} was written.", at=line,
+            why="A locked package must stay exactly as it was, so the program is built the same way every time "
+                "and on every computer.",
+            fix="Put it back as it was, or, if the change is meant, lock it again with 'alankar update' and the "
+                "program's name."))
+        return None
+    version, folder = chosen
+    return folder / f"{name}.alk", f"packages/{name}/{version}/{name}.alk"
+
+
 def _use(line: SourceLine, patterns, found: list[AlankarError], collect: bool, path: Path | None,
          using: tuple[Path, ...]) -> "_Module | None":
-    """Read the file a 'use the sentences from ...' line names: what this program can use from it."""
+    """Read the file a 'use the sentences from ...' line names (or the package a 'use the ... package' line
+    names): what this program can use from it."""
     pattern, captured = find_match(line, patterns)
+    if "file" not in captured:
+        resolved = _package(line, captured, found, path)
+        if resolved is None:
+            return None
+        target, written = resolved
+        return _load(target, written, line, patterns, found, path, using)
     tokens = captured["file"]
     if len(tokens) != 1 or (tokens[0].kind is TokenKind.WORD and "." not in tokens[0].text):
         found.append(AlankarError("Write the file's name itself, for example 'use the sentences from shapes.alk'.",
@@ -216,6 +288,15 @@ def _use(line: SourceLine, patterns, found: list[AlankarError], collect: bool, p
                                   why=f"It is looked for in {base}.",
                                   fix="Check the name, and that the file is next to this program (or in a folder "
                                       "next to it, like lib/shapes.alk)."))
+        return None
+    return _load(target, written, line, patterns, found, path, using)
+
+
+def _load(target: Path, written: str, line, patterns, found, path, using) -> "_Module | None":
+    if target in using or target == path:
+        found.append(AlankarError(f"'{written}' uses this file, so this file can't use it back.", at=line,
+                                  why="Each file would need the other to be read first.",
+                                  fix="Move the sentences both need into a third file, and use that from both."))
         return None
     source = target.read_text(encoding="utf-8-sig")
     inner_found: list[AlankarError] = []
@@ -775,7 +856,8 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "exit": lambda line, captured, patterns: StopProgram(
         line, read_value(captured["value"], line) if "value" in captured else None),
     "use": lambda line, captured, patterns: (
-        UseC(line, CFUNCTIONS.get().get(captured["name"][0].value)) if "name" in captured
+        UseC(line, CFUNCTIONS.get().get(captured["name"][0].value)) if _is_c_function(line)
+        else Use(line, f"the {captured['name'][0].value} package") if "name" in captured
         else Use(line, captured["file"][0].text)),
     "private": lambda line, captured, patterns: KeepPrivate(line, " ".join(t.value for t in captured["words"])),
     "freeze": lambda line, captured, patterns: Freeze(line, captured["name"][0].value, captured["name"][0].span),

@@ -35,7 +35,7 @@ def test_every_example_in_the_table_is_valid_alankar():
                 program = "depending on 3:\n" + "\n".join("    " + l for l in program.splitlines())
             problems = [p for p in analyse(program).problems
                         if "don't know the name" not in p.what and "might not have a value" not in p.what
-                        and "can't find the file" not in p.what]  # the file an example uses isn't here
+                        and "can't find the" not in p.what]  # the file or package an example uses isn't here
             assert not problems, f"{sentence.name} example {example!r}: {problems}"
 
 

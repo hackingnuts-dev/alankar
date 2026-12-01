@@ -75,6 +75,8 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     testing: for 'alankar test', where the 'test that' sentences run. path: where the program is.
     debugging: for 'alankar debug', where each line may pause (see alankar/runtime/debug.py)."""
     program = check_source(source, path)
+    if program.packages is not None:
+        program.packages.write_lock()  # the exact package versions it was built with
     module = build_module(translate(program, testing, debugging))
     object_code, optimised_ir = compile_to_object(module, optimise)
     exe = Path(exe).resolve()

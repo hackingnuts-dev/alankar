@@ -12,6 +12,7 @@
     alankar docs hello.alk      write hello.md: documentation made from the program's notes
     alankar interactive         type one sentence at a time and see what it does straight away
     alankar debug hello.alk     run it, pausing at 'pause here' (and --stop-at lines) to look inside
+    alankar update hello.alk    choose the newest versions of the packages it uses, and lock them
 """
 
 from __future__ import annotations
@@ -72,6 +73,9 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--stop-at", type=int, action="append", default=[], metavar="LINE",
                    help="also pause at this line (can be given more than once)")
     p.add_argument("--step", action="store_true", help="pause at the very first line")
+
+    p = commands.add_parser("update", help="choose the newest versions of the packages a program uses, and lock them")
+    p.add_argument("program", type=Path)
 
     commands.add_parser("interactive", help="type one sentence at a time and see what it does straight away")
 
@@ -134,6 +138,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             return _run(source, args.program, words=args.words)
 
+        if args.command == "update":
+            return _update(source, args.program)
+
         if args.command == "debug":
             return _debug(source, args.program, args.stop_at, args.step)
 
@@ -173,6 +180,27 @@ def _run(source: str, program: Path, testing: bool = False, words: list[str] | N
         _warn(result.warnings)
         sys.stdout.flush()
         return subprocess.run([str(result.exe), *(words or [])]).returncode
+
+
+def _update(source: str, program: Path) -> int:
+    """Choose the newest version of each package (that fits what the program asks for), and lock them."""
+    from ..packages import LOCK_NAME, RESOLVER, Resolver
+    resolver = Resolver.for_program(program.resolve(), updating=True)
+    token = RESOLVER.set(resolver)
+    try:
+        problems = analyse(source, program).problems
+    finally:
+        RESOLVER.reset(token)
+    for mistake in problems:
+        print(mistake, file=sys.stderr)
+    if not resolver.chosen:
+        print(f"{program.name} uses no packages.")
+        return 1 if problems else 0
+    for name, locked in sorted(resolver.chosen.items()):
+        print(f"{name} {locked.version}")
+    resolver.write_lock()
+    print(f"Locked in {program.resolve().parent / LOCK_NAME}")
+    return 1 if problems else 0
 
 
 def _debug(source: str, program: Path, stop_at: list[int], step: bool) -> int:
