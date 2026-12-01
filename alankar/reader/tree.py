@@ -155,6 +155,18 @@ class Call(Expr):
 
 
 @dataclass
+class KindOf(Expr):
+    """'the kind of total': the kind of a value, as text ("whole number")."""
+    operand: Expr
+
+
+@dataclass
+class FieldsOf(Expr):
+    """'the fields of student': the names of a record's fields, as a list of text."""
+    operand: Expr
+
+
+@dataclass
 class NothingLiteral(Expr):
     """nothing: no value at all."""
 

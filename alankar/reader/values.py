@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -130,6 +130,9 @@ OPERATORS = (
                  "days from a to b'; 'a is before b', 'a is after b'.", "show the day of the week of 15 March 2024"),
     OperatorHelp("x as JSON", "The value written as JSON, the text format programs use to share data: "
                  '{"name": "Asha", "age": 20}.', "write student as JSON to the file student.json"),
+    OperatorHelp("the kind of x", "What kind of value x is, as text: \"whole number\", \"text\", \"list of "
+                 "decimal numbers\", \"person\". 'the fields of student' is a list of a record's field names.",
+                 "show the kind of total"),
     OperatorHelp("nothing", "No value at all. A name given nothing must be checked with 'is nothing' or "
                  "'is not nothing' before it is used for anything except show or joined with.",
                  'if middle_name is not nothing:'),
@@ -140,7 +143,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",
-                  "degrees", "radians", "json"}
+                  "degrees", "radians", "json", "kind", "fields"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -489,6 +492,10 @@ class _Parser:
             case TokenKind.WORD if token.value == "the" and self.at("whole", "part", "of"):
                 self.i += 3
                 return WholePart(self.line, self.product(), span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and (self.at("kind", "of") or self.at("fields", "of")):
+                made = KindOf if self.word() == "kind" else FieldsOf
+                self.i += 2
+                return made(self.line, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("length", "of"):
                 self.i += 2
                 operand = self.unary()

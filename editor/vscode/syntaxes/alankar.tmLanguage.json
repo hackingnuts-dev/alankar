@@ -79,7 +79,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(a|absolute|always|an|and|at|back|be|by|call|capitals|cosine|cubed|decimal|degrees|divided|down|each|empty|end|every|fails|file|forever|from|in|is|it|item|items|joined|json|keys|largest|least|length|less|list|logarithm|minus|more|most|natural|not|of|on|one|or|part|places|plus|position|power|radians|random|remainder|replaced|root|rounded|second|seconds|sine|smallest|sorted|spaces|split|square|squared|sum|sure|table|tangent|than|that|the|this|times|user|values|whose|with|without))\\b"
+      "match": "\\b(?i:(a|absolute|always|an|and|at|back|be|by|call|capitals|cosine|cubed|decimal|degrees|divided|down|each|empty|end|every|fails|fields|file|forever|from|in|is|it|item|items|joined|json|keys|kind|largest|least|length|less|list|logarithm|minus|more|most|natural|not|of|on|one|or|part|places|plus|position|power|radians|random|remainder|replaced|root|rounded|second|seconds|sine|smallest|sorted|spaces|split|square|squared|sum|sure|table|tangent|than|that|the|this|times|user|values|whose|with|without))\\b"
     }
   }
 }

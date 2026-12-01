@@ -1,0 +1,11 @@
+total is 5
+price is 2.5
+scores is a list of 70, 85
+prices is a table of "pen" to 15
+student is a person with name "Asha" and age 20
+light is one of red, amber, green
+middle is nothing
+for each value in a list of the kind of total, the kind of price, the kind of "hi", the kind of yes, the kind of scores, the kind of prices, the kind of student, the kind of red, the kind of today, the kind of middle:
+    show value
+for each field in the fields of student:
+    show "Field: " joined with field

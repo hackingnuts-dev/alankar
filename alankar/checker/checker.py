@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from ..kinds import WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -771,6 +771,16 @@ class Checker:
             case AsJson(operand=operand):
                 self.kind_of(operand)
                 expr.kind = Kind.TEXT
+            case KindOf(operand=operand):
+                self.kind_of(operand, may_be_nothing=True)
+                expr.kind = Kind.TEXT
+            case FieldsOf(operand=operand):
+                kind = self.kind_of(operand)
+                if not isinstance(kind, RecordKind):
+                    raise AlankarError(f"'{expr.line.text_at(operand.span)}' has no fields: it is {a(kind)}, not a record.",
+                                       at=expr.line, why="Only a record, such as 'a person with name \"Asha\"', has fields.",
+                                       fix="Use a record here.", span=operand.span)
+                expr.kind = ListKind(Kind.TEXT)
             case DateLiteral():
                 expr.kind = Kind.DATE
             case DateNow(what=what):

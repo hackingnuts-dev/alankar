@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import AnyKind, ChoiceKind, Kind, ListKind, RecordKind, TableKind
-from ..reader.tree import (Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -445,6 +445,22 @@ class _Translator:
                 target = self.temporary(kind)
                 self.out.append(ins.TableKeys(target, self.value(table), values))
                 return target
+            case KindOf(operand=operand):
+                described = Constant(Kind.TEXT, kind_name(operand.kind))
+                if not (isinstance(operand, NameRef) and operand.name in self.maybe):
+                    return described
+                chosen, has, has_not, done = self.hidden_name("kind"), self.label(), self.label(), self.label()
+                self.out.append(ins.Branch(NamedValue(has_value(operand.name), Kind.YES_NO), has, has_not))
+                for label, text in ((has, described), (has_not, Constant(Kind.TEXT, "nothing"))):
+                    self.out.append(ins.Label(label))
+                    self.out.append(ins.StoreName(chosen, text))
+                    self.out.append(ins.Jump(done))
+                self.out.append(ins.Label(done))
+                return NamedValue(chosen, Kind.TEXT)
+            case FieldsOf(operand=operand):
+                target = self.temporary(kind)
+                self.out.append(ins.MakeList(target, tuple(Constant(Kind.TEXT, f) for f, _ in operand.kind.fields)))
+                return target
             case AsJson(operand=operand):
                 target = self.temporary(Kind.TEXT)
                 self.out.append(ins.ToJson(target, self.value(operand)))
@@ -836,6 +852,11 @@ def _retyped(operand: Operand, kind) -> Operand:
     if isinstance(operand, NamedValue):
         return NamedValue(operand.name, kind)
     return Temporary(operand.number, kind)
+
+
+def kind_name(kind) -> str:
+    """How 'the kind of' describes a kind: "whole number", "list of text", "person"."""
+    return "nothing" if kind is Kind.NOTHING else str(kind)
 
 
 def line_of(expr: Expr):

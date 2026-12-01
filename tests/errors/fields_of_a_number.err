@@ -1,0 +1,1 @@
+Line 2: 'show the fields of total'. 'total' has no fields: it is a whole number, not a record. Only a record, such as 'a person with name "Asha"', has fields. Use a record here.
