@@ -843,6 +843,15 @@ class Send:
 
 
 @dataclass
+class AskAI:
+    """'ask the AI "..."' (and call it reply; otherwise it is called answer)."""
+    line: SourceLine
+    question: Expr
+    name: str
+    name_span: tuple[int, int]
+
+
+@dataclass
 class Together:
     """'do these at the same time:': each step of its body runs in a thread of its own."""
     line: SourceLine
@@ -874,7 +883,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI)
 
 
 @dataclass

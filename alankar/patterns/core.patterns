@@ -96,6 +96,13 @@ unpack:
     {names} are the parts of {value}
     {names} are the items of {value}
 
+ai:
+    means: Asks the AI a question (or gives it a job, such as "Write a short poem about rain"), and gives its answer, as text, a name ("and call it ..."; without that, it is called answer). It uses OpenRouter, with the key in the OPENROUTER_API_KEY setting of the computer the program runs on, and a free model unless the ALANKAR_AI_MODEL setting names another. No key, no internet, or a refusal is a failure (see "try to"). The answer takes a while: "start asking the AI ..., and meanwhile:" does other steps while it comes.
+    example: ask the AI "What is the capital of France?" and call it capital
+    example: ask the AI question
+    ask the ai {value} and call it {name}
+    ask the ai {value}
+
 ask:
     means: Asks the person using the program to type an answer, and remembers it under a name. If the program does maths with the answer it is a number (the program asks again until a number is typed); otherwise it is text.
     example: ask for age
