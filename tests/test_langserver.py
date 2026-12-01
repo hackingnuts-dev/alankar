@@ -161,3 +161,10 @@ def test_hover_on_a_taught_sentence_says_where_it_was_taught():
     _, answer = run(TAUGHT, ask)
     assert "taught on line 1" in answer.contents.value
     assert "gives back a whole number" in answer.contents.value
+
+
+def test_steps_that_can_never_run_are_warnings():
+    found, _ = run('do this 2 times:\n    stop\n    show "never"\n')
+    [warning] = found
+    assert warning.severity == lsp.DiagnosticSeverity.Warning
+    assert warning.message.startswith("This step can never run, because 'stop' on line 2 always leaves first.")

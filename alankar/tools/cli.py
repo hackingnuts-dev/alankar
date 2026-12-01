@@ -80,16 +80,18 @@ def main(argv: list[str] | None = None) -> int:
         source = read_source(args.program)
 
         if args.command == "check":
-            problems = analyse(source).problems
-            for mistake in problems:
+            analysis = analyse(source)
+            for mistake in analysis.problems:
                 print(mistake, file=sys.stderr)
-            if problems:
+            _warn(analysis.warnings)
+            if analysis.problems:
                 return 1
             print(f"{args.program.name}: no mistakes found.")
             return 0
 
         if args.command == "build":
             result = build(source, args.output or args.program.with_suffix(".exe"))
+            _warn(result.warnings)
             if args.show_ir:
                 print(result.llvm_ir)
             print(f"Built {result.exe}")
@@ -114,6 +116,12 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _warn(warnings) -> None:
+    """Likely mistakes that don't stop the build, such as steps that can never run."""
+    for warning in warnings:
+        print(f"Warning: {warning}", file=sys.stderr, flush=True)
+
+
 def _every_sentence(sentences):
     for sentence in sentences:
         yield sentence
@@ -125,6 +133,7 @@ def _run(source: str, program: Path, testing: bool = False) -> int:
     """Build into a temporary folder and run it here, so the person can answer its questions."""
     with tempfile.TemporaryDirectory(prefix="alankar-run-") as work:
         result = build(source, Path(work) / program.with_suffix(".exe").name, testing=testing)
+        _warn(result.warnings)
         sys.stdout.flush()
         return subprocess.run([str(result.exe)]).returncode
 

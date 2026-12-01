@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .backend import build_module, compile_to_object, link
 from .checker import Checker, NameInfo, check
+from .checker.reachable import unreachable_steps
 from .errors import AlankarError
 from .reader import read_program
 from .reader.tree import Program, Teach
@@ -28,6 +29,7 @@ class Analysis:
     program: Program                 # every sentence that could be read
     problems: list[AlankarError]     # every mistake found, in line order
     names: dict[str, NameInfo]       # every name given a value, and where
+    warnings: list[AlankarError]     # likely mistakes that don't stop the build (steps that never run)
 
     @property
     def taught(self) -> dict[str, Teach]:
@@ -43,7 +45,7 @@ def analyse(source: str) -> Analysis:
     checker = Checker()
     checker.check_program(program, problems=problems)
     problems.sort(key=lambda p: (p.line or 0, (p.span or (0, 0))[0]))
-    return Analysis(program, problems, checker.names)
+    return Analysis(program, problems, checker.names, unreachable_steps(program.sentences))
 
 
 def to_instructions(source: str, testing: bool = False) -> InstructionList:
@@ -54,12 +56,14 @@ def to_instructions(source: str, testing: bool = False) -> InstructionList:
 class BuildResult:
     exe: Path
     llvm_ir: str  # the optimised IR, for anyone curious what LLVM made of the program
+    warnings: list[AlankarError] = field(default_factory=list)
 
 
 def build(source: str, exe: Path, optimise: int = 2, testing: bool = False) -> BuildResult:
     """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe
     testing: for 'alankar test', where the 'test that' sentences run."""
-    module = build_module(to_instructions(source, testing))
+    program = check_source(source)
+    module = build_module(translate(program, testing))
     object_code, optimised_ir = compile_to_object(module, optimise)
     exe = Path(exe).resolve()
     exe.parent.mkdir(parents=True, exist_ok=True)
@@ -67,4 +71,4 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False) -> B
         obj = Path(work) / (exe.stem + ".obj")
         obj.write_bytes(object_code)
         link(obj, exe)
-    return BuildResult(exe, optimised_ir)
+    return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences))

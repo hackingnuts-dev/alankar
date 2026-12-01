@@ -62,7 +62,7 @@ def problem_to_diagnostic(doc: TextDocument, problem: AlankarError) -> lsp.Diagn
     return lsp.Diagnostic(
         range=_server_range(doc, line0, start, max(end, start + 1)),
         message=problem.explanation(),
-        severity=lsp.DiagnosticSeverity.Error,
+        severity=lsp.DiagnosticSeverity.Warning if problem.warning else lsp.DiagnosticSeverity.Error,
         source=SOURCE,
         data={"fixes": [{"title": f.title, "replacement": f.replacement} for f in problem.fixes]},
     )
@@ -70,7 +70,8 @@ def problem_to_diagnostic(doc: TextDocument, problem: AlankarError) -> lsp.Diagn
 
 def _publish(ls: LanguageServer, uri: str) -> None:
     doc = ls.workspace.get_text_document(uri)
-    problems = analyse(doc.source).problems
+    analysis = analyse(doc.source)
+    problems = analysis.problems + analysis.warnings
     ls.text_document_publish_diagnostics(lsp.PublishDiagnosticsParams(
         uri=uri, version=doc.version,
         diagnostics=[problem_to_diagnostic(doc, p) for p in problems],

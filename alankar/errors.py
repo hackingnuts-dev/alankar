@@ -40,6 +40,7 @@ class AlankarError(Exception):
         fix: str = "",
         span: tuple[int, int] | None = None,
         fixes: list[Fix] | None = None,
+        warning: bool = False,
     ):
         self.what = what
         self.why = why
@@ -50,6 +51,7 @@ class AlankarError(Exception):
         # None means "the whole sentence".
         self.span = span
         self.fixes = fixes or []
+        self.warning = warning  # a likely mistake that doesn't stop the program being built
         super().__init__(str(self))
 
     def explanation(self) -> str:

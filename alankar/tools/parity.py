@@ -16,6 +16,7 @@ the program is the single source of truth:
 next to what the program must do:
     NAME.out   exactly what it prints (anything it writes as it stops is included)
     NAME.err   or: the exact mistake the compiler must report instead
+    NAME.warn  optional, with NAME.out: the exact warning the compiler must give (it still builds)
     NAME.in    optional: what the person types
 
 The status is never written by hand. Each program is checked, built and run:
@@ -120,7 +121,14 @@ def known_commands() -> set[str]:
 def try_concept(concept: Concept, work: Path, commands: set[str]) -> Concept:
     """Check, build and run one concept's program, and fill in its status."""
     source = read_source(concept.path)
-    problems = analyse(source).problems
+    analysis = analyse(source)
+    problems = analysis.problems
+    expected_warning = concept.path.with_suffix(".warn")
+    if expected_warning.exists():
+        expected = expected_warning.read_text(encoding="utf-8").strip()
+        found = str(analysis.warnings[0]) if analysis.warnings else "(no warning given)"
+        if found != expected:
+            concept.why_not = f"warns {found!r}, expected {expected!r}"
     expected_err = concept.path.with_suffix(".err")
     if expected_err.exists():
         expected = expected_err.read_text(encoding="utf-8").strip()
@@ -129,7 +137,7 @@ def try_concept(concept: Concept, work: Path, commands: set[str]) -> Concept:
             concept.why_not = f"reports {found!r}, expected {expected!r}"
     elif problems:
         concept.why_not = str(problems[0])
-    else:
+    elif not concept.why_not:
         typed = concept.path.with_suffix(".in")
         try:
             exe = build(source, work / (concept.path.stem + ".exe")).exe

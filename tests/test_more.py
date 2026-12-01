@@ -83,3 +83,51 @@ def test_the_test_command_exists_and_handles_programs_without_tests(tmp_path, ca
     program.write_text('show "hi"\n', encoding="utf-8")
     assert cli.main(["test", str(program)]) == 0
     assert "has no 'test that' sentences" in capsys.readouterr().out
+
+
+def warnings_for(source: str) -> list[str]:
+    analysis = analyse(source)
+    assert not analysis.problems, analysis.problems
+    return [str(w) for w in analysis.warnings]
+
+
+def test_steps_after_leaving_are_warned_about_once_per_group():
+    assert warnings_for(
+        "to check a number:\n"
+        "    if number is more than 0:\n"
+        "        give back \"positive\"\n"
+        "    otherwise:\n"
+        "        fail with \"too small\"\n"
+        "    show \"never\"\n"
+        "    show \"never either\"\n"
+        "\n"
+        "show check 5\n"
+        "for each n from 1 to 3:\n"
+        "    skip\n"
+        "    show n\n") == [
+        "Line 6: 'show \"never\"'. This step can never run, because every way through the if on line 2 leaves "
+        "first. Remove it or move it above line 2.",
+        "Line 12: 'show n'. This step can never run, because 'skip' on line 11 always leaves first. Remove it or "
+        "move it above line 11."]
+
+
+def test_a_forever_loop_without_stop_never_lets_the_next_step_run():
+    assert warnings_for("repeat forever:\n    show 1\nshow 2\n") == [
+        "Line 3: 'show 2'. This step can never run, because 'repeat forever' on line 1 never ends (nothing inside "
+        "it says 'stop'). Remove it or move it above line 1."]
+    assert warnings_for("repeat forever:\n    if yes:\n        stop\nshow 2\n") == []
+    assert warnings_for("repeat forever:\n    for each n from 1 to 2:\n        stop\nshow 2\n") != []
+
+
+def test_steps_that_may_run_are_not_warned_about():
+    assert warnings_for("if yes:\n    show 1\notherwise:\n    show 2\nshow 3\n") == []
+    assert warnings_for("depending on 3:\n    when it is 3:\n        show 1\nshow 2\n") == []
+
+
+def test_warnings_are_shown_but_the_program_still_builds(tmp_path, capsys):
+    program = tmp_path / "warned.alk"
+    program.write_text("do this 1 times:\n    stop\n    show 1\nshow \"done\"\n", encoding="utf-8")
+    assert cli.main(["check", str(program)]) == 0
+    assert "Warning: Line 3: 'show 1'. This step can never run" in capsys.readouterr().err
+    result = build(program.read_text(encoding="utf-8"), tmp_path / "warned.exe")
+    assert len(result.warnings) == 1
