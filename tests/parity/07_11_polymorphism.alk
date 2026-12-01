@@ -7,13 +7,13 @@ note: source: [Checklist part 1: 7. Objects, classes and traits](https://claude.
 note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 note: source: [Rust reference: Type system](https://doc.rust-lang.org/reference/type-system.html)
 
-rex is a dog with name "Rex"
-tom is a cat with name "Tom"
+a pet is a dog with name, or a cat with name
 to speak a dog:
-    show "Woof"
+    show dog's name joined with ": Woof"
 
 to speak a cat:
-    show "Meow"
+    show cat's name joined with ": Meow"
 
-speak rex
-speak tom
+pets is a list of a dog with name "Rex", a cat with name "Tom"
+for each pet in pets:
+    speak pet

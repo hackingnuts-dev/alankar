@@ -1,0 +1,1 @@
+Line 10: 'show weigh pet'. Each 'weigh' must give back the same kind of answer, so this one is known. They give back a whole number for a dog, text for a cat. Make them give back the same kind of value.

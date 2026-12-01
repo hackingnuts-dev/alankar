@@ -1,0 +1,10 @@
+a pet is a dog with name, or a cat with name
+to weigh a dog:
+    give back 20
+
+to weigh a cat:
+    give back "light"
+
+pets is a list of a dog with name "Rex", a cat with name "Tom"
+for each pet in pets:
+    show weigh pet

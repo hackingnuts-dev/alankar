@@ -800,14 +800,44 @@ class _Translator:
                 return self.calculate(op, left_value, right_value, kind, stop, too_big)
         raise TypeError(f"Translator has no rule for {type(expr).__name__}")
 
-    def call(self, call: Call) -> Temporary | None:
+    def call(self, call: Call) -> Operand | None:
+        if call.dispatch:
+            return self.dispatch(call)
         instance = self.taught[call.instance]
+        given = self.owned(self.value(call.argument)) if instance.teach.param is not None else None
+        return self.use(instance, given, call)  # the sentence gets its own copy of the value
+
+    def dispatch(self, call: Call) -> Operand | None:
+        """Ask which kind of its variant the value is, and use the sentence for that kind."""
+        given = self.owned(self.value(call.argument))
+        kept = self.hidden_name("given")
+        self.out.append(ins.StoreName(kept, given))
+        tag = self.temporary(Kind.WHOLE)
+        self.out.append(ins.RecordTag(tag, NamedValue(kept, given.kind)))
+        kinds = {self.taught[i].result_kind for _, i in call.dispatch}
+        result_kind = Kind.DECIMAL if Kind.DECIMAL in kinds else next(iter(kinds))
+        answer, done = self.hidden_name("answer"), self.label()
+        for option_tag, instance_id in call.dispatch:
+            instance = self.taught[instance_id]
+            this, other, same = self.label(), self.label(), self.temporary(Kind.YES_NO)
+            self.out.append(ins.Compare(same, "is", tag, Constant(Kind.WHOLE, option_tag)))
+            self.out.append(ins.Branch(same, this, other))
+            self.out.append(ins.Label(this))
+            got = self.use(instance, _retyped(NamedValue(kept, given.kind), instance.kinds[0]), call)
+            if result_kind is not None:
+                self.out.append(ins.StoreName(answer, self.as_kind(got, result_kind)))
+            self.out.append(ins.Jump(done))
+            self.out.append(ins.Label(other))
+        self.out.append(ins.Label(done))
+        return NamedValue(answer, result_kind) if result_kind is not None else None
+
+    def use(self, instance, given: Operand | None, call: Call) -> Temporary | None:
+        """Use one instance of a taught sentence, with its value already worked out."""
         teach = instance.teach
         kinds = iter(instance.kinds)
         arguments = []
         if teach.param is not None:
-            argument = self.owned(self.value(call.argument))  # the sentence gets its own copy
-            arguments.append(self.as_kind(argument, next(kinds)))
+            arguments.append(self.as_kind(given, next(kinds)))
         named = {name: value for name, value, _ in call.named}
         for (name, default, _), kind in zip(teach.options, kinds):
             given = self.owned(self.value(named.get(name, default)))

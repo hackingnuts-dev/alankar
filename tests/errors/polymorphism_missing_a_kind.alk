@@ -1,0 +1,10 @@
+a pet is a dog with name, or a cat with name, or a fish with name
+to speak a dog:
+    show "Woof"
+
+to speak a cat:
+    show "Meow"
+
+pets is a list of a dog with name "Rex", a fish with name "Nemo"
+for each pet in pets:
+    speak pet

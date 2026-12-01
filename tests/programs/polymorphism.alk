@@ -1,0 +1,21 @@
+a pet is a dog with name, or a cat with name and lives
+to speak a dog:
+    show dog's name joined with ": Woof"
+
+to speak a cat:
+    show cat's name joined with ": Meow"
+
+to describe a dog:
+    give back "a dog called " joined with dog's name
+
+to describe a cat:
+    give back "a cat with " joined with cat's lives joined with " lives"
+
+pets is a list of a dog with name "Rex", a cat with name "Tom" and lives 9
+for each pet in pets:
+    speak pet
+    show "It is " joined with describe pet
+note: when the kind is known while building, the right sentence is chosen then
+max is a dog with name "Max"
+speak max
+show apply describe to each pet in pets

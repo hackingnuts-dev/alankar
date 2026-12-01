@@ -341,6 +341,8 @@ class Checker:
             name = held.name
         overloads = self._overloads(name, call)
         given = self.kind_of(call.argument) if call.argument is not None else None
+        if len(overloads) > 1 and isinstance(given, VariantKind):
+            return self._dispatch(name, overloads, given, call)
         teach = overloads[0]
         if len(overloads) > 1:
             fitting = [t for t in overloads if isinstance(given, RecordKind) and t.param == given.type_name]
@@ -352,6 +354,39 @@ class Checker:
                     fix=f"Give it one of those, or teach 'to {name} a ...:' for {a(given)}.",
                     span=call.argument.span if call.argument is not None else call.span)
             teach = fitting[0]
+        instance, result = self._use(name, teach, given, call)
+        call.instance = instance.id
+        return result
+
+    def _dispatch(self, name: str, overloads: list[Teach], variant: VariantKind, call: Call):
+        """'speak pet', where a pet is a dog or a cat: the running program asks which, and uses 'to speak a dog:'
+        or 'to speak a cat:'. Every kind of the variant needs its own sentence."""
+        targets, results = [], []
+        for option in variant.options:
+            teach = next((t for t in overloads if t.param == option.type_name), None)
+            if teach is None:
+                taught = " and ".join(f"'to {name} {a(RecordKind(t.param, ()))}:'" for t in overloads)
+                raise AlankarError(
+                    f"There is no '{name}' for {a(option)}, and '{call.line.text_at(call.argument.span)}' might be one.",
+                    at=call.line, why=f"It is {a(variant)}, which is one of: "
+                                      f"{', '.join(o.type_name for o in variant.options)}. Only {taught} are taught.",
+                    fix=f"Teach 'to {name} {a(option)}:' too.", span=call.argument.span)
+            instance, result = self._use(name, teach, option, call)
+            targets.append((option.tag, instance.id))
+            results.append(result)
+        kinds = set(results)
+        if len(kinds) > 1 and not kinds <= set(NUMBERS):
+            described = ", ".join(f"{a(r) if r is not None else 'nothing'} for {a(o)}"
+                                  for r, o in zip(results, variant.options))
+            raise AlankarError(f"Each '{name}' must give back the same kind of answer, so this one is known.",
+                               at=call.line, why=f"They give back {described}.",
+                               fix="Make them give back the same kind of value.", span=call.span)
+        call.dispatch = targets
+        call.instance = targets[0][1]
+        return Kind.DECIMAL if Kind.DECIMAL in kinds else results[0]
+
+    def _use(self, name: str, teach: Teach, given, call: Call):
+        """Check one use of one sentence with a value of kind `given`: (the instance it uses, what it gives back)."""
         if teach.param is not None and call.argument is None:
             raise AlankarError(f"'{name}' needs a value to work on.", at=call.line,
                                fix=f"Write the value after it, for example '{name} 5'.", span=call.span)
@@ -377,7 +412,6 @@ class Checker:
         if id(teach) in self._parents_of_taught:
             self._parents[instance.id] = self._parents_of_taught[id(teach)]
         instance.called = True
-        call.instance = instance.id
         self._check_body(instance)
         if instance.failure is not None:
             inner = instance.failure
@@ -389,8 +423,8 @@ class Checker:
         for captured, _ in instance.captures:  # names the sentence uses from the one it is taught inside
             self.kind_of(NameRef(call.line, captured, span=call.span))
         if instance.id in self.result_kinds:
-            return self.result_kinds[instance.id]
-        return Kind.WHOLE  # it uses itself before its answer's kind is known; the next read knows it
+            return instance, self.result_kinds[instance.id]
+        return instance, Kind.WHOLE  # it uses itself before its answer's kind is known; the next read knows it
 
     def _described(self, teach: Teach, kinds) -> str:
         inputs = [name for name, _ in self._inputs(teach)]

@@ -157,6 +157,7 @@ class Call(Expr):
     named: list = field(default_factory=list, kw_only=True)  # (name, value, where the name is)
     via: Expr | None = field(default=None, kw_only=True)
     instance: str | None = field(default=None, kw_only=True)  # which instance it uses, from the Checker
+    dispatch: list | None = field(default=None, kw_only=True)  # (tag, instance) for each kind of a variant
 
 
 @dataclass
