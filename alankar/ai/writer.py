@@ -206,6 +206,9 @@ Choosing sentences:
   'the left key is down' (or 'is up'), 'the mouse x', 'the mouse y', 'the mouse is down', 'the controller's b
   button is down', 'the controller's left stick x' (-1 to 1). Keys: letters, numbers, space, enter, escape,
   tab, up, down, left, right, shift, control, alt, f1 to f12. Escape closes a game unless its steps use it.
+- Collisions in a game: 'player touches coin' (yes or no: they overlap; either may be a list of sprites; hidden
+  sprites touch nothing), so 'for each coin in coins:' then 'if player touches coin:' with 'hide coin' and 'add 1
+  to score'; 'the mouse is over button'.
 
 The sentences:
 

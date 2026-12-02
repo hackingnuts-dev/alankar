@@ -234,15 +234,16 @@ def test_hover_knows_games():
               "    show the time since the last frame\n"
               "    draw a circle of radius 5 in gold at 1, 1\n"
               "box is a sprite 10 by 10 in gold at 1, 1\n"
-              "when the space key is pressed:\n    show 1\n")
+              "when the space key is pressed:\n    show 1\n"
+              "show box touches box\n")
 
     async def hover(client):
         answers = []
-        for line, column in ((0, 3), (1, 3), (2, 20), (3, 6), (4, 11), (5, 2)):
+        for line, column in ((0, 3), (1, 3), (2, 20), (3, 6), (4, 11), (5, 2), (7, 11)):
             answers.append(await client.text_document_hover_async(lsp.HoverParams(
                 text_document=doc(), position=lsp.Position(line, column))))
         return answers
-    found, (window, frame, since, draw, sprite, pressed) = run(source, hover)
+    found, (window, frame, since, draw, sprite, pressed, touches) = run(source, hover)
     assert not found
     assert "**Game**: Makes the window a game is drawn in" in window.contents.value
     assert "once for every frame of the game" in frame.contents.value
@@ -250,6 +251,7 @@ def test_hover_knows_games():
     assert "**Draw**: Draws in the game window" in draw.contents.value
     assert "Something in a game" in sprite.contents.value
     assert "when a key is pressed" in pressed.contents.value
+    assert "yes when two sprites overlap" in touches.contents.value
 
 
 def test_hover_and_completion_know_windows_and_controls():

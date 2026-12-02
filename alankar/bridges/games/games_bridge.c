@@ -608,3 +608,25 @@ double alkg_stick(int64_t which) {
     double v = axis[which];
     return fabs(v) < 0.1 ? 0 : v;   /* (a stick at rest is rarely exactly 0) */
 }
+
+/* --- collisions ------------------------------------------------------------------------------------------------- */
+
+/* Two sprites touch when they overlap (sharing only an edge isn't touching); a hidden sprite touches nothing. */
+static int overlap(const Sprite *a, const Sprite *b) {
+    if (a->hidden || b->hidden || a == b) return 0;
+    return a->x < b->x + b->width && b->x < a->x + a->width && a->y < b->y + b->height && b->y < a->y + a->height;
+}
+
+int alkg_touches(void *a, int64_t a_list, void *b, int64_t b_list) {
+    EACH_SPRITE(a, a_list, one)
+        EACH_SPRITE(b, b_list, other)
+            if (overlap(one, other)) return 1;
+    return 0;
+}
+
+int alkg_mouse_over(void *given, int64_t is_list) {
+    EACH_SPRITE(given, is_list, s)
+        if (!s->hidden && mouse_x >= s->x && mouse_x < s->x + s->width && mouse_y >= s->y && mouse_y < s->y + s->height)
+            return 1;
+    return 0;
+}

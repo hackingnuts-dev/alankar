@@ -487,3 +487,57 @@ def test_escape_closes_a_game_that_doesnt_use_it(tmp_path):
 def test_a_program_can_still_name_things_face_hide_and_draw():
     assert not analyse('face is "smile"\nhide is 3\ndraw is 4\nshow face joined with hide plus draw\n').problems
     assert not analyse(WINDOW + 'face is "smile"\nhide is 3\nshow face joined with hide\n').problems
+
+
+# --- collisions ------------------------------------------------------------------------------------------------
+
+def test_touches_is_yes_or_no():
+    analysis = analyse(WINDOW + "a is a sprite 10 by 10 in red at 0, 0\nb is a sprite 10 by 10 in red at 5, 5\n"
+                                "t is a touches b\nm is the mouse is over a\n")
+    assert not analysis.problems
+    assert str(analysis.names["t"].kind) == "yes or no" and str(analysis.names["m"].kind) == "yes or no"
+
+
+def test_only_sprites_touch():
+    assert "needs a sprite, or a list of sprites" in problem(WINDOW + "a is a sprite 1 by 1 in red at 0, 0\n"
+                                                                      "show a touches 5\n")
+
+
+@needs_raylib
+def test_sprites_touch_when_they_overlap(tmp_path):
+    source = (WINDOW + "a is a sprite 10 by 10 in red at 0, 0\n"
+              "show a touches a sprite 10 by 10 in red at 5, 5\n"       # overlapping
+              "show a touches a sprite 10 by 10 in red at 10, 0\n"      # only sharing an edge
+              "show a touches a sprite 10 by 10 in red at 30, 30\n"     # apart
+              "b is a sprite 10 by 10 in red at 5, 5\nhide b\nshow a touches b\n"  # hidden
+              "show a touches a\n")
+    result = play(source, tmp_path)
+    assert result.returncode == 0, result.stderr.decode()
+    assert out(result) == "yes\nno\nno\nno\nno\n"
+
+
+@needs_raylib
+def test_touching_a_list_and_collecting_coins(tmp_path):
+    source = (WINDOW + "player is a sprite 20 by 20 in blue at 0, 50\nscore is 0\ncoins is an empty list\n"
+              "for each x in a list of 40, 80, 200:\n"
+              "    add a sprite 10 by 10 in gold at x, 55 to the end of coins\n"
+              "every frame:\n    change player's x to player's x plus 10\n"
+              "    for each coin in coins:\n        if player touches coin:\n"
+              "            hide coin\n            add 1 to score\n"
+              "    if player touches coins:\n        show \"touching\"\n"
+              "show \"start\"\n")
+    result = play(source, tmp_path, frames=12)
+    lines = out(result).splitlines()
+    assert lines[0] == "start" and "touching" not in lines   # (each is hidden as soon as it is touched)
+    result = play(source.replace("show \"start\"\n", "") + "    if the time since the game started is more than "
+                  "0.2:\n        show score\n        close the game window\n", tmp_path, frames=12)
+    assert out(result).strip() == "2"
+
+
+@needs_raylib
+def test_the_mouse_is_over(tmp_path):
+    source = (WINDOW + "button is a sprite 50 by 20 in grey at 100, 100\n"
+              "every frame:\n    show the mouse is over button\n")
+    result = play(source, tmp_path, frames=3,
+                  env={"ALANKAR_GAME_INPUT": "1:mouse 10 10; 2:mouse 120 110; 3:mouse 150 110"})
+    assert out(result) == "no\nyes\nno\n"

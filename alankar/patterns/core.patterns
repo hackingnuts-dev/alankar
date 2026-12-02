@@ -151,6 +151,7 @@ animate:
 hide:
     means: Hides a sprite (or each sprite in a list): it isn't drawn and touches nothing, as when a coin is collected. "change coin's hidden to no" shows it again.
     example: hide coin
+    example: if player touches coin, hide coin
     hide {value}
 
 face:

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (GameValue, AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -262,7 +262,12 @@ OPERATORS = (
                  "x, y, start, back, up, down, left, right, left bumper, ...) is yes or no; 'the controller's left "
                  "stick x' (or y; or the right stick) is a decimal from -1 to 1.",
                  "change player's x speed to 300 times the controller's left stick x"),
-    OperatorHelp("a sprite","Something in a game: a picture (or a coloured box) with a place and a speed. 'a "
+    OperatorHelp("touches", "In a game, yes when two sprites overlap (only sharing an edge isn't touching; a hidden "
+                 "sprite touches nothing). Either can be a list of sprites: then, when any of them does.",
+                 "if player touches coin, hide coin"),
+    OperatorHelp("the mouse is over", "In a game, yes when the mouse pointer is on the sprite (or on any of a list "
+                 "of them) and it isn't hidden.", "if the mouse is over start button, show \"Start!\""),
+    OperatorHelp("a sprite", "Something in a game: a picture (or a coloured box) with a place and a speed. 'a "
                  "sprite from \"hero.png\" at 100, 200' is as big as its picture; '... with 6 pictures at ...' "
                  "uses a file of 6 pictures side by side, for 'animate'; 'a sprite 40 by 40 in gold at 100, 200' is "
                  "a coloured box. Its fields: x, y (its top-left corner), width, height, x speed, y speed (pixels "
@@ -282,7 +287,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
                   "channel", "next", "average", "same", "building", "windows", "arduino", "web",
-                  "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick"}
+                  "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -650,6 +655,10 @@ class _Parser:
                 field = self.tokens[self.i]
                 self.i += 1
                 base = FieldRef(self.line, base, field.value, field.span, span=self.span(start))
+            elif self.at("touches") and self.i + 1 < len(self.tokens):
+                self.i += 1  # player touches coin (a game's sprites)
+                other = self.primary()
+                base = GameValue(self.line, "touches", [base, other], span=self.span(start))
             elif self.at("for") and not self.at("for", "each") and self.i + 1 < len(self.tokens):
                 self.i += 1  # prices for "pen"
                 base = Lookup(self.line, base, self.unary(), span=None)

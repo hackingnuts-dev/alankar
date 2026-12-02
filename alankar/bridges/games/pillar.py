@@ -106,6 +106,9 @@ OPERATIONS = {
     "button down": Operation("button_down", (KEY,), Kind.YES_NO, "the controller's ... button is down"),
     "button pressed": Operation("button_pressed", (KEY,), Kind.YES_NO, "when the controller's ... button is pressed"),
     "stick": Operation("stick", (KEY,), Kind.DECIMAL, "the controller's ... stick"),
+    # collisions
+    "touches": Operation("touches", (SPRITES, SPRITES), Kind.YES_NO, "touches"),
+    "mouse over": Operation("mouse_over", (SPRITES,), Kind.YES_NO, "the mouse is over"),
 }
 # Keys, by the words that name them ('the space key'), as raylib numbers them. Shift, Control and Alt are either
 # one (games_bridge.c: key_is).

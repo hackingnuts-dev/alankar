@@ -183,6 +183,9 @@ def _input_value(parser, start: int):
     def words_at(at: int, *words) -> bool:
         return all(at + n < len(tokens) and tokens[at + n].kind is TokenKind.WORD and tokens[at + n].value == w
                    for n, w in enumerate(words))
+    if words_at(i, "mouse", "is", "over") and i + 3 < len(tokens):
+        parser.i = i + 3
+        return GameValue(line, "mouse over", [parser.primary()], span=parser.span(start))
     if words_at(i, "mouse"):
         for words, op in ((("mouse", "x"), "mouse x"), (("mouse", "y"), "mouse y"),
                           (("mouse", "is", "down"), "mouse down")):
