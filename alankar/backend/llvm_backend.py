@@ -46,7 +46,8 @@ def machine_type(kind: AnyKind) -> ir.Type:
 
 _TEXT_HELPER = {Kind.WHOLE: "alk_whole_to_text", Kind.DECIMAL: "alk_decimal_to_text", Kind.DATE: "alk_date_text",
                 Kind.COMPLEX: "alk_complex_text", Kind.HUGE: "alk_huge_text"}
-_ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number"}
+_ASK_HELPER = {Kind.TEXT: "alk_read_line", Kind.DECIMAL: "alk_read_number", Kind.WHOLE: "alk_read_whole",
+               Kind.HUGE: "alk_read_huge"}
 # LLVM's instruction for each kind of maths (whole numbers, decimal numbers).
 _WHOLE_MATHS = {"plus": "add", "minus": "sub", "times": "mul", "remainder": "srem", "whole_divide": "sdiv",
                "bit_and": "and_", "bit_or": "or_", "bit_xor": "xor", "shift_left": "shl", "shift_right": "ashr"}
@@ -314,7 +315,7 @@ class _FunctionBuilder:
             case ToText(target=target, operand=operand) if operand.kind is decimal:
                 self.temporaries[target.number] = self.call("alk_exact_text", self.value(operand))
             case AskFor(target=target, prompt=prompt) if target.kind is decimal:
-                typed = self.call("alk_read_number", self.value(prompt))
+                typed = self.call("alk_read_number", self.value(prompt), ir.Constant(I64, int(self.rt.strict)))
                 self.temporaries[target.number] = self.call("alk_exact_from_double", typed)
             case ins.ListToDecimal(target=target, items=items):
                 self.temporaries[target.number] = self.call("alk_list_to_exact", self.value(items))
@@ -736,7 +737,8 @@ class _FunctionBuilder:
                 self.b.cbranch(self.value(condition), self.block(yes), self.block(no))
                 self.after_jump()
             case AskFor(target=target, prompt=prompt):
-                self.temporaries[target.number] = self.call(_ASK_HELPER[target.kind], self.value(prompt))
+                extra = [ir.Constant(I64, int(self.rt.strict))] if target.kind is Kind.DECIMAL else []
+                self.temporaries[target.number] = self.call(_ASK_HELPER[target.kind], self.value(prompt), *extra)
             case _:
                 raise TypeError(f"Back end has no rule for {instruction}")
 

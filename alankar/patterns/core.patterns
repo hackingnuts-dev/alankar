@@ -127,10 +127,21 @@ ai:
     ask the ai {value}
 
 ask:
-    means: Asks the person using the program to type an answer, and remembers it under a name. If the program does maths with the answer it is a number (the program asks again until a number is typed); otherwise it is text.
+    means: Asks the person using the program to type an answer, and remembers it under a name. If the program does maths with the answer it is a number (the program asks again until a number is typed); otherwise it is text. The kind of number comes from how it is used: a whole number if the program only uses it with whole numbers (typing 2.5 then asks again), a decimal if the program uses it with decimals anywhere (or a huge whole number, with huge ones). "as a whole number", "as a decimal" or "as an exact decimal" says which, and always wins. A whole number typed for a decimal that a decimal can't hold exactly (one with more than 15 or so digits) is refused, saying why: asked again, or in strict mode the program stops.
     example: ask for age
     example: ask for a and b
     example: ask "What is your name?" and call it name
+    example: ask for age as a whole number
+    example: ask "Price?" and call it price as a decimal
+    ask for {names} as a whole number
+    ask for {names} as whole numbers
+    ask for {names} as a decimal
+    ask for {names} as decimals
+    ask for {names} as an exact decimal
+    ask for {names} as exact decimals
+    ask {value} and call it {name} as a whole number
+    ask {value} and call it {name} as a decimal
+    ask {value} and call it {name} as an exact decimal
     ask {value} and call it {name}
     ask for {names}
     ask the user for {names}

@@ -1379,9 +1379,10 @@ def _read_line(rt: Runtime, fn: ir.Function) -> None:
     e.ret(e.get(buffer))
 
 
-@_helper("alk_read_number", F64, PTR)
+@_helper("alk_read_number", F64, PTR, I64)
 def _read_number(rt: Runtime, fn: ir.Function) -> None:
-    """Ask until the person types a number; spaces around it are fine."""
+    """Ask until the person types a number; spaces around it are fine. A whole number with more digits than a
+    decimal keeps exactly is refused, saying why: asked again, or (strict 1) the program stops."""
     entry, ask, skip, check_space, after, good, bad = (fn.append_basic_block(n) for n in
         ("entry", "ask", "skip", "check_space", "after", "good", "bad"))
     b = ir.IRBuilder(entry)
@@ -1411,7 +1412,20 @@ def _read_number(rt: Runtime, fn: ir.Function) -> None:
     b.cbranch(b.and_(b.icmp_unsigned("==", char, ir.Constant(I8, 0)), _finite(rt, b, number)), good, bad)
 
     b.position_at_end(good)
+    from .answers import NOT_EXACT, NOT_EXACT_STRICT
+    kept, changed = fn.append_basic_block("kept"), fn.append_basic_block("changed")
+    b.cbranch(b.call(rt.helper("alk_decimal_keeps"), [text, number]), kept, changed)
+    b.position_at_end(kept)
     b.ret(number)
+    b.position_at_end(changed)
+    stopping, asking = fn.append_basic_block("stopping"), fn.append_basic_block("asking")
+    b.cbranch(b.icmp_signed("!=", fn.args[1], ir.Constant(I64, 0)), stopping, asking)
+    b.position_at_end(stopping)
+    b.call(rt.helper("alk_stop"), [rt.text(NOT_EXACT_STRICT)])
+    b.unreachable()
+    b.position_at_end(asking)
+    b.call(rt.outside_function("puts", I32, [PTR]), [rt.text(NOT_EXACT)])
+    b.branch(ask)
 
     b.position_at_end(bad)
     b.call(rt.outside_function("puts", I32, [PTR]), [rt.text("Please type a number, for example 42 or 3.5.")])

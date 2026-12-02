@@ -521,6 +521,7 @@ class Ask:
     names: list[tuple[str, tuple[int, int]]]  # each name and where it is written
     question: Expr | None = None              # None: the name itself is the question
     kinds: list[Kind] = field(default_factory=list, kw_only=True)  # each answer's kind, from the Checker
+    asked_as: str | None = field(default=None, kw_only=True)  # 'as a whole number': "whole", "decimal", "exact"
 
 
 @dataclass

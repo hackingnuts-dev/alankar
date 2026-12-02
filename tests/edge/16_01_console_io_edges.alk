@@ -10,7 +10,7 @@ ask for first
 show first plus 1
 ask for second
 show second plus 1
-ask for third
+ask for third as a decimal
 show third plus 1
 ask "Last?" and call it last
 show "[" joined with last joined with "]"

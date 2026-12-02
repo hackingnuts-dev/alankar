@@ -26,6 +26,7 @@ from pygls.lsp.server import LanguageServer
 from pygls.workspace import TextDocument
 
 from .. import __version__
+from ..checker.checker import a as a_kind
 from ..compiler import analyse
 from ..errors import AlankarError
 from ..reader.lexer import Token, TokenKind, is_comment, read_line
@@ -254,7 +255,8 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
                          range=where)
 
     # A maths word inside a value (plus, times, divided by, joined with, ...).
-    if found and (op := operator_help(token.value)):
+    # (a name the program uses is that name, even if a maths example has the word: 'age' in 'a person with ...')
+    if found and (op := operator_help(token.value)) and token.value not in analyse(doc.source, _path(doc)).names:
         text = f"**{op.written}**: {op.meaning}\n\n```alankar\n{op.example}\n```"
         return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)
 
@@ -276,6 +278,8 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
     info = analyse(doc.source, _path(doc)).names.get(token.value)
     if info:
         text = f"**{info.name}**: a name holding a {info.kind}, first given a value on line {info.line}."
+        if info.why:  # an asked-for answer: the kind the compiler chose, and why
+            text += f"\n\nIt is {a_kind(info.kind)} because it is {info.why}."
         return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)
     return None
 

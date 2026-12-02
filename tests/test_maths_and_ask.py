@@ -3,7 +3,10 @@
 import subprocess
 from pathlib import Path
 
-from alankar.compiler import analyse, build
+import pytest
+
+from alankar.compiler import analyse, build, check_source
+from alankar.errors import AlankarError
 from alankar.kinds import Kind
 
 
@@ -45,8 +48,63 @@ def kinds(source: str) -> dict[str, Kind]:
 
 def test_an_answer_is_text_unless_maths_is_done_with_it():
     assert kinds("ask for name\nshow name\n") == {"name": Kind.TEXT}
-    assert kinds("ask for age\nshow age times 2\n") == {"age": Kind.DECIMAL}
-    assert kinds("ask for total\nadd 1 to total\n") == {"total": Kind.DECIMAL}
+    # a number's kind comes from how it is used: whole, unless used with a decimal (or a huge number)
+    assert kinds("ask for age\nshow age times 2\n") == {"age": Kind.WHOLE}
+    assert kinds("ask for total\nadd 1 to total\n") == {"total": Kind.WHOLE}
+    assert kinds("ask for price\nshow price times 1.5\n") == {"price": Kind.DECIMAL}
+    assert kinds("ask for p\nshow p is at least 2.5\n") == {"p": Kind.DECIMAL}
+    assert kinds("ask for x\nshow x times (2 to the power of 100)\n") == {"x": Kind.HUGE}
+
+
+def test_asking_as_a_kind_always_wins():
+    assert kinds("ask for age as a decimal\nshow age plus 1\n") == {"age": Kind.DECIMAL}
+    assert kinds("ask for n as a whole number\nshow n times 1.5\n") == {"n": Kind.WHOLE}
+    assert kinds("ask for a and b as decimals\nshow a plus b\n") == {"a": Kind.DECIMAL, "b": Kind.DECIMAL}
+    assert kinds('ask "Price?" and call it p as a whole number\nshow p\n') == {"p": Kind.WHOLE}
+    assert kinds("use exact decimals\nask for p as an exact decimal\nshow p\n") == {"p": Kind.DECIMAL}
+    with pytest.raises(AlankarError, match="only be asked for as an exact decimal in a program that uses exact"):
+        check_source("ask for p as an exact decimal\nshow p\n")
+
+
+def test_why_an_answer_is_its_kind():
+    names = analyse("ask for price\nshow price times 1.5\nask for age\nshow age plus 1\nask for name\n"
+                    "show name\nask for n as a whole number\nshow n\n").names
+    assert names["price"].why == "used with a decimal on line 2 ('price times 1.5')"
+    assert names["age"].why == "only used with whole numbers"
+    assert names["name"].why == "never used as a number, so it is the text typed"
+    assert names["n"].why == "asked for as a whole number on line 7"
+
+
+TYPED = "ask for n\nshow n plus 1\n"
+
+
+def test_a_whole_number_answer_asks_again_for_decimals_and_numbers_too_big(tmp_path):
+    result = run(TYPED, tmp_path, "2.5\nabc\n99999999999999999999\n9223372036854775806\n")
+    assert result.stdout.decode().replace("\r\n", "\n") == (
+        "n? Please type a whole number, for example 42 (not a decimal like 2.5).\n"
+        "n? Please type a whole number, for example 42.\n"
+        "n? That number is too big for a whole number: they go up to 9223372036854775807 (and down to "
+        "-9223372036854775808). Please type a smaller one.\n"
+        "n? 9223372036854775807\n")
+
+
+def test_a_huge_answer_keeps_every_digit(tmp_path):
+    result = run("ask for x\nshow x times (2 to the power of 70)\n", tmp_path, "-123456789012345678901234567890\n")
+    assert result.stdout.decode().strip() == "x? " + str(-123456789012345678901234567890 * 2 ** 70)
+
+
+def test_a_decimal_answer_refuses_a_whole_number_it_cant_keep_exactly(tmp_path):
+    source = "ask for price\nshow price times 1.5\n"
+    result = run(source, tmp_path, "12345678901234567891\n9007199254740992\n")
+    assert result.stdout.decode().replace("\r\n", "\n") == (
+        "price? That whole number has too many digits for a decimal to keep exactly (a decimal keeps about 15 "
+        "digits, so it would be changed). Please type it with fewer digits.\n"
+        "price? 1.35107988821115e+16\n")
+    # (2 to the power of 60, though long, is kept exactly, so it is fine)
+    assert run(source, tmp_path, "1152921504606846976\n").returncode == 0
+    strict = run("use strict mode\n" + source, tmp_path, "12345678901234567891\n")
+    assert strict.returncode == 1
+    assert "strict mode never lets a number change" in strict.stderr.decode()
 
 
 def test_a_name_ever_given_a_decimal_holds_decimals_from_the_start():

@@ -764,10 +764,16 @@ def _build_set(line: SourceLine, captured: Captured, patterns) -> Set:
 
 
 def _build_ask(line: SourceLine, captured: Captured, patterns) -> Ask:
+    words = [t.value for t in line.tokens if t.kind is TokenKind.WORD]
+    asked_as = None
+    tail = words[-4:]  # 'as a whole number', 'as decimals', 'as an exact decimal'
+    if "as" in tail and tail[-1] in ("number", "numbers", "decimal", "decimals"):
+        said = tail[tail.index("as"):]
+        asked_as = "exact" if "exact" in said else "whole" if "whole" in said else "decimal"
     if "names" in captured:
-        return Ask(line, read_names(captured["names"], line))
+        return Ask(line, read_names(captured["names"], line), asked_as=asked_as)
     [name] = captured["name"]
-    return Ask(line, [(name.value, name.span)], read_value(captured["value"], line))
+    return Ask(line, [(name.value, name.span)], read_value(captured["value"], line), asked_as=asked_as)
 
 
 def _change(word: str, op: str):

@@ -177,3 +177,17 @@ def test_format_document_tidies_the_program():
 
     _, edits = run('total is 5\nif total is more than 3 :\n  Show  "big"\n', ask)
     assert [e.new_text for e in edits] == ['total is 5\nif total is more than 3:\n    show "big"\n']
+
+
+def test_hover_on_an_asked_number_says_its_kind_and_why():
+    source = "ask for price\nshow price times 1.5\nask for age\nif age is at least 18, show \"adult\"\n"
+
+    async def ask(client, line):
+        return await client.text_document_hover_async(lsp.HoverParams(
+            text_document=doc(), position=lsp.Position(line, 9)))
+
+    _, price = run(source, lambda client: ask(client, 0))
+    assert "It is a decimal number because it is used with a decimal on line 2 ('price times 1.5')." \
+        in price.contents.value
+    _, age = run(source, lambda client: ask(client, 2))
+    assert "It is a whole number because it is only used with whole numbers." in age.contents.value

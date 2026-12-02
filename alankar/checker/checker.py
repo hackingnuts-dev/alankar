@@ -17,6 +17,7 @@ and it stops as soon as a read learns nothing new):
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 from dataclasses import dataclass, field
 
@@ -42,6 +43,7 @@ class NameInfo:
     name: str
     kind: Kind
     line: int  # where it was first given a value
+    why: str = ""  # for an asked-for answer: why it is that kind (editors show it)
 
 
 def check(program: Program) -> Program:
@@ -83,6 +85,7 @@ class Checker:
         self.names: dict[str, NameInfo] = {}  # every name given a value so far
         self.decimal_names: set[str] = set()  # names that must hold decimal numbers
         self.number_answers: set[str] = set() # asked-for names the program does maths with
+        self.answer_why: dict[str, str] = {}  # why an asked-for number is the kind it is (learned; for editors)
         self._asked: set[str] = set()         # names whose value (so far) came from 'ask'
         self.given: set[str] = set()          # names certain to have a value at this point
         self.loops = 0                        # how many loops the current step is inside
@@ -131,7 +134,8 @@ class Checker:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
             self._stops: list[tuple[int, list[set[str]]]] = []
-            self._answers_named: dict[str, str] = {}  # for-each names that aren't a list's item -> what they are  # 'repeat forever' loops: where each can stop
+            self._answers_named: dict[str, str] = {}  # for-each names that aren't a list's item -> what they are
+            self.explicit_answers: dict[str, str] = {}  # 'ask for age as a whole number': name -> what it was asked as  # 'repeat forever' loops: where each can stop
             self._answers_guessed: set[str] = set()  # instances whose answer was used before it was known
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             self._yields: dict[str, list[tuple[Kind, int]]] = {}  # 'give each': what each instance gives
@@ -174,6 +178,9 @@ class Checker:
                 if instance.primary:
                     instance.teach.param_kind = instance.kinds[0] if instance.teach.param and instance.kinds else None
                     instance.teach.result_kind = self.result_kinds.get(instance.id)
+            for name, why in self.answer_why.items():  # (what editors show about an asked-for answer)
+                if name in self.names:
+                    self.names[name] = dataclasses.replace(self.names[name], why=why)
             program.instances = list(self.instances.values())
             program.modes = {s.mode for s in program.sentences if isinstance(s, UseMode) and not s.line.file}
             program.maybe_nothing = set(self.maybe)
@@ -704,10 +711,27 @@ class Checker:
                         span=question.span,
                     )
                 sentence.kinds = []
+                asked_as = sentence.asked_as
+                if asked_as == "exact" and not self.exact:
+                    raise AlankarError(
+                        "An answer can only be asked for as an exact decimal in a program that uses exact decimals.",
+                        at=line, why="Exact decimals are a way of working for the whole program, not one name.",
+                        fix="Add 'use exact decimals' at the top, or ask for it as a decimal.")
                 for name, span in names:
                     known = self.names.get(name)
-                    wants_number = name in self.number_answers or (known is not None and known.kind in NUMBERS)
-                    self.give(name, Kind.DECIMAL if wants_number else Kind.TEXT, line, span)
+                    if asked_as:  # said outright: it always wins
+                        kind = Kind.WHOLE if asked_as == "whole" else Kind.DECIMAL
+                        said = {"whole": "a whole number", "decimal": "a decimal", "exact": "an exact decimal"}
+                        self.explicit_answers[name] = said[asked_as]
+                        self.answer_why[name] = f"asked for as {said[asked_as]} on line {line.number}"
+                    else:
+                        wants_number = name in self.number_answers or (known is not None and known.kind in NUMBERS)
+                        kind = Kind.WHOLE if wants_number else Kind.TEXT  # (a decimal, or huge, if learned so)
+                        if not wants_number:
+                            self.answer_why[name] = "never used as a number, so it is the text typed"
+                        elif name not in self.answer_why or self.answer_why[name].startswith("never"):
+                            self.answer_why[name] = "only used with whole numbers"
+                    self.give(name, kind, line, span)
                     self._asked.add(name)
                     self.something.add(name)
                     sentence.kinds.append(self.names[name].kind)
@@ -2002,6 +2026,8 @@ class Checker:
                                                                               "remainder") and (
                     self._is_huge(left) or self._is_huge(right)):
                 kinds = [self._number(side, word) for side in (left, right)]
+                self._answer_meets(left, kinds[1], expr)
+                self._answer_meets(right, kinds[0], expr)
                 if Kind.DECIMAL in kinds and op != "remainder":
                     expr.kind = Kind.DECIMAL  # a decimal makes the answer a decimal (the huge number is rounded)
                 elif op == "power":
@@ -2024,6 +2050,8 @@ class Checker:
                 expr.kind = Kind.WHOLE
             case BinaryOp(op=op, left=left, right=right, word=word):
                 kinds = self._number(left, word), self._number(right, word)
+                self._answer_meets(left, kinds[1], expr)
+                self._answer_meets(right, kinds[0], expr)
                 if op in ("divide", "remainder") and isinstance(right, NumberLiteral) and right.value == 0:
                     raise AlankarError(
                         "I can't divide by zero.",
@@ -2096,6 +2124,22 @@ class Checker:
                                                  "sentence.",
                                fix=f"Use it, for example 'apply {kind.name} to 5'.", span=expr.span)
         return kind
+
+    def _answer_meets(self, side: Expr, other, expr: Expr) -> None:
+        """An asked-for whole number used with a decimal is a decimal (with a huge number, huge), unless it was
+        asked for as one kind outright. (Its kind comes from how the program uses it.)"""
+        if not (isinstance(side, NameRef) and side.name in self._asked and side.name not in self.explicit_answers):
+            return
+        known = self.names.get(side.name)
+        if known is None or known.kind is not Kind.WHOLE or other not in (Kind.DECIMAL, Kind.HUGE):
+            return
+        said = expr.line.text_at(expr.span) if expr.span else expr.line.text
+        self.answer_why[side.name] = (f"used with {'a decimal' if other is Kind.DECIMAL else 'a huge whole number'} "
+                                      f"on line {expr.line.number} ('{said}')")
+        if other is Kind.DECIMAL:
+            self._learn(self.decimal_names, side.name)
+        else:
+            self._learn(self.huge_names, (self._current or "", side.name))
 
     def _number(self, expr: Expr, word: str) -> Kind:
         """The kind of a value that maths is done with: it must be a number."""
@@ -2444,6 +2488,8 @@ class Checker:
         if expr.op in ("in", "not in"):
             self._membership(expr, left, right)
             return
+        self._answer_meets(expr.left, right, expr)
+        self._answer_meets(expr.right, left, expr)
         if left in NUMBERS and right in NUMBERS or left is right is Kind.TEXT or left is right is Kind.DATE:
             return
         if left is right is Kind.YES_NO and expr.op in ("is", "is not"):
