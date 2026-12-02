@@ -78,3 +78,31 @@ ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very process
 network the same way in C++ with LibTorch directly (same layers, made in the same order, Adam at 0.001, 64
 digits at a time in a new random order each round, seed 1). Both must reach exactly the same accuracy. The
 target is the same: Alankar's training within 10% of C++. The latest numbers are in [RESULTS_AI.md](RESULTS_AI.md).
+
+## The games pillar
+
+    alankar bench --games               Coin Run against the same game in C++ with raylib, 5 runs each
+
+`examples/coin_run/coin_run.alk` is the milestone game: a platformer with 13 coins, a score, animated sprites,
+moving clouds, music and sound effects. `coin_run.cpp` is the same game in C++, calling raylib directly and
+linked with the same raylib library: the same sprites, physics, drawing, text (Segoe UI), music and sounds.
+Both read the same `ALANKAR_GAME_*` settings, so they are run the same way. They get the same keys at the same
+frames (run right and left in turns, jumping every 50 frames), and each frame stands for 1/60 of a second, so
+both play exactly the same game. Their last frames must be the same picture, pixel for pixel.
+
+Frames are measured uncapped (3,000 of them), start to finish: the game's steps, raylib sending the drawing to
+the graphics card, and showing it. The target is the same as the others: Alankar's frames within 10% of C++.
+"Work" is the game's own steps alone. raylib only collects what is drawn until the frame ends, so the work is
+a few microseconds either way. Then each plays 10 seconds at 60 frames a second, as a person would play it.
+The latest numbers are in [RESULTS_GAMES.md](RESULTS_GAMES.md).
+
+What they say:
+
+- **Frames:** level with C++ (0.99x), at about 2,900 frames a second uncapped. Nearly all of a frame's time is
+  raylib and the graphics card, and both call the same raylib the same number of times.
+- **Work, 99th percentile:** about 1 frame in 100 has 0.13 ms of Alankar's own work, against 0.01 ms in C++.
+  The likely cause, not yet confirmed, is the score text, which is joined anew each frame in Alankar's own
+  memory, so now and then a frame starts a new block. It is under 1% of a 60-a-second frame, and doesn't show
+  in the frame times.
+- **At 60 a second:** 99% of frames are within 16.8 ms for both. Each also has one slow frame (70 to 100 ms)
+  in the 10 seconds, in C++ as well as Alankar.

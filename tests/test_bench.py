@@ -42,3 +42,17 @@ def test_both_versions_of_a_task_build_run_and_agree():
     [timing] = run(runs=1, only="primes", progress=lambda message: None)
     assert not timing.problem and timing.same_answers
     assert timing.cpp > 0 and timing.alankar > 0 and timing.clang > 0
+
+
+def test_the_games_speed_test_presses_keys_and_judges_fairly():
+    from alankar.tools.bench_games import Side, keys, report
+    script = keys(600)
+    assert script.startswith("2:key 262 down") and "362:key 263 down" in script and "30:key 32 down" in script
+    assert all(event.split(":")[0].isdigit() for event in script.split("; "))
+    frame = {"fps": 2800.0, "frame_mean_ms": 0.35, "frame_p99_ms": 0.7, "frame_max_ms": 1.0, "work_mean_ms": 0.01,
+             "work_p99_ms": 0.02, "work_max_ms": 0.05}
+    steady = {**frame, "fps": 59.9, "frame_p99_ms": 16.8, "frame_max_ms": 17.0}
+    alankar, cpp = Side([frame], steady), Side([{**frame, "frame_mean_ms": 0.30}], steady)
+    said = report(alankar, cpp, "a card", True, 1)
+    assert "1.17 times as long" in said and "NOT met" in said and "pixel for pixel" in said
+    assert "PROBLEM" in report(cpp, cpp, "a card", False, 1)

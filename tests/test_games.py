@@ -834,3 +834,63 @@ def test_every_script_in_the_page_is_javascript(tmp_path, source):
         (tmp_path / f"script{n}.js").write_text(script, encoding="utf-8")
         checked = subprocess.run(["node", "--check", str(tmp_path / f"script{n}.js")], capture_output=True)
         assert checked.returncode == 0, checked.stderr.decode()
+
+
+# --- the milestone: Coin Run (examples/coin_run), on Windows and in a browser ------------------------------------
+
+COIN_RUN = Path(__file__).resolve().parents[1] / "examples" / "coin_run"
+COIN_RUN_KEYS = "20:key 262 down; 20:key 32 down; 21:key 32 up"  # (once landed, run right and jump onto
+# the first platform)
+
+
+def test_coin_run_reads_cleanly():
+    assert not analyse((COIN_RUN / "coin_run.alk").read_text(encoding="utf-8")).problems
+
+
+@needs_raylib
+def test_coin_run_plays_at_a_steady_60_frames_a_second(tmp_path):
+    source = (COIN_RUN / "coin_run.alk").read_text(encoding="utf-8")
+    exe = build(source, tmp_path / "coin_run.exe", path=COIN_RUN / "coin_run.alk").exe
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["coin_run.exe"]  # (and nothing else beside it)
+    shot = tmp_path / "last.png"
+    done = subprocess.run([str(exe)], capture_output=True, timeout=120, cwd=COIN_RUN,
+                          env={**os.environ, "ALANKAR_GAME_FRAMES": "240", "ALANKAR_GAME_STATS": "1",
+                               "ALANKAR_GAME_INPUT": COIN_RUN_KEYS, "ALANKAR_GAME_SCREENSHOT": str(shot)})
+    assert done.returncode == 0, done.stderr.decode()
+    timing = stats(done)
+    assert timing["fps"] >= 58, timing           # (held to 60 a second: frames take 1/60 s, not longer)
+    assert timing["work_p99_ms"] < 1000 / 60, timing  # (even the slowest frames' own work fits in a frame)
+    picture = Picture(shot)
+    assert (picture.width, picture.height) == (960, 540)
+    assert near(picture.at(500, 20), (102, 191, 255))  # (the sky)
+
+
+@needs_node
+def test_coin_run_in_a_browser(tmp_path):
+    from alankar.backend.web import build_for_web
+    for made in COIN_RUN.iterdir():  # (a copy, so the example's own folder isn't built into)
+        if made.is_file():
+            (tmp_path / made.name).write_bytes(made.read_bytes())
+    program = tmp_path / "coin_run.alk"
+    web = build_for_web(program.read_text(encoding="utf-8"), program)
+    assert not web.warnings
+    page = web.page.read_text(encoding="utf-8")
+    for name in ("hero.png", "coin.png", "cloud.png", "jump.wav", "coin.wav", "music.wav"):
+        assert f'"{name}": {{"type": ' in page
+    sizes = {name: [Picture(tmp_path / name).width, Picture(tmp_path / name).height] if name.endswith(".png")
+             else [0, 0] for name in ("hero.png", "coin.png", "cloud.png", "jump.wav", "coin.wav", "music.wav")}
+    runner = tmp_path / "runner.js"
+    runner.write_text(RUN_GAME_IN_NODE, encoding="utf-8")
+    settings = {"frames": 120, "step": 1 / 60, "input": COIN_RUN_KEYS, "sounds": True}
+    done = subprocess.run(["node", "--no-warnings", str(runner), str(web.folder / "alankar.js"),
+                           str(web.folder / "alankar_games.js"), str(web.wasm), json.dumps(settings),
+                           json.dumps(sizes), str(tmp_path / "drawn.json")], capture_output=True, timeout=120)
+    shown = done.stdout.decode("utf-8")
+    assert shown.endswith("exit 0\n"), shown + done.stderr.decode()
+    assert "!ALANKAR_GAME_SOUND sound jump.wav" in shown and "!ALANKAR_GAME_SOUND sound coin.wav" in shown
+    drawn = json.loads((tmp_path / "drawn.json").read_text())
+    said = [d[1] for d in drawn if d[0] == "fillText"]
+    assert said[-2] == "Coins: 2 of 13" and said[-1] == "60 fps"
+    heights = [d[7] for d in drawn if d[:2] == ["drawImage", "hero.png"] and len(d) == 10]
+    landed = heights.index(464)  # (it starts in the air, and falls onto the ground)
+    assert min(heights[landed:]) < 350  # (then jumps: about 136 pixels up)

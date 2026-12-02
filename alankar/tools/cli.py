@@ -118,6 +118,8 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown")
     p.add_argument("--ai", action="store_true", help="the AI speed test: training the handwritten-digit reader "
                                                      "on the graphics card, against C++ LibTorch")
+    p.add_argument("--games", action="store_true", help="the games speed test: Coin Run's frames, against the same "
+                                                        "game in C++ with raylib")
 
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
@@ -159,6 +161,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.games:
+        from .bench_games import main as bench_games
+        return bench_games(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.ai:
         from .bench_ai import main as bench_ai
         return bench_ai(max(1, args.runs), args.markdown)

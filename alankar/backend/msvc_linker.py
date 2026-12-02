@@ -130,6 +130,7 @@ def link(object_file: Path, exe_file: Path, extra: list | tuple = (), windowed: 
     command = [
         str(tools.link_exe), "/NOLOGO", *(_WINDOWED if windowed else ["/SUBSYSTEM:CONSOLE"]), "/MACHINE:X64",
         "/STACK:268435456",  # 256 MB for a sentence that uses itself deeply (only what is used is taken)
+        "/NOEXP", "/NOIMPLIB",  # (a game exports the faster-graphics-card hint: no .exp or .lib left beside it)
         f"/OUT:{exe_file}", str(object_file), *map(str, extra), *_LIBRARIES,
         *(f"/LIBPATH:{d}" for d in tools.library_dirs),
     ]

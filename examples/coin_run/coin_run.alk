@@ -1,0 +1,94 @@
+note: Coin Run: run and jump across the platforms and collect every coin.
+note: Left and right (or A and D, or a controller's stick) to run; space, up or the controller's A button to jump.
+
+create a game window showing "Coin Run", 960 by 540
+
+player is a sprite from "hero.png" with 4 pictures at 60, 400
+speed is 280
+
+platforms is an empty list
+add a sprite 960 by 40 in dark green at 0, 500 to the end of platforms
+add a sprite 180 by 20 in brown at 200, 400 to the end of platforms
+add a sprite 160 by 20 in brown at 440, 320 to the end of platforms
+add a sprite 180 by 20 in brown at 680, 240 to the end of platforms
+add a sprite 140 by 20 in brown at 420, 160 to the end of platforms
+add a sprite 120 by 20 in brown at 120, 220 to the end of platforms
+add a sprite 100 by 20 in brown at 820, 400 to the end of platforms
+
+coins is an empty list
+for each place in a list of 250, 300, 490, 540, 730, 780, 450, 500, 150, 860:
+    add a sprite from "coin.png" with 6 pictures at place, 0 to the end of coins
+heights is a list of 370, 370, 290, 290, 210, 210, 130, 130, 190, 370
+for each n from 1 to 10:
+    change item n of coins's y to item n of heights
+for each place in a list of 620, 700, 380:
+    add a sprite from "coin.png" with 6 pictures at place, 470 to the end of coins
+
+clouds is an empty list
+add a sprite from "cloud.png" at 80, 50 to the end of clouds
+add a sprite from "cloud.png" at 560, 90 to the end of clouds
+for each cloud in clouds:
+    change cloud's x speed to 12
+
+score is 0
+play the music "music.wav"
+set the volume to 70 percent
+
+note: A taught sentence gets its own copy of the sprite it is given, so it gives the changed one back.
+to jump a sprite:
+    if sprite's standing:
+        change sprite's y speed to minus 640
+        play the sound "jump.wav"
+    give back sprite
+
+when the space key is pressed:
+    change player to jump player
+when the up key is pressed:
+    change player to jump player
+when the w key is pressed:
+    change player to jump player
+when the controller's a button is pressed:
+    change player to jump player
+
+every frame:
+    change player's x speed to speed times the controller's left stick x
+    if the left key is down or the a key is down:
+        change player's x speed to minus speed
+    if the right key is down or the d key is down:
+        change player's x speed to speed
+    if player's x speed is less than 0:
+        face player left
+    if player's x speed is more than 0:
+        face player right
+
+    apply gravity of 1500 to player
+    move player
+    keep player out of platforms
+    keep player on the screen
+
+    if player's x speed is not 0 and player's standing:
+        animate player at 12 pictures a second
+    otherwise:
+        change player's frame to 1
+
+    for each coin in coins:
+        if player touches coin:
+            hide coin
+            add 1 to score
+            play the sound "coin.wav"
+    animate coins at 10 pictures a second
+
+    move clouds
+    for each cloud in clouds:
+        if cloud's x is more than the screen width:
+            change cloud's x to minus 100
+
+    fill the screen with sky blue
+    draw clouds
+    draw platforms
+    draw coins
+    draw player
+    draw text "Coins: " joined with score joined with " of " joined with the length of coins in white at 20, 14, size 32
+    draw text the frames per second joined with " fps" in white at 860, 14, size 20
+    if score is the length of coins:
+        draw text "You got every coin!" in gold at 300, 200, size 48

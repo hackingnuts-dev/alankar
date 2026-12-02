@@ -52,7 +52,9 @@ Rules:
 - A taught sentence ("to double a number:") only sees the value it is given, its named values and its own
   names; it hands back an answer with "give back". Teach sentences at the top level, and never start one with
   a word Alankar already uses (show, say, add, set, repeat, use, keep, ...). One taught sentence works for any
-  kind of value its steps can handle (a list of numbers or a list of text).
+  kind of value its steps can handle (a list of numbers or a list of text). It gets its own copy of the value
+  (a list, a record, a sprite): changing that copy doesn't change the program's, so a sentence that changes
+  one gives it back ("give back sprite"), and the program keeps it ("change player to jump player").
 - Text values go in double quotes: "like this". Numbers are written plainly: 5, 3.75.
 - Maths is written in words, never with symbols: use plus, minus, times, divided by (not + - * /).
 - A name is one word (letters, digits, underscores; starts with a letter). Give a name a value before using it.
