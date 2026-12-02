@@ -174,8 +174,8 @@ def test_a_sentence_that_gives_each_cant_change_what_it_is_given():
 
 
 def test_a_sentence_cant_leave_what_it_is_given_with_nothing():
-    said = problem(PET + "to forget a dog:\n    change dog to nothing\nmax is a dog with name \"Max\"\nforget max\n")
-    assert "'forget' can leave 'dog' with nothing, so it can't change it." in said
+    said = problem(PET + "to lose a dog:\n    change dog to nothing\nmax is a dog with name \"Max\"\nlose max\n")
+    assert "'lose' can leave 'dog' with nothing, so it can't change it." in said
 
 
 def test_steps_at_the_same_time_cant_share_what_a_sentence_changes():

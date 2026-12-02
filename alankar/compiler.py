@@ -149,6 +149,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if serves_a_website(program.sentences) or opens_live_connections(program.sentences):
         from .bridges.web import link_inputs as web_inputs
         found += web_inputs()  # the website's bridge, and Windows' sockets
+    from .bridges.database import keeps_records
+    if keeps_records(program.sentences):
+        from .bridges.database import link_inputs as database_inputs
+        found += database_inputs()  # where 'remember' keeps records: a file, SQLite or PostgreSQL
     return found
 
 

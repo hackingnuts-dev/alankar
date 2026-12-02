@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from ..errors import AlankarError
 from ..kinds import Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (AsJson, Call, Depending, FieldRef, ForEach, ForRange, If, NameRef, PagePart, Remember,
+from ..reader.tree import (AsJson, Call, Depending, FieldRef, ForEach, ForRange, If, NameRef, PagePart, Remember, Forget,
                            Repeat, Reply, Send, ServeWebsite, StopWebsite, Teach, WebEvent, While)
 from . import instructions as ins
 from .instructions import Constant, NamedValue
@@ -201,7 +201,7 @@ def _changes(sentence, remembering: set) -> set[str]:
             root = root_of(node.channel)
             if root is not None:
                 found.add(root.name)
-        elif isinstance(node, Remember):
+        elif isinstance(node, (Remember, Forget)):
             found.add(" remembered")
     return found
 
@@ -219,7 +219,7 @@ def remembering_sentences(sentences) -> set[str]:
             if teach.name in found:
                 continue
             for node in _every_node(teach.body):
-                if isinstance(node, Remember) or (isinstance(node, Call) and node.name in found):
+                if isinstance(node, (Remember, Forget)) or (isinstance(node, Call) and node.name in found):
                     found.add(teach.name)
                     changed = True
                     break

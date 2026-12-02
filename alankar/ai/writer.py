@@ -97,6 +97,13 @@ Choosing sentences:
 - Choosing from a list: 'every score in scores that is more than 50', 'every student in class whose marks
   are more than 80, sorted by name'; a list worked out from another: 'a list of n times n for each n in numbers';
   how often each item appears: 'count each word in words'.
+- Records to ask about later (the database pillar): 'remember a student with name "Asha" and marks 88', then
+  'every student whose marks are more than 80, sorted by name' (without 'in'); after the first comparison, name
+  the record: 'every student whose marks are more than 80 and student's paid is yes'. 'forget every student whose
+  marks are less than 40'. They last while the program runs; for them to last after it (a website's bookings,
+  orders, users), write 'keep what is remembered' at the left edge near the top: they are kept in a file beside
+  the program, or the database ALANKAR_DATABASE names (SQLite, PostgreSQL), with no change to the program. Their
+  fields are then text, numbers, yes or no, and dates. Never build a query yourself: there are none to write.
 - A value that never changes: 'days is always 7'. A choice between two values: '"adult" if age is at least
   18, otherwise "minor"'. Whole-number division: 'the whole part of a divided by b'.
 - Maths: 'the square root of x', 'the sine of 30 degrees', 'x rounded', 'x rounded to 2 decimal places'.

@@ -699,9 +699,13 @@ remove:
     remove {value} from {target}
 
 remember:
-    means: Keeps a record, to ask questions of later with "every": "remember a student with name "Asha" and marks 88", then "show every student whose marks are more than 80, sorted by name".
+    means: Keeps a record, to ask questions of later with "every": "remember a student with name "Asha" and marks 88", then "show every student whose marks are more than 80, sorted by name". "forget every student whose marks are less than 40" lets those go. They last while the program runs; "keep what is remembered" keeps them after it ends, in a database: a file beside the program (shop.exe keeps them in shop.data) unless ALANKAR_DATABASE names another, an SQLite database ("sqlite:school.db") or PostgreSQL ("postgresql://user:password@localhost/school"), with no change to the program. Values are never written into a query: each is given to the database on its own.
     example: remember a student with name "Asha" and marks 88
+    example: forget every student whose marks are less than 40
+    example: keep what is remembered
+    keep what is remembered
     remember {value}
+    forget {value}
 
 test:
     means: A check that the program works, run by "alankar test program.alk" (and skipped when the program is simply run). Each test shows passed or FAILED, and a failed "is" test shows the real value.

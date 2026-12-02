@@ -28,7 +28,7 @@ from .board import BoardChecks
 from .games import GameChecks
 from .web import WebChecks
 from .live import LiveChecks
-from ..reader.tree import GameStep
+from ..reader.tree import GameStep, Forget, KeepRemembered
 from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, root_of, same_thing,
                     thing_written, work_out_changes)
 from ..bridges.games.pillar import uses_games
@@ -179,6 +179,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self._find_game_handlers(program.sentences)
                 self._find_web_handlers(program.sentences)
                 self._find_live_handlers(program.sentences)
+                self._find_keeping(program.sentences)
                 self.check_steps(program.sentences)
                 self._check_handlers()
                 self._check_board_handlers()
@@ -224,6 +225,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             program.game_handlers = list(self.game_handlers)
             program.web_handlers = list(self.web_handlers)
             program.live_handlers = list(self.live_handlers)
+            program.keeps_records = self.keeps_records
             if problems is None and found:
                 raise found[0]
             if problems is not None:
@@ -633,6 +635,25 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
 
     # --- Sentences ------------------------------------------------------------
 
+    keeps_records = False
+
+    def _find_keeping(self, sentences: list) -> None:
+        """'keep what is remembered': once, at the left edge of the program (it is about the whole program: every
+        record remembered, from its first line to its last, is kept)."""
+        found: list = []
+        _find_keeping_in(sentences, True, found)
+        self.keeps_records = False
+        for sentence, top in found:
+            if not top or sentence.line.file:
+                self._found.append(AlankarError(
+                    "'keep what is remembered' is written at the left edge of the program.", at=sentence.line,
+                    why="It is about the whole program: every record it remembers is kept.",
+                    fix="Move it to the left edge, near the top of the program."))
+            elif self.keeps_records:
+                self._found.append(AlankarError("This program already keeps what is remembered.",
+                                                at=sentence.line, fix="Say it once."))
+            self.keeps_records = True
+
     def check_steps(self, sentences: list[Sentence]) -> None:
         for sentence in sentences:
             try:
@@ -786,10 +807,30 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if hidden in self.remembered and self.remembered[hidden] != ListKind(kind):
                     raise AlankarError(f"Every remembered {kind.type_name} must have the same fields.", at=line,
                                        fix=f"Give this {kind.type_name} the same fields as the others.", span=value.span)
+                if self.keeps_records:
+                    for field_name, field_kind in kind.fields:
+                        if field_kind not in KEPT_KINDS:
+                            raise AlankarError(
+                                f"A {kind.type_name}'s {field_name} can't be kept in a database: it is "
+                                f"{a(field_kind)}.", at=line,
+                                why="What is remembered is kept (with 'keep what is remembered') as text, numbers, "
+                                    "yes or no, and dates.",
+                                fix=f"Keep {field_name} as one of those (a list as text: '... as JSON'), or "
+                                    f"remember a {field_name} of its own for each.", span=value.span)
                 self.remembered[hidden] = ListKind(kind)
                 self.names.setdefault(hidden, NameInfo(hidden, ListKind(kind), line.number))
                 self.given.add(hidden)
                 self.something.add(hidden)
+            case KeepRemembered():
+                pass  # (found before the steps were checked: see _find_keeping)
+            case Forget(value=value, line=line):
+                if not isinstance(value, Every) or value.source is not None:
+                    raise AlankarError("'forget' lets remembered records go: 'forget every student whose marks are "
+                                       "less than 40'.", at=line, why=f"'{line.text_at(value.span)}' isn't "
+                                       "records that were remembered.",
+                                       fix="Forget 'every ...' (with 'whose', or all of them), without 'in'; to take "
+                                           "an item out of a list, use 'remove'.", span=value.span)
+                self.kind_of(value)  # (which checks there are such records, and the condition)
             case Remove(name=name, line=line) if name in self.constants:
                 raise self._fixed(name, line, sentence.name_span)
             case Remove(target=target, value=value, line=line):
@@ -2853,7 +2894,7 @@ def _touched_in(sentences) -> set[str]:
     for node in _every_node(sentences):
         if isinstance(node, Take) and isinstance(node.items, NameRef):
             found.add(node.items.name)
-        elif isinstance(node, Remember):
+        elif isinstance(node, (Remember, Forget)):
             found.add(" remembered")  # what 'remember' keeps, shared by everyone
         elif isinstance(node, (AddToEnd, SetEntry, Remove)):
             found.add(node.name)
@@ -2869,6 +2910,27 @@ def _names_used(sentences) -> set[str]:
 
 
 _NOT_INSIDE = {"line", "kind", "item_kind", "kinds", "param_kind", "result_kind", "dispatch"}
+
+
+KEPT_KINDS = (Kind.TEXT, Kind.WHOLE, Kind.DECIMAL, Kind.YES_NO, Kind.DATE)  # (what a database keeps of a record)
+
+
+def _find_keeping_in(sentences, top: bool, found: list) -> None:
+    for sentence in sentences:
+        if isinstance(sentence, KeepRemembered):
+            found.append((sentence, top))
+        for inner in _blocks_of(sentence):
+            _find_keeping_in(inner, False, found)
+
+
+def _blocks_of(sentence) -> list:
+    """The steps inside a sentence (an if's, a loop's, a handler's ...), not a taught sentence's."""
+    blocks = []
+    for name in getattr(sentence, "__dataclass_fields__", {}):
+        value = getattr(sentence, name)
+        if isinstance(value, list) and value and hasattr(value[0], "line") and not isinstance(sentence, Teach):
+            blocks.append(value)
+    return blocks
 
 
 def _every_node(node):

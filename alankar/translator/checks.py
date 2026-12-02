@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 from ..kinds import ListKind
 from ..reader.tree import (AddToEnd, ChangeItem, FieldRef, ForRange, Item, Length, NameRef, NumberLiteral,
-                           Remember, Remove, SetEntry, Take, Teach)
+                           Remember, Forget, Remove, SetEntry, Take, Teach)
 
 
 def _every_node(node):
@@ -46,7 +46,7 @@ def changed_names(sentences, item_changes_count: bool) -> set[str]:
             found.add(node.items.name)
         elif isinstance(node, (AddToEnd, SetEntry, Remove)):
             found.add(node.name)
-        elif isinstance(node, Remember):
+        elif isinstance(node, (Remember, Forget)):
             found.add(" remembered")
         elif isinstance(node, Teach):
             continue

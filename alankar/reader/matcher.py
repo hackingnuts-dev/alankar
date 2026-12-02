@@ -23,7 +23,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import AiStep, ListLiteral, BoardAction, BoardEvent, BoardPin, PinReading, NumberLiteral, CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import AiStep, ListLiteral, BoardAction, BoardEvent, BoardPin, PinReading, NumberLiteral, CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Forget, KeepRemembered, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -1192,7 +1192,10 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, read_names(captured["names"], line), read_value(captured["value"], line),
         rest=any(t.kind is TokenKind.WORD and t.value == "parts" for t in line.tokens)),
     "test": lambda line, captured, patterns: TestThat(line, read_value(captured["value"], line)),
-    "remember": lambda line, captured, patterns: Remember(line, read_value(captured["value"], line)),
+    "remember": lambda line, captured, patterns: (
+        KeepRemembered(line) if not captured else
+        Forget(line, read_value(captured["value"], line)) if line.tokens[0].value == "forget" else
+        Remember(line, read_value(captured["value"], line))),
     "variant": lambda line, captured, patterns: Variant(
         line, captured["name"][0].value, _variant_options(captured["value"], line)),
     "choices": lambda line, captured, patterns: Choices(

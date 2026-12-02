@@ -749,6 +749,19 @@ class Remember:
 
 
 @dataclass
+class Forget:
+    """'forget every student whose marks are less than 40': the records remembered, without those."""
+    line: SourceLine
+    value: Expr                     # an Every, without 'in'
+
+
+@dataclass
+class KeepRemembered:
+    """'keep what is remembered': records last after the program ends, in a database (ALANKAR_DATABASE)."""
+    line: SourceLine
+
+
+@dataclass
 class Remove:
     """'remove "red" from colours'."""
     line: SourceLine
@@ -1236,7 +1249,7 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | Forget | KeepRemembered | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
             | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep
             | GameStep | GameEvent | ServeWebsite | WebEvent | Reply | StopWebsite | PagePart | OpenLive | SendEveryone
             | LiveEvent)
@@ -1260,5 +1273,6 @@ class Program:
     game_handlers: list = field(default_factory=list)  # every frame:, when the space key is pressed: (likewise)
     web_handlers: list = field(default_factory=list)  # when someone asks for /orders: (likewise)
     live_handlers: list = field(default_factory=list)  # when a message arrives from chat: (likewise)
+    keeps_records: bool = False                   # keep what is remembered: in a database, after the program ends
     folder: str = ""  # the folder the program is in ("" if it wasn't read from a file)
     recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact", 'use wrapping maths' -> "wrapping"

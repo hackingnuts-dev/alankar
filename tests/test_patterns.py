@@ -46,6 +46,8 @@ def test_every_example_in_the_table_is_valid_alankar():
             if sentence.name in ("reply", "website"):  # and these answer a request
                 program = ('remember an order with item "tea"\nserve a website on port 8000\nwhen someone asks for /:\n'
                            + ('    reply with "bye"\n' if sentence.name == "website" else "") + "    " + example)
+            if sentence.name == "remember" and example.startswith("forget"):  # (records to forget)
+                program = 'remember a student with name "Asha" and marks 88\n' + program
             if sentence.name == "live":  # a connection to hear from, or a website's live address to send to
                 if "from chat" in example:
                     program = 'open a live connection to "ws://localhost:8000/chat" and call it chat\n' + program

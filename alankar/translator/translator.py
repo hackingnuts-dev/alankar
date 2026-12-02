@@ -15,6 +15,8 @@ from .board import BoardTranslation
 from .games import GameTranslation
 from .web import WebTranslation, remembering_sentences, _given_in
 from .live import LiveTranslation
+from .database import DatabaseTranslation
+from ..reader.tree import KeepRemembered
 from ..bridges.games.pillar import makes_a_window, uses_escape, uses_games
 from . import instructions as ins
 from .checks import plan
@@ -76,6 +78,9 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
     if t.serves:  # (likewise the website's bridge, with how to end a request's memory)
         t.remembering = remembering_sentences(program.sentences)
         t.web_begin(program.folder)
+    t.keeps_records = program.keeps_records
+    if t.keeps_records:  # (the database's bridge is given the program's own stop)
+        t.database_begin(next(s.line for s in program.sentences if isinstance(s, KeepRemembered)))
     t.steps(program.sentences)
     t.event_loop()  # (a program with a window: the steps for each click, until the last window is closed)
     t.live_loop()  # (live connections, without a window: the steps for each message, until they close)
@@ -97,6 +102,7 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
         inside.strict = t.strict
         inside.wrapping = t.wrapping
         inside.exact = t.exact
+        inside.keeps_records = t.keeps_records
         inside.constants = program.constants
         inside.testing = testing
         inside.pretending = pretending
@@ -216,7 +222,8 @@ def has_value(name: str) -> str:
     return f"has.{name}"
 
 
-class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTranslation, LiveTranslation):
+class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTranslation, LiveTranslation,
+                  DatabaseTranslation):
     def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
@@ -262,6 +269,8 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
 
     def sentence(self, sentence) -> None:
         if self.live_sentence(sentence):  # (live connections: before windows, as 'close chat' is one too)
+            return
+        if self.database_sentence(sentence):  # (keep what is remembered, forget ...; remember, when it is kept)
             return
         if self.controls and self.window_sentence(sentence):  # (windows, controls, and changing what one shows)
             return
@@ -1324,6 +1333,7 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 kept = self.hidden_name("found")
                 self.out.append(ins.StoreName(kept, found))
                 looked_through = (self.value(source) if source is not None else
+                                  self.stored_records(expr) if self.keeps_records else  # (asked of the database)
                                   NamedValue(f"remembered {kind.item.type_name}", ListKind(kind.item)))
                 each = self.hidden_name("list")
                 self.out.append(ins.StoreName(each, looked_through))
