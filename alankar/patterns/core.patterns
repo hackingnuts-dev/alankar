@@ -125,7 +125,8 @@ fill:
     fill the screen with {value}
 
 draw:
-    means: Draws in the game window, in this frame (so inside "every frame:"); what is drawn later goes on top. Positions are in pixels from the top-left corner of the window, x across and y down: a rectangle, a picture or text is placed by its top-left corner, and a circle by its middle. "draw text" writes any value, 24 pixels high unless ", size ..." says otherwise. "draw the picture" draws a PNG, JPEG, BMP or GIF file (next to the program), as big as it is unless a size is given. A colour is written as words ("in dark green") or is text (see "fill").
+    means: Draws in the game window, in this frame (so inside "every frame:"); what is drawn later goes on top. Positions are in pixels from the top-left corner of the window, x across and y down: a rectangle, a picture or text is placed by its top-left corner, and a circle by its middle. "draw text" writes any value, 24 pixels high unless ", size ..." says otherwise. "draw the picture" draws a PNG, JPEG, BMP or GIF file (next to the program), as big as it is unless a size is given. A colour is written as words ("in dark green") or is text (see "fill"). "draw" with a sprite draws it where it is, as it is (a hidden one isn't drawn); with a list of sprites, it draws each of them.
+    example: draw player
     example: draw a rectangle 200 by 40 in dark green at 0, 500
     example: draw a circle of radius 12 in gold at 300, 200
     example: draw a line from 0, 0 to 100, 50 in white
@@ -140,6 +141,24 @@ draw:
     draw text {value} in {value} at {value}, {value}
     draw the picture {value} at {value}, {value}, {value} by {value}
     draw the picture {value} at {value}, {value}
+    draw {value}
+
+animate:
+    means: Moves a sprite (or each sprite in a list) on through the pictures in its file, so it seems to move: written under "every frame:", it shows each picture for its share of a second. A sprite made from a file with several pictures side by side ("a sprite from "runner.png" with 6 pictures at 100, 200") is animated; its "frame" is the one it shows, from 1.
+    example: animate runner at 8 pictures a second
+    animate {value} at {value} pictures a second
+
+hide:
+    means: Hides a sprite (or each sprite in a list): it isn't drawn and touches nothing, as when a coin is collected. "change coin's hidden to no" shows it again.
+    example: hide coin
+    hide {value}
+
+face:
+    means: Turns a sprite (or each sprite in a list) to face left or right: facing left, its picture is drawn mirrored. Sprites start facing right, as their pictures are drawn.
+    example: face player left
+    example: face player right
+    face {value} left
+    face {value} right
 
 frame:
     means: The steps moved in below it run once for every frame of the game, about 60 times a second, after the program's other steps, until the game window is closed. "the time since the last frame" is how long the frame before took, in seconds (about 0.017): moving something by its speed times that keeps it the same speed however fast the computer is. They are written at the left edge.

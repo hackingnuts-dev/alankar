@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ...kinds import Kind
+from ...kinds import Kind, RecordKind
 
 # The kinds of value an operation takes, beyond Alankar's own (Kind.WHOLE, Kind.TEXT, ...).
 NUMBER = "number"      # any number: given to the bridge as a decimal
@@ -23,6 +23,24 @@ COLOUR = "colour"      # a colour: words ('sky blue'), or text ("#87CEEB"); give
 KEY = "key"            # a key ('space', 'left', 'w'): given to the bridge as raylib's number for it
 SPRITES = "sprites"    # a sprite, or a list of them (the bridge is also told which)
 SHOWN = "shown"        # anything that can be shown: given to the bridge as its text
+COLOUR_NAME = "colour name"  # a colour kept as text (in a sprite): words or text, as COLOUR, but not a number
+
+# A sprite: something in a game, a picture (or a coloured box) with a place, a size and a speed. Its fields are
+# a record's, in this order, each 8 bytes: games_bridge.c reads and changes them as its struct Sprite.
+SPRITE_FIELDS = (
+    ("x", Kind.DECIMAL), ("y", Kind.DECIMAL),                  # its top-left corner, in pixels
+    ("width", Kind.DECIMAL), ("height", Kind.DECIMAL),
+    ("x speed", Kind.DECIMAL), ("y speed", Kind.DECIMAL),      # pixels a second, across and down
+    ("picture", Kind.TEXT),                                    # its picture file ("" for a coloured box)
+    ("colour", Kind.TEXT),                                     # a coloured box's colour
+    ("pictures", Kind.WHOLE),                                  # how many pictures its file has, side by side
+    ("frame", Kind.WHOLE),                                     # which of them it shows, from 1
+    ("clock", Kind.DECIMAL),                                   # seconds it has shown that one ("animate")
+    ("hidden", Kind.YES_NO),                                   # not drawn, and touches nothing
+    ("standing", Kind.YES_NO),                                 # on top of something ("keep ... out of")
+    ("flipped", Kind.YES_NO),                                  # facing left: its picture drawn mirrored
+)
+SPRITE = RecordKind("sprite", SPRITE_FIELDS)
 
 # The colours that can be written as words ('in sky blue'), as red, green, blue (raylib's own, and a few more).
 # games_bridge.c has the same table, for colours given as text ("sky blue"); a test checks they match.
@@ -69,6 +87,13 @@ OPERATIONS = {
     "picture": Operation("picture", (Kind.TEXT, NUMBER, NUMBER, NUMBER, NUMBER), None, "draw the picture"),
     "colour": Operation("colour", (Kind.TEXT,), Kind.WHOLE, "a colour"),
     "rgb": Operation("rgb", (NUMBER, NUMBER, NUMBER), Kind.TEXT, "the colour"),
+    # sprites
+    "sprite picture": Operation("sprite_picture", (Kind.TEXT, Kind.WHOLE, NUMBER, NUMBER), SPRITE, "a sprite from"),
+    "sprite box": Operation("sprite_box", (NUMBER, NUMBER, COLOUR_NAME, NUMBER, NUMBER), SPRITE, "a sprite"),
+    "draw sprite": Operation("draw_sprite", (SPRITES,), None, "draw"),
+    "animate": Operation("animate", (SPRITES, NUMBER), None, "animate"),
+    "hide": Operation("hide", (SPRITES,), None, "hide"),
+    "face": Operation("face", (SPRITES, Kind.YES_NO), None, "face"),
 }
 TEXT_SIZE = 24          # 'draw text' without ', size ...'
 NATURAL = -1            # 'draw the picture' without a size: as big as the picture is

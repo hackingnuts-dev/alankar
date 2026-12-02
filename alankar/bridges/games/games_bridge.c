@@ -404,3 +404,101 @@ void alkg_picture(const char *name, double x, double y, double width, double hei
                    (Rectangle){ (float)x, (float)y, (float)width, (float)height }, (Vector2){ 0, 0 }, 0, WHITE);
 }
 
+/* --- sprites ------------------------------------------------------------------------------------------------ */
+
+/* A sprite is a record of the program's: 8 bytes a field, in the order of pillar.py's SPRITE_FIELDS. */
+typedef struct {
+    double x, y, width, height, x_speed, y_speed;
+    const char *picture;      /* "" for a coloured box */
+    const char *colour;
+    int64_t pictures, frame;  /* how many pictures the file has side by side; which is shown, from 1 */
+    double clock;             /* how long that one has been shown */
+    int64_t hidden, standing, flipped;
+} Sprite;
+
+/* A list of the program's: its items are 8 bytes each (here, each a sprite). */
+typedef struct { int64_t length, capacity; Sprite **items; } List;
+
+static Sprite *new_sprite(void) {
+    Sprite *made = calloc(1, sizeof *made);
+    if (!made) stop("There was no memory left for a sprite.");
+    made->picture = "";
+    made->colour = "white";
+    made->pictures = made->frame = 1;
+    return made;
+}
+
+Sprite *alkg_sprite_picture(const char *name, int64_t count, double x, double y) {
+    if (!opened) stop("A sprite with a picture needs the game window first: create it before the sprite.");
+    if (count < 1 || count > 4096)
+        stopf("A sprite's file can't have %lld pictures: give a number from 1 to 4096.", (long long)count);
+    Texture2D texture = picture(name);
+    Sprite *made = new_sprite();
+    made->picture = name;
+    made->pictures = count;
+    made->width = (double)texture.width / (double)count;
+    made->height = texture.height;
+    made->x = x;
+    made->y = y;
+    return made;
+}
+
+Sprite *alkg_sprite_box(double width, double height, const char *colour, double x, double y) {
+    if (!(width >= 0 && height >= 0)) stopf("A sprite can't be %g by %g: its sides can't be less than 0.", width, height);
+    alkg_colour(colour);  /* (stops now, not when it is drawn, if it isn't a colour) */
+    Sprite *made = new_sprite();
+    made->colour = colour;
+    made->width = width;
+    made->height = height;
+    made->x = x;
+    made->y = y;
+    return made;
+}
+
+/* Each sprite of a sprite, or of a list of them. */
+#define EACH_SPRITE(given, is_list, s) \
+    for (int64_t each_ = 0, count_ = (is_list) ? ((List *)(given))->length : 1; each_ < count_; each_++) \
+        for (Sprite *s = (is_list) ? ((List *)(given))->items[each_] : (Sprite *)(given), *once_ = s; once_; once_ = NULL)
+
+static void draw_one(Sprite *s) {
+    if (s->hidden) return;
+    if (!s->picture || !s->picture[0]) {
+        DrawRectangleRec((Rectangle){ (float)s->x, (float)s->y, (float)s->width, (float)s->height },
+                         unpack(alkg_colour(s->colour)));
+        return;
+    }
+    Texture2D texture = picture(s->picture);
+    int64_t count = s->pictures < 1 ? 1 : s->pictures;
+    float across = (float)texture.width / (float)count;
+    int64_t frame = s->frame < 1 ? 1 : s->frame > count ? count : s->frame;
+    Rectangle part = { across * (float)(frame - 1), 0, s->flipped ? -across : across, (float)texture.height };
+    DrawTexturePro(texture, part, (Rectangle){ (float)s->x, (float)s->y, (float)s->width, (float)s->height },
+                   (Vector2){ 0, 0 }, 0, WHITE);
+}
+
+void alkg_draw_sprite(void *given, int64_t is_list) {
+    drawing("draw");
+    EACH_SPRITE(given, is_list, s) draw_one(s);
+}
+
+void alkg_animate(void *given, int64_t is_list, double rate) {
+    if (!(rate >= 0 && rate <= 1000)) stopf("A sprite can't be animated at %g pictures a second: give a number from 0 "
+                                            "to 1000.", rate);
+    double seconds = alkg_frame_time();
+    EACH_SPRITE(given, is_list, s) {
+        if (s->pictures <= 1 || rate == 0) continue;
+        s->clock += seconds;
+        while (s->clock >= 1 / rate) {
+            s->clock -= 1 / rate;
+            s->frame = s->frame >= s->pictures ? 1 : s->frame + 1;
+        }
+    }
+}
+
+void alkg_hide(void *given, int64_t is_list) {
+    EACH_SPRITE(given, is_list, s) s->hidden = 1;
+}
+
+void alkg_face(void *given, int64_t is_list, int left) {
+    EACH_SPRITE(given, is_list, s) s->flipped = left != 0;
+}

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from ..errors import AlankarError
 from .lexer import SourceLine, Token, TokenKind
-from .tree import ColourWords, GameEvent, GameStep, GameValue, NumberLiteral, TextLiteral
+from .tree import ColourWords, GameEvent, GameStep, GameValue, NumberLiteral, TextLiteral, YesNoLiteral
 
 
 def _words(line: SourceLine) -> list[str]:
@@ -70,11 +70,11 @@ def _slots(captured) -> list[list[Token]]:
 
 def _step(op: str, line: SourceLine, captured, defaults=()) -> GameStep:
     """A game sentence whose values are its slots, in order, then `defaults` for the ones not written."""
-    from ..bridges.games.pillar import COLOUR, OPERATIONS
+    from ..bridges.games.pillar import COLOUR, COLOUR_NAME, OPERATIONS
     from .values import read_value
     takes = OPERATIONS[op].takes
     slots = _slots(captured)
-    values = [read_colour(tokens, line) if takes[i] == COLOUR else read_value(tokens, line)
+    values = [read_colour(tokens, line) if takes[i] in (COLOUR, COLOUR_NAME) else read_value(tokens, line)
               for i, tokens in enumerate(slots)]
     return GameStep(line, op, values + list(defaults)[:len(takes) - len(values)])
 
@@ -87,11 +87,26 @@ def build_draw(line: SourceLine, captured, patterns) -> GameStep:
     from ..bridges.games.pillar import NATURAL, TEXT_SIZE
     words = _words(line)
     last = line.tokens[-1]
+    if len(_slots(captured)) == 1:  # draw player, draw coins
+        return _step("draw sprite", line, captured)
     if words[1:3] == ["the", "picture"]:
         return _step("picture", line, captured, defaults=[_number(line, NATURAL, last)] * 2)
     if words[1] == "text":
         return _step("text", line, captured, defaults=[_number(line, TEXT_SIZE, last)])
     return _step(words[2], line, captured)  # a rectangle, a circle, a line
+
+
+def build_animate(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("animate", line, captured)
+
+
+def build_hide(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("hide", line, captured)
+
+
+def build_face(line: SourceLine, captured, patterns) -> GameStep:
+    last = line.tokens[-1]
+    return _step("face", line, captured, defaults=[YesNoLiteral(line, last.value == "left", span=last.span)])
 
 
 BUILDERS = {
@@ -100,6 +115,9 @@ BUILDERS = {
     "frame": build_frame,
     "fill": build_fill,
     "draw": build_draw,
+    "animate": build_animate,
+    "hide": build_hide,
+    "face": build_face,
 }
 
 
@@ -123,7 +141,56 @@ def game_value(parser, start: int):
             return GameValue(parser.line, op, [], span=parser.span(start))
     if (parser.at("the", "colour") or parser.at("the", "color")) and parser.i + 2 < len(parser.tokens):
         return _colour_value(parser, start)
+    if parser.at("a", "sprite") and parser.i + 2 < len(parser.tokens):
+        return _sprite_value(parser, start)
     return None
+
+
+def _expect(parser, start: int, *words: str) -> None:
+    if not parser.at(*words):
+        raise AlankarError("I can't read this sprite.", at=parser.line,
+                           fix="A sprite is written 'a sprite from \"hero.png\" at 100, 200', 'a sprite from "
+                               "\"runner.png\" with 6 pictures at 100, 200' (pictures side by side in one file), or "
+                               "'a sprite 40 by 40 in gold at 100, 200' (a coloured box).",
+                           span=parser.span(start))
+    parser.i += len(words)
+
+
+def _place(parser, start: int) -> list:
+    """'at x, y'."""
+    _expect(parser, start, "at")
+    x = parser.sum()
+    if parser.i >= len(parser.tokens) or parser.tokens[parser.i].kind is not TokenKind.COMMA:
+        _expect(parser, start, ",")  # (never there: says how a sprite is written)
+    parser.i += 1
+    return [x, parser.sum()]
+
+
+def _sprite_value(parser, start: int):
+    """'a sprite from "hero.png" at 100, 200', '... with 6 pictures at ...', 'a sprite 40 by 40 in gold at ...'."""
+    parser.i += 2
+    if parser.at("from"):
+        parser.i += 1
+        picture = parser.sum()
+        count = NumberLiteral(parser.line, 1, span=parser.span(start), written="1")
+        if parser.at("with"):
+            parser.i += 1
+            count = parser.sum()
+            _expect(parser, start, "pictures")
+        place = _place(parser, start)
+        return GameValue(parser.line, "sprite picture", [picture, count, *place], span=parser.span(start))
+    width = parser.sum()
+    _expect(parser, start, "by")
+    height = parser.sum()
+    _expect(parser, start, "in")
+    colour_start = parser.i
+    while parser.i < len(parser.tokens) and not parser.at("at"):
+        parser.i += 1
+    colour = read_colour(parser.tokens[colour_start:parser.i], parser.line) if parser.i > colour_start else None
+    if colour is None:
+        _expect(parser, start, "a colour")
+    place = _place(parser, start)
+    return GameValue(parser.line, "sprite box", [width, height, colour, *place], span=parser.span(start))
 
 
 def _colour_value(parser, start: int):

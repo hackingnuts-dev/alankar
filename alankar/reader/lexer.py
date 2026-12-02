@@ -237,4 +237,20 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
             fix='If it is meant to be shown, put it inside double quotes, like "this".',
             span=(i, i + 1),
         )
+    return _two_word_fields(tokens, raw)
+
+
+# Fields named by two words: after "'s", these are one word (player's x speed).
+TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed")}
+
+
+def _two_word_fields(tokens: list[Token], raw: str) -> list[Token]:
+    i = 1
+    while i + 1 < len(tokens):
+        first, second = tokens[i], tokens[i + 1]
+        if (tokens[i - 1].kind is TokenKind.POSSESSIVE and first.kind is second.kind is TokenKind.WORD
+                and (first.value, second.value) in TWO_WORD_FIELDS):
+            text = raw[first.span[0]:second.span[1]]
+            tokens[i:i + 2] = [Token(TokenKind.WORD, text, f"{first.value} {second.value}", first.column)]
+        i += 1
     return tokens

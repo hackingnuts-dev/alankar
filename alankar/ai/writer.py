@@ -195,6 +195,12 @@ Choosing sentences:
   picture "tree.png" at 400, 300' (or '..., 64 by 64'). Colours: white, black, red, maroon, orange, gold,
   yellow, green, lime, dark green, sky blue, light blue, blue, dark blue, navy, purple, violet, pink, magenta,
   cyan, beige, brown, grey, light grey, dark grey; or text "#FF8800"; or 'the colour 255, 136, 0'.
+- Sprites (a game's things, records of kind sprite): 'player is a sprite from "hero.png" at 100, 200', 'runner is
+  a sprite from "runner.png" with 6 pictures at 0, 0' (pictures side by side, for 'animate'), 'coin is a sprite
+  20 by 20 in gold at 300, 80' (a coloured box). Fields: x, y (top-left), width, height, x speed, y speed
+  (pixels a second), hidden, standing, flipped, frame: 'change player's x speed to 200', 'player's y'. Make a
+  list with 'coins is an empty list' and 'add ... to the end of coins'. Under 'every frame:': 'draw player'
+  (or a list: 'draw coins'), 'animate runner at 8 pictures a second', 'hide coin', 'face player left'.
 
 The sentences:
 

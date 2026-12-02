@@ -26,6 +26,7 @@ from .patterns import PatternError, compile_pattern
 from .windows import WindowsChecks
 from .board import BoardChecks
 from .games import GameChecks
+from ..bridges.games.pillar import uses_games
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
 from ..reader.tree import (GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -137,6 +138,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
         self.exact = any(isinstance(s, UseMode) and s.mode == "exact" for s in program.sentences)
         self.program_sentences = program.sentences
         self.program_folder = program.folder
+        self.makes_game = uses_games(program.sentences)
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
@@ -149,7 +151,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
             self.instances, self._locals, self._snapshots, self._parents = {}, {}, {}, {}
             self._parents_of_taught: dict[int, str] = {}  # a sentence taught inside another -> that instance
             self._nested: dict[str, str] = {}  # sentences taught inside others -> the one they are inside
-            self.record_types = {}
+            self.record_types = self._game_records()  # (a game's sprite)
             self.variants: dict[str, VariantKind] = {}
             self.narrowed = {}
             self.choices: dict[str, ChoiceKind] = {}

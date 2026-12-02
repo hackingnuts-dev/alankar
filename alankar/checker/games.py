@@ -6,11 +6,12 @@ at the left edge, in a program that makes a game window.
 from __future__ import annotations
 
 from ..errors import AlankarError
-from ..kinds import Kind
+from ..kinds import Kind, ListKind
 from ..reader.tree import GameEvent, GameStep, GameValue, While, YesNoLiteral
 
 _NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
-_WANTS = {"number": "a number", "colour": "a colour", "key": "a key", "sprites": "a sprite, or a list of sprites"}
+_WANTS = {"number": "a number", "colour": "a colour", "colour name": "a colour", "key": "a key",
+          "sprites": "a sprite, or a list of sprites"}
 
 
 class GameChecks:
@@ -60,27 +61,39 @@ class GameChecks:
 
     def _game_values(self, op: str, values: list, line) -> None:
         """Refuse a value of the wrong kind, saying what was wanted."""
-        from ..bridges.games.pillar import COLOUR, NUMBER, OPERATIONS, SHOWN
+        from ..bridges.games.pillar import COLOUR, COLOUR_NAME, NUMBER, OPERATIONS, SHOWN, SPRITE, SPRITES
         from .checker import a
         operation = OPERATIONS[op]
+        if getattr(self, "exact", False):
+            raise AlankarError(f"'{operation.words}' can't be used with exact decimals.", at=line,
+                               why="A game works out where things are many times a second, with ordinary decimals.",
+                               fix="Take out 'use exact decimals'.")
         for value, wanted in zip(values, operation.takes):
             given = self.kind_of(value)
             if wanted == SHOWN:
                 continue  # (anything can be shown; 'nothing' is refused by kind_of itself)
             if wanted == NUMBER:
                 fits = given in _NUMBERS
-            elif wanted == COLOUR:
+            elif wanted in (COLOUR, COLOUR_NAME):
                 fits = given is Kind.TEXT
+            elif wanted == SPRITES:
+                fits = given == SPRITE or (isinstance(given, ListKind) and given.item == SPRITE)
             else:
                 fits = given == wanted
             if not fits:
                 why = ('A colour is written as words ("in sky blue") or is text ("#FF8800").'
-                       if wanted == COLOUR else "")
+                       if wanted in (COLOUR, COLOUR_NAME) else
+                       "A sprite is made with 'a sprite from \"hero.png\" at 100, 200'." if wanted == SPRITES else "")
                 raise AlankarError(f"'{operation.words}' needs {_WANTS.get(wanted) or a(wanted)} here, but "
                                    f"'{line.text_at(value.span)}' is {a(given)}.", at=line, why=why,
                                    fix="Give it a value of that kind.", span=value.span)
         if op in ("picture", "sprite picture"):
             self._game_file(values[0], "picture", line)
+
+    def _game_records(self) -> dict:
+        """The kinds of record a game has without making them: a sprite."""
+        from ..bridges.games.pillar import SPRITE
+        return {"sprite": (SPRITE, 0)} if getattr(self, "makes_game", False) else {}
 
     def _game_file(self, value, what: str, line) -> None:
         """A picture or sound written in the program is found next to it before it is built, not when it runs."""

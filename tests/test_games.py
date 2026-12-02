@@ -274,6 +274,7 @@ def test_the_bridge_knows_the_same_colours():
              re.findall(r'\{"([a-z ]+)", (\d+), (\d+), (\d+)\}', table)}
     assert found == COLOURS
 
+
 def test_programs_without_a_game_can_teach_draw_and_fill():
     source = ("to draw a number:\n    show number\nto fill a list:\n    add 1 to the end of list\n"
               "draw 3\nscores is a list of 5\nfill scores\nshow scores\n")
@@ -283,3 +284,117 @@ def test_programs_without_a_game_can_teach_draw_and_fill():
 def test_a_game_keeps_draw_for_itself():
     assert "'draw' already starts one of Alankar's own sentences" in problem(
         WINDOW + "to draw a star:\n    show \"*\"\n")
+
+
+# --- sprites and animation ---------------------------------------------------------------------------------
+
+STRIP = png(30, 10, lambda x, y: [(255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)][x // 10])
+HALVES = png(20, 10, lambda x, y: (255, 0, 0, 255) if x < 10 else (0, 0, 255, 255))
+
+
+@needs_raylib
+def test_a_sprite_is_a_record_with_a_place_size_and_speed(tmp_path):
+    result = play(WINDOW + 'hero is a sprite from "halves.png" at 10, 20\n'
+                           "change hero's x speed to 120\nadd 1 to hero's y speed\n"
+                           "show hero's x joined with \",\" joined with hero's y\n"
+                           "show hero's width joined with \" by \" joined with hero's height\n"
+                           "show hero's x speed joined with \" \" joined with hero's y speed\n"
+                           "show hero's picture\nshow hero's hidden\n"
+                           "box is a sprite 40 by 30 in gold at 5, 6\nshow box's colour\nshow box's picture is \"\"\n",
+                  tmp_path, files={"halves.png": HALVES})
+    assert result.returncode == 0, result.stderr.decode()
+    assert out(result) == "10,20\n20 by 10\n120 1\nhalves.png\nno\ngold\nyes\n"
+
+
+@needs_raylib
+def test_sprites_are_drawn_where_they_are(tmp_path):
+    shot = screenshot(WINDOW + 'hero is a sprite from "halves.png" at 10, 20\n'
+                               "box is a sprite 40 by 30 in gold at 100, 100\n"
+                               "every frame:\n    change hero's x to 50\n    draw hero\n    draw box\n",
+                      tmp_path, files={"halves.png": HALVES})
+    assert near(shot.at(52, 25), (255, 0, 0)) and near(shot.at(67, 25), (0, 0, 255))
+    assert near(shot.at(15, 25), (0, 0, 0))                   # (not where it started)
+    assert near(shot.at(120, 115), (255, 203, 0)) and near(shot.at(145, 115), (0, 0, 0))
+
+
+@needs_raylib
+def test_a_sprite_can_be_any_size(tmp_path):
+    shot = screenshot(WINDOW + 'hero is a sprite from "halves.png" at 0, 0\n'
+                               "change hero's width to 100\nchange hero's height to 50\n"
+                               "every frame:\n    draw hero\n", tmp_path, files={"halves.png": HALVES})
+    assert near(shot.at(40, 40), (255, 0, 0)) and near(shot.at(60, 40), (0, 0, 255))
+
+
+@needs_raylib
+def test_a_sprite_faces_left_mirrored(tmp_path):
+    shot = screenshot(WINDOW + 'hero is a sprite from "halves.png" at 0, 0\nface hero left\n'
+                               "every frame:\n    draw hero\n", tmp_path, files={"halves.png": HALVES})
+    assert near(shot.at(3, 5), (0, 0, 255)) and near(shot.at(17, 5), (255, 0, 0))
+    result = play(WINDOW + 'hero is a sprite from "halves.png" at 0, 0\nface hero left\nshow hero\'s flipped\n'
+                           "face hero right\nshow hero's flipped\n", tmp_path, files={"halves.png": HALVES})
+    assert out(result) == "yes\nno\n"
+
+
+@needs_raylib
+def test_sprites_with_several_pictures_are_animated(tmp_path):
+    source = (WINDOW + 'runner is a sprite from "strip.png" with 3 pictures at 0, 0\n'
+              "show runner's width joined with \" \" joined with runner's pictures\n"
+              "every frame:\n    animate runner at 10 pictures a second\n    draw runner\n"
+              "    show runner's frame\n")
+    result = play(source, tmp_path, frames=8, step=0.03, files={"strip.png": STRIP})
+    # 0.03 seconds a frame, 0.1 seconds a picture: pictures 1, 2, 3, then 1 again
+    assert out(result) == "10 3\n1\n1\n1\n2\n2\n2\n3\n3\n"
+    shot = screenshot(source, tmp_path, frames=5, files={"strip.png": STRIP})  # (0.02 a frame: picture 2)
+    assert near(shot.at(5, 5), (0, 255, 0))
+
+
+@needs_raylib
+def test_hidden_sprites_arent_drawn(tmp_path):
+    shot = screenshot(WINDOW + "a is a sprite 20 by 20 in red at 0, 0\nb is a sprite 20 by 20 in blue at 50, 0\n"
+                               "hide a\nevery frame:\n    draw a\n    draw b\n", tmp_path)
+    assert near(shot.at(10, 10), (0, 0, 0)) and near(shot.at(60, 10), (0, 121, 241))
+    result = play(WINDOW + "a is a sprite 20 by 20 in red at 0, 0\nhide a\nshow a's hidden\n"
+                           "change a's hidden to no\nshow a's hidden\n", tmp_path)
+    assert out(result) == "yes\nno\n"
+
+
+@needs_raylib
+def test_lists_of_sprites(tmp_path):
+    shot = screenshot(WINDOW + "coins is an empty list\n"
+                               "for each x in a list of 10, 50, 90:\n"
+                               "    add a sprite 10 by 10 in gold at x, 100 to the end of coins\n"
+                               "every frame:\n    for each coin in coins:\n        if coin's x is 50:\n"
+                               "            hide coin\n    draw coins\n", tmp_path)
+    assert near(shot.at(15, 105), (255, 203, 0)) and near(shot.at(95, 105), (255, 203, 0))
+    assert near(shot.at(55, 105), (0, 0, 0))                  # (hidden where it is kept, in the list)
+
+
+def test_sprite_sentences_need_sprites():
+    assert "needs a sprite, or a list of sprites" in problem(WINDOW + "every frame:\n    draw 5\n")
+    assert "needs a sprite, or a list of sprites" in problem(WINDOW + "hide \"coin\"\n")
+
+
+def test_a_sprite_is_written_like_this():
+    assert "I can't read this sprite" in problem(WINDOW + "hero is a sprite 40 by 40 at 1, 1\n")
+
+
+def test_a_sprites_picture_is_found_before_building(tmp_path):
+    program = tmp_path / "game.alk"
+    source = WINDOW + 'hero is a sprite from "nobody.png" at 0, 0\n'
+    program.write_text(source, encoding="utf-8")
+    assert "I can't find the picture \"nobody.png\"" in str(analyse(source, path=program).problems[0])
+
+
+def test_x_speed_is_one_field():
+    from alankar.reader.lexer import read_line
+    words = [t.value for t in read_line(1, "change hero's x speed to hero's y speed").tokens]
+    assert words == ["change", "hero", "'s", "x speed", "to", "hero", "'s", "y speed"]
+    assert [t.value for t in read_line(1, "x speed is 4").tokens] == ["x", "speed", "is", 4]
+
+
+def test_games_use_ordinary_decimals():
+    assert "can't be used with exact decimals" in problem("use exact decimals\n" + WINDOW)
+
+
+def test_sprite_is_a_kind_only_in_games():
+    assert not analyse('sprite is "elf"\nshow sprite\n').problems

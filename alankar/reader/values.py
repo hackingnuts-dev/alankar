@@ -252,6 +252,12 @@ OPERATORS = (
                  "number, about 60).", "draw text the frames per second in white at 10, 10"),
     OperatorHelp("the screen width", "In a game, how wide the game window is inside, in pixels (and 'the screen "
                  "height', how tall).", "x is the screen width divided by 2"),
+    OperatorHelp("a sprite", "Something in a game: a picture (or a coloured box) with a place and a speed. 'a "
+                 "sprite from \"hero.png\" at 100, 200' is as big as its picture; '... with 6 pictures at ...' "
+                 "uses a file of 6 pictures side by side, for 'animate'; 'a sprite 40 by 40 in gold at 100, 200' is "
+                 "a coloured box. Its fields: x, y (its top-left corner), width, height, x speed, y speed (pixels "
+                 "a second), picture, colour, pictures, frame, clock, hidden, standing and flipped.",
+                 "player is a sprite from \"hero.png\" at 100, 200"),
     OperatorHelp("the colour", "A colour for a game, as text: 'the colour 255, 136, 0' (how much red, green and "
                  "blue, each from 0 to 255) is \"#FF8800\"; 'the colour sky blue' is \"sky blue\".",
                  "shade is the colour 255, 136, 0"),

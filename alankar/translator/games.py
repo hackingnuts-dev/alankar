@@ -17,7 +17,7 @@ So the steps run in the program itself, and see and change its names like any ot
 from __future__ import annotations
 
 from ..errors import AlankarError
-from ..kinds import Kind
+from ..kinds import Kind, ListKind
 from ..reader.tree import ColourWords, GameEvent, GameStep, GameValue
 from . import instructions as ins
 from .instructions import Constant
@@ -39,7 +39,7 @@ class GameTranslation:
 
     def game_call(self, op: str, values: list, node):
         """One of the pillar's operations: a call to its helper (see alankar/bridges/games/pillar.py)."""
-        from ..bridges.games.pillar import COLOUR, NUMBER, OPERATIONS, SHOWN
+        from ..bridges.games.pillar import COLOUR, NUMBER, OPERATIONS, SHOWN, SPRITES
         self._for_games(node.line)
         operation = OPERATIONS[op]
         operands = []
@@ -51,6 +51,9 @@ class GameTranslation:
                 operands.append(self.as_text(self.text_or_value(value)))
                 continue
             operand = self.value(value)
+            if wanted == SPRITES:  # the sprite (changed where it is kept), and whether it is a list of them
+                operands += [operand, Constant(Kind.WHOLE, int(isinstance(operand.kind, ListKind)))]
+                continue
             if wanted == NUMBER:
                 operand = self.as_kind(operand, Kind.DECIMAL)
             operands.append(operand)
