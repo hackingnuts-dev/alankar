@@ -160,6 +160,17 @@ face:
     face {value} left
     face {value} right
 
+pressed:
+    means: The steps moved in below it run when a key is pressed (once for each press, not while it is held down), or let go ("is released"), or when the left mouse button is clicked, or a controller's button is pressed: in the frame it happens, before the steps under "every frame:". Written at the left edge, in a program that makes a game window. Keys: the letters, the numbers, space, enter, escape, tab, backspace, insert, delete, home, end, page up, page down, up, down, left, right (the arrow keys), shift, control, alt, f1 to f12. A controller's buttons: a, b, x, y (as on an Xbox controller), up, down, left, right, start, back, left bumper, right bumper, left trigger, right trigger. A game whose steps use the escape key decides what it does; in any other, escape closes the window.
+    example: when the space key is pressed:
+    example: when the left key is released:
+    example: when the mouse is clicked:
+    example: when the controller's a button is pressed:
+    when the {value} key is pressed:
+    when the {value} key is released:
+    when the mouse is clicked:
+    when the controller's {value} button is pressed:
+
 frame:
     means: The steps moved in below it run once for every frame of the game, about 60 times a second, after the program's other steps, until the game window is closed. "the time since the last frame" is how long the frame before took, in seconds (about 0.017): moving something by its speed times that keeps it the same speed however fast the computer is. They are written at the left edge.
     example: every frame:

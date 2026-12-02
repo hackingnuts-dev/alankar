@@ -13,7 +13,7 @@ from ..reader.tree import (GameValue, ColourWords, AiStep, AiValue, BoardPin, Fr
 from .windows import WindowsTranslation
 from .board import BoardTranslation
 from .games import GameTranslation
-from ..bridges.games.pillar import makes_a_window, uses_games
+from ..bridges.games.pillar import makes_a_window, uses_escape, uses_games
 from . import instructions as ins
 from .checks import plan
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
@@ -56,7 +56,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
     t.game_handlers = list(program.game_handlers)
     t.makes_game = uses_games(program.sentences)
     if t.makes_game:  # (the bridge is given the program's own stop and folder before anything else)
-        t.game_begin(program.folder, escape_closes=True)
+        t.game_begin(program.folder, escape_closes=not uses_escape(program.sentences))
     t.steps(program.sentences)
     t.event_loop()  # (a program with a window: the steps for each click, until the last window is closed)
     t.board_loop()  # (a board: the steps for each timer, pin change or line over serial, for as long as it runs)

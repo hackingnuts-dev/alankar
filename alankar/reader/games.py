@@ -109,6 +109,30 @@ def build_face(line: SourceLine, captured, patterns) -> GameStep:
     return _step("face", line, captured, defaults=[YesNoLiteral(line, last.value == "left", span=last.span)])
 
 
+def _named(table: dict, tokens: list[Token], line: SourceLine, what: str) -> NumberLiteral:
+    """A key, or a controller's button, by its words: its number."""
+    written = " ".join(str(t.value) for t in tokens)
+    span = (tokens[0].span[0], tokens[-1].span[1]) if tokens else line.tokens[-1].span
+    if written not in table:
+        known = ", ".join(n for n in table if not (len(n) == 1 or (n.startswith("f") and n[1:].isdigit())))
+        extra = "the letters, the numbers 0 to 9, f1 to f12, " if what == "key" else ""
+        raise AlankarError(f"I don't know the {what} '{line.text_at(span)}'.", at=line,
+                           why=f"The {what}s a game can use are {extra}{known}.", fix="Use one of them.",
+                           span=span)
+    return NumberLiteral(line, table[written], span=span, written=written)
+
+
+def build_pressed(line: SourceLine, captured, patterns) -> GameEvent:
+    from ..bridges.games.pillar import BUTTONS, KEYS
+    words = _words(line)
+    if words[:3] == ["when", "the", "mouse"]:
+        return GameEvent(line, "mouse clicked")
+    if words[:3] == ["when", "the", "controller"]:
+        return GameEvent(line, "button pressed", _named(BUTTONS, captured["value"], line, "button"))
+    event = "key released" if words[-1] == "released" else "key pressed"
+    return GameEvent(line, event, _named(KEYS, captured["value"], line, "key"))
+
+
 BUILDERS = {
     "game": build_game_window,
     "closing": build_game,
@@ -118,6 +142,7 @@ BUILDERS = {
     "animate": build_animate,
     "hide": build_hide,
     "face": build_face,
+    "pressed": build_pressed,
 }
 
 
@@ -143,6 +168,53 @@ def game_value(parser, start: int):
         return _colour_value(parser, start)
     if parser.at("a", "sprite") and parser.i + 2 < len(parser.tokens):
         return _sprite_value(parser, start)
+    if parser.at("the"):
+        return _input_value(parser, start)
+    return None
+
+
+def _input_value(parser, start: int):
+    """'the space key is down' (or 'is up'), 'the mouse x', 'the mouse y', 'the mouse is down', 'the controller's a
+    button is down', 'the controller's left stick x'; None if it isn't one of these."""
+    from ..bridges.games.pillar import BUTTONS, KEYS, STICKS
+    tokens, line = parser.tokens, parser.line
+    i = parser.i + 1
+
+    def words_at(at: int, *words) -> bool:
+        return all(at + n < len(tokens) and tokens[at + n].kind is TokenKind.WORD and tokens[at + n].value == w
+                   for n, w in enumerate(words))
+    if words_at(i, "mouse"):
+        for words, op in ((("mouse", "x"), "mouse x"), (("mouse", "y"), "mouse y"),
+                          (("mouse", "is", "down"), "mouse down")):
+            if words_at(i, *words):
+                parser.i = i + len(words)
+                return GameValue(line, op, [], span=parser.span(start))
+        return None
+    if words_at(i, "controller") and i + 1 < len(tokens) and tokens[i + 1].kind is TokenKind.POSSESSIVE:
+        i += 2
+        for name, axis in STICKS.items():
+            if words_at(i, *name.split()):
+                parser.i = i + len(name.split())
+                number = NumberLiteral(line, axis, span=parser.span(start), written=name)
+                return GameValue(line, "stick", [number], span=parser.span(start))
+        for length in (2, 1):  # the left bumper button, the a button
+            if words_at(i + length, "button", "is", "down"):
+                button = _named(BUTTONS, tokens[i:i + length], line, "button")
+                parser.i = i + length + 3
+                return GameValue(line, "button down", [button], span=parser.span(start))
+        raise AlankarError("I can't read what this asks about the controller.", at=line,
+                           fix="Write 'the controller's a button is down' (or b, x, y, start, ...), or 'the "
+                               "controller's left stick x' (or y; or the right stick): from -1 to 1.",
+                           span=parser.span(start))
+    for length in (2, 1):  # the page up key, the space key
+        if not words_at(i + length, "key", "is"):
+            continue
+        state = tokens[i + length + 2] if i + length + 2 < len(tokens) else None
+        if state is None or state.kind is not TokenKind.WORD or state.value not in ("down", "up"):
+            continue
+        key = _named(KEYS, tokens[i:i + length], line, "key")
+        parser.i = i + length + 3
+        return GameValue(line, "key down" if state.value == "down" else "key up", [key], span=parser.span(start))
     return None
 
 

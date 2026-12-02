@@ -51,6 +51,9 @@ static int uncapped, want_stats;
 static const char *screenshot;
 static Color background = { 0, 0, 0, 255 };
 
+static void read_input(void);  /* (keys, the mouse and controllers: below) */
+int alkg_key_pressed(int64_t key);
+
 /* --- stopping, files ----------------------------------------------------------------------------------- */
 
 static void stop(const char *message) {
@@ -180,7 +183,7 @@ void alkg_window(const char *title, double width, double height) {
     InitWindow((int)width, (int)height, title);
     if (!IsWindowReady()) stop("The game window couldn't be opened: this computer's graphics card needs OpenGL 3.3.");
     opened = 1;
-    if (!escape_closes) SetExitKey(KEY_NULL);
+    SetExitKey(KEY_NULL);  /* (Escape is read with the other keys: see alkg_next_frame) */
     frame_limit = (int64_t)setting("ALANKAR_GAME_FRAMES");
     step_seconds = setting("ALANKAR_GAME_STEP");
     uncapped = step_seconds > 0 || setting("ALANKAR_GAME_UNCAPPED") != 0;
@@ -210,6 +213,8 @@ int alkg_next_frame(void) {
                       "showing \"My Game\", 800 by 450'.");
     if (in_frame) end_frame();
     if (closing || WindowShouldClose() || (frame_limit && frames >= frame_limit)) return 0;
+    read_input();
+    if (escape_closes && alkg_key_pressed(KEY_ESCAPE)) return 0;  /* (a game that uses it decides) */
     double now = GetTime();
     if (step_seconds > 0) frame_seconds = step_seconds;
     else if (frames > 0) frame_seconds = now - last_time;
@@ -501,4 +506,105 @@ void alkg_hide(void *given, int64_t is_list) {
 
 void alkg_face(void *given, int64_t is_list, int left) {
     EACH_SPRITE(given, is_list, s) s->flipped = left != 0;
+}
+
+/* --- keys, the mouse and controllers ---------------------------------------------------------------------- */
+
+/* What is down this frame and was down the frame before, read once a frame (in alkg_next_frame): from raylib, or,
+   when ALANKAR_GAME_INPUT is set, from its script (and nothing real), so a test presses keys at given frames:
+       "3:key 32 down; 5:key 32 up; 4:mouse 100 50; 4:mouse down; 6:button 7 down; 6:stick 0 -1"
+   (frame: what happens; keys and buttons by raylib's numbers, sticks by axis, from -1 to 1). */
+#define KEYS 400
+#define BUTTONS 18
+#define AXES 6
+static unsigned char key_now[KEYS], key_before[KEYS], button_now[BUTTONS], button_before[BUTTONS];
+static unsigned char script_keys[KEYS], script_buttons[BUTTONS], script_mouse_down;
+static int mouse_now, mouse_before;
+static double mouse_x, mouse_y, axis[AXES], script_axis[AXES], script_mouse_x, script_mouse_y;
+static const char *input_script;
+static int scripted = -1;
+
+static void play_script(int64_t frame) {
+    const char *at = input_script;
+    while (at && *at) {
+        while (*at == ' ' || *at == ';') at++;
+        if (!*at) break;
+        char event[128];
+        size_t length = strcspn(at, ";");
+        snprintf(event, sizeof event, "%.*s", (int)(length < sizeof event ? length : sizeof event - 1), at);
+        at += length;
+        long long when = 0;
+        int code = 0, used = 0;
+        double a = 0, b = 0;
+        char state[8] = "";
+        if (sscanf(event, " %lld : %n", &when, &used) < 1 || when != frame) continue;
+        const char *what = event + used;
+        if (sscanf(what, "key %d %7s", &code, state) == 2 && code >= 0 && code < KEYS)
+            script_keys[code] = strcmp(state, "down") == 0;
+        else if (sscanf(what, "button %d %7s", &code, state) == 2 && code >= 0 && code < BUTTONS)
+            script_buttons[code] = strcmp(state, "down") == 0;
+        else if (sscanf(what, "stick %d %lf", &code, &a) == 2 && code >= 0 && code < AXES)
+            script_axis[code] = a;
+        else if (sscanf(what, "mouse %lf %lf", &a, &b) == 2)
+            script_mouse_x = a, script_mouse_y = b;
+        else if (sscanf(what, "mouse %7s", state) == 1)
+            script_mouse_down = strcmp(state, "down") == 0;
+        else
+            stopf("ALANKAR_GAME_INPUT: I can't read \"%s\".", event);
+    }
+}
+
+static void read_input(void) {
+    if (scripted < 0) {
+        input_script = getenv("ALANKAR_GAME_INPUT");
+        scripted = input_script != NULL;
+    }
+    memcpy(key_before, key_now, sizeof key_now);
+    memcpy(button_before, button_now, sizeof button_now);
+    mouse_before = mouse_now;
+    if (scripted) {
+        play_script(frames + 1);  /* (the frame about to start) */
+        memcpy(key_now, script_keys, sizeof key_now);
+        memcpy(button_now, script_buttons, sizeof button_now);
+        memcpy(axis, script_axis, sizeof axis);
+        mouse_now = script_mouse_down;
+        mouse_x = script_mouse_x;
+        mouse_y = script_mouse_y;
+        return;
+    }
+    for (int k = 32; k < KEYS; k++) key_now[k] = IsKeyDown(k);
+    int pad = IsGamepadAvailable(0);
+    for (int b = 1; b < BUTTONS; b++) button_now[b] = pad && IsGamepadButtonDown(0, b);
+    for (int x = 0; x < AXES; x++) axis[x] = pad ? GetGamepadAxisMovement(0, x) : 0;
+    mouse_now = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    Vector2 where = GetMousePosition();
+    mouse_x = where.x;
+    mouse_y = where.y;
+}
+
+/* Shift, Control and Alt are either one: the left one's number stands for both. */
+static int key_is(const unsigned char *state, int64_t key) {
+    if (key < 0 || key >= KEYS) return 0;
+    if (key >= KEY_LEFT_SHIFT && key <= KEY_LEFT_ALT) return state[key] || state[key + 4];
+    return state[key];
+}
+
+int alkg_key_down(int64_t key) { return key_is(key_now, key); }
+int alkg_key_up(int64_t key) { return !key_is(key_now, key); }
+int alkg_key_pressed(int64_t key) { return key_is(key_now, key) && !key_is(key_before, key); }
+int alkg_key_released(int64_t key) { return !key_is(key_now, key) && key_is(key_before, key); }
+
+int alkg_mouse_down(void) { return mouse_now; }
+int alkg_mouse_clicked(void) { return mouse_now && !mouse_before; }
+int64_t alkg_mouse_x(void) { return (int64_t)floor(mouse_x); }
+int64_t alkg_mouse_y(void) { return (int64_t)floor(mouse_y); }
+
+int alkg_button_down(int64_t button) { return button > 0 && button < BUTTONS && button_now[button]; }
+int alkg_button_pressed(int64_t button) {
+    return button > 0 && button < BUTTONS && button_now[button] && !button_before[button];
+}
+double alkg_stick(int64_t which) {
+    if (which < 0 || which >= AXES) return 0;
+    double v = axis[which];
+    return fabs(v) < 0.1 ? 0 : v;   /* (a stick at rest is rarely exactly 0) */
 }

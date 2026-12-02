@@ -201,6 +201,11 @@ Choosing sentences:
   (pixels a second), hidden, standing, flipped, frame: 'change player's x speed to 200', 'player's y'. Make a
   list with 'coins is an empty list' and 'add ... to the end of coins'. Under 'every frame:': 'draw player'
   (or a list: 'draw coins'), 'animate runner at 8 pictures a second', 'hide coin', 'face player left'.
+- Input in a game: at the left edge, 'when the space key is pressed:' (once a press; or 'is released:'), 'when
+  the mouse is clicked:', 'when the controller's a button is pressed:', each with steps moved in below. Values:
+  'the left key is down' (or 'is up'), 'the mouse x', 'the mouse y', 'the mouse is down', 'the controller's b
+  button is down', 'the controller's left stick x' (-1 to 1). Keys: letters, numbers, space, enter, escape,
+  tab, up, down, left, right, shift, control, alt, f1 to f12. Escape closes a game unless its steps use it.
 
 The sentences:
 

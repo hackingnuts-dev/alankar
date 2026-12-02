@@ -398,3 +398,92 @@ def test_games_use_ordinary_decimals():
 
 def test_sprite_is_a_kind_only_in_games():
     assert not analyse('sprite is "elf"\nshow sprite\n').problems
+
+
+# --- keys, the mouse and controllers ---------------------------------------------------------------------------
+
+def test_key_handlers_are_read():
+    analysis = analyse(WINDOW + "when the space key is pressed:\n    show 1\nwhen the left key is released:\n"
+                                "    show 2\nwhen the mouse is clicked:\n    show 3\n"
+                                "when the controller's a button is pressed:\n    show 4\n"
+                                "when the page up key is pressed:\n    show 5\n")
+    assert not analysis.problems
+    assert [(h.event, h.value and h.value.value) for h in analysis.program.game_handlers] == [
+        ("key pressed", 32), ("key released", 263), ("mouse clicked", None), ("button pressed", 7),
+        ("key pressed", 266)]
+
+
+def test_keys_are_known():
+    assert "I don't know the key 'spacebar'" in problem(WINDOW + "when the spacebar key is pressed:\n    show 1\n")
+    assert "I don't know the button 'z'" in problem(WINDOW + "when the controller's z button is pressed:\n"
+                                                             "    show 1\n")
+
+
+def test_one_set_of_steps_for_each_key():
+    assert "already steps for this" in problem(WINDOW + "when the a key is pressed:\n    show 1\n"
+                                                        "when the a key is pressed:\n    show 2\n")
+
+
+def test_input_values_have_kinds():
+    analysis = analyse(WINDOW + "a is the space key is down\nb is the mouse x\nc is the mouse is down\n"
+                                "d is the controller's left stick x\ne is the controller's start button is down\n"
+                                "f is the 7 key is up\n")
+    assert not analysis.problems
+    kinds = {name: str(info.kind) for name, info in analysis.names.items()}
+    assert kinds == {"a": "yes or no", "b": "whole number", "c": "yes or no", "d": "decimal number",
+                     "e": "yes or no", "f": "yes or no"}
+
+
+def test_keys_need_a_game_window():
+    assert "needs a game window" in problem("when the space key is pressed:\n    show 1\n")
+
+
+@needs_raylib
+def test_keys_pressed_and_released_run_their_steps_once(tmp_path):
+    source = (WINDOW + "when the space key is pressed:\n    show \"jump \" joined with the time since the game started\n"
+              "when the space key is released:\n    show \"let go\"\n"
+              "every frame:\n    if the space key is down:\n        show \"down\"\n")
+    result = play(source, tmp_path, frames=6, step=0.1, env={"ALANKAR_GAME_INPUT": "2:key 32 down; 4:key 32 up"})
+    assert result.returncode == 0, result.stderr.decode()
+    assert out(result) == "jump 0.2\ndown\ndown\nlet go\n"
+
+
+@needs_raylib
+def test_shift_is_either_shift(tmp_path):
+    result = play(WINDOW + "every frame:\n    if the shift key is down:\n        show \"shift\"\n", tmp_path,
+                  frames=3, env={"ALANKAR_GAME_INPUT": "2:key 344 down; 3:key 344 up"})
+    assert out(result) == "shift\n"
+
+
+@needs_raylib
+def test_the_mouse(tmp_path):
+    source = (WINDOW + "when the mouse is clicked:\n    show \"click at \" joined with the mouse x joined with \",\" "
+              "joined with the mouse y\nevery frame:\n    if the mouse is down:\n        show \"held\"\n")
+    result = play(source, tmp_path, frames=5,
+                  env={"ALANKAR_GAME_INPUT": "1:mouse 100 50; 2:mouse down; 4:mouse up"})
+    assert out(result) == "click at 100,50\nheld\nheld\n"
+
+
+@needs_raylib
+def test_a_controller(tmp_path):
+    source = (WINDOW + "when the controller's a button is pressed:\n    show \"a\"\n"
+              "every frame:\n    if the controller's b button is down:\n        show \"b\"\n"
+              "    show the controller's left stick x\n")
+    result = play(source, tmp_path, frames=3,
+                  env={"ALANKAR_GAME_INPUT": "1:stick 0 0.05; 2:button 7 down; 2:stick 0 -0.5; 3:button 6 down"})
+    assert out(result) == "0\na\n-0.5\nb\n-0.5\n"
+
+
+@needs_raylib
+def test_escape_closes_a_game_that_doesnt_use_it(tmp_path):
+    escape = {"ALANKAR_GAME_INPUT": "3:key 256 down"}
+    result = play(WINDOW + "every frame:\n    show 1\n", tmp_path, frames=10, env=escape)
+    assert result.returncode == 0 and out(result) == "1\n1\n"
+    result = play(WINDOW + "when the escape key is pressed:\n    show \"paused\"\nn is 0\nevery frame:\n"
+                           "    add 1 to n\n", tmp_path, frames=10, env=escape)
+    assert out(result) == "paused\n"
+
+
+def test_a_program_can_still_name_things_face_hide_and_draw():
+    assert not analyse('face is "smile"\nhide is 3\ndraw is 4\nshow face joined with hide plus draw\n').problems
+    assert not analyse(WINDOW + 'face is "smile"\nhide is 3\nshow face joined with hide\n').problems

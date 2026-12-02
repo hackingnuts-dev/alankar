@@ -94,7 +94,37 @@ OPERATIONS = {
     "animate": Operation("animate", (SPRITES, NUMBER), None, "animate"),
     "hide": Operation("hide", (SPRITES,), None, "hide"),
     "face": Operation("face", (SPRITES, Kind.YES_NO), None, "face"),
+    # keys, the mouse and controllers (a key, button or stick is its number, known when the program is built)
+    "key down": Operation("key_down", (KEY,), Kind.YES_NO, "the ... key is down"),
+    "key up": Operation("key_up", (KEY,), Kind.YES_NO, "the ... key is up"),
+    "key pressed": Operation("key_pressed", (KEY,), Kind.YES_NO, "when the ... key is pressed"),
+    "key released": Operation("key_released", (KEY,), Kind.YES_NO, "when the ... key is released"),
+    "mouse x": Operation("mouse_x", (), Kind.WHOLE, "the mouse x"),
+    "mouse y": Operation("mouse_y", (), Kind.WHOLE, "the mouse y"),
+    "mouse down": Operation("mouse_down", (), Kind.YES_NO, "the mouse is down"),
+    "mouse clicked": Operation("mouse_clicked", (), Kind.YES_NO, "when the mouse is clicked"),
+    "button down": Operation("button_down", (KEY,), Kind.YES_NO, "the controller's ... button is down"),
+    "button pressed": Operation("button_pressed", (KEY,), Kind.YES_NO, "when the controller's ... button is pressed"),
+    "stick": Operation("stick", (KEY,), Kind.DECIMAL, "the controller's ... stick"),
 }
+# Keys, by the words that name them ('the space key'), as raylib numbers them. Shift, Control and Alt are either
+# one (games_bridge.c: key_is).
+KEYS = {
+    **{chr(c): c for c in range(ord("a"), ord("z") + 1)}, **{str(d): 48 + d for d in range(10)},
+    "space": 32, "escape": 256, "enter": 257, "return": 257, "tab": 258, "backspace": 259, "insert": 260,
+    "delete": 261, "right": 262, "left": 263, "down": 264, "up": 265, "page up": 266, "page down": 267,
+    "home": 268, "end": 269, **{f"f{n}": 289 + n for n in range(1, 13)}, "shift": 340, "control": 341,
+    "alt": 342,
+}
+ESCAPE = 256
+# A controller's buttons ('the controller's a button'), as raylib numbers them (A, B, X, Y as on an Xbox one).
+BUTTONS = {
+    "up": 1, "right": 2, "down": 3, "left": 4, "y": 5, "b": 6, "a": 7, "x": 8, "left bumper": 9,
+    "left trigger": 10, "right bumper": 11, "right trigger": 12, "back": 13, "select": 13, "start": 15,
+}
+# Its sticks ('the controller's left stick x'): from -1 to 1 (x: left to right; y: up to down).
+STICKS = {"left stick x": 0, "left stick y": 1, "right stick x": 2, "right stick y": 3}
+
 TEXT_SIZE = 24          # 'draw text' without ', size ...'
 NATURAL = -1            # 'draw the picture' without a size: as big as the picture is
 
@@ -123,6 +153,18 @@ def first_game_line(sentences):
 
 def uses_games(sentences) -> bool:
     return first_game_line(sentences) is not None
+
+
+def uses_escape(sentences) -> bool:
+    """Do the program's steps use the escape key? (If not, it closes the window.)"""
+    from ...reader.tree import GameEvent, GameValue, NumberLiteral
+    for node in game_nodes(sentences):
+        key = node.value if isinstance(node, GameEvent) else (
+            node.values[0] if isinstance(node, GameValue) and node.op.startswith("key ") else None)
+        if isinstance(key, NumberLiteral) and key.value == ESCAPE and not (
+                isinstance(node, GameEvent) and node.event == "button pressed"):
+            return True
+    return False
 
 
 def makes_a_window(sentences) -> bool:

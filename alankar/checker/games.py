@@ -61,7 +61,7 @@ class GameChecks:
 
     def _game_values(self, op: str, values: list, line) -> None:
         """Refuse a value of the wrong kind, saying what was wanted."""
-        from ..bridges.games.pillar import COLOUR, COLOUR_NAME, NUMBER, OPERATIONS, SHOWN, SPRITE, SPRITES
+        from ..bridges.games.pillar import COLOUR, COLOUR_NAME, KEY, NUMBER, OPERATIONS, SHOWN, SPRITE, SPRITES
         from .checker import a
         operation = OPERATIONS[op]
         if getattr(self, "exact", False):
@@ -76,6 +76,8 @@ class GameChecks:
                 fits = given in _NUMBERS
             elif wanted in (COLOUR, COLOUR_NAME):
                 fits = given is Kind.TEXT
+            elif wanted == KEY:
+                fits = given is Kind.WHOLE
             elif wanted == SPRITES:
                 fits = given == SPRITE or (isinstance(given, ListKind) and given.item == SPRITE)
             else:
@@ -127,7 +129,7 @@ class GameChecks:
         have a value when those steps are done."""
         seen: dict[str, GameEvent] = {}
         for handler in self.game_handlers:
-            key = f"{handler.event} {handler.value}"
+            key = f"{handler.event} {getattr(handler.value, 'value', None)}"
             if key in seen:
                 self._found.append(AlankarError(
                     f"There are already steps for this, on line {seen[key].line.number}.", at=handler.line,

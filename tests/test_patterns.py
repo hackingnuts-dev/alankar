@@ -14,7 +14,7 @@ def test_core_table_loads_and_every_sentence_has_a_builder():
         assert sentence.examples, f"{sentence.name} needs at least one example"
 
 
-GAME_SENTENCES = {"frame", "closing", "fill", "draw", "animate", "hide", "face"}
+GAME_SENTENCES = {"frame", "closing", "fill", "draw", "animate", "hide", "face", "pressed"}
 
 
 def test_every_example_in_the_table_is_valid_alankar():

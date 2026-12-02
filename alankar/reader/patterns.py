@@ -92,6 +92,8 @@ def parse_form(text: str, sentence: str, origin: str) -> Pattern:
     for piece in re.findall(r"\{[^}]*\}|[:,;]|[^\s:,;{]+", text):
         if piece in (":", ",", ";"):
             parts.append(Punct(piece))
+        elif piece.endswith("'s") and len(piece) > 2:  # the controller's: a word, then 's
+            parts += [Word(piece[:-2].lower()), Punct("'s")]
         elif piece.startswith("{") and piece.endswith("}"):
             slot = piece[1:-1]
             if slot not in SLOT_KINDS:

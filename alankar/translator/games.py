@@ -80,6 +80,19 @@ class GameTranslation:
     def game_value(self, expr: GameValue):
         return self.game_call(expr.op, expr.values, expr)
 
+    def when_pressed(self, handler) -> None:
+        """if (it was pressed this frame): its steps."""
+        from ..bridges.games.pillar import OPERATIONS
+        tool = OPERATIONS[handler.event].tool
+        given = [] if handler.value is None else [Constant(Kind.WHOLE, handler.value.value)]
+        pressed = self.text_tool(f"game_{tool}", Kind.YES_NO, *given)
+        steps, after = self.label(), self.label()
+        self.out.append(ins.Branch(pressed, steps, after))
+        self.out.append(ins.Label(steps))
+        self.steps(handler.body)
+        self.out.append(ins.Jump(after))
+        self.out.append(ins.Label(after))
+
     def game_begin(self, folder: str, escape_closes: bool) -> None:
         self.text_tool("game_begin", Kind.YES_NO, Constant(Kind.TEXT, folder), Constant(Kind.YES_NO, escape_closes))
 
@@ -95,6 +108,9 @@ class GameTranslation:
             steps = self.label()
             self.out.append(ins.Branch(going, steps, done))
             self.out.append(ins.Label(steps))
+            for handler in self.game_handlers:  # (what was pressed this frame, first)
+                if handler.event != "frame":
+                    self.when_pressed(handler)
             for handler in self.game_handlers:
                 if handler.event == "frame":
                     self.steps(handler.body)

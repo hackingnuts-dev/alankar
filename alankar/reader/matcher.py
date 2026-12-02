@@ -29,7 +29,7 @@ from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 Captured = dict[str, list[Token]]
 # Steps for something that happens (written at the left edge): their first words ('every', 'when') can still start
 # a taught sentence, as 'to every square:' does.
-EVENT_SENTENCES = {"happens", "frame"}
+EVENT_SENTENCES = {"happens", "frame", "pressed"}
 
 
 def _makes_game_window(lines) -> bool:
@@ -140,6 +140,9 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
     if not _makes_game_window(lines):
         taught_first = {words[0] for words in taught}
         patterns = tuple(p for p in patterns if p.sentence not in _GAME_BUILDERS or p.first_word not in taught_first)
+    # (and they are tried after Alankar's others, so 'hide is 3' still names a value)
+    patterns = (tuple(p for p in patterns if p.sentence not in _GAME_BUILDERS)
+                + tuple(p for p in patterns if p.sentence in _GAME_BUILDERS))
     starters = {p.first_word for p in patterns if p.first_word and p.sentence not in EVENT_SENTENCES} - {"to"}
     clashing: set[str] = set()
     for words, (name, _, line_number, _) in list(taught.items()):
@@ -768,7 +771,7 @@ def _match(parts, tokens, p: int, t: int, captured: Captured, line, patterns) ->
             return _match(parts, tokens, p + 1, t + 1, captured, line, patterns)
         return None
     if isinstance(part, Punct):
-        if token and token.text == part.mark:
+        if token and (token.text == part.mark or (part.mark == "'s" and token.kind is TokenKind.POSSESSIVE)):
             return _match(parts, tokens, p + 1, t + 1, captured, line, patterns)
         return None
     if part.name == "name":  # a name is exactly one word

@@ -252,7 +252,17 @@ OPERATORS = (
                  "number, about 60).", "draw text the frames per second in white at 10, 10"),
     OperatorHelp("the screen width", "In a game, how wide the game window is inside, in pixels (and 'the screen "
                  "height', how tall).", "x is the screen width divided by 2"),
-    OperatorHelp("a sprite", "Something in a game: a picture (or a coloured box) with a place and a speed. 'a "
+    OperatorHelp("the space key is down", "In a game, yes while that key is held down ('is up': while it isn't). "
+                 "Keys: the letters, the numbers, space, enter, escape, tab, backspace, the arrow keys (up, down, "
+                 "left, right), shift, control, alt, f1 to f12, ...", "if the right key is down:"),
+    OperatorHelp("the mouse x", "In a game, where the mouse pointer is across the window, in pixels from its left "
+                 "edge (a whole number; 'the mouse y': down from the top). 'the mouse is down' is yes while the "
+                 "left button is held.", "change player's x to the mouse x"),
+    OperatorHelp("the controller's", "In a game, the first controller: 'the controller's a button is down' (a, b, "
+                 "x, y, start, back, up, down, left, right, left bumper, ...) is yes or no; 'the controller's left "
+                 "stick x' (or y; or the right stick) is a decimal from -1 to 1.",
+                 "change player's x speed to 300 times the controller's left stick x"),
+    OperatorHelp("a sprite","Something in a game: a picture (or a coloured box) with a place and a speed. 'a "
                  "sprite from \"hero.png\" at 100, 200' is as big as its picture; '... with 6 pictures at ...' "
                  "uses a file of 6 pictures side by side, for 'animate'; 'a sprite 40 by 40 in gold at 100, 200' is "
                  "a coloured box. Its fields: x, y (its top-left corner), width, height, x speed, y speed (pixels "
@@ -272,7 +282,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
                   "channel", "next", "average", "same", "building", "windows", "arduino", "web",
-                  "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen"}
+                  "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
