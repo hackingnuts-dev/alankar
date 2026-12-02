@@ -242,6 +242,13 @@ Choosing sentences:
   to the program, where {{ guest's name }} fills in a value (made safe), {{ for each room in rooms }} ...
   {{ end }} repeats, and {{ if ... }} ... {{ otherwise }} ... {{ end }} chooses. Requests are answered one at a
   time; a mistake answers that request with an error page and the website carries on.
+- Live connections (a chat, live scores: messages both ways at any time). A website answers them with 'when a
+  message arrives at /chat:' at the left edge; inside, 'message' is the text that came and 'connection' the one
+  it came on: 'send "Welcome" to connection', 'send message to everyone at /chat'. A program (or a page) opens
+  one with 'open a live connection to "ws://localhost:8000/chat" and call it chat' (in a page, "/chat" is
+  enough; inside 'try to'), sends with 'send "hi" to chat', closes it with 'close chat', and handles what comes
+  with 'when a message arrives from chat:' at the left edge (the text is 'message'). Messages are text: send a
+  list or record as 'x as JSON'.
 
 The sentences:
 

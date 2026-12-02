@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 BRIDGE = HERE / "web_bridge.c"
 BRIDGE_FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-"]
-SYSTEM_LIBRARIES = ["ws2_32.lib"]
+SYSTEM_LIBRARIES = ["ws2_32.lib", "bcrypt.lib", "winhttp.lib"]
 
 
 def bridge_object() -> Path:

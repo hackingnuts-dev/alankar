@@ -27,6 +27,7 @@ from .windows import WindowsChecks
 from .board import BoardChecks
 from .games import GameChecks
 from .web import WebChecks
+from .live import LiveChecks
 from ..reader.tree import GameStep
 from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, root_of, same_thing,
                     thing_written, work_out_changes)
@@ -88,7 +89,7 @@ def copy_steps(teach: Teach) -> Teach:
     return copy.deepcopy(teach)
 
 
-class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks):
+class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
     def __init__(self) -> None:
         self.names: dict[str, NameInfo] = {}  # every name given a value so far
         self.decimal_names: set[str] = set()  # names that must hold decimal numbers
@@ -177,11 +178,13 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks):
                 self._find_board_handlers(program.sentences)
                 self._find_game_handlers(program.sentences)
                 self._find_web_handlers(program.sentences)
+                self._find_live_handlers(program.sentences)
                 self.check_steps(program.sentences)
                 self._check_handlers()
                 self._check_board_handlers()
                 self._check_game_handlers()
                 self._check_web_handlers()
+                self._check_live_handlers()
                 self._check_overloads()
                 for overloads in list(self.teach.values()):  # a taught sentence that is never used is still checked
                     for teach in overloads:  # (one from a file this program uses is checked with that file)
@@ -220,6 +223,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks):
             program.board_handlers = list(self.board_handlers)
             program.game_handlers = list(self.game_handlers)
             program.web_handlers = list(self.web_handlers)
+            program.live_handlers = list(self.live_handlers)
             if problems is None and found:
                 raise found[0]
             if problems is not None:
@@ -673,6 +677,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks):
             self.narrowed.pop(name, None)
 
     def _check_sentence(self, sentence: Sentence) -> None:
+        if self._live_sentence(sentence):  # (live connections: before windows, as 'close chat' is one too)
+            return
         if self._window_sentence(sentence):  # (windows, controls, and changing what a control shows)
             return
         if self._board_sentence(sentence):  # (what a board does: dimming, I2C, Wi-Fi, ...)

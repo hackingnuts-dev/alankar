@@ -10,7 +10,8 @@ from pathlib import Path
 
 from ..errors import AlankarError
 from .lexer import SourceLine, TokenKind, read_line
-from .tree import Reply, ServeWebsite, StopWebsite, TemplateChoice, TemplateLoop, WebEvent
+from .tree import (LiveEvent, OpenLive, Reply, SendEveryone, ServeWebsite, StopWebsite, TemplateChoice,
+                   TemplateLoop, WebEvent)
 
 
 def _words(line: SourceLine) -> list[str]:
@@ -66,6 +67,21 @@ def build_reply(line: SourceLine, captured, patterns) -> Reply:
 
 def build_website(line: SourceLine, captured, patterns) -> StopWebsite:
     return StopWebsite(line)
+
+
+def build_live(line: SourceLine, captured, patterns):
+    from .values import read_value
+    words = _words(line)
+    if words[0] == "open":
+        [name] = captured["name"]
+        return OpenLive(line, read_value(captured["value"], line), name.value, name.span)
+    if words[0] == "send":
+        return SendEveryone(line, read_value(captured["value"], line),
+                            _address({"value": captured["value2"]}, line))
+    if "name" in captured:  # when a message arrives from chat:
+        [name] = captured["name"]
+        return LiveEvent(line, name.value, name.span)
+    return WebEvent(line, "LIVE", _address(captured, line))  # when a message arrives at /chat:
 
 
 # --- A page file ---------------------------------------------------------------------------------------------------
@@ -150,4 +166,5 @@ BUILDERS = {
     "request": build_request,
     "reply": build_reply,
     "website": build_website,
+    "live": build_live,
 }

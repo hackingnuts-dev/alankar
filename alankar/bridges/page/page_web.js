@@ -12,6 +12,7 @@
 //   io.window            what tells the page is scrolled (window in a page): scrollY, addEventListener
 //   io.files             { "hills.jpg": "data:image/jpeg;base64,..." }: pictures held in the page
 //   io.fetch             the browser's fetch
+//   io.WebSocket         the browser's WebSocket (live connections: 'open a live connection to "/chat"')
 //   io.base              the address relative addresses are from (the page's own)
 //   io.write(text, isError)
 (function (root) {
@@ -20,6 +21,7 @@
   // What each control is, as alankar/runtime/ui.py numbers them.
   const BUTTON = 1, TEXT_BOX = 2, LABEL = 3, LIST = 4, WINDOW = 5, MENU = 6, MENU_ITEM = 7, HEADING = 8,
     PICTURE = 9;
+  const LIVE_EVENT = 1048576;  // a message on a live connection (as alankar/bridges/web/pillar.py has it)
 
   function page(memoryOf, io) {
     const decoder = new TextDecoder(), encoder = new TextEncoder();
@@ -49,14 +51,15 @@
     let wake = null;
     let setting = false;        // (the program changing a text box's text isn't someone typing)
     function happened(number) {
-      if (waiting.includes(number) && controls.get(number).kind === WINDOW) return;  // (scrolling: once is enough)
+      const c = controls.get(number);
+      if (c && c.kind === WINDOW && waiting.includes(number)) return;  // (scrolling: once is enough)
       waiting.push(number);
       if (wake) { const w = wake; wake = null; w(); }
     }
     async function nextEvent() {
       for (;;) {
-        if (open <= 0) return 0n;
         if (waiting.length) return BigInt(waiting.shift());
+        if (open + liveOpen <= 0) return 0n;  // (every window and live connection has closed)
         await new Promise((done) => { wake = done; });
       }
     }
@@ -233,6 +236,70 @@
       },
     };
 
+    // --- live connections: the browser's WebSocket -------------------------------------------------------------
+    const lives = new Map();      // number -> WebSocket
+    const messages = [];          // [number, text], waiting for the program
+    let liveOpen = 0, livesMade = 0, taken = '';
+    const wakeUp = () => { if (wake) { const w = wake; wake = null; w(); } };
+
+    // open a live connection to "ws://..." (or "/chat": the page's own website): its number, once it is open.
+    async function liveOpen_(address, failed) {
+      const asked = text(address);
+      const fail = (said) => { new DataView(memoryOf().buffer).setInt32(failed, 1, true); return made(said); };
+      let url;
+      try {
+        url = new URL(asked, io.base || undefined);
+        if (url.protocol === 'http:') url.protocol = 'ws:';
+        else if (url.protocol === 'https:') url.protocol = 'wss:';
+      } catch (e) {
+        return fail("'" + asked + "' isn't the address of a live connection: it starts with ws:// (or wss://), " +
+                    'as in "ws://localhost:8000/chat", or is an address of this website, as in "/chat".');
+      }
+      const Socket = io.WebSocket || (typeof WebSocket !== 'undefined' ? WebSocket : null);
+      if (!Socket) return fail('This browser has no live connections (WebSocket).');
+      const number = ++livesMade;
+      let socket;
+      try { socket = new Socket(url.href); } catch (e) {
+        return fail("I couldn't open a live connection to '" + asked + "'.");
+      }
+      const opened = await new Promise((done) => {
+        socket.onopen = () => done(true);
+        socket.onerror = () => done(false);
+        socket.onclose = () => done(false);
+      });
+      if (!opened) return fail("I couldn't open a live connection to '" + asked + "': there was no answer.");
+      lives.set(number, socket);
+      liveOpen++;
+      socket.onmessage = (event) => {
+        if (typeof event.data !== 'string') return;  // (only text is read)
+        messages.push([number, event.data]);
+        happened(LIVE_EVENT);
+      };
+      socket.onclose = () => { if (lives.delete(number)) { liveOpen--; wakeUp(); } };
+      socket.onerror = () => {};
+      return number;
+    }
+
+    imports.alkp_live_next = () => {  // the connection the next message came on (0: none waiting)
+      const next = messages.shift();
+      if (!next) return 0;
+      taken = next[1];
+      return next[0];
+    };
+    imports.alkp_live_taken = () => made(taken);
+    imports.alkp_live_send = (number, said) => {
+      const socket = lives.get(Number(number));
+      if (socket && socket.readyState === 1) socket.send(text(said));
+    };
+    imports.alkp_live_close = (number) => {
+      const socket = lives.get(Number(number));
+      if (!socket) return;
+      lives.delete(Number(number));
+      liveOpen--;
+      socket.close(1000);
+      wakeUp();
+    };
+
     // 'get the page at ...': the text at an address (relative ones are from the page's own address). No answer,
     // or an error answer: the failure, said in the text given back, and *failed set to 1.
     async function fetchText(address, failed) {
@@ -250,7 +317,7 @@
 
     return {
       imports,
-      suspending: { alkp_next_event: nextEvent, alkp_fetch: fetchText },
+      suspending: { alkp_next_event: nextEvent, alkp_fetch: fetchText, alkp_live_open: liveOpen_ },
       started(made_) { instance = made_; },
     };
   }
@@ -259,7 +326,7 @@
   const FUNCTIONS = ['alkp_window', 'alkp_add', 'alkp_menu', 'alkp_menu_item', 'alkp_show', 'alkp_next_event',
     'alkp_is_button', 'alkp_text', 'alkp_set_text', 'alkp_list_add', 'alkp_choice', 'alkp_item_count',
     'alkp_item', 'alkp_clear', 'alkp_close', 'alkp_scroll', 'alkp_set_offset', 'alkp_offset', 'alkp_stop_box',
-    'alkp_fetch'];
+    'alkp_fetch', 'alkp_live_open', 'alkp_live_next', 'alkp_live_taken', 'alkp_live_send', 'alkp_live_close'];
 
   const api = { page, FUNCTIONS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -117,6 +117,9 @@ class WindowsTranslation:
         window is closed."""
         if not any(c.what == "window" for c in self.controls):
             return
+        live = bool(getattr(self, "live_handlers", None))
+        if live:  # (a message wakes the window's loop)
+            self.text_tool("live_windowed", Kind.YES_NO)
         self._ui("show", Kind.YES_NO)
         top, done = self.label(), self.label()
         event = self.hidden_name("event")
@@ -124,6 +127,18 @@ class WindowsTranslation:
         self.out.append(ins.StoreName(event, self._ui("next_event", Kind.WHOLE)))
         happened = ins.NamedValue(event, Kind.WHOLE)
         self._go_if(happened, 0, done)  # 0: the last window was closed
+        if live:  # a message on a live connection: its steps
+            from ..bridges.web.pillar import LIVE_EVENT
+            message, carry_on, take = self.label(), self.label(), self.label()
+            is_message = self.temporary(Kind.YES_NO)
+            self.out.append(ins.Compare(is_message, "is", happened, Constant(Kind.WHOLE, LIVE_EVENT)))
+            self.out.append(ins.Branch(is_message, message, carry_on))
+            self.out.append(ins.Label(message))
+            connection, none = self.live_next(False)
+            self.out.append(ins.Branch(none, top, take))
+            self.out.append(ins.Label(take))
+            self.live_dispatch(connection, top)
+            self.out.append(ins.Label(carry_on))
         any_button = next((h for h in self.window_handlers if h.name is None), None)
         named = self._controls_named()
         for handler in self.window_handlers:

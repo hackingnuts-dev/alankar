@@ -1196,6 +1196,32 @@ class PagePart:
 
 
 @dataclass
+class OpenLive:
+    """'open a live connection to "ws://localhost:8000/chat" and call it chat'."""
+    line: SourceLine
+    address: Expr
+    name: str
+    name_span: tuple[int, int]
+
+
+@dataclass
+class SendEveryone:
+    """'send message to everyone at /chat': every live connection to that address of the website."""
+    line: SourceLine
+    value: Expr
+    path: str
+
+
+@dataclass
+class LiveEvent:
+    """'when a message arrives from chat:' (a connection the program opened); its steps have the name message."""
+    line: SourceLine
+    name: str
+    name_span: tuple[int, int]
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class StopWebsite:
     """'stop the website'."""
     line: SourceLine
@@ -1211,7 +1237,8 @@ class CallSentence:
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
             | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep
-            | GameStep | GameEvent | ServeWebsite | WebEvent | Reply | StopWebsite | PagePart)
+            | GameStep | GameEvent | ServeWebsite | WebEvent | Reply | StopWebsite | PagePart | OpenLive | SendEveryone
+            | LiveEvent)
 
 
 @dataclass
@@ -1231,5 +1258,6 @@ class Program:
     board_handlers: list = field(default_factory=list)  # every 2 seconds:, when pin 4 goes high: (from the Checker)
     game_handlers: list = field(default_factory=list)  # every frame:, when the space key is pressed: (likewise)
     web_handlers: list = field(default_factory=list)  # when someone asks for /orders: (likewise)
+    live_handlers: list = field(default_factory=list)  # when a message arrives from chat: (likewise)
     folder: str = ""  # the folder the program is in ("" if it wasn't read from a file)
     recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact", 'use wrapping maths' -> "wrapping"

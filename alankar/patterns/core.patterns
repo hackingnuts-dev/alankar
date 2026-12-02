@@ -635,6 +635,17 @@ website:
     example: stop the website
     stop the website
 
+live:
+    means: Live connections, which stay open so messages can go both ways at any time (a chat, a live score, a shared board). "open a live connection to "ws://localhost:8000/chat" and call it chat" connects to a website ('when a message arrives at /chat:'; in a page, an address of its own website, such as "/chat", is enough); it fails if nothing answers (see "try to"). 'send "hi" to chat' sends a message (text, or a number shown as text); "close chat" closes it. The steps under "when a message arrives from chat:" run each time a message comes, after the program's other steps, with the message, as text, under the name message; the program waits for messages until its connections have closed (a program with a window, until the window is closed). A website answers live connections at an address with "when a message arrives at /chat:" (at the left edge, like "when someone asks for"): its steps run for each message, with message and connection (the one it came on: 'send "got it" to connection'), and "send message to everyone at /chat" sends to every connection there.
+    example: open a live connection to "ws://localhost:8000/chat" and call it chat
+    example: when a message arrives from chat:
+    example: when a message arrives at /chat:
+    example: send message to everyone at /chat
+    open a live connection to {value} and call it {name}
+    send {value} to everyone at {value}
+    when a message arrives from {name}:
+    when a message arrives at {value}:
+
 get:
     means: Gets the web page (or anything else) at a web address, and gives its text a name ("and call it ..."; without that, it is called page). If there is no answer, or the answer is an error such as 404 (not found), that is a failure (see "try to").
     example: get the page at "https://example.com" and call it home

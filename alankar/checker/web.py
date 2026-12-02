@@ -116,6 +116,11 @@ class WebChecks:
     def _check_reply(self, reply: Reply) -> None:
         from .checker import a
         line = reply.line
+        if self.web_handler is not None and self.web_handler.method == "LIVE":
+            raise AlankarError("A message on a live connection isn't answered with 'reply'.", at=line,
+                               why="A live connection stays open, and either side can send at any time.",
+                               fix="Send something back with 'send ... to connection', or to everyone with 'send "
+                                   f"... to everyone at {self.web_handler.path}'.")
         if self.web_handler is None:
             raise AlankarError("'reply' answers a request, and is used in the steps that answer one.", at=line,
                                why="A website's steps for an address ('when someone asks for /orders:') each end "
@@ -161,12 +166,14 @@ class WebChecks:
     def _check_web_handlers(self) -> None:
         """Each address's steps run after the program's others, once for each request: each starts from the names
         certain to have a value when those steps are done, and has the request and its form."""
-        from ..bridges.web.pillar import FORM, REQUEST
+        from ..bridges.web.pillar import FORM, LIVE, REQUEST
         for handler in self.web_handlers:
             before, start = set(self.given), set(self.something)
             self.web_handler = handler
+            given = ((("message", Kind.TEXT), ("connection", LIVE)) if handler.method == "LIVE"
+                     else (("request", REQUEST), ("form", FORM)))
             try:
-                for name, kind in (("request", REQUEST), ("form", FORM)):
+                for name, kind in given:
                     self.give(name, kind, handler.line, handler.line.tokens[0].span)
                     self.something.add(name)
                 self.check_steps(handler.body)
@@ -174,7 +181,7 @@ class WebChecks:
                 self.web_handler = None
                 self.given, self.something = before, start & self.something
             from .checker import _every_node
-            if not any(isinstance(node, Reply) for node in _every_node(handler.body)):
+            if handler.method != "LIVE" and not any(isinstance(node, Reply) for node in _every_node(handler.body)):
                 self._found.append(AlankarError(
                     f"The steps for {handler.path} never reply.", at=handler.line,
                     why="Each request is answered: the browser waits for the reply.",

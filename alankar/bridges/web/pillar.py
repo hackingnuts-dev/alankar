@@ -9,11 +9,20 @@ from ..outside import register_text
 FORM = OutsideKind("form", "a form")            # the form's guest: what was sent, as text ("" if it wasn't)
 REQUEST = OutsideKind("request", "a request")   # request's method, path, body
 REQUEST_FIELDS = {"method": 0, "path": 1, "body": 2}
+LIVE = OutsideKind("live connection", "a live connection")  # chat: 'send "hi" to chat', 'close chat'
+LIVE_EVENT = 1048576  # (what a window's loop is woken with for a message: web_bridge.c and page_web.js too)
 
 register_text("form", "alkw_form_text")
 register_text("request", "alkw_request_text")
+register_text("live connection", "alkw_live_text")
 
 
 def serves_a_website(sentences) -> bool:
     from ...reader.tree import ServeWebsite
     return any(isinstance(s, ServeWebsite) for s in sentences)
+
+
+def opens_live_connections(sentences) -> bool:
+    from ...checker.checker import _every_node
+    from ...reader.tree import OpenLive
+    return any(isinstance(node, OpenLive) for node in _every_node(sentences))

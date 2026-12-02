@@ -14,13 +14,19 @@
    never run side by side) and hands the answer back. A mistake in those steps (alk_stop) comes back here
    (alkw_stopped): that request is answered with an error page, and the website goes on.
 
+   Live connections (WebSocket), both to the website and opened by the program, are further down: see "live
+   connections".
+
    For tests: ALANKAR_WEB_QUIET=1 doesn't say where the website is when it starts.
 */
 
 #define WIN32_LEAN_AND_MEAN
+#define _WIN32_WINNT 0x0A00
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <bcrypt.h>
+#include <winhttp.h>
 
 #include <setjmp.h>
 #include <stdarg.h>
@@ -30,6 +36,8 @@
 #include <string.h>
 
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "winhttp.lib")
 
 typedef void (*StopFunction)(const char *message);
 typedef void (*Handler)(void);
@@ -141,6 +149,7 @@ typedef struct Request {
     int answered;
     Buffer page;             /* a page being filled in ('reply with the page ...') */
     HANDLE done;             /* set when the program's thread has answered it */
+    int64_t live;            /* a message on a live connection (method LIVE): the connection's number */
     struct Request *next;    /* (in the queue) */
 } Request;
 
@@ -324,7 +333,8 @@ void alkw_stop_website(void) { InterlockedExchange(&stopping, 1); }
 void alkw_stopped(const char *message) {
     if (!in_steps || !current) return;  /* (not while answering: the program stops as usual) */
     fflush(stdout);
-    fprintf(stderr, "While answering %s %s: %s\n", current->method, current->path, message);
+    if (current->live) fprintf(stderr, "While handling a message at %s: %s\n", current->path, message);
+    else fprintf(stderr, "While answering %s %s: %s\n", current->method, current->path, message);
     fflush(stderr);
     longjmp(recover, 1);
 }
@@ -564,6 +574,7 @@ static Route *route_for(Request *r, int *other) {
     const char *method = strcmp(r->method, "HEAD") == 0 ? "GET" : r->method;
     for (size_t i = 0; i < route_count; i++) {
         if (!same_path(routes[i].path, r->path)) continue;
+        if ((strcmp(routes[i].method, "LIVE") == 0) != (strcmp(method, "LIVE") == 0)) continue;
         if (strcmp(routes[i].method, method) == 0) return &routes[i];
         *other = 1;
     }
@@ -620,6 +631,471 @@ static void quick_answer(SOCKET s, int status, const char *what) {
     free(r.answer.text);
 }
 
+/* --- live connections (WebSocket) ---------------------------------------------------------------------------
+
+   Both ways round, in one table, so 'send "hi" to chat' is the same whichever way a connection was made:
+   - someone connecting to the website ('when a message arrives at /chat:'): the connection's thread does the
+     handshake, then reads its messages; each text message is handed to the program's thread like a request,
+     and its steps run there (with 'message' and 'connection');
+   - the program connecting somewhere ('open a live connection to "ws://..." and call it chat'): Windows' WinHTTP,
+     with a thread that receives its messages into a queue, which the program takes them from (alkw_live_next), or,
+     in a program with a window, which wakes the window's loop (a WM_APP message with LIVE_EVENT).
+   A connection is numbered from 1; the program holds the number. */
+
+#define LIVE_EVENT 1048576            /* (as alankar/translator/live.py has it) */
+#define MAX_MESSAGE (16 * 1024 * 1024)
+
+typedef struct Live {
+    int64_t id;
+    int client;                       /* the program opened it (WinHTTP); otherwise someone connected to the website */
+    SOCKET socket;                    /* (to the website) */
+    HINTERNET session, link, socket_handle;  /* (the program's own) */
+    char path[512];                   /* the website's address it came to (/chat) */
+    SRWLOCK sending;
+    volatile LONG open, uses;         /* uses: the table's, and each step using it just now */
+    struct Live *next;
+} Live;
+
+static SRWLOCK live_lock = SRWLOCK_INIT;
+static Live *lives;
+static int64_t lives_made;
+static char live_problem[1024];
+
+static Live *live_new(int client) {
+    Live *l = room(sizeof *l);
+    memset(l, 0, sizeof *l);
+    l->client = client;
+    l->socket = INVALID_SOCKET;
+    InitializeSRWLock(&l->sending);
+    l->open = 1;
+    l->uses = 1;
+    AcquireSRWLockExclusive(&live_lock);
+    l->id = ++lives_made;
+    l->next = lives;
+    lives = l;
+    ReleaseSRWLockExclusive(&live_lock);
+    return l;
+}
+
+static Live *live_get(int64_t id) {
+    AcquireSRWLockShared(&live_lock);
+    Live *l = lives;
+    while (l && l->id != id) l = l->next;
+    if (l) InterlockedIncrement(&l->uses);
+    ReleaseSRWLockShared(&live_lock);
+    return l;
+}
+
+static void live_put(Live *l) {
+    if (InterlockedDecrement(&l->uses) == 0) {
+        if (l->socket_handle) WinHttpCloseHandle(l->socket_handle);
+        if (l->link) WinHttpCloseHandle(l->link);
+        if (l->session) WinHttpCloseHandle(l->session);
+        free(l);
+    }
+}
+
+/* Closed: out of the table (a step still using it keeps it until it is done). */
+static void live_gone(Live *l) {
+    AcquireSRWLockExclusive(&l->sending);  /* (so nothing is being sent to it as it goes) */
+    InterlockedExchange(&l->open, 0);
+    ReleaseSRWLockExclusive(&l->sending);
+    AcquireSRWLockExclusive(&live_lock);
+    for (Live **at = &lives; *at; at = &(*at)->next)
+        if (*at == l) { *at = l->next; break; }
+    ReleaseSRWLockExclusive(&live_lock);
+    live_put(l);
+}
+
+/* show connection */
+char *alkw_live_text(void *connection, void *(*alloc)(int64_t)) {
+    char said[64];
+    snprintf(said, sizeof said, "a live connection (number %lld)", (long long)(intptr_t)connection);
+    char *made = alloc((int64_t)strlen(said) + 1);
+    strcpy(made, said);
+    return made;
+}
+
+/* -- the website's side --------------------------------------------------------------------------------------- */
+
+static const char base64_letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/* The answer to a browser's Sec-WebSocket-Key: base64(SHA-1(key + the protocol's own text)). */
+static int live_accept_key(const char *key, char *out, size_t size) {
+    char joined[256];
+    int length = snprintf(joined, sizeof joined, "%s258EAFA5-E914-47DA-95CA-C5AB0DC85B11", key);
+    if (length <= 0 || length >= (int)sizeof joined || size < 29) return 0;
+    unsigned char hash[20];
+    if (BCryptHash(BCRYPT_SHA1_ALG_HANDLE, NULL, 0, (PUCHAR)joined, (ULONG)length, hash, 20) != 0) return 0;
+    size_t o = 0;
+    for (int i = 0; i < 20; i += 3) {
+        unsigned v = hash[i] << 16 | (i + 1 < 20 ? hash[i + 1] << 8 : 0) | (i + 2 < 20 ? hash[i + 2] : 0);
+        out[o++] = base64_letters[v >> 18 & 63];
+        out[o++] = base64_letters[v >> 12 & 63];
+        out[o++] = i + 1 < 20 ? base64_letters[v >> 6 & 63] : '=';
+        out[o++] = i + 2 < 20 ? base64_letters[v & 63] : '=';
+    }
+    out[o] = 0;
+    return 1;
+}
+
+static Route *live_route(const char *path) {
+    for (size_t i = 0; i < route_count; i++)
+        if (strcmp(routes[i].method, "LIVE") == 0 && same_path(routes[i].path, path)) return &routes[i];
+    return NULL;
+}
+
+/* One frame to a browser (the website's frames aren't masked). */
+static int live_frame(SOCKET s, int opcode, const char *data, size_t length) {
+    unsigned char head[10];
+    size_t used = 2;
+    head[0] = (unsigned char)(0x80 | opcode);
+    if (length < 126) head[1] = (unsigned char)length;
+    else if (length < 65536) { head[1] = 126; head[2] = (unsigned char)(length >> 8); head[3] = (unsigned char)length; used = 4; }
+    else {
+        head[1] = 127;
+        for (int i = 0; i < 8; i++) head[2 + i] = (unsigned char)((uint64_t)length >> (56 - 8 * i));
+        used = 10;
+    }
+    return send_all(s, (const char *)head, used) && (length == 0 || send_all(s, data, length));
+}
+
+typedef struct { SOCKET s; const char *early; size_t early_length, early_at; } LiveReader;
+
+static int live_take(LiveReader *r, void *into, size_t length) {
+    char *to = into;
+    while (length && r->early_at < r->early_length) {
+        *to++ = r->early[r->early_at++];
+        length--;
+    }
+    while (length) {
+        int got = recv(r->s, to, (int)(length > 0x10000000 ? 0x10000000 : length), 0);
+        if (got <= 0) return 0;
+        to += got;
+        length -= (size_t)got;
+    }
+    return 1;
+}
+
+/* A browser's live connection to the website, after the handshake: its messages, until it closes. */
+static void live_session(SOCKET s, const char *path, const char *early, size_t early_length) {
+    Live *l = live_new(0);
+    l->socket = s;
+    snprintf(l->path, sizeof l->path, "%s", path);
+    DWORD forever = 0;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&forever, sizeof forever);
+    LiveReader reader = {s, early, early_length, 0};
+    Buffer message = {0};
+    int kind = 0;
+    HANDLE done = CreateEventA(NULL, FALSE, FALSE, NULL);
+    for (;;) {
+        unsigned char head[2], mask[4];
+        if (!live_take(&reader, head, 2)) break;
+        int last = head[0] & 0x80, opcode = head[0] & 0x0F;
+        uint64_t length = head[1] & 0x7F;
+        if (length == 126) {
+            unsigned char b[2];
+            if (!live_take(&reader, b, 2)) break;
+            length = (uint64_t)b[0] << 8 | b[1];
+        } else if (length == 127) {
+            unsigned char b[8];
+            if (!live_take(&reader, b, 8)) break;
+            length = 0;
+            for (int i = 0; i < 8; i++) length = length << 8 | b[i];
+        }
+        if (!(head[1] & 0x80) || !live_take(&reader, mask, 4)) break;  /* (a browser's frames are masked) */
+        if (length > MAX_MESSAGE || message.length + length > MAX_MESSAGE) {
+            AcquireSRWLockExclusive(&l->sending);
+            live_frame(s, 8, "\x03\xF1", 2);  /* 1009: too big */
+            ReleaseSRWLockExclusive(&l->sending);
+            break;
+        }
+        char *payload = room((size_t)length + 1);
+        if (!live_take(&reader, payload, (size_t)length)) { free(payload); break; }
+        for (uint64_t i = 0; i < length; i++) payload[i] ^= mask[i & 3];
+        if (opcode == 8) {  /* closing: say so back */
+            AcquireSRWLockExclusive(&l->sending);
+            live_frame(s, 8, payload, length >= 2 ? 2 : 0);
+            ReleaseSRWLockExclusive(&l->sending);
+            free(payload);
+            break;
+        }
+        if (opcode == 9) {  /* ping: pong */
+            AcquireSRWLockExclusive(&l->sending);
+            live_frame(s, 10, payload, (size_t)length);
+            ReleaseSRWLockExclusive(&l->sending);
+            free(payload);
+            continue;
+        }
+        if (opcode == 10) { free(payload); continue; }
+        if (opcode == 1 || opcode == 2) { message.length = 0; kind = opcode; }
+        else if (opcode != 0) { free(payload); break; }
+        add(&message, payload, (size_t)length);
+        free(payload);
+        if (!last) continue;
+        if (kind == 1 && !stopping) {  /* a text message: its steps, on the program's thread */
+            Request q = {0};
+            strcpy(q.method, "LIVE");
+            q.path = _strdup(l->path);
+            q.query = _strdup("");
+            q.body = room(message.length + 1);
+            memcpy(q.body, message.text, message.length);
+            q.body[message.length] = 0;
+            q.body_length = message.length;
+            q.live = l->id;
+            q.done = done;
+            AcquireSRWLockExclusive(&queue_lock);
+            if (!stopping) {
+                if (queue_last) queue_last->next = &q; else queue_first = &q;
+                queue_last = &q;
+                ReleaseSRWLockExclusive(&queue_lock);
+                WakeConditionVariable(&queue_ready);
+                WaitForSingleObject(done, INFINITE);
+            } else ReleaseSRWLockExclusive(&queue_lock);
+            free(q.path);
+            free(q.query);
+            free(q.body);
+            free_request(&q);
+            free(q.answer.text);
+            free(q.page.text);
+        }
+        message.length = 0;
+    }
+    free(message.text);
+    CloseHandle(done);
+    live_gone(l);
+}
+
+/* The handshake, for a request to an address with 'when a message arrives at ...:'. */
+static int live_begin(SOCKET s, const char *key) {
+    char accept_key[64];
+    if (!key[0] || !live_accept_key(key, accept_key, sizeof accept_key)) {
+        quick_answer(s, 400, "That isn't a live connection this website understands.");
+        return 0;
+    }
+    char said[256];
+    int length = snprintf(said, sizeof said, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                                             "Connection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", accept_key);
+    return send_all(s, said, (size_t)length);
+}
+
+/* 'message' and 'connection', in the steps for 'when a message arrives at /chat:' */
+const char *alkw_live_message(void) { return current ? current->body : ""; }
+void *alkw_live_connection(void) { return (void *)(intptr_t)(current ? current->live : 0); }
+
+/* -- the program's own (WinHTTP) ------------------------------------------------------------------------------- */
+
+typedef struct LiveEvent { int64_t id; char *text; struct LiveEvent *next; } LiveEvent;  /* text NULL: it closed */
+
+static SRWLOCK events_lock = SRWLOCK_INIT;
+static CONDITION_VARIABLE events_ready = CONDITION_VARIABLE_INIT;
+static LiveEvent *events_first, *events_last;
+static volatile LONG clients_open;
+static DWORD window_thread;           /* a program with a window: whose loop is woken for each message */
+static char *taken_message;           /* the message being handled ('message') */
+
+static void live_event(int64_t id, char *text) {
+    LiveEvent *e = room(sizeof *e);
+    e->id = id;
+    e->text = text;
+    e->next = NULL;
+    AcquireSRWLockExclusive(&events_lock);
+    if (events_last) events_last->next = e; else events_first = e;
+    events_last = e;
+    ReleaseSRWLockExclusive(&events_lock);
+    WakeAllConditionVariable(&events_ready);
+    if (window_thread) PostThreadMessageW(window_thread, 0x8000 /* WM_APP */, LIVE_EVENT, 0);
+}
+
+static DWORD WINAPI live_receiving(void *given) {
+    Live *l = given;
+    size_t room_for = 64 * 1024, have = 0;
+    char *text = room(room_for);
+    for (;;) {
+        if (room_for - have < 4096) {
+            if (room_for >= MAX_MESSAGE) break;
+            room_for *= 2;
+            char *bigger = realloc(text, room_for);
+            if (!bigger) break;
+            text = bigger;
+        }
+        DWORD got = 0;
+        WINHTTP_WEB_SOCKET_BUFFER_TYPE type;
+        if (WinHttpWebSocketReceive(l->socket_handle, text + have, (DWORD)(room_for - have - 1), &got, &type) != 0)
+            break;
+        have += got;
+        if (type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) break;
+        if (type == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE) {
+            char *message = room(have + 1);
+            memcpy(message, text, have);
+            message[have] = 0;
+            live_event(l->id, message);
+            have = 0;
+        } else if (type == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) have = 0;  /* (only text is read) */
+    }
+    free(text);
+    InterlockedDecrement(&clients_open);
+    live_event(l->id, NULL);
+    live_gone(l);
+    live_put(l);  /* (the thread's own) */
+    return 0;
+}
+
+static void *live_failed(const char *form, const char *address) {
+    snprintf(live_problem, sizeof live_problem, form, address);
+    return NULL;
+}
+
+/* open a live connection to "ws://localhost:8000/chat": its number, or 0 (then alkw_live_problem says why) */
+void *alkw_live_open(const char *address) {
+    char web[2048];
+    if (_strnicmp(address, "ws://", 5) == 0) snprintf(web, sizeof web, "http://%s", address + 5);
+    else if (_strnicmp(address, "wss://", 6) == 0) snprintf(web, sizeof web, "https://%s", address + 6);
+    else if (_strnicmp(address, "http://", 7) == 0 || _strnicmp(address, "https://", 8) == 0)
+        snprintf(web, sizeof web, "%s", address);
+    else return live_failed("'%s' isn't the address of a live connection: it starts with ws:// (or wss://), as "
+                            "in \"ws://localhost:8000/chat\".", address);
+    wchar_t wide[2048], host[512], path[1536];
+    if (!MultiByteToWideChar(CP_UTF8, 0, web, -1, wide, 2048))
+        return live_failed("The address '%s' is too long.", address);
+    URL_COMPONENTS parts = {0};
+    parts.dwStructSize = sizeof parts;
+    parts.lpszHostName = host;
+    parts.dwHostNameLength = 512;
+    parts.lpszUrlPath = path;
+    parts.dwUrlPathLength = 1536;
+    parts.dwSchemeLength = (DWORD)-1;
+    parts.dwExtraInfoLength = (DWORD)-1;
+    if (!WinHttpCrackUrl(wide, 0, 0, &parts)) return live_failed("'%s' isn't an address I can read.", address);
+    if (parts.dwExtraInfoLength) wcsncat(path, parts.lpszExtraInfo, parts.dwExtraInfoLength);
+    Live *l = live_new(1);
+    l->session = WinHttpOpen(L"Alankar", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+                             WINHTTP_NO_PROXY_BYPASS, 0);
+    l->link = l->session ? WinHttpConnect(l->session, host, parts.nPort, 0) : NULL;
+    HINTERNET request = l->link ? WinHttpOpenRequest(l->link, L"GET", path[0] ? path : L"/", NULL, NULL, NULL,
+                                                     parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
+                                : NULL;
+    DWORD status = 0, size = sizeof status;
+    int upgraded = request && WinHttpSetOption(request, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, NULL, 0)
+                   && WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, NULL, 0, 0, 0)
+                   && WinHttpReceiveResponse(request, NULL)
+                   && WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                          WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)
+                   && status == 101;
+    if (upgraded) l->socket_handle = WinHttpWebSocketCompleteUpgrade(request, 0);
+    if (request) WinHttpCloseHandle(request);
+    if (!l->socket_handle) {
+        live_gone(l);
+        if (status) {
+            char said[64];
+            snprintf(said, sizeof said, "%lu", (unsigned long)status);
+            snprintf(live_problem, sizeof live_problem, "I couldn't open a live connection to '%s': it answered "
+                     "with code %s, not as a live connection.", address, said);
+            return NULL;
+        }
+        return live_failed("I couldn't open a live connection to '%s': there was no answer.", address);
+    }
+    InterlockedIncrement(&clients_open);
+    InterlockedIncrement(&l->uses);  /* (the receiving thread's; the table has its own until it closes) */
+    int64_t id = l->id;
+    HANDLE thread = CreateThread(NULL, 0, live_receiving, l, 0, NULL);
+    if (!thread) stop("Windows couldn't start receiving a live connection's messages.");
+    CloseHandle(thread);
+    return (void *)(intptr_t)id;
+}
+
+const char *alkw_live_problem(void) { return live_problem; }
+
+/* The program's next message ('when a message arrives from chat:'): the number of its connection, or 0 when
+   every connection it opened has closed. wait 0: only if one is waiting already (a window's loop). */
+int64_t alkw_live_next(int64_t wait) {
+    AcquireSRWLockExclusive(&events_lock);
+    for (;;) {
+        LiveEvent *e = events_first;
+        if (e) {
+            events_first = e->next;
+            if (!events_first) events_last = NULL;
+            ReleaseSRWLockExclusive(&events_lock);
+            int64_t id = e->id;
+            char *text = e->text;
+            free(e);
+            if (!text) {  /* (closed) */
+                AcquireSRWLockExclusive(&events_lock);
+                continue;
+            }
+            free(taken_message);
+            taken_message = text;
+            return id;
+        }
+        if (!wait || clients_open <= 0) break;
+        SleepConditionVariableSRW(&events_ready, &events_lock, INFINITE, 0);
+    }
+    ReleaseSRWLockExclusive(&events_lock);
+    return 0;
+}
+
+const char *alkw_live_taken(void) { return taken_message ? taken_message : ""; }
+
+/* A program with a window: its loop is woken for each message. */
+void alkw_live_windowed(void) { window_thread = GetCurrentThreadId(); }
+
+/* -- both -------------------------------------------------------------------------------------------------- */
+
+/* send "hi" to chat: nothing happens if it has closed */
+void alkw_live_send(void *connection, const char *text) {
+    Live *l = live_get((int64_t)(intptr_t)connection);
+    if (!l) return;
+    AcquireSRWLockExclusive(&l->sending);
+    if (l->open) {
+        if (l->client)
+            WinHttpWebSocketSend(l->socket_handle, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE, (void *)text,
+                                 (DWORD)strlen(text));
+        else
+            live_frame(l->socket, 1, text, strlen(text));
+    }
+    ReleaseSRWLockExclusive(&l->sending);
+    live_put(l);
+}
+
+/* send "hi" to everyone at /chat */
+void alkw_live_send_all(const char *path, const char *text) {
+    AcquireSRWLockShared(&live_lock);
+    size_t count = 0;
+    for (Live *l = lives; l; l = l->next) count++;
+    Live **all = room((count ? count : 1) * sizeof *all);
+    size_t found = 0;
+    for (Live *l = lives; l; l = l->next)
+        if (!l->client && same_path(l->path, path)) {
+            InterlockedIncrement(&l->uses);
+            all[found++] = l;
+        }
+    ReleaseSRWLockShared(&live_lock);
+    size_t length = strlen(text);
+    for (size_t i = 0; i < found; i++) {
+        AcquireSRWLockExclusive(&all[i]->sending);
+        if (all[i]->open) live_frame(all[i]->socket, 1, text, length);
+        ReleaseSRWLockExclusive(&all[i]->sending);
+        live_put(all[i]);
+    }
+    free(all);
+}
+
+/* close chat */
+void alkw_live_close(void *connection) {
+    Live *l = live_get((int64_t)(intptr_t)connection);
+    if (!l) return;
+    AcquireSRWLockExclusive(&l->sending);
+    if (InterlockedExchange(&l->open, 0)) {
+        if (l->client) WinHttpWebSocketShutdown(l->socket_handle, WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, NULL, 0);
+        else {
+            live_frame(l->socket, 8, "\x03\xE8", 2);  /* 1000: done */
+            shutdown(l->socket, SD_SEND);
+        }
+    }
+    ReleaseSRWLockExclusive(&l->sending);
+    live_put(l);
+}
+
 static DWORD WINAPI connection(void *given) {
     SOCKET s = (SOCKET)(uintptr_t)given;
     DWORD idle = IDLE_SECONDS * 1000;
@@ -671,7 +1147,8 @@ static DWORD WINAPI connection(void *given) {
         r.path = path;
         /* the headers that matter here */
         long long length = 0;
-        int chunked = 0, expect = 0;
+        int chunked = 0, expect = 0, upgrade = 0;
+        char live_key[128] = "";
         r.content_type[0] = 0;
         for (char *h = line_end; h && *h;) {
             while (*h == '\r' || *h == '\n') h++;
@@ -686,6 +1163,8 @@ static DWORD WINAPI connection(void *given) {
                 else if (_stricmp(value, "keep-alive") == 0) r.keep_alive = 1;
             } else if (header_is(h, "Content-Type", &value)) snprintf(r.content_type, sizeof r.content_type, "%s", value);
             else if (header_is(h, "Expect", &value)) expect = _stricmp(value, "100-continue") == 0;
+            else if (header_is(h, "Upgrade", &value)) upgrade = _stricmp(value, "websocket") == 0;
+            else if (header_is(h, "Sec-WebSocket-Key", &value)) snprintf(live_key, sizeof live_key, "%s", value);
             h = next ? next + 1 : NULL;
         }
         *end = saved;
@@ -712,12 +1191,20 @@ static DWORD WINAPI connection(void *given) {
         size_t used = header_length + (extra < r.body_length ? extra : r.body_length);
         memmove(data, data + used, have - used);
         have -= used;
+        /* a live connection: from here on, its messages */
+        if (upgrade && strcmp(r.method, "GET") == 0 && live_route(r.path)) {
+            if (live_begin(s, live_key)) live_session(s, r.path, data, have);
+            goto finished;
+        }
         /* answer it */
         r.answered = 0;
         int other;
         Route *route = route_for(&r, &other);
         char found[2048];
-        if (route) {
+        if (!route && live_route(r.path)) {
+            r.keep_alive = 0;
+            error_page(&r, 426, "This address is for live connections ('open a live connection to ...').");
+        } else if (route) {
             AcquireSRWLockExclusive(&queue_lock);
             if (stopping) {
                 ReleaseSRWLockExclusive(&queue_lock);
@@ -869,11 +1356,12 @@ void alkw_run(void) {
         Route *route = route_for(r, &other);
         current = r;
         current_route = route->path;
+        int live = r->live != 0;
         if (setjmp(recover) == 0) {
             in_steps = 1;
             route->handler();
             in_steps = 0;
-            if (!r->answered) {
+            if (!r->answered && !live) {
                 fprintf(stderr, "The steps for %s %s finished without a reply: each way through them should end "
                                 "with 'reply ...'.\n", r->method, r->path);
                 fflush(stderr);
@@ -882,7 +1370,7 @@ void alkw_run(void) {
         } else {
             in_steps = 0;
             if (scope_reset) scope_reset();
-            error_page(r, 500, "Something went wrong while answering.");
+            if (!live) error_page(r, 500, "Something went wrong while answering.");
         }
         current = NULL;
         SetEvent(r->done);

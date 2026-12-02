@@ -46,6 +46,13 @@ def test_every_example_in_the_table_is_valid_alankar():
             if sentence.name in ("reply", "website"):  # and these answer a request
                 program = ('remember an order with item "tea"\nserve a website on port 8000\nwhen someone asks for /:\n'
                            + ('    reply with "bye"\n' if sentence.name == "website" else "") + "    " + example)
+            if sentence.name == "live":  # a connection to hear from, or a website's live address to send to
+                if "from chat" in example:
+                    program = 'open a live connection to "ws://localhost:8000/chat" and call it chat\n' + program
+                elif "/chat" in example:
+                    program = 'serve a website on port 8000\n' + (
+                        program if example.startswith("when") else
+                        "when a message arrives at /chat:\n    " + example)
             if sentence.name == "when":  # and this inside 'depending on'
                 program = "depending on 3:\n" + "\n".join("    " + l for l in program.splitlines())
             problems = [p for p in analyse(program).problems

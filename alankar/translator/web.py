@@ -119,6 +119,11 @@ class WebTranslation:
             self.web_locals = _given_in(handler.body) - self.web_outer - {"request", "form"}
             try:
                 self.text_tool("scope_begin", Kind.YES_NO)
+                if handler.method == "LIVE":  # a message: what it says, and the connection it came on
+                    from ..bridges.web.pillar import LIVE
+                    self.web_locals |= {"message", "connection"}
+                    self.store("message", self.text_tool("web_live_message", Kind.TEXT))
+                    self.store("connection", self.text_tool("web_live_connection", LIVE))
                 self.steps(handler.body)
                 self.text_tool("scope_end", Kind.YES_NO)
                 self.text_tool("web_flush", Kind.YES_NO)  # (what it showed: a website's log, as it goes)

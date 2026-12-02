@@ -14,6 +14,7 @@ from .windows import WindowsTranslation
 from .board import BoardTranslation
 from .games import GameTranslation
 from .web import WebTranslation, remembering_sentences, _given_in
+from .live import LiveTranslation
 from ..bridges.games.pillar import makes_a_window, uses_escape, uses_games
 from . import instructions as ins
 from .checks import plan
@@ -71,11 +72,13 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
     from ..bridges.web.pillar import serves_a_website
     t.serves = serves_a_website(program.sentences)
     t.web_handlers = list(program.web_handlers)
+    t.live_handlers = list(program.live_handlers)
     if t.serves:  # (likewise the website's bridge, with how to end a request's memory)
         t.remembering = remembering_sentences(program.sentences)
         t.web_begin(program.folder)
     t.steps(program.sentences)
     t.event_loop()  # (a program with a window: the steps for each click, until the last window is closed)
+    t.live_loop()  # (live connections, without a window: the steps for each message, until they close)
     t.board_loop()  # (a board: the steps for each timer, pin change or line over serial, for as long as it runs)
     t.game_loop()  # (a game: the steps for each frame, until its window is closed)
     t.web_loop()  # (a website: the steps for each request, until it is stopped)
@@ -213,7 +216,7 @@ def has_value(name: str) -> str:
     return f"has.{name}"
 
 
-class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTranslation):
+class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTranslation, LiveTranslation):
     def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
@@ -258,6 +261,8 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         return Temporary(self.count, kind)
 
     def sentence(self, sentence) -> None:
+        if self.live_sentence(sentence):  # (live connections: before windows, as 'close chat' is one too)
+            return
         if self.controls and self.window_sentence(sentence):  # (windows, controls, and changing what one shows)
             return
         if self.board_sentence(sentence):  # (what a board does: dimming, I2C, Wi-Fi, ...)
