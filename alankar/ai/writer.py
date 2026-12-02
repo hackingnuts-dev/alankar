@@ -188,6 +188,13 @@ Choosing sentences:
   60 a second) moved in below it; never a 'repeat forever:' loop for a game. Move things by a speed times 'the
   time since the last frame' (seconds), so they move as fast on any computer. 'the screen width' and 'the screen
   height' are whole numbers; 'close the game window' ends the game.
+- Drawing a game, under 'every frame:' (later drawing on top; x across and y down from the top-left, in
+  pixels): 'fill the screen with sky blue'; 'draw a rectangle 200 by 40 in dark green at 0, 500' and 'draw
+  text "Score: " joined with score in white at 20, 20, size 32' (placed by their top-left corner); 'draw a
+  circle of radius 12 in gold at x, y' (by its middle); 'draw a line from 0, 0 to 100, 50 in white'; 'draw the
+  picture "tree.png" at 400, 300' (or '..., 64 by 64'). Colours: white, black, red, maroon, orange, gold,
+  yellow, green, lime, dark green, sky blue, light blue, blue, dark blue, navy, purple, violet, pink, magenta,
+  cyan, beige, brown, grey, light grey, dark grey; or text "#FF8800"; or 'the colour 255, 136, 0'.
 
 The sentences:
 

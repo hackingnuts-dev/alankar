@@ -1102,6 +1102,14 @@ class GameValue(Expr):
 
 
 @dataclass
+class ColourWords(Expr):
+    """A colour written as words where a game wants one: 'sky blue' in 'fill the screen with sky blue'. It is text
+    ("sky blue") to the checker; the bridge is given its red, green and blue (rgba: 0xRRGGBBAA)."""
+    name: str
+    rgba: int
+
+
+@dataclass
 class GameStep:
     """A sentence of the graphics and games pillar: 'create a game window ...', 'close the game window', ... (see
     GameValue)."""

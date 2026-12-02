@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from ..errors import AlankarError
 from ..kinds import Kind
-from ..reader.tree import GameEvent, GameStep, GameValue
+from ..reader.tree import ColourWords, GameEvent, GameStep, GameValue
 from . import instructions as ins
 from .instructions import Constant
 
@@ -39,16 +39,29 @@ class GameTranslation:
 
     def game_call(self, op: str, values: list, node):
         """One of the pillar's operations: a call to its helper (see alankar/bridges/games/pillar.py)."""
-        from ..bridges.games.pillar import NUMBER, OPERATIONS
+        from ..bridges.games.pillar import COLOUR, NUMBER, OPERATIONS, SHOWN
         self._for_games(node.line)
         operation = OPERATIONS[op]
         operands = []
         for value, wanted in zip(values, operation.takes):
+            if wanted == COLOUR:
+                operands.append(self.colour(value))
+                continue
+            if wanted == SHOWN:
+                operands.append(self.as_text(self.text_or_value(value)))
+                continue
             operand = self.value(value)
             if wanted == NUMBER:
                 operand = self.as_kind(operand, Kind.DECIMAL)
             operands.append(operand)
         return self.text_tool(f"game_{operation.tool}", operation.gives or Kind.YES_NO, *operands)
+
+    def colour(self, value):
+        """A colour as the bridge takes it (0xRRGGBBAA): worked out now when it is written as words, otherwise
+        from its text when the program runs."""
+        if isinstance(value, ColourWords):
+            return Constant(Kind.WHOLE, value.rgba)
+        return self.text_tool("game_colour", Kind.WHOLE, self.value(value))
 
     def game_sentence(self, sentence) -> bool:
         """Translate a game sentence; False if it isn't one."""

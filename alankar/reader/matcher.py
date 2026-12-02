@@ -32,6 +32,10 @@ Captured = dict[str, list[Token]]
 EVENT_SENTENCES = {"happens", "frame"}
 
 
+def _makes_game_window(lines) -> bool:
+    return any([t.value for t in line.tokens[:4]] == ["create", "a", "game", "window"] for line in lines)
+
+
 def read_program(
     source: str,
     patterns: tuple[Pattern, ...] | None = None,
@@ -131,6 +135,11 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
             taught.setdefault(words, entry)
     # (the forms of what happens on a board, 'every 2 seconds:', always end in a time and ':', which a taught
     # sentence never does, so 'to every square:' can still be taught: the built-in forms are tried first)
+    # (a game's sentences, 'draw ...', 'fill ...', start with words other programs may teach: they are Alankar's own
+    # only in a program that makes a game window; in any other, a taught sentence keeps its first word)
+    if not _makes_game_window(lines):
+        taught_first = {words[0] for words in taught}
+        patterns = tuple(p for p in patterns if p.sentence not in _GAME_BUILDERS or p.first_word not in taught_first)
     starters = {p.first_word for p in patterns if p.first_word and p.sentence not in EVENT_SENTENCES} - {"to"}
     clashing: set[str] = set()
     for words, (name, _, line_number, _) in list(taught.items()):

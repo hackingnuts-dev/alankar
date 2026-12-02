@@ -159,3 +159,127 @@ def test_games_are_for_windows_for_now():
     from alankar.translator import translate
     with pytest.raises(AlankarError, match="Games can't be built for arduino"):
         translate(check_source(WINDOW), target="arduino")
+
+
+# --- drawing --------------------------------------------------------------------------------------------------
+
+from game_pictures import Picture, near, png  # noqa: E402
+
+TILE = png(8, 8, lambda x, y: (255, 0, 0, 255) if x < 4 else (0, 0, 255, 255))
+
+
+def screenshot(source, tmp_path, files=None, frames=3) -> Picture:
+    result = play(source, tmp_path, frames=frames, files=files, env={"ALANKAR_GAME_SCREENSHOT": "shot.png"})
+    assert result.returncode == 0, result.stderr.decode()
+    return Picture(tmp_path / "shot.png")
+
+
+@needs_raylib
+def test_shapes_text_and_pictures_are_drawn(tmp_path):
+    shot = screenshot(WINDOW + "every frame:\n"
+                               "    fill the screen with sky blue\n"
+                               "    draw a rectangle 100 by 50 in dark green at 10, 10\n"
+                               "    draw a circle of radius 20 in gold at 200, 50\n"
+                               "    draw text \"Score: \" joined with 10 in white at 10, 120, size 30\n"
+                               "    draw the picture \"tile.png\" at 150, 150\n"
+                               "    draw the picture \"tile.png\" at 250, 150, 40 by 40\n"
+                               "    draw a rectangle 10 by 10 in \"#FF00FF\" at 300, 0\n"
+                               "    draw a rectangle 10 by 10 in the colour 0, 0, 0 at 300, 20\n"
+                               "    draw a line from 0, 100 to 319, 100 in red\n",
+                      tmp_path, files={"tile.png": TILE})
+    assert (shot.width, shot.height) == (320, 200)
+    assert near(shot.at(5, 190), (102, 191, 255))            # the sky
+    assert near(shot.at(60, 35), (0, 117, 44))               # the rectangle
+    assert near(shot.at(200, 50), (255, 203, 0))             # the middle of the circle
+    assert near(shot.at(200, 25), (102, 191, 255))           # just outside it
+    assert near(shot.at(151, 152), (255, 0, 0)) and near(shot.at(156, 152), (0, 0, 255))  # 8 by 8
+    assert near(shot.at(255, 170), (255, 0, 0)) and near(shot.at(285, 170), (0, 0, 255))  # stretched to 40
+    assert near(shot.at(305, 5), (255, 0, 255)) and near(shot.at(305, 25), (0, 0, 0))
+    assert near(shot.at(160, 100), (230, 41, 55), by=40)     # the line
+    white = sum(near(shot.at(x, y), (255, 255, 255), by=30) for x in range(10, 150) for y in range(120, 160))
+    assert white > 100                                       # the text
+
+
+@needs_raylib
+def test_later_drawing_goes_on_top(tmp_path):
+    shot = screenshot(WINDOW + "every frame:\n    draw a rectangle 50 by 50 in red at 0, 0\n"
+                               "    draw a rectangle 50 by 50 in blue at 25, 25\n", tmp_path)
+    assert near(shot.at(10, 10), (230, 41, 55)) and near(shot.at(40, 40), (0, 121, 241))
+    assert near(shot.at(100, 100), (0, 0, 0))                # (each frame starts black)
+
+
+@needs_raylib
+def test_colours_can_be_names_kept_as_text(tmp_path):
+    shot = screenshot(WINDOW + 'shade is "Dark Green"\nother is the colour gold\n'
+                               "every frame:\n    fill the screen with shade\n"
+                               "    draw a rectangle 10 by 10 in other at 0, 0\n", tmp_path)
+    assert near(shot.at(100, 100), (0, 117, 44)) and near(shot.at(5, 5), (255, 203, 0))
+
+
+@needs_raylib
+def test_colour_values(tmp_path):
+    result = play(WINDOW + "show the colour 255, 136, 0\nshow the colour sky blue\n", tmp_path)
+    assert out(result) == "#FF8800\nsky blue\n"
+
+
+def test_colour_words_are_known():
+    assert "I don't know the colour 'sky purple'" in problem(WINDOW + "every frame:\n"
+                                                                      "    fill the screen with sky purple\n")
+
+
+def test_a_colour_is_words_or_text():
+    assert "needs a colour here, but '5' is a whole number" in problem(
+        WINDOW + "every frame:\n    draw a circle of radius 5 in 5 at 1, 1\n")
+
+
+def test_sizes_and_places_are_numbers():
+    assert "needs a number here" in problem(WINDOW + 'every frame:\n    draw a circle of radius "big" in red at 1, 1\n')
+
+
+def test_a_picture_is_found_before_building(tmp_path):
+    program = tmp_path / "game.alk"
+    source = WINDOW + 'every frame:\n    draw the picture "missing.png" at 0, 0\n'
+    program.write_text(source, encoding="utf-8")
+    analysis = analyse(source, path=program)
+    assert "I can't find the picture \"missing.png\" next to the program" in str(analysis.problems[0])
+
+
+@needs_raylib
+def test_drawing_is_done_in_a_frame(tmp_path):
+    result = play(WINDOW + "draw a circle of radius 5 in red at 1, 1\n", tmp_path)
+    assert result.returncode == 1
+    assert "goes under 'every frame:'" in result.stderr.decode() + out(result)
+
+
+@needs_raylib
+def test_text_that_isnt_a_colour_stops_the_game(tmp_path):
+    result = play(WINDOW + 'every frame:\n    fill the screen with "plaid"\n', tmp_path)
+    assert result.returncode == 1
+    assert "\"plaid\" isn't a colour" in result.stderr.decode() + out(result)
+
+
+@needs_raylib
+def test_a_colour_from_numbers_is_from_0_to_255(tmp_path):
+    result = play(WINDOW + "show the colour 300, 0, 0\n", tmp_path)
+    assert result.returncode == 1 and "but one of them is 300" in result.stderr.decode() + out(result)
+
+
+def test_the_bridge_knows_the_same_colours():
+    import re
+    from alankar.bridges.games.pillar import COLOURS
+    bridge = (Path(__file__).parent.parent / "alankar/bridges/games/games_bridge.c").read_text(encoding="utf-8")
+    table = bridge[bridge.index("named[] = {"):]
+    table = table[:table.index("};")]
+    found = {name: tuple(int(n) for n in rgb) for name, *rgb in
+             re.findall(r'\{"([a-z ]+)", (\d+), (\d+), (\d+)\}', table)}
+    assert found == COLOURS
+
+def test_programs_without_a_game_can_teach_draw_and_fill():
+    source = ("to draw a number:\n    show number\nto fill a list:\n    add 1 to the end of list\n"
+              "draw 3\nscores is a list of 5\nfill scores\nshow scores\n")
+    assert not analyse(source).problems
+
+
+def test_a_game_keeps_draw_for_itself():
+    assert "'draw' already starts one of Alankar's own sentences" in problem(
+        WINDOW + "to draw a star:\n    show \"*\"\n")

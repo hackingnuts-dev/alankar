@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from ..errors import AlankarError
 from .lexer import SourceLine, Token, TokenKind
-from .tree import GameEvent, GameStep, GameValue, NumberLiteral, TextLiteral
+from .tree import ColourWords, GameEvent, GameStep, GameValue, NumberLiteral, TextLiteral
 
 
 def _words(line: SourceLine) -> list[str]:
@@ -40,10 +40,66 @@ def build_frame(line: SourceLine, captured, patterns) -> GameEvent:
     return GameEvent(line, "frame")
 
 
+def _number(line: SourceLine, value, token: Token) -> NumberLiteral:
+    return NumberLiteral(line, value, span=token.span, written=str(value))
+
+
+def read_colour(tokens: list[Token], line: SourceLine):
+    """A colour where a game wants one: words ('dark green'), or any value that is text ("#FF8800", a name)."""
+    from ..bridges.games.pillar import COLOURS, packed
+    from .values import read_value
+    span = (tokens[0].span[0], tokens[-1].span[1])
+    if all(t.kind is TokenKind.WORD for t in tokens):
+        name = " ".join(t.value for t in tokens)
+        if name in COLOURS:
+            return ColourWords(line, name, packed(*COLOURS[name]), span=span)
+        if len(tokens) > 1 and name.split()[0] != "the":
+            raise AlankarError(f"I don't know the colour '{line.text_at(span)}'.", at=line,
+                               why="A colour is written as one of these words: " + ", ".join(
+                                   n for n in COLOURS if "gray" not in n) + ".",
+                               fix='Use one of them, or give the colour as text: "#FF8800" (red, green and blue, '
+                                   'in hexadecimal), or "the colour 255, 136, 0".', span=span)
+    return read_value(tokens, line)
+
+
+def _slots(captured) -> list[list[Token]]:
+    """The values captured, in the order they are written ({value}, {value2}, ...)."""
+    keys = sorted((k for k in captured if k.startswith("value")), key=lambda k: int(k[5:] or 1))
+    return [captured[k] for k in keys]
+
+
+def _step(op: str, line: SourceLine, captured, defaults=()) -> GameStep:
+    """A game sentence whose values are its slots, in order, then `defaults` for the ones not written."""
+    from ..bridges.games.pillar import COLOUR, OPERATIONS
+    from .values import read_value
+    takes = OPERATIONS[op].takes
+    slots = _slots(captured)
+    values = [read_colour(tokens, line) if takes[i] == COLOUR else read_value(tokens, line)
+              for i, tokens in enumerate(slots)]
+    return GameStep(line, op, values + list(defaults)[:len(takes) - len(values)])
+
+
+def build_fill(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("fill", line, captured)
+
+
+def build_draw(line: SourceLine, captured, patterns) -> GameStep:
+    from ..bridges.games.pillar import NATURAL, TEXT_SIZE
+    words = _words(line)
+    last = line.tokens[-1]
+    if words[1:3] == ["the", "picture"]:
+        return _step("picture", line, captured, defaults=[_number(line, NATURAL, last)] * 2)
+    if words[1] == "text":
+        return _step("text", line, captured, defaults=[_number(line, TEXT_SIZE, last)])
+    return _step(words[2], line, captured)  # a rectangle, a circle, a line
+
+
 BUILDERS = {
     "game": build_game_window,
     "closing": build_game,
     "frame": build_frame,
+    "fill": build_fill,
+    "draw": build_draw,
 }
 
 
@@ -65,4 +121,25 @@ def game_value(parser, start: int):
         if parser.at(*words):
             parser.i += len(words)
             return GameValue(parser.line, op, [], span=parser.span(start))
+    if (parser.at("the", "colour") or parser.at("the", "color")) and parser.i + 2 < len(parser.tokens):
+        return _colour_value(parser, start)
     return None
+
+
+def _colour_value(parser, start: int):
+    """'the colour sky blue' (text: "sky blue"), or 'the colour 255, 136, 0' (text: "#FF8800")."""
+    from ..bridges.games.pillar import COLOURS, packed
+    parser.i += 2
+    for name in sorted(COLOURS, key=lambda n: -len(n.split())):  # (dark green before green)
+        if parser.at(*name.split()):
+            parser.i += len(name.split())
+            return ColourWords(parser.line, name, packed(*COLOURS[name]), span=parser.span(start))
+    parts = [parser.sum()]
+    for _ in range(2):
+        if parser.i >= len(parser.tokens) or parser.tokens[parser.i].kind is not TokenKind.COMMA:
+            raise AlankarError("A colour made from numbers has three: how much red, green and blue, each from 0 to "
+                               "255.", at=parser.line, fix="For example 'the colour 255, 136, 0'.",
+                               span=parser.span(start))
+        parser.i += 1
+        parts.append(parser.sum())
+    return GameValue(parser.line, "rgb", parts, span=parser.span(start))

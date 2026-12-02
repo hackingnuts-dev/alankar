@@ -29,6 +29,7 @@
 #include <string.h>
 
 #include "raylib.h"
+#include "rlgl.h"
 
 /* Windows' own functions used here (windows.h can't be included with raylib.h: both name a Rectangle). */
 __declspec(dllimport) unsigned long __stdcall GetModuleFileNameA(void *module, char *name, unsigned long size);
@@ -162,7 +163,7 @@ static double setting(const char *name) {
     return written ? atof(written) : 0;
 }
 
-void alkg_begin(StopFunction stop_function, const char *folder, int64_t escape) {
+void alkg_begin(StopFunction stop_function, const char *folder, int escape) {
     program_stop = stop_function;
     snprintf(program_folder, sizeof program_folder, "%s", folder ? folder : "");
     escape_closes = (int)escape;
@@ -192,6 +193,7 @@ void alkg_window(const char *title, double width, double height) {
 static void end_frame(void) {
     double work = GetTime() - frame_started;
     if (screenshot && frame_limit && frames == frame_limit) {
+        rlDrawRenderBatchActive();  /* (what was drawn is sent to the card at the frame's end) */
         Image shot = LoadImageFromScreen();
         ExportImage(shot, screenshot);
         UnloadImage(shot);
@@ -237,3 +239,168 @@ double alkg_game_time(void) { return game_seconds; }
 int64_t alkg_fps(void) { return opened ? (step_seconds > 0 ? (int64_t)llround(1 / step_seconds) : GetFPS()) : 0; }
 int64_t alkg_screen_width(void) { return opened ? GetScreenWidth() : 0; }
 int64_t alkg_screen_height(void) { return opened ? GetScreenHeight() : 0; }
+
+/* --- drawing ------------------------------------------------------------------------------------------------ */
+
+/* A colour from the program: 0xRRGGBBAA. */
+static Color unpack(int64_t rgba) {
+    Color c = { (unsigned char)(rgba >> 24), (unsigned char)(rgba >> 16), (unsigned char)(rgba >> 8),
+                (unsigned char)rgba };
+    return c;
+}
+
+/* The colours that can be named, as alankar/bridges/games/pillar.py's COLOURS (a test checks they match). */
+static const struct { const char *name; unsigned char r, g, b; } named[] = {
+    {"white", 255, 255, 255}, {"black", 0, 0, 0}, {"red", 230, 41, 55}, {"maroon", 190, 33, 55},
+    {"orange", 255, 161, 0}, {"gold", 255, 203, 0}, {"yellow", 253, 249, 0}, {"green", 0, 228, 48},
+    {"lime", 0, 158, 47}, {"dark green", 0, 117, 44}, {"sky blue", 102, 191, 255}, {"light blue", 173, 216, 230},
+    {"blue", 0, 121, 241}, {"dark blue", 0, 82, 172}, {"navy", 0, 0, 128}, {"purple", 200, 122, 255},
+    {"violet", 135, 60, 190}, {"dark purple", 112, 31, 126}, {"pink", 255, 109, 194}, {"magenta", 255, 0, 255},
+    {"cyan", 0, 255, 255}, {"beige", 211, 176, 131}, {"brown", 127, 106, 79}, {"dark brown", 76, 63, 47},
+    {"grey", 130, 130, 130}, {"gray", 130, 130, 130}, {"light grey", 200, 200, 200},
+    {"light gray", 200, 200, 200}, {"dark grey", 80, 80, 80}, {"dark gray", 80, 80, 80},
+};
+
+static int hex_digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* A colour given as text: a name ("sky blue", any capitals), or "#RRGGBB" or "#RRGGBBAA". */
+int64_t alkg_colour(const char *text) {
+    if (!text) text = "";
+    if (text[0] == '#') {
+        size_t length = strlen(text + 1);
+        if (length == 6 || length == 8) {
+            int64_t value = 0;
+            int good = 1;
+            for (size_t i = 1; i <= length; i++) {
+                int digit = hex_digit(text[i]);
+                if (digit < 0) good = 0;
+                value = value * 16 + (digit < 0 ? 0 : digit);
+            }
+            if (good) return length == 6 ? (value << 8) | 0xFF : value;
+        }
+    }
+    for (size_t i = 0; i < sizeof named / sizeof named[0]; i++) {
+        const char *a = named[i].name, *b = text;
+        while (*a && *b && (*a == *b || (*b >= 'A' && *b <= 'Z' && *b + 32 == *a))) a++, b++;
+        if (!*a && !*b) return ((int64_t)named[i].r << 24) | (named[i].g << 16) | (named[i].b << 8) | 0xFF;
+    }
+    stopf("\"%s\" isn't a colour. A colour is one of the colour words (white, black, red, sky blue, ...), or "
+          "\"#RRGGBB\": red, green and blue in hexadecimal, for example \"#FF8800\".", text);
+    return 0;
+}
+
+/* 'the colour 255, 136, 0': as text, "#FF8800". */
+const char *alkg_rgb(double red, double green, double blue) {
+    double parts[3] = { red, green, blue };
+    for (int i = 0; i < 3; i++)
+        if (!(parts[i] >= 0 && parts[i] <= 255))
+            stopf("A colour is made from three numbers from 0 to 255 (how much red, green and blue), but one of "
+                  "them is %g.", parts[i]);
+    char *made = malloc(8);
+    if (!made) stop("There was no memory left for a colour.");
+    snprintf(made, 8, "#%02X%02X%02X", (int)lround(red), (int)lround(green), (int)lround(blue));
+    return made;
+}
+
+static void drawing(const char *what) {
+    if (!opened) stopf("'%s' draws in the game window, so the program needs one first: for example 'create a game "
+                       "window showing \"My Game\", 800 by 450'.", what);
+    if (!in_frame) stopf("'%s' draws in a frame of the game, so it goes under 'every frame:' (or in a sentence "
+                         "taught to the program that is used there).", what);
+}
+
+void alkg_fill(int64_t colour) {
+    drawing("fill the screen");
+    ClearBackground(unpack(colour));
+}
+
+void alkg_rectangle(double width, double height, int64_t colour, double x, double y) {
+    drawing("draw a rectangle");
+    DrawRectangleRec((Rectangle){ (float)x, (float)y, (float)width, (float)height }, unpack(colour));
+}
+
+void alkg_circle(double radius, int64_t colour, double x, double y) {
+    drawing("draw a circle");
+    DrawCircleV((Vector2){ (float)x, (float)y }, (float)radius, unpack(colour));
+}
+
+void alkg_line(double x1, double y1, double x2, double y2, int64_t colour) {
+    drawing("draw a line");
+    DrawLineEx((Vector2){ (float)x1, (float)y1 }, (Vector2){ (float)x2, (float)y2 }, 2, unpack(colour));
+}
+
+/* Text: Segoe UI (Windows' own), made once at a large size and scaled down smoothly; raylib's small pixel font
+   when it isn't there. */
+static Font font;
+static int font_ready, font_is_ttf;
+
+static Font text_font(void) {
+    if (!font_ready) {
+        font_ready = 1;
+        font = GetFontDefault();
+        const char *windows = getenv("WINDIR");
+        char path[1024];
+        snprintf(path, sizeof path, "%s\\Fonts\\segoeui.ttf", windows ? windows : "C:\\Windows");
+        if (exists(path)) {
+            Font loaded = LoadFontEx(path, 96, NULL, 0);
+            if (loaded.texture.id != 0 && loaded.glyphCount > 0) {
+                GenTextureMipmaps(&loaded.texture);
+                SetTextureFilter(loaded.texture, TEXTURE_FILTER_TRILINEAR);
+                font = loaded;
+                font_is_ttf = 1;
+            }
+        }
+    }
+    return font;
+}
+
+void alkg_text(const char *text, int64_t colour, double x, double y, double size) {
+    drawing("draw text");
+    if (!(size > 0 && size <= 1000)) stopf("Text can't be %g pixels high: give a size from 1 to 1000.", size);
+    Font f = text_font();
+    DrawTextEx(f, text ? text : "", (Vector2){ (float)x, (float)y }, (float)size,
+               font_is_ttf ? 0 : (float)size / 10, unpack(colour));
+}
+
+/* Pictures: each file is loaded once, the first time it is drawn, and kept on the graphics card. */
+typedef struct { char *name; Texture2D texture; } Picture;
+static Picture *pictures;
+static int64_t picture_count, picture_room;
+
+static Texture2D picture(const char *name) {
+    if (!name) name = "";
+    for (int64_t i = 0; i < picture_count; i++)
+        if (strcmp(pictures[i].name, name) == 0) return pictures[i].texture;
+    char found[1200];
+    if (!find_file(name, found, sizeof found))
+        stopf("I can't find the picture \"%s\": it isn't in the folder the game runs in, next to the game, or in "
+              "%s.", name, program_folder[0] ? program_folder : "the folder it was built in");
+    Texture2D texture = LoadTexture(found);
+    if (texture.id == 0)
+        stopf("\"%s\" couldn't be read as a picture: a game's pictures are PNG, JPEG, BMP or GIF files.", name);
+    SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
+    if (picture_count == picture_room) {
+        picture_room = picture_room ? picture_room * 2 : 16;
+        pictures = realloc(pictures, (size_t)picture_room * sizeof *pictures);
+        if (!pictures) stop("There was no memory left for pictures.");
+    }
+    pictures[picture_count].name = _strdup(name);
+    pictures[picture_count].texture = texture;
+    picture_count++;
+    return texture;
+}
+
+void alkg_picture(const char *name, double x, double y, double width, double height) {
+    drawing("draw the picture");
+    Texture2D texture = picture(name);
+    if (width < 0) width = texture.width;     /* (not given: as big as the picture is) */
+    if (height < 0) height = texture.height;
+    DrawTexturePro(texture, (Rectangle){ 0, 0, (float)texture.width, (float)texture.height },
+                   (Rectangle){ (float)x, (float)y, (float)width, (float)height }, (Vector2){ 0, 0 }, 0, WHITE);
+}
+

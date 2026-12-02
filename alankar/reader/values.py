@@ -252,6 +252,9 @@ OPERATORS = (
                  "number, about 60).", "draw text the frames per second in white at 10, 10"),
     OperatorHelp("the screen width", "In a game, how wide the game window is inside, in pixels (and 'the screen "
                  "height', how tall).", "x is the screen width divided by 2"),
+    OperatorHelp("the colour", "A colour for a game, as text: 'the colour 255, 136, 0' (how much red, green and "
+                 "blue, each from 0 to 255) is \"#FF8800\"; 'the colour sky blue' is \"sky blue\".",
+                 "shade is the colour 255, 136, 0"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",

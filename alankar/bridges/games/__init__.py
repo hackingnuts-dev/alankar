@@ -27,6 +27,7 @@ BRIDGE = HERE / "games_bridge.c"
 # raylib's own source files (src/): together they are all of raylib. rglfw.c is GLFW, the window and input layer.
 RAYLIB_SOURCES = ("rcore.c", "rshapes.c", "rtextures.c", "rtext.c", "rmodels.c", "raudio.c", "rglfw.c")
 RAYLIB_FLAGS = ["/O2", "/MT", "/DPLATFORM_DESKTOP", "/DGRAPHICS_API_OPENGL_33", "/D_CRT_SECURE_NO_WARNINGS",
+                "/DSUPPORT_FILEFORMAT_JPG=1",  # (off in raylib's own config.h; games use JPEG pictures too)
                 "/W0", "/GS-", "/Gy"]
 BRIDGE_FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-"]
 SYSTEM_LIBRARIES = ["winmm.lib"]  # (user32, gdi32, shell32 and kernel32 are linked into every program already)

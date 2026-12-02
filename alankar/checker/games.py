@@ -60,16 +60,39 @@ class GameChecks:
 
     def _game_values(self, op: str, values: list, line) -> None:
         """Refuse a value of the wrong kind, saying what was wanted."""
-        from ..bridges.games.pillar import NUMBER, OPERATIONS
+        from ..bridges.games.pillar import COLOUR, NUMBER, OPERATIONS, SHOWN
         from .checker import a
         operation = OPERATIONS[op]
         for value, wanted in zip(values, operation.takes):
             given = self.kind_of(value)
-            fits = given in _NUMBERS if wanted == NUMBER else given == wanted
+            if wanted == SHOWN:
+                continue  # (anything can be shown; 'nothing' is refused by kind_of itself)
+            if wanted == NUMBER:
+                fits = given in _NUMBERS
+            elif wanted == COLOUR:
+                fits = given is Kind.TEXT
+            else:
+                fits = given == wanted
             if not fits:
+                why = ('A colour is written as words ("in sky blue") or is text ("#FF8800").'
+                       if wanted == COLOUR else "")
                 raise AlankarError(f"'{operation.words}' needs {_WANTS.get(wanted) or a(wanted)} here, but "
-                                   f"'{line.text_at(value.span)}' is {a(given)}.", at=line,
+                                   f"'{line.text_at(value.span)}' is {a(given)}.", at=line, why=why,
                                    fix="Give it a value of that kind.", span=value.span)
+        if op in ("picture", "sprite picture"):
+            self._game_file(values[0], "picture", line)
+
+    def _game_file(self, value, what: str, line) -> None:
+        """A picture or sound written in the program is found next to it before it is built, not when it runs."""
+        from pathlib import Path
+        from ..reader.tree import TextLiteral
+        folder = getattr(self, "program_folder", "")
+        if not folder or not isinstance(value, TextLiteral):
+            return
+        if not (Path(folder) / value.value).exists() and not Path(value.value).is_absolute():
+            raise AlankarError(f"I can't find the {what} \"{value.value}\" next to the program.", at=line,
+                               why=f"A game's {what}s are files kept with the program, in {folder}.",
+                               fix=f"Put the file there, or check its name.", span=value.span)
 
     def _game_sentence(self, sentence) -> bool:
         """Check a game sentence; False if it isn't one."""

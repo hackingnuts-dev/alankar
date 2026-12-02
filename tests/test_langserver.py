@@ -231,19 +231,21 @@ def test_hover_knows_networks():
 def test_hover_knows_games():
     source = ('create a game window showing "Coins", 640 by 360\n'
               "every frame:\n"
-              "    show the time since the last frame\n")
+              "    show the time since the last frame\n"
+              "    draw a circle of radius 5 in gold at 1, 1\n")
 
     async def hover(client):
         answers = []
-        for line, column in ((0, 3), (1, 3), (2, 20)):
+        for line, column in ((0, 3), (1, 3), (2, 20), (3, 6)):
             answers.append(await client.text_document_hover_async(lsp.HoverParams(
                 text_document=doc(), position=lsp.Position(line, column))))
         return answers
-    found, (window, frame, since) = run(source, hover)
+    found, (window, frame, since, draw) = run(source, hover)
     assert not found
     assert "**Game**: Makes the window a game is drawn in" in window.contents.value
     assert "once for every frame of the game" in frame.contents.value
     assert "how long the frame before took" in since.contents.value
+    assert "**Draw**: Draws in the game window" in draw.contents.value
 
 
 def test_hover_and_completion_know_windows_and_controls():
