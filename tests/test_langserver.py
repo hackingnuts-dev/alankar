@@ -180,14 +180,15 @@ def test_format_document_tidies_the_program():
 
 
 def test_hover_on_an_asked_number_says_its_kind_and_why():
-    source = "ask for price\nshow price times 1.5\nask for age\nif age is at least 18, show \"adult\"\n"
+    source = "ask for price\nshow price times 1.5\nask for age\ndo this age times:\n    show \"hi\"\n"
 
     async def ask(client, line):
         return await client.text_document_hover_async(lsp.HoverParams(
             text_document=doc(), position=lsp.Position(line, 9)))
 
     _, price = run(source, lambda client: ask(client, 0))
-    assert "It is a decimal number because it is used with a decimal on line 2 ('price times 1.5')." \
-        in price.contents.value
+    assert ("It is a decimal number because it is only used in plain maths and comparisons, so a decimal such as "
+            "5.5 can be typed.") in price.contents.value
     _, age = run(source, lambda client: ask(client, 2))
-    assert "It is a whole number because it is only used with whole numbers." in age.contents.value
+    assert ("It is a whole number because it is needed as a whole number for the number of times on line 4 "
+            "('do this age times:').") in age.contents.value

@@ -3,7 +3,10 @@
 import subprocess
 from pathlib import Path
 
-from alankar.compiler import analyse, build
+import pytest
+
+from alankar.compiler import analyse, build, check_source
+from alankar.errors import AlankarError
 from alankar.tools import cli
 
 
@@ -306,15 +309,48 @@ def test_a_byte_must_be_from_0_to_255(tmp_path):
                                               "from 0 to 255, not 300.")
 
 
-def test_strict_mode_stops_on_overflow_both_ways(tmp_path):
-    result = run("use strict mode\nask for n\nbig is the whole part of n\nshow big times 4611686018427387904\n",
-                 tmp_path, "-3\n")
+OVERFLOW_FIX = (" For a bigger answer, make one of the numbers huge (for example 'x as a huge number'), or write it "
+                "as a decimal for an approximate one.")
+
+
+def test_overflow_always_stops_both_ways(tmp_path):
+    source = "ask for n as a whole number\nshow n times 4611686018427387904\n"
+    result = run(source, tmp_path, "-3\n")
     assert result.returncode == 1
     assert result.stderr.decode().strip() == (
-        "Line 4: 'show big times 4611686018427387904'. The answer is too small for a whole number. Whole numbers "
-        "can go down to -9223372036854775808.")
-    result = run("ask for n\nbig is the whole part of n\nshow big times 4611686018427387904\n", tmp_path, "3\n")
-    assert result.returncode == 0  # without strict mode the answer wraps round, as in C, Java and Rust's release builds
+        "Line 2: 'show n times 4611686018427387904'. The answer is too small for a whole number. Whole numbers "
+        "can go down to -9223372036854775808." + OVERFLOW_FIX)
+    result = run(source, tmp_path, "3\n")
+    assert result.returncode == 1
+    assert "The answer is too big for a whole number. Whole numbers can go up to 9223372036854775807." in (
+        result.stderr.decode())
+    assert run("use strict mode\n" + source, tmp_path, "3\n").returncode == 1
+
+
+@pytest.mark.parametrize("step", ["add 1 to x", "show x plus 1", "show x times 2", "show minus y",
+                                  "show y minus 1", "show the whole part of y divided by m",
+                                  "show the absolute value of y", "show the sum of a list of x, 1"])
+def test_every_kind_of_whole_number_maths_stops_past_the_ends(step, tmp_path):
+    source = ("ask for x as a whole number\nask for y as a whole number\nask for m as a whole number\n"
+              + step + "\nshow \"after\"\n")
+    result = run(source, tmp_path, "9223372036854775807\n-9223372036854775808\n-1\n")
+    assert result.returncode == 1, result.stdout
+    assert "after" not in result.stdout.decode()
+    assert f"Line 4: '{step}'. The answer is too" in result.stderr.decode()
+
+
+def test_use_wrapping_maths_lets_whole_numbers_wrap_round(tmp_path):
+    result = run("use wrapping maths\nask for n as a whole number\nshow n times 4611686018427387904\n"
+                 "add 1 to n\nshow n\n", tmp_path, "3\n")
+    assert result.returncode == 0  # as in C, Java and Rust's release builds
+    assert result.stdout.decode().replace("\r\n", "\n") == "n? -4611686018427387904\n4\n"
+
+
+def test_strict_mode_and_wrapping_maths_dont_go_together():
+    [problem] = analyse("use strict mode\nuse wrapping maths\nshow 1\n").problems
+    assert problem.what == "A program can't use both strict mode and wrapping maths."
+    with pytest.raises(AlankarError, match="written at the left edge"):
+        check_source("if 1 is 1:\n    use wrapping maths\n")
 
 
 def test_without_strict_mode_warnings_dont_stop_the_build():

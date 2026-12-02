@@ -1,2 +1,2 @@
 before
-Line 6: 'show the absolute value of y'. The answer is too big for a whole number. Whole numbers can go up to 9223372036854775807.
+Line 6: 'show the absolute value of y'. The answer is too big for a whole number. Whole numbers can go up to 9223372036854775807. For a bigger answer, make one of the numbers huge (for example 'x as a huge number'), or write it as a decimal for an approximate one.

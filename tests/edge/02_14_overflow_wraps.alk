@@ -1,4 +1,5 @@
-note: without strict mode, whole-number maths past the ends wraps round quietly
+note: with wrapping maths, whole-number maths past the ends wraps round quietly
+use wrapping maths
 x is 9223372036854775807
 y is minus 9223372036854775807 minus 1
 show x plus 1

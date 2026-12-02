@@ -1,7 +1,7 @@
 ask for n
 show n plus 1
 show the kind of n
-ask for m
-show m times 2
+ask for m as a whole number
+show m minus 1
 ask for w
 show "[" joined with w joined with "]"

@@ -48,12 +48,41 @@ def kinds(source: str) -> dict[str, Kind]:
 
 def test_an_answer_is_text_unless_maths_is_done_with_it():
     assert kinds("ask for name\nshow name\n") == {"name": Kind.TEXT}
-    # a number's kind comes from how it is used: whole, unless used with a decimal (or a huge number)
-    assert kinds("ask for age\nshow age times 2\n") == {"age": Kind.WHOLE}
-    assert kinds("ask for total\nadd 1 to total\n") == {"total": Kind.WHOLE}
+    # a number's kind comes from how it is used: a decimal (plain maths and comparisons accept 5.5), unless the
+    # program needs a whole number (counting, item positions, remainder), or uses it with a huge number
+    assert kinds("ask for age\nshow age times 2\n") == {"age": Kind.DECIMAL}
+    assert kinds("ask for total\nadd 1 to total\n") == {"total": Kind.DECIMAL}
     assert kinds("ask for price\nshow price times 1.5\n") == {"price": Kind.DECIMAL}
-    assert kinds("ask for p\nshow p is at least 2.5\n") == {"p": Kind.DECIMAL}
+    assert kinds("ask for p\nshow p is at least 2\n") == {"p": Kind.DECIMAL}
     assert kinds("ask for x\nshow x times (2 to the power of 100)\n") == {"x": Kind.HUGE}
+
+
+@pytest.mark.parametrize("use", [
+    "do this n times:\n    show 1\n",
+    "for each number from 1 to n:\n    show number\n",
+    "for each number from n to 10:\n    show number\n",
+    "scores is a list of 1, 2, 3\nshow item n of scores\n",
+    "scores is a list of 1, 2, 3\nshow items 1 to n of scores\n",
+    "show the remainder of n divided by 2\n",
+    "show the remainder of 10 divided by n\n",
+    "show a random whole number from 1 to n\n",
+])
+def test_an_answer_is_a_whole_number_only_where_the_program_needs_one(use):
+    assert kinds("ask for n\nshow n plus 1\n" + use)["n"] is Kind.WHOLE
+
+
+def test_an_answer_needed_whole_in_a_taught_sentence(tmp_path):
+    source = 'to greet:\n    ask for n\n    do this n times:\n        show "hi"\ngreet\n'
+    assert run(source, tmp_path, "1.5\n1\n").stdout.decode().replace("\r\n", "\n") == (
+        "n? Please type a whole number, for example 42 (not a decimal like 2.5).\nn? hi\n")
+
+
+def test_an_answer_needed_whole_and_used_with_decimals_is_still_asked_whole(tmp_path):
+    source = "ask for n\ndo this n times:\n    show n times 1.5\n"
+    assert kinds(source) == {"n": Kind.WHOLE}
+    result = run(source, tmp_path, "2.5\n2\n")
+    assert result.stdout.decode().replace("\r\n", "\n") == (
+        "n? Please type a whole number, for example 42 (not a decimal like 2.5).\nn? 3\n3\n")
 
 
 def test_asking_as_a_kind_always_wins():
@@ -68,14 +97,23 @@ def test_asking_as_a_kind_always_wins():
 
 def test_why_an_answer_is_its_kind():
     names = analyse("ask for price\nshow price times 1.5\nask for age\nshow age plus 1\nask for name\n"
-                    "show name\nask for n as a whole number\nshow n\n").names
-    assert names["price"].why == "used with a decimal on line 2 ('price times 1.5')"
-    assert names["age"].why == "only used with whole numbers"
+                    "show name\nask for n as a whole number\nshow n\nask for times\ndo this times times:\n"
+                    "    show 1\n").names
+    assert names["price"].why == "only used in plain maths and comparisons, so a decimal such as 5.5 can be typed"
+    assert names["age"].why == names["price"].why
     assert names["name"].why == "never used as a number, so it is the text typed"
     assert names["n"].why == "asked for as a whole number on line 7"
+    assert names["times"].why == ("needed as a whole number for the number of times on line 10 "
+                                  "('do this times times:')")
 
 
-TYPED = "ask for n\nshow n plus 1\n"
+TYPED = "ask for n\nshow n plus 1\ndo this 1 times:\n    show the remainder of n divided by 10\n"
+
+
+def test_plain_maths_accepts_a_decimal_and_shows_a_whole_one_without_point_0(tmp_path):
+    source = "ask for a and b\nadd a and b\nshow the result\nshow a is more than b\n"
+    assert run(source, tmp_path, "4\n5.5\n").stdout.decode().replace("\r\n", "\n") == "a? b? 9.5\nno\n"
+    assert run(source, tmp_path, "4\n5\n").stdout.decode().replace("\r\n", "\n") == "a? b? 9\nno\n"
 
 
 def test_a_whole_number_answer_asks_again_for_decimals_and_numbers_too_big(tmp_path):
@@ -85,7 +123,7 @@ def test_a_whole_number_answer_asks_again_for_decimals_and_numbers_too_big(tmp_p
         "n? Please type a whole number, for example 42.\n"
         "n? That number is too big for a whole number: they go up to 9223372036854775807 (and down to "
         "-9223372036854775808). Please type a smaller one.\n"
-        "n? 9223372036854775807\n")
+        "n? 9223372036854775807\n6\n")
 
 
 def test_a_huge_answer_keeps_every_digit(tmp_path):

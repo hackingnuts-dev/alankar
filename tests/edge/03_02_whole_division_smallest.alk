@@ -1,4 +1,5 @@
-note: the smallest whole number divided by minus 1: the remainder is 0, and without strict mode the whole part wraps round, like 'minus y'
+note: the smallest whole number divided by minus 1: the remainder is 0, and with wrapping maths the whole part wraps round, like 'minus y'
+use wrapping maths
 y is minus 9223372036854775807 minus 1
 m is minus 1
 show the whole part of y divided by m

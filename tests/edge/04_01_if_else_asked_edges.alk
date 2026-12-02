@@ -8,7 +8,7 @@ if age2 is at least 18:
     show "adult"
 otherwise:
     show "minor"
-ask "How old are you?" and call it age3
+ask "How old are you?" and call it age3 as a whole number
 if age3 is at least 18:
     show "adult"
 otherwise:

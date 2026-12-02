@@ -10,4 +10,4 @@
 0
 0.3
 1.84467440737096e+19
-Line 24: 'add 1 to largest'. The answer is too big for a whole number. Whole numbers can go up to 9223372036854775807.
+Line 24: 'add 1 to largest'. The answer is too big for a whole number. Whole numbers can go up to 9223372036854775807. For a bigger answer, make one of the numbers huge (for example 'x as a huge number'), or write it as a decimal for an approximate one.

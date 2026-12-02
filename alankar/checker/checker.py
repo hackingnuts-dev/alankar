@@ -109,6 +109,7 @@ class Checker:
         self._chaining = 0  # reading 'a's b's c': a field that can be nothing may be read through
         self.variant_names: set[tuple[str, str]] = set()  # (sentence, name): names that hold any kind of a variant
         self.huge_names: set[tuple[str, str]] = set()     # (sentence, name): names that hold huge whole numbers
+        self.whole_answers: set[tuple[str, str]] = set()  # (sentence, name): asked-for numbers needed whole (learned)
         self.narrowed: dict[str, RecordKind] = {}  # names known (here) to hold one kind of their variant
         self.record_types: dict[str, tuple[RecordKind, int]] = {}  # each kind of record, and where it is first made
         # A taught sentence is checked (and built) once for each set of kinds it is used with: 'show the first
@@ -130,6 +131,7 @@ class Checker:
         self.private = dict(program.private)  # names files it uses keep to themselves -> that file
         self.recording = program.recording = _keeps_a_record(program.sentences)
         self.exact = any(isinstance(s, UseMode) and s.mode == "exact" for s in program.sentences)
+        self.program_sentences = program.sentences
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
@@ -726,11 +728,16 @@ class Checker:
                         self.answer_why[name] = f"asked for as {said[asked_as]} on line {line.number}"
                     else:
                         wants_number = name in self.number_answers or (known is not None and known.kind in NUMBERS)
-                        kind = Kind.WHOLE if wants_number else Kind.TEXT  # (a decimal, or huge, if learned so)
+                        key = (self._current or "", name)
+                        # A number typed is a decimal (4, or 5.5: shown without .0 when whole), unless the program
+                        # needs a whole number (counting, item positions, remainder) or uses it with huge ones.
+                        kind = (Kind.TEXT if not wants_number else Kind.WHOLE if key in self.whole_answers
+                                or key in self.huge_names else Kind.DECIMAL)
                         if not wants_number:
                             self.answer_why[name] = "never used as a number, so it is the text typed"
                         elif name not in self.answer_why or self.answer_why[name].startswith("never"):
-                            self.answer_why[name] = "only used with whole numbers"
+                            self.answer_why[name] = ("only used in plain maths and comparisons, so a decimal such "
+                                                     "as 5.5 can be typed")
                     self.give(name, kind, line, span)
                     self._asked.add(name)
                     self.something.add(name)
@@ -754,6 +761,7 @@ class Checker:
                 self.something = something_if_yes & self.something
             case Repeat(count=count, line=line):
                 kind = self.kind_of(count)
+                self._needs_whole(count, line, "the number of times")
                 if kind not in NUMBERS:
                     if isinstance(count, NameRef) and count.name in self._asked:
                         self._learn(self.number_answers, count.name)
@@ -852,7 +860,14 @@ class Checker:
                     self.give(name, Kind.DECIMAL, line, span)
                     self.something.add(name)
                     self._asked.discard(name)
-            case UseMode(line=line):
+            case UseMode(line=line, mode=mode):
+                if mode == "wrapping" and any(isinstance(s, UseMode) and s.mode == "strict"
+                                              for s in self.program_sentences):
+                    raise AlankarError(
+                        "A program can't use both strict mode and wrapping maths.", at=line,
+                        why="Strict mode never lets maths go wrong quietly, and wrapping maths lets whole numbers "
+                            "wrap round past the ends.",
+                        fix="Keep one of them.")
                 if self.depth or self._current is not None or line.file:
                     raise AlankarError(
                         f"'{line.text}' is written at the left edge of the program itself.", at=line,
@@ -1123,6 +1138,8 @@ class Checker:
                     )
             case ForRange(name=name, start=start, end=end, body=body, line=line):
                 for edge in (start, end):
+                    self.kind_of(edge)
+                    self._needs_whole(edge, line, "counting")
                     if self._number(edge, "from ... to") is Kind.DECIMAL and not (
                             isinstance(edge, NameRef) and edge.name in self.number_answers):
                         raise AlankarError("Counting goes from one whole number to another.", at=line,
@@ -1579,6 +1596,8 @@ class Checker:
                 expr.kind = ListKind(Kind.TEXT)
             case RandomWhole(low=low, high=high):
                 for end in (low, high):
+                    self.kind_of(end)
+                    self._needs_whole(end, expr.line, "a random whole number")
                     if self._number(end, "a random whole number") is not Kind.WHOLE and not (
                             isinstance(end, NameRef) and end.name in self.number_answers):
                         raise AlankarError("A random whole number is picked between whole numbers.", at=expr.line,
@@ -1943,6 +1962,7 @@ class Checker:
             case Slice(first=first, last=last, items=items):
                 for edge in (first, last):
                     self._number(edge, "items ... to ... of")
+                    self._needs_whole(edge, expr.line, "an item's position")
                 kind = self.kind_of(items)
                 if kind is Kind.TEXT:  # some letters of a text
                     expr.kind = Kind.TEXT
@@ -1954,6 +1974,7 @@ class Checker:
                 expr.kind = ListKind(kind.item)
             case Item(position=position, items=items):
                 self._number(position, "item")
+                self._needs_whole(position, expr.line, "an item's position")
                 self._item_then_fields(expr)
                 items = expr.items
                 kind = self.kind_of(items)
@@ -2042,6 +2063,8 @@ class Checker:
                     expr.kind = Kind.HUGE
             case BinaryOp(op=op, left=left, right=right, word=word) if op.startswith(("bit_", "shift_")):
                 for side in (left, right):
+                    self.kind_of(side)
+                    self._needs_whole(side, expr.line, f"'{word}'")
                     if self._number(side, word) is not Kind.WHOLE:
                         raise AlankarError(f"'{word}' works on whole numbers, but '{expr.line.text_at(side.span)}' is "
                                            f"{a(side.kind)}.", at=expr.line,
@@ -2050,6 +2073,9 @@ class Checker:
                 expr.kind = Kind.WHOLE
             case BinaryOp(op=op, left=left, right=right, word=word):
                 kinds = self._number(left, word), self._number(right, word)
+                if op == "remainder":
+                    for side in (left, right):
+                        self._needs_whole(side, expr.line, "a remainder")
                 self._answer_meets(left, kinds[1], expr)
                 self._answer_meets(right, kinds[0], expr)
                 if op in ("divide", "remainder") and isinstance(right, NumberLiteral) and right.value == 0:
@@ -2126,20 +2152,28 @@ class Checker:
         return kind
 
     def _answer_meets(self, side: Expr, other, expr: Expr) -> None:
-        """An asked-for whole number used with a decimal is a decimal (with a huge number, huge), unless it was
-        asked for as one kind outright. (Its kind comes from how the program uses it.)"""
+        """An asked-for number used with a huge number is huge (read with every digit), unless it was asked for
+        as one kind outright. (Its kind comes from how the program uses it.)"""
         if not (isinstance(side, NameRef) and side.name in self._asked and side.name not in self.explicit_answers):
             return
         known = self.names.get(side.name)
-        if known is None or known.kind is not Kind.WHOLE or other not in (Kind.DECIMAL, Kind.HUGE):
+        if known is None or known.kind not in (Kind.WHOLE, Kind.DECIMAL) or other is not Kind.HUGE:
             return
         said = expr.line.text_at(expr.span) if expr.span else expr.line.text
-        self.answer_why[side.name] = (f"used with {'a decimal' if other is Kind.DECIMAL else 'a huge whole number'} "
-                                      f"on line {expr.line.number} ('{said}')")
-        if other is Kind.DECIMAL:
-            self._learn(self.decimal_names, side.name)
-        else:
-            self._learn(self.huge_names, (self._current or "", side.name))
+        self.answer_why[side.name] = f"used with a huge whole number on line {expr.line.number} ('{said}')"
+        self._learn(self.huge_names, (self._current or "", side.name))
+
+    def _needs_whole(self, expr: Expr, line, what: str) -> None:
+        """An asked-for number the program needs whole (to count with, as an item's position, for a remainder) is
+        a whole number: typing 2.5 asks again. Elsewhere a typed number may be a decimal."""
+        if not (isinstance(expr, NameRef) and expr.name in self._asked and expr.name not in self.explicit_answers):
+            return
+        key = (self._current or "", expr.name)
+        known = self.names.get(expr.name)
+        if known is None or known.kind is not Kind.DECIMAL or key in self.whole_answers:
+            return
+        self.answer_why[expr.name] = f"needed as a whole number for {what} on line {line.number} ('{line.text}')"
+        self._learn(self.whole_answers, key)
 
     def _number(self, expr: Expr, word: str) -> Kind:
         """The kind of a value that maths is done with: it must be a number."""

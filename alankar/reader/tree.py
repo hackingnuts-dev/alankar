@@ -793,7 +793,7 @@ class Measure:
 
 @dataclass
 class UseMode:
-    """'use strict mode', 'use exact decimals': how the whole program works."""
+    """'use strict mode', 'use exact decimals', 'use wrapping maths': how the whole program works."""
     line: SourceLine
     mode: str
 
@@ -991,4 +991,4 @@ class Program:
     modes: set = field(default_factory=set)
     c_files: list = field(default_factory=list)  # .obj and .lib files with C functions it uses, to link in
     packages: object = None  # the package versions it uses (alankar/packages.py Resolver), for alankar.lock
-    recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact"
+    recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact", 'use wrapping maths' -> "wrapping"

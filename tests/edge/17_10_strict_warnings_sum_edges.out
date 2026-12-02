@@ -1,2 +1,2 @@
 -9223372036854775808
-Line 6: 'show the sum of a list of smallest, minus 1'. The answer is too small for a whole number. Whole numbers can go down to -9223372036854775808.
+Line 6: 'show the sum of a list of smallest, minus 1'. The answer is too small for a whole number. Whole numbers can go down to -9223372036854775808. For a bigger answer, make one of the numbers huge (for example 'x as a huge number'), or write it as a decimal for an approximate one.

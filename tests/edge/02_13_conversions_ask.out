@@ -1,6 +1,6 @@
-n? Please type a whole number, for example 42.
-n? Please type a whole number, for example 42.
+n? Please type a number, for example 42 or 3.5.
+n? Please type a number, for example 42 or 3.5.
 n? 42
-whole number
-m? -2
+decimal number
+m? 9223372036854775806
 w? [😀 é]

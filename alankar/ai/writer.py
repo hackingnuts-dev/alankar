@@ -115,8 +115,9 @@ Choosing sentences:
 - A list that must not change after it is set up: 'freeze scores'. A loop that ends only with 'stop':
   'repeat forever:'. Never write steps after 'give back', 'stop' or 'skip' in the same group: they can't run.
 - Money and prices: put 'use exact decimals' at the top, so 0.10 times 3 is exactly 0.30. A program that
-  must never get maths wrong silently: 'use strict mode'. Numbers bigger than about 9 billion billion
-  (factorials, 2 to the power of 100): 'total is 1 as a huge number'.
+  must give the same decimal answers on every computer, with warnings as mistakes: 'use strict mode'. Whole
+  numbers that go past about 9 billion billion stop the program; for numbers that big (factorials, 2 to the
+  power of 100): 'total is 1 as a huge number'. Hashes that want whole numbers to wrap round: 'use wrapping maths'.
 - Files and folders: 'this folder' (its files), 'the folder "data"', 'the file notes.txt exists',
   'make the folder "reports"', 'every file in this folder that ends with ".txt"'.
 - Values from outside the program: 'the words typed after the program's name' (a list of text),

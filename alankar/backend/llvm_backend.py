@@ -111,7 +111,7 @@ class _FunctionBuilder:
             if not (isinstance(step.right, Constant) and step.right.value >= 0):
                 self.stop_unless(self.b.icmp_signed(">=", right, ir.Constant(I64, 0)), step.stop_message)
             return self.call("alk_power_whole", left, right, self.rt.text(step.too_big_message))
-        if step.too_big_message and step.op in ("plus", "minus", "times"):  # strict mode
+        if step.too_big_message and step.op in ("plus", "minus", "times"):  # (unless wrapping maths)
             checked = {"plus": self.b.sadd_with_overflow, "minus": self.b.ssub_with_overflow,
                        "times": self.b.smul_with_overflow}[step.op](left, right)
             answer, overflowed = self.b.extract_value(checked, 0), self.b.extract_value(checked, 1)
@@ -136,7 +136,7 @@ class _FunctionBuilder:
                 isinstance(step.right, Constant) and step.right.value != -1):
             # The smallest whole number divided by minus 1 is one past the largest, which the processor can't
             # give (it crashes, and LLVM leaves the answer undefined): divide by 1 then, and turn the answer
-            # round. The remainder is 0; the whole part wraps round, or stops in strict mode.
+            # round. The remainder is 0; the whole part stops (or wraps round with wrapping maths).
             minus_one = self.b.icmp_signed("==", right, ir.Constant(I64, -1))
             divided = getattr(self.b, table[step.op])(left, self.b.select(minus_one, ir.Constant(I64, 1), right))
             if step.op == "remainder":

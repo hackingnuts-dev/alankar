@@ -629,7 +629,7 @@ class InstructionList:
     testing: bool = False  # built by 'alankar test': tests run, and the exit code says if any failed
     recording: bool = False  # it keeps a record of what happens: messages it stops with are recorded too
     exact: bool = False      # 'use exact decimals': every decimal is an exact decimal
-    strict: bool = False     # 'use strict mode': overflow stops the program, and decimals are never fused
+    strict: bool = False     # 'use strict mode': decimals are never fused, and asked numbers never change
     debugging: bool = False  # built for the debugger: each line may pause
     target: str = "windows"  # the kind of computer it is built for: windows, web or arduino
 

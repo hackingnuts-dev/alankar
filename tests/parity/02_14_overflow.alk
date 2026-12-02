@@ -1,14 +1,13 @@
 note: concept: Overflow behaviour: wrapping, checked, saturating, panicking
 note: means: What happens when a whole number gets too big.
 note: languages: Rust, Java
-note: alankar: use strict mode (stops on overflow)
+note: alankar: stops on overflow (use wrapping maths to wrap round)
 note: wording: plan
 note: source: [Checklist part 1: 2. Variables and types](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 note: source: [Checklist part 2: Rust](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 note: source: [Rust reference: Statements and expressions](https://doc.rust-lang.org/reference/statements-and-expressions.html)
 note: source: [Rust reference: Unsafety](https://doc.rust-lang.org/reference/unsafety.html)
 
-use strict mode
 big is 9223372036854775807
 add 1 to big
 show big

@@ -930,7 +930,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, captured["name"][0].value if "name" in captured else None,
         captured["name"][0].span if "name" in captured else None),
     "mode": lambda line, captured, patterns: UseMode(
-        line, {"strict": "strict", "exact": "exact"}[line.tokens[1].value]),
+        line, {"strict": "strict", "exact": "exact", "wrapping": "wrapping"}[line.tokens[1].value]),
     "exit": lambda line, captured, patterns: StopProgram(
         line, read_value(captured["value"], line) if "value" in captured else None),
     "use": lambda line, captured, patterns: (
