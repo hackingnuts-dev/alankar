@@ -216,6 +216,8 @@ Choosing sentences:
   it; landing on top makes 'player's standing' yes) or 'bounce ball off paddle' (turns its speed round), and
   'keep player on the screen' or 'bounce ball off the edges'. Jump with 'if player's standing:' then 'change
   player's y speed to minus 600'. Negative numbers are written with 'minus', never '-'.
+- 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
+  program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 
 The sentences:
 

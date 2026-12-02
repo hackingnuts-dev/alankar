@@ -11,3 +11,4 @@ node_modules/
 *.dll
 *.lib
 *.net
+*_web/

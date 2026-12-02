@@ -22,7 +22,7 @@ from ..reader.tree import ColourWords, GameEvent, GameStep, GameValue
 from . import instructions as ins
 from .instructions import Constant
 
-GAME_TARGETS = ("windows",)
+GAME_TARGETS = ("windows", "web")
 
 
 class GameTranslation:

@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import base64
 import html
+import json
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..bridges.games.pillar import uses_games
 from ..errors import AlankarError, BuildError
 
 TRIPLE = "wasm32-unknown-wasi"
@@ -107,16 +109,37 @@ SHIM = r"""// Runs an Alankar program built for the web (WebAssembly with WASI) 
       sched_yield: () => SUCCESS,
       proc_exit(code) { throw new Exit(code); },
     };
+    // A game (alankar_games.js) waits for each frame: the program is paused meanwhile (JSPI), so the page goes on.
+    const wanted = WebAssembly.Module.imports(module);
+    let game = null;
+    if (wanted.some((w) => w.name === 'alkg_next_frame')) {
+      if (!io.games || !io.games.bridge) throw new Error('This program is a game, and needs alankar_games.js.');
+      if (typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function')
+        throw new Error('This game needs a browser that can pause a WebAssembly program while it waits for the next ' +
+                        'frame (JSPI): a recent Chrome, Edge or Firefox.');
+      game = io.games.bridge.games(() => memory, Object.assign({ write: io.write }, io.games));
+    }
     const imports = {};
-    for (const wanted of WebAssembly.Module.imports(module)) {
-      imports[wanted.module] = imports[wanted.module] || {};
-      if (wanted.kind === 'function')
-        imports[wanted.module][wanted.name] = (wanted.module === 'wasi_snapshot_preview1' && wasi[wanted.name]) || (() => NOSYS);
+    for (const w of wanted) {
+      imports[w.module] = imports[w.module] || {};
+      if (w.kind !== 'function') continue;
+      if (game && w.module === 'env' && w.name === 'alkg_next_frame')
+        imports.env[w.name] = new WebAssembly.Suspending(game.nextFrame);
+      else if (game && w.module === 'env' && game.imports[w.name]) imports.env[w.name] = game.imports[w.name];
+      else imports[w.module][w.name] = (w.module === 'wasi_snapshot_preview1' && wasi[w.name]) || (() => NOSYS);
     }
     const instance = await WebAssembly.instantiate(module, imports);
     memory = instance.exports.memory;
-    try { instance.exports._start(); return 0; }
-    catch (e) { if (e instanceof Exit) return e.code; throw e; }
+    if (game) game.started(instance);
+    try {
+      if (game) await WebAssembly.promising(instance.exports._start)();
+      else instance.exports._start();
+      return 0;
+    } catch (e) {
+      if (e instanceof Exit) return e.code;
+      if (game && e instanceof io.games.bridge.Stopped) { io.write(e.message + '\n', true); return 1; }
+      throw e;
+    }
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { run };
   else root.Alankar = { run };
@@ -171,6 +194,72 @@ start();
 """
 
 
+GAME_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+  body {{ font: 16px/1.5 system-ui, sans-serif; margin: 0; background: #101014; color: #eee;
+         display: flex; flex-direction: column; align-items: center; min-height: 100vh; justify-content: center; }}
+  #game {{ position: relative; max-width: 100vw; }}
+  canvas {{ display: block; max-width: 100vw; max-height: 85vh; background: #000; }}
+  #start {{ position: absolute; inset: 0; font: 600 1.5rem system-ui, sans-serif; color: #fff; cursor: pointer;
+           background: rgba(0, 0, 0, .55); border: 0; }}
+  pre {{ white-space: pre-wrap; font: 14px/1.4 ui-monospace, Consolas, monospace; max-width: 90vw; margin: .5rem; }}
+  .problem {{ color: #ff7b7b; }}
+</style>
+</head>
+<body>
+<div id="game"><canvas id="screen" width="800" height="450"></canvas><button id="start">Click to play</button></div>
+<pre id="shown" aria-live="polite"></pre>
+<script>
+{shim}
+</script>
+<script>
+{games}
+</script>
+<script>
+const program = Uint8Array.from(atob("{wasm}"), (c) => c.charCodeAt(0));
+const files = {files};
+const shown = document.getElementById('shown'), start = document.getElementById('start');
+function write(text, problem) {{
+  const part = document.createElement('span');
+  if (problem) part.className = 'problem';
+  part.textContent = text;
+  shown.appendChild(part);
+}}
+async function play() {{
+  start.hidden = true;
+  shown.textContent = '';
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  const audio = AudioContext ? new AudioContext() : null;
+  try {{
+    const ready = await AlankarGames.prepare(files, audio, write);
+    const code = await Alankar.run(program, {{
+      write, ask: (question) => prompt(question || 'Type an answer:'),
+      games: {{ bridge: AlankarGames, canvas: document.getElementById('screen'), files: ready, audio,
+               frame: () => new Promise((done) => requestAnimationFrame(done)) }},
+    }});
+    if (code !== 0) write('(The game stopped with code ' + code + '.)\\n', true);
+  }} catch (problem) {{ write(String(problem.message || problem) + '\\n', true); }}
+  if (audio) audio.close();
+  start.textContent = 'Play again';
+  start.hidden = false;
+}}
+start.addEventListener('click', play);
+if (location.hash === '#play') play();  // (starts at once: sound may wait for a click or a key)
+</script>
+</body>
+</html>
+"""
+
+# A game's files, as the page holds them.
+FILE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".bmp": "image/bmp",
+              ".gif": "image/gif", ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp3": "audio/mpeg"}
+
+
 @dataclass
 class WebBuild:
     folder: Path
@@ -200,19 +289,114 @@ def build_for_web(source: str, path: Path, folder: Path | None = None) -> WebBui
     folder = folder or path.with_name(path.stem + "_web")
     folder.mkdir(parents=True, exist_ok=True)
     wasm = folder / (path.stem + ".wasm")
+    is_game = uses_games(program.sentences)
     with tempfile.TemporaryDirectory(prefix="alankar-web-") as work:
         obj = Path(work) / (path.stem + ".o")
         obj.write_bytes(object_code)
-        linked = subprocess.run([*zig(), "cc", "-target", "wasm32-wasi", "-O2", "-s", "-o", str(wasm), str(obj)],
-                                capture_output=True, text=True)
+        # (a game's functions come from the page, alankar_games.js: the linker makes them imports, and only they
+        # may be missing: see imported_from_the_page)
+        extra = ["-Wl,--import-symbols", "-Wl,--export=malloc", "-Wl,--export-table"] if is_game else []
+        linked = subprocess.run([*zig(), "cc", "-target", "wasm32-wasi", "-O2", "-s", *extra, "-o", str(wasm),
+                                 str(obj)], capture_output=True, text=True)
     if linked.returncode != 0:
         raise BuildError(f"Linking for the web failed:\n{linked.stdout}{linked.stderr}".rstrip())
+    if is_game:
+        unknown = sorted(set(imported_from_the_page(wasm.read_bytes())) - set(game_functions()))
+        if unknown:
+            raise BuildError(f"Linking for the web failed: {', '.join(unknown)} can't be found.")
     (folder / "alankar.js").write_text(SHIM, encoding="utf-8", newline="\n")
     page = folder / "index.html"
-    page.write_text(PAGE.format(title=html.escape(path.stem.replace("_", " ")), shim=SHIM,
-                                wasm=base64.b64encode(wasm.read_bytes()).decode("ascii")),
-                    encoding="utf-8", newline="\n")
-    return WebBuild(folder, wasm, page, unreachable_steps(program.sentences))
+    title = html.escape(path.stem.replace("_", " "))
+    program_wasm = base64.b64encode(wasm.read_bytes()).decode("ascii")
+    warnings = unreachable_steps(program.sentences)
+    if is_game:
+        games_js = GAMES_JS.read_text(encoding="utf-8")
+        (folder / "alankar_games.js").write_text(games_js, encoding="utf-8", newline="\n")
+        files, missed = game_files(program, path)
+        warnings = [*warnings, *missed]
+        page.write_text(GAME_PAGE.format(title=title, shim=SHIM, games=games_js, wasm=program_wasm,
+                                         files=json.dumps(files)), encoding="utf-8", newline="\n")
+    else:
+        page.write_text(PAGE.format(title=title, shim=SHIM, wasm=program_wasm), encoding="utf-8", newline="\n")
+    return WebBuild(folder, wasm, page, warnings)
+
+
+GAMES_JS = Path(__file__).parent.parent / "bridges" / "games" / "games_web.js"
+
+
+def game_functions() -> list[str]:
+    """Every function of the games bridge a program may call (alkg_...)."""
+    from ..bridges.games.pillar import OPERATIONS
+    return sorted({f"alkg_{op.tool}" for op in OPERATIONS.values()} | {"alkg_begin", "alkg_next_frame", "alkg_finish"})
+
+
+def imported_from_the_page(wasm: bytes) -> list[str]:
+    """The functions a WebAssembly file imports from 'env' (read from its import section)."""
+    def number(at: int) -> tuple[int, int]:  # (LEB128)
+        value = shift = 0
+        while True:
+            byte = wasm[at]
+            value |= (byte & 0x7F) << shift
+            at += 1
+            shift += 7
+            if byte < 0x80:
+                return value, at
+
+    def name(at: int) -> tuple[str, int]:
+        length, at = number(at)
+        return wasm[at:at + length].decode("utf-8"), at + length
+
+    def limits(at: int) -> int:
+        flags, at = number(at)
+        _, at = number(at)
+        if flags & 1:
+            _, at = number(at)
+        return at
+    at, found = 8, []
+    while at < len(wasm):
+        section, at = wasm[at], at + 1
+        size, at = number(at)
+        if section != 2:  # (2: the imports)
+            at += size
+            continue
+        count, inside = number(at)
+        for _ in range(count):
+            module, inside = name(inside)
+            field_name, inside = name(inside)
+            kind, inside = wasm[inside], inside + 1
+            if kind == 0:  # a function: its type's number
+                _, inside = number(inside)
+                if module == "env":
+                    found.append(field_name)
+            elif kind == 1:  # a table: what it holds, then its limits
+                inside = limits(inside + 1)
+            elif kind == 2:  # memory: its limits
+                inside = limits(inside)
+            else:  # a global: its type, and whether it changes
+                inside += 2
+        break
+    return found
+
+
+def game_files(program, path: Path) -> tuple[dict, list]:
+    """The pictures and sounds a game names (as text written in it), read from next to it, for the page to hold;
+    and a warning for each one named some other way, which the page can't know to hold."""
+    from ..bridges.games.pillar import game_nodes
+    from ..reader.tree import TextLiteral
+    files, missed = {}, []
+    for node in game_nodes(program.sentences):
+        if getattr(node, "op", None) not in ("picture", "sprite picture", "sound", "music"):
+            continue
+        named = node.values[0]
+        if not isinstance(named, TextLiteral):
+            missed.append(AlankarError("The page holds only the files a game names as text, as in 'play the sound "
+                                       "\"coin.wav\"', so this one won't be there in a browser.", at=node.line))
+            continue
+        found = path.parent / named.value
+        kind = FILE_TYPES.get(found.suffix.lower())
+        if kind and found.exists():
+            files[named.value] = {"type": kind, "data": base64.b64encode(found.read_bytes()).decode("ascii")}
+    return files, missed
 
 
 __all__ = ["build_for_web", "WebBuild", "AlankarError"]

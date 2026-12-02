@@ -93,7 +93,8 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         t.out.append(ins.TestSummary())
     made = InstructionList(t.out, functions, testing)
     made.recording = program.recording
-    made.windowed = any(c.what == "window" for c in program.controls) or makes_a_window(program.sentences)
+    made.windowed = target == "windows" and (any(c.what == "window" for c in program.controls)
+                                             or makes_a_window(program.sentences))  # (a page has no console either way)
     made.exact = "exact" in program.modes
     made.strict = "strict" in program.modes
     made.debugging = debugging

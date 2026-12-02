@@ -696,3 +696,141 @@ def test_keep_on_the_screen_stands_on_the_bottom(tmp_path):
                            "change s's x speed to minus 50\nevery frame:\n    move s\n    keep s on the screen\n" + where(),
                   tmp_path, frames=1, step=0.1)
     assert out(result) == "0,190 0,0 yes\n"
+
+
+# --- games in a browser (Node runs the page's code, with a canvas that writes down what is drawn) ------------------
+
+import shutil  # noqa: E402
+
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="Node runs the WebAssembly in these tests")
+
+RUN_GAME_IN_NODE = r"""
+const [shim, games, wasm, settingsJson, filesJson] = process.argv.slice(2);
+const { run } = require(shim);
+const bridge = require(games);
+const drawn = [];
+const context = new Proxy({}, {
+  get: (target, name) => (name in target ? target[name] : (...args) => drawn.push([name, ...args])),
+  set: (target, name, value) => { target[name] = value; drawn.push(['set ' + name, value]); return true; },
+});
+const canvas = { width: 0, height: 0, getContext: () => context };
+const files = {};
+for (const [name, [width, height]] of Object.entries(JSON.parse(filesJson)))
+  files[name] = name.endsWith('.wav') ? { sound: true } : { picture: { width, height, name } };
+let now = 0;
+run(require('fs').readFileSync(wasm), {
+  write: (text, problem) => process.stdout.write(problem ? '!' + text : text),
+  ask: () => null,
+  games: { bridge, canvas, files, audio: null, settings: JSON.parse(settingsJson),
+           frame: () => new Promise((done) => setImmediate(() => done(now += 1000 / 60))) },
+}).then((code) => {
+  process.stdout.write('exit ' + code + '\n');
+  require('fs').writeFileSync(process.argv[7], JSON.stringify(drawn.map((d) => d.map((x) => (x && x.name) || x))));
+});
+"""
+
+
+def play_on_the_web(source, tmp_path, frames=10, step=0.02, files=None, script="", sounds=False):
+    """Build the game for the web and run its page's code in Node, for `frames` frames; what it showed, and what
+    it drew."""
+    from alankar.backend.web import build_for_web
+    program = tmp_path / "game.alk"
+    program.write_text(source, encoding="utf-8")
+    for name, data in (files or {}).items():
+        (tmp_path / name).write_bytes(data)
+    made = build_for_web(source, program)
+    sizes = {}
+    for name in (files or {}):
+        if name.endswith(".png"):
+            picture = Picture(tmp_path / name)
+            sizes[name] = [picture.width, picture.height]
+        else:
+            sizes[name] = [0, 0]
+    runner = tmp_path / "runner.js"
+    runner.write_text(RUN_GAME_IN_NODE, encoding="utf-8")
+    settings = {"frames": frames, "step": step, "input": script, "sounds": sounds}
+    done = subprocess.run(["node", "--no-warnings", str(runner), str(made.folder / "alankar.js"),
+                           str(made.folder / "alankar_games.js"), str(made.wasm), json.dumps(settings),
+                           json.dumps(sizes), str(tmp_path / "drawn.json")], capture_output=True, timeout=120)
+    shown = done.stdout.decode("utf-8").replace("\r\n", "\n")
+    drawn = json.loads((tmp_path / "drawn.json").read_text()) if (tmp_path / "drawn.json").exists() else []
+    return shown + done.stderr.decode("utf-8"), drawn, made
+
+
+@needs_node
+def test_a_game_in_a_browser_runs_its_frames(tmp_path):
+    shown, drawn, made = play_on_the_web(WINDOW + "count is 0\nevery frame:\n    add 1 to count\n"
+                                                  "    if count is 3:\n        show the screen width\n"
+                                                  "        show the time since the last frame\n", tmp_path, frames=5)
+    assert shown == "320\n0.02\nexit 0\n"
+    page = made.page.read_text(encoding="utf-8")
+    assert "Click to play" in page and "WebAssembly.Suspending" in page and (made.folder / "alankar_games.js").exists()
+
+
+@needs_node
+def test_drawing_in_a_browser(tmp_path):
+    shown, drawn, _ = play_on_the_web(WINDOW + "every frame:\n    fill the screen with sky blue\n"
+                                               "    draw a rectangle 10 by 20 in \"#FF8800\" at 3, 4\n"
+                                               "    draw text \"Hi\" in white at 5, 6, size 30\n"
+                                               "    draw the picture \"tile.png\" at 7, 8\n",
+                                      tmp_path, frames=1, files={"tile.png": TILE})
+    assert shown == "exit 0\n"
+    assert ["set fillStyle", "rgba(102,191,255,1)"] in drawn and ["fillRect", 3, 4, 10, 20] in drawn
+    assert ["set fillStyle", "rgba(255,136,0,1)"] in drawn and ["fillText", "Hi", 5, 6] in drawn
+    assert ["drawImage", "tile.png", 7, 8, 8, 8] in drawn
+    assert ["set font", '30px "Segoe UI", system-ui, sans-serif'] in drawn
+
+
+@needs_node
+def test_sprites_physics_and_collisions_match_windows(tmp_path):
+    source = (WINDOW + "s is a sprite 10 by 10 in red at 50, 0\nfloor is a sprite 200 by 20 in green at 0, 100\n"
+              "coin is a sprite 10 by 10 in gold at 80, 85\nscore is 0\n"
+              "when the space key is pressed:\n    if s's standing:\n        change s's y speed to minus 300\n"
+              "every frame:\n    change s's x speed to 0\n    if the right key is down:\n"
+              "        change s's x speed to 200\n    apply gravity to s\n    move s\n    keep s out of floor\n"
+              "    if s touches coin:\n        hide coin\n        add 1 to score\n"
+              "    show s's x joined with \",\" joined with s's y joined with \" \" joined with score\n")
+    script = "20:key 262 down; 30:key 32 down; 31:key 32 up; 40:key 262 up"
+    web, _, _ = play_on_the_web(source, tmp_path, frames=50, script=script)
+    windows = play(source, tmp_path, frames=50, env={"ALANKAR_GAME_INPUT": script}, name="windows")
+    assert web == out(windows) + "exit 0\n"
+    assert web.splitlines()[-2].endswith(" 1")  # (the coin was collected)
+
+
+@needs_node
+def test_sounds_in_a_browser(tmp_path):
+    shown, _, _ = play_on_the_web(WINDOW + 'play the music "theme.wav"\nevery frame:\n    play the sound "coin.wav"\n',
+                                  tmp_path, frames=2, files={"coin.wav": wav(0.05), "theme.wav": wav(0.2)}, sounds=True)
+    assert shown == ("!ALANKAR_GAME_SOUND music theme.wav\n!ALANKAR_GAME_SOUND sound coin.wav\n"
+                     "!ALANKAR_GAME_SOUND sound coin.wav\nexit 0\n")
+
+
+@needs_node
+def test_a_mistake_in_a_browser_game_stops_it_in_plain_english(tmp_path):
+    shown, _, _ = play_on_the_web(WINDOW + 'every frame:\n    fill the screen with "plaid"\n', tmp_path)
+    assert "\"plaid\" isn't a colour" in shown and shown.endswith("exit 1\n")
+
+
+def test_the_page_holds_the_files_a_game_names(tmp_path):
+    from alankar.backend.web import build_for_web
+    source = WINDOW + 'hero is a sprite from "hero.png" at 0, 0\nname is "coin.wav"\nplay the sound name\n'
+    program = tmp_path / "game.alk"
+    program.write_text(source, encoding="utf-8")
+    (tmp_path / "hero.png").write_bytes(TILE)
+    made = build_for_web(source, program)
+    assert '"hero.png": {"type": "image/png"' in made.page.read_text(encoding="utf-8")
+    assert any("only the files a game names as text" in str(w) for w in made.warnings)
+
+
+@needs_node
+@pytest.mark.parametrize("source", [WINDOW + "every frame:\n    show 1\n", 'show "not a game"\n'])
+def test_every_script_in_the_page_is_javascript(tmp_path, source):
+    import re
+    from alankar.backend.web import build_for_web
+    program = tmp_path / "page.alk"
+    program.write_text(source, encoding="utf-8")
+    page = build_for_web(source, program).page.read_text(encoding="utf-8")
+    for n, script in enumerate(re.findall(r"<script>(.*?)</script>", page, re.S)):
+        (tmp_path / f"script{n}.js").write_text(script, encoding="utf-8")
+        checked = subprocess.run(["node", "--check", str(tmp_path / f"script{n}.js")], capture_output=True)
+        assert checked.returncode == 0, checked.stderr.decode()
