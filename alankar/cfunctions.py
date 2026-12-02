@@ -15,11 +15,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .kinds import Kind
+from .kinds import Kind, ListKind, OutsideKind
 
 # C types: "int" (32 bits), "long long" (64), "double", "text" (char *), "void"
 C_KINDS = {"int": Kind.WHOLE, "long long": Kind.WHOLE, "double": Kind.DECIMAL, "text": Kind.TEXT,
            "bool": Kind.YES_NO, "void": None}
+# Only a Python function (alankar/bridges/python.py) takes or gives these: a list of one of the kinds
+# above ("list:double"), or a Python value of its own ("python").
+PYTHON_ONLY = ("python", "list:")
+
+
+def kind_of_type(c_type: str):
+    if c_type == "python":
+        from .bridges.python import PYTHON_VALUE
+        return PYTHON_VALUE
+    if c_type.startswith("list:"):
+        return ListKind(C_KINDS[c_type[5:]])
+    return C_KINDS[c_type]
 
 
 @dataclass(frozen=True)
@@ -28,14 +40,27 @@ class CFunction:
     params: tuple[str, ...]  # C types
     returns: str             # C type
     library: str = ""        # "" for the C library; otherwise the .obj or .lib file, as written
+    python: str = ""         # a Python function: the library it is in ('statistics', 'os.path')
+    method: bool = False     # a Python method: called on the first value it is given
+    python_name: str = ""    # its name in Python, when the program calls it something else ('as letters')
+
+    @property
+    def outside_name(self) -> str:
+        """The name it has in Python."""
+        return self.python_name or self.name
 
     @property
     def param_kinds(self) -> tuple:
-        return tuple(C_KINDS[p] for p in self.params)
+        return tuple(kind_of_type(p) for p in self.params)
 
     @property
     def result_kind(self):
-        return C_KINDS[self.returns]
+        return kind_of_type(self.returns)
+
+    @property
+    def bridged(self) -> bool:
+        """Is it Python's, not C's? (it runs at Python speed, through the Python bridge)"""
+        return bool(self.python) or self.method
 
 
 _D, _I, _T = "double", "int", "text"
@@ -63,8 +88,9 @@ class SignatureError(ValueError):
     """The words describing a C function's kinds can't be read."""
 
 
-def read_signature(words: list[str]) -> tuple[tuple[str, ...], str]:
-    """'takes a whole number and a decimal number and gives back text' -> (('long long', 'double'), 'text')."""
+def read_signature(words: list[str], python: bool = False) -> tuple[tuple[str, ...], str]:
+    """'takes a whole number and a decimal number and gives back text' -> (('long long', 'double'), 'text').
+    python: for a Python function, which can also take and give lists and Python values."""
     if not words or words[0] != "takes" or "gives" not in words:
         raise SignatureError("say what it takes and what it gives back")
     at = words.index("gives")
@@ -73,7 +99,7 @@ def read_signature(words: list[str]) -> tuple[tuple[str, ...], str]:
         takes = takes[:-1]
     if gives[:1] != ["back"]:
         raise SignatureError("write 'gives back'")
-    returns = "void" if gives[1:] == ["nothing"] else _one_kind(gives[1:])
+    returns = "void" if gives[1:] == ["nothing"] else _one_kind(gives[1:], python)
     params: list[str] = []
     if takes != ["nothing"]:
         for part in " ".join(takes).split(" and "):
@@ -81,14 +107,27 @@ def read_signature(words: list[str]) -> tuple[tuple[str, ...], str]:
             count = _COUNTS.get(piece[0], None) if piece else None
             if count is not None:
                 piece = piece[1:]
-            params += [_one_kind(piece)] * (count or 1)
+            params += [_one_kind(piece, python)] * (count or 1)
     return tuple(params), returns
 
 
-def _one_kind(words: list[str]) -> str:
+def _one_kind(words: list[str], python: bool = False) -> str:
     words = [w for w in words if w not in ("a", "an")]
+    if words[:1] in (["list"], ["lists"]) and words[1:2] == ["of"]:
+        if not python:
+            raise SignatureError("a C function can't take or give back a list (a Python function can)")
+        inner = _KIND_WORDS.get(tuple(words[2:])) or _KIND_WORDS.get(tuple(words[2:]) + ("number",))
+        if inner is None or inner == "bool":
+            raise SignatureError(f"'{' '.join(words)}' isn't a kind of list I know; use a list of whole numbers, "
+                                 f"a list of decimal numbers or a list of text")
+        return "list:" + inner
+    if words in (["python", "value"], ["python", "values"]):
+        if not python:
+            raise SignatureError("only a Python function can take or give back a Python value")
+        return "python"
     kind = _KIND_WORDS.get(tuple(words))
     if kind is None:
+        extra = ", a list of whole numbers (or decimal numbers, or text), or a Python value" if python else ""
         raise SignatureError(f"'{' '.join(words)}' isn't a kind I know; use a whole number, a decimal number, "
-                             f"text, or yes or no")
+                             f"text, or yes or no{extra}")
     return kind

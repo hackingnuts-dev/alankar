@@ -1275,14 +1275,25 @@ class Checker(WindowsChecks, BoardChecks):
     def _c_call(self, call: CCall):
         """Check the values given to a C function; the kind of its answer (None: nothing)."""
         function = call.function
+        language = "Python" if function.bridged else "C"
+        what = f"The Python method '{function.name}'" if function.method else f"The {language} function '{function.name}'"
         for argument, wanted in zip(call.arguments, function.param_kinds):
             given = self.kind_of(argument)
-            if given == wanted or (wanted is Kind.DECIMAL and given is Kind.WHOLE):
+            if given == wanted or (wanted is Kind.DECIMAL and given is Kind.WHOLE) or (
+                    wanted == ListKind(Kind.DECIMAL) and given == ListKind(Kind.WHOLE)):
                 continue
             raise AlankarError(
-                f"The C function '{function.name}' takes {a(wanted)} here, but '{call.line.text_at(argument.span)}' "
-                f"is {a(given)}.", at=call.line, why="C functions need exactly the kind of value they were written for.",
+                f"{what} takes {a(wanted)} here, but '{call.line.text_at(argument.span)}' is {a(given)}.",
+                at=call.line, why=(f"This program said so in its 'use the {language} {'method' if function.method else 'function'} "
+                                   f"{function.name}' line." if function.bridged else
+                                   "C functions need exactly the kind of value they were written for."),
                 fix="Give it a value of that kind.", span=argument.span)
+        if function.bridged and self.exact and ListKind(Kind.DECIMAL) in (
+                *function.param_kinds, function.result_kind):
+            raise AlankarError(f"{what} takes or gives back a list of decimal numbers, which can't be exact.",
+                               at=call.line, why="With 'use exact decimals', every decimal is kept digit by digit; "
+                                                 "Python's are ordinary decimals.",
+                               fix="Leave out 'use exact decimals', or give it single decimal numbers.")
         return function.result_kind
 
     def _shared_out(self, sentence: ForEach, kind) -> None:

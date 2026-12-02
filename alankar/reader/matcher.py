@@ -193,13 +193,24 @@ def _c_functions(lines, patterns, found: list[AlankarError], path: Path | None) 
     from ..cfunctions import C_LIBRARY, CFunction, SignatureError, read_signature
     known: dict = {}
     for line in lines:
-        if not (len(line.tokens) > 4 and [t.value for t in line.tokens[:4]] == ["use", "the", "c", "function"]):
+        if not (len(line.tokens) > 4 and line.tokens[0].value == "use" and _is_c_function(line)):
             continue
         match = find_match(line, patterns)
         if match is None or "name" not in match[1]:
             continue
         captured = match[1]
         name = captured["name"][0].text
+        if line.tokens[2].value == "python":
+            function = _python_function(line, captured, found)
+            if "name2" in captured:  # 'as letters': called that here
+                name = captured["name2"][0].text
+            if function is not None:
+                if name.lower() in known:
+                    found.append(AlankarError(f"'{name}' is already used, a few lines above.", at=line,
+                                              fix="Use each function once.", span=captured["name"][0].span))
+                    continue
+                known[name.lower()] = (function, None)
+            continue
         where = None
         if "words" in captured:
             try:
@@ -240,6 +251,44 @@ def _c_functions(lines, patterns, found: list[AlankarError], path: Path | None) 
     return known
 
 
+def _python_function(line: SourceLine, captured, found: list[AlankarError]):
+    """'use the Python function median from statistics, which takes ... and gives back ...' (or a method)."""
+    from ..cfunctions import CFunction, SignatureError, read_signature
+    name = captured["name"][0].text
+    method = line.tokens[3].value == "method"
+    what = "method" if method else "function"
+    if "words" not in captured:
+        found.append(AlankarError(
+            f"I don't know what the Python {what} '{name}' takes and gives back.", at=line,
+            why="Python doesn't say what kinds of value its functions take, so the program has to.",
+            fix=(f"Say it in words: 'use the Python method {name}, which takes a Python value and gives back text'."
+                 if method else f"Say it in words: 'use the Python function {name} from "
+                 f"{captured['file'][0].text if 'file' in captured else 'statistics'}, which takes a list of decimal "
+                 f"numbers and gives back a decimal number'."), span=captured["name"][0].span))
+        return None
+    try:
+        params, returns = read_signature([t.value for t in captured["words"]], python=True)
+    except SignatureError as problem:
+        found.append(AlankarError(
+            f"I can't tell what '{name}' takes and gives back: {problem}.", at=line,
+            fix="For example: 'which takes a list of decimal numbers and gives back a decimal number' (or 'takes "
+                "nothing', 'gives back nothing', 'a Python value').", span=captured["words"][0].span))
+        return None
+    if method and not params:
+        found.append(AlankarError(
+            f"A Python method is used on the first value it is given, so '{name}' must take at least one.", at=line,
+            fix=f"For example: 'use the Python method {name}, which takes a Python value and gives back text'.",
+            span=captured["words"][0].span))
+        return None
+    library = ""
+    if not method:
+        token = captured["file"][0]
+        library = "".join(t.text for t in captured["file"]) if len(captured["file"]) > 1 else (
+            token.text if token.kind is TokenKind.WORD else token.value)
+    called = captured["name2"][0].text if "name2" in captured else name
+    return CFunction(called, params, returns, python=library, method=method, python_name=name)
+
+
 MACHINE_CODE: contextvars.ContextVar[dict] = contextvars.ContextVar("machine_code", default={})
 # Files already read while reading one program: a file used twice (or by two files the program uses) is read
 # once, so its sentences are taught once; a later use only learns their words.
@@ -247,7 +296,10 @@ _LOADED: contextvars.ContextVar[dict | None] = contextvars.ContextVar("loaded", 
 
 
 def _is_c_function(line: SourceLine) -> bool:
-    return [t.value for t in line.tokens[1:4]] == ["the", "c", "function"]
+    """'use the C function ...', or a Python function or method (alankar/bridges/python.py), which are used
+    the same way."""
+    return [t.value for t in line.tokens[1:4]] in (["the", "c", "function"], ["the", "python", "function"],
+                                                    ["the", "python", "method"])
 
 
 def _package(line: SourceLine, captured, found: list[AlankarError], path: Path | None) -> tuple[Path, str] | None:

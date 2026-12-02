@@ -1,0 +1,10 @@
+note: Using Python's statistics library through the Python bridge.
+note: These three lines run at Python speed (the compiler says so); everything else runs at full speed.
+use the Python function median from statistics, which takes a list of decimal numbers and gives back a decimal number
+use the Python function stdev from statistics, which takes a list of decimal numbers and gives back a decimal number
+use the Python function mode from statistics, which takes a list of whole numbers and gives back a whole number
+
+scores is a list of 72, 85, 85, 90, 64, 85, 78
+show "Middle score: " joined with median of scores
+show "Most common: " joined with mode of scores
+show "Spread: " joined with (stdev of scores) rounded to 2 decimal places

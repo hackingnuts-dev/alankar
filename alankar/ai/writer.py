@@ -167,6 +167,14 @@ Choosing sentences:
   What happens again and again goes at the left edge, after the other steps: 'every 500 milliseconds:',
   'when pin 4 goes low:' (a button), 'when a line comes in over serial:' (the name 'line'); never alongside
   'repeat forever:'. Send readings with 'send "..." over serial'; 'the free memory' is bytes free. Wi-Fi and Bluetooth only on an ESP32.
+- A Python library, only when Alankar has nothing built in for the job (it runs at Python speed): at the top,
+  'use the Python function median from statistics, which takes a list of decimal numbers and gives back a
+  decimal number', then 'median of scores'. The kinds it can take and give back: a whole number, a decimal
+  number, text, yes or no, a list of whole numbers (or decimal numbers, or text), or a Python value (anything
+  else; the program keeps it, gives it back to Python, and 'show' writes it). A method of a value: 'use the
+  Python method upper, which takes text and gives back text'. A Python name that is an Alankar word gets
+  another: 'use the Python function list from builtins as letters, which ...'. Put each use inside 'try to ...;
+  if that fails:' when Python may raise an error.
 
 The sentences:
 

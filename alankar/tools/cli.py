@@ -245,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
 def _warn(warnings) -> None:
     """Likely mistakes that don't stop the build, such as steps that can never run."""
     for warning in warnings:
-        print(f"Warning: {warning}", file=sys.stderr, flush=True)
+        print(f"{'Note' if getattr(warning, 'note', False) else 'Warning'}: {warning}", file=sys.stderr, flush=True)
 
 
 def _every_sentence(sentences):

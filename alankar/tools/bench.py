@@ -60,19 +60,8 @@ class Timing:
 
 def _msvc_environment():
     """cl.exe, and the INCLUDE and LIB folders it needs (found the same way the Alankar linker finds them)."""
-    from ..backend.msvc_linker import find_msvc
-    tools = find_msvc()
-    cl = tools.link_exe.parent / "cl.exe"
-    if not cl.exists():
-        raise BuildError(f"I couldn't find Microsoft's C++ compiler at {cl}.")
-    msvc = tools.link_exe.parents[3]
-    sdk_lib = tools.library_dirs[1].parents[1]           # .../Windows Kits/10/Lib/<version>
-    sdk_include = sdk_lib.parents[1] / "Include" / sdk_lib.name
-    env = dict(os.environ)
-    env["INCLUDE"] = ";".join(str(p) for p in (msvc / "include", sdk_include / "ucrt", sdk_include / "um",
-                                               sdk_include / "shared"))
-    env["LIB"] = ";".join(str(p) for p in tools.library_dirs)
-    return cl, env
+    from ..backend.msvc_linker import msvc_environment
+    return msvc_environment()
 
 
 def build_cpp(source: Path, exe: Path) -> None:

@@ -80,7 +80,8 @@ def problem_to_diagnostic(doc: TextDocument, problem: AlankarError) -> lsp.Diagn
     return lsp.Diagnostic(
         range=_server_range(doc, line0, start, max(end, start + 1)),
         message=problem.explanation(),
-        severity=lsp.DiagnosticSeverity.Warning if problem.warning else lsp.DiagnosticSeverity.Error,
+        severity=(lsp.DiagnosticSeverity.Information if getattr(problem, "note", False) else
+                  lsp.DiagnosticSeverity.Warning if problem.warning else lsp.DiagnosticSeverity.Error),
         source=SOURCE,
         data={"fixes": [{"title": f.title, "replacement": f.replacement} for f in problem.fixes]},
     )
@@ -229,6 +230,28 @@ def completion(ls: LanguageServer, params: lsp.CompletionParams) -> lsp.Completi
 
 # --- Hover ------------------------------------------------------------------------
 
+def _function_used(analysis, word: str):
+    from ..reader.tree import UseC
+    return next((s.function for s in analysis.program.sentences
+                 if isinstance(s, UseC) and s.function is not None and s.function.name.lower() == word), None)
+
+
+def function_help(function) -> str:
+    """What hovering over a C or Python function's name says: where it comes from, its kinds, and for Python
+    that it runs at Python speed."""
+    from ..checker.checker import a
+    takes = " and ".join(a(k) for k in function.param_kinds) or "nothing"
+    gives = a(function.result_kind) if function.result_kind is not None else "nothing"
+    if function.bridged:
+        where = (f"the Python method `{function.outside_name}`, used on the first value it is given" if function.method
+                 else f"`{function.outside_name}` from Python's `{function.python}` library")
+        return (f"**{function.name}**: {where}. It takes {takes} and gives back {gives}.\n\n"
+                f"It runs through the Python bridge, **at Python speed** (everything else runs at full speed). "
+                f"A Python error is a failure that 'try to' can handle.")
+    where = f"from {function.library}" if function.library else "from the C library"
+    return f"**{function.name}**: a C function {where}. It takes {takes} and gives back {gives}."
+
+
 def _token_at(tokens: list[Token], column: int) -> Token | None:
     return next((t for t in tokens if t.span[0] <= column < t.span[1]), None)
 
@@ -287,6 +310,11 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
         from ..checker.windows import describe
         return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown,
                                                     value=describe(control, analysis.controls)), range=where)
+
+    # A C or Python function the program uses.
+    if (function := _function_used(analysis, token.value)) is not None:
+        return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=function_help(function)),
+                         range=where)
 
     # A name.
     info = analyse(doc.source, _path(doc)).names.get(token.value)

@@ -53,6 +53,7 @@ class AlankarError(Exception):
         self.span = span
         self.fixes = fixes or []
         self.warning = warning  # a likely mistake that doesn't stop the program being built
+        self.note = False  # (with warning) not a mistake at all, just worth knowing: 'runs at Python speed'
         super().__init__(str(self))
 
     def explanation(self) -> str:

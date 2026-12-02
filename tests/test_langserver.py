@@ -194,6 +194,20 @@ def test_hover_on_an_asked_number_says_its_kind_and_why():
             "('do this age times:').") in age.contents.value
 
 
+def test_python_functions_are_labelled_as_running_at_python_speed():
+    source = ("use the Python function median from statistics, which takes a list of decimal numbers and gives "
+              "back a decimal number\nshow median of a list of 1, 2\n")
+
+    async def hover(client):
+        return await client.text_document_hover_async(lsp.HoverParams(
+            text_document=doc(), position=lsp.Position(1, 7)))
+    found, answer = run(source, hover)
+    note = next(d for d in found if d.range.start.line == 0)
+    assert note.severity == lsp.DiagnosticSeverity.Information and "at Python speed" in note.message
+    assert "`median` from Python's `statistics` library" in answer.contents.value
+    assert "**at Python speed**" in answer.contents.value
+
+
 def test_hover_and_completion_know_windows_and_controls():
     source = ('create a window called Shop\nadd a list called basket\nadd a button called buy\n'
               'when buy is clicked:\n    add "Tea" to basket\n    show basket\n')

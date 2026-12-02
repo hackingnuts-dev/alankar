@@ -12,7 +12,7 @@ import re
 from llvmlite import binding as llvm
 from llvmlite import ir
 
-from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, SentenceKind, TableKind, VariantKind
+from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, OutsideKind, RecordKind, SentenceKind, TableKind, VariantKind
 from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.exact import pack_constant
 from ..runtime.helpers import I8, _each_item, _field, LENGTH, ITEMS, CAPACITY
@@ -39,7 +39,7 @@ def machine_type(kind: AnyKind) -> ir.Type:
         return I64  # an exact decimal: its digits and how many come after the point, in 8 bytes
     if isinstance(kind, SentenceKind):
         return I64  # which sentence is known from the kind itself; the value is never used
-    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind)) or kind is Kind.NOTHING:
+    if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind, OutsideKind)) or kind is Kind.NOTHING:
         return PTR  # a choice is kept as its own word, like text
     return _MACHINE_TYPE[kind]
 
@@ -165,9 +165,53 @@ class _FunctionBuilder:
         self.b.unreachable()
         self.b.position_at_end(go_on)
 
+    def entry_slot(self, kind: ir.Type) -> ir.Value:
+        """Room on the stack, made once at the start of the function (so a loop doesn't keep making more)."""
+        with self.b.goto_entry_block():
+            self.b.position_at_start(self.main.entry_basic_block)
+            return self.b.alloca(kind)
+
+    def python_call(self, target, function, arguments) -> None:
+        """A Python function or method, called through the Python bridge (alankar/bridges/python_bridge.c)."""
+        from ..bridges.python import kind_code, python_setup
+        count = len(arguments)
+        module = self.rt.module
+        kinds = ir.GlobalVariable(module, ir.ArrayType(I32, max(count, 1)), name=module.get_unique_name("alk_py_kinds"))
+        kinds.initializer = ir.Constant(ir.ArrayType(I32, max(count, 1)),
+                                        [kind_code(k) for k in function.param_kinds] or [0])
+        kinds.global_constant, kinds.linkage = True, "internal"
+        values = self.entry_slot(ir.ArrayType(I64, max(count, 1)))
+        answer, problem = self.entry_slot(I64), self.entry_slot(PTR)
+        for i, operand in enumerate(arguments):
+            value = self.value(operand)
+            if operand.kind is Kind.DECIMAL:
+                value = self.b.bitcast(self.to_double(value) if _MODE["exact"] else value, I64)
+            else:
+                value = self.encode(value, operand.kind)
+            self.b.store(value, self.b.gep(values, [ir.Constant(I32, 0), ir.Constant(I32, i)]))
+        self.b.store(ir.Constant(I64, 0), answer)
+        slot = (ir.Constant(PTR, None) if function.method else
+                self.rt.global_value(f"alk_py_function.{function.python}.{function.outside_name}", PTR))
+        bridge = self.rt.c_function("alk_py_call", I32, [PTR, PTR, PTR, I32, I32, PTR, PTR, I32, PTR, PTR, PTR, PTR])
+        self.call("alk_out_flush")  # the program's output so far, before anything Python writes
+        failed = self.b.call(bridge, [
+            slot, self.rt.text(function.python), self.rt.text(function.outside_name), ir.Constant(I32, int(function.method)),
+            ir.Constant(I32, count), kinds, values, ir.Constant(I32, kind_code(function.result_kind)), answer, problem,
+            self.rt.outside_function("malloc", PTR, [I64]), self.rt.text(python_setup().config)])
+        with self.b.if_then(self.b.icmp_signed("!=", failed, ir.Constant(I32, 0)), likely=False):
+            self.call("alk_fail", self.b.load(problem, typ=PTR))
+        if target is not None:
+            bits = self.b.load(answer, typ=I64)
+            if target.kind is Kind.DECIMAL:
+                number = self.b.bitcast(bits, F64)
+                self.temporaries[target.number] = (self.call("alk_exact_from_double", number) if _MODE["exact"]
+                                                   else number)
+            else:
+                self.temporaries[target.number] = self.decode(bits, target.kind)
+
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind)) or kind in (
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind, OutsideKind)) or kind in (
                 Kind.TEXT, Kind.COMPLEX, Kind.HUGE):
             return self.b.ptrtoint(value, I64)
         match kind:
@@ -180,7 +224,7 @@ class _FunctionBuilder:
         return value
 
     def decode(self, bits: ir.Value, kind: Kind) -> ir.Value:
-        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind)) or kind in (
+        if isinstance(kind, (ListKind, RecordKind, ChoiceKind, TableKind, VariantKind, MaybeKind, ChannelKind, OutsideKind)) or kind in (
                 Kind.TEXT, Kind.COMPLEX, Kind.HUGE):
             return self.b.inttoptr(bits, PTR)
         match kind:
@@ -363,7 +407,7 @@ class _FunctionBuilder:
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
             case ShowValue(operand=operand) if isinstance(operand.kind, ChoiceKind):
                 self.call("alk_show_text", self.value(operand))
-            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind,
+            case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind, OutsideKind,
                                                                          MaybeKind)):
                 self.call("alk_show_text", value_text(self.rt, self.b, self.value(operand), operand.kind))
             case ShowValue(operand=operand):
@@ -394,7 +438,7 @@ class _FunctionBuilder:
             case ToText(target=target, operand=operand) if operand.kind is Kind.YES_NO:
                 self.temporaries[target.number] = self.b.select(
                     self.value(operand), self.rt.text("yes"), self.rt.text("no"))
-            case ToText(target=target, operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind,
+            case ToText(target=target, operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind, OutsideKind,
                                                                                      VariantKind, MaybeKind)):
                 self.temporaries[target.number] = value_text(self.rt, self.b, self.value(operand), operand.kind)
             case ToText(target=target, operand=operand):
@@ -557,6 +601,8 @@ class _FunctionBuilder:
                 for i, name in enumerate(names):
                     value = result if count == 1 else self.b.extract_value(result, i)
                     self.b.store(value, self.slot(name, Kind.WHOLE))
+            case ins.CallC(target=target, function=function, arguments=arguments) if function.bridged:
+                self.python_call(target, function, arguments)
             case ins.CallC(target=target, function=function, arguments=arguments):
                 c_types = {"int": I32, "bool": I32, "long long": I64, "double": F64, "text": PTR, "void": VOID}
                 # The C function itself (not Alankar's own version of it, as for puts), under its C name.
@@ -956,7 +1002,7 @@ def _is_container(kind) -> bool:
 def _held_directly(kind) -> bool:
     """Is a value of this kind kept as a pointer already (so 'may be nothing' is just an empty pointer)?"""
     return _is_container(kind) or kind in (Kind.TEXT, Kind.COMPLEX, Kind.HUGE) or isinstance(kind, (ChoiceKind,
-                                                                                               ChannelKind))
+                                                                                               ChannelKind, OutsideKind))
 
 
 def _huge_constant(rt: Runtime, number: int) -> ir.Value:
@@ -1120,6 +1166,10 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
         return b.call(_made_once(rt, "table_text", kind, lambda fn: _make_table_text(rt, fn, kind)), [value])
     if isinstance(kind, ChannelKind):
         return rt.text("a channel")
+    if isinstance(kind, OutsideKind):  # what its owner (Python, LibTorch) says it is
+        from ..bridges.outside import text_function
+        writer = rt.c_function(text_function(kind), PTR, [PTR, PTR])
+        return b.call(writer, [value, rt.outside_function("malloc", PTR, [I64])])
     if kind is Kind.NOTHING:  # the items of an empty table or list: there are none to write
         return rt.text("nothing")
     raise TypeError(f"no text for {kind}")

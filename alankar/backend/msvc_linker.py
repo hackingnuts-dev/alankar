@@ -106,6 +106,24 @@ def _find_windows_sdk_libs() -> Path:
     return versions[-1]
 
 
+def msvc_environment() -> tuple[Path, dict]:
+    """cl.exe (Microsoft's C and C++ compiler, next to the linker), and the settings it needs to find the C
+    library's and Windows' headers and libraries."""
+    tools = find_msvc()
+    cl = tools.link_exe.parent / "cl.exe"
+    if not cl.exists():
+        raise BuildError(f"I couldn't find Microsoft's C++ compiler at {cl}. {_INSTALL_HELP}")
+    msvc = tools.link_exe.parents[3]
+    sdk_lib = tools.library_dirs[1].parents[1]           # .../Windows Kits/10/Lib/<version>
+    sdk_include = sdk_lib.parents[1] / "Include" / sdk_lib.name
+    env = dict(os.environ)
+    env["INCLUDE"] = ";".join(str(p) for p in (msvc / "include", sdk_include / "ucrt", sdk_include / "um",
+                                               sdk_include / "shared"))
+    env["LIB"] = ";".join(str(p) for p in tools.library_dirs)
+    env["PATH"] = os.pathsep.join([*map(str, tools.tool_dirs), env.get("PATH", "")])
+    return cl, env
+
+
 def link(object_file: Path, exe_file: Path, extra: list | tuple = (), windowed: bool = False) -> None:
     """extra: .obj and .lib files with C functions the program uses. windowed: it makes a window."""
     tools = find_msvc()

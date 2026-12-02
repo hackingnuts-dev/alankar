@@ -179,7 +179,24 @@ class ChannelKind:
         return f"channel of {_PLURAL.get(self.item, str(self.item) + 's')}"
 
 
-AnyKind = Kind | ChannelKind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind | VariantKind | MaybeKind
+@dataclass(frozen=True)
+class OutsideKind:
+    """A value made and kept by something outside Alankar, which the program holds and passes back to it but
+    can't look inside: a Python value (from the Python bridge), a network or a data set (the AI pillar).
+    It is held as a pointer; 'show' writes what its owner says it is. `a` is how it is named in a sentence."""
+    name: str
+    a: str
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+    def __str__(self) -> str:
+        return self.name
+
+
+AnyKind = (Kind | ChannelKind | ListKind | RecordKind | ChoiceKind | TableKind | SentenceKind | VariantKind
+           | MaybeKind | OutsideKind)
 
 WHOLE_MIN = -(2**63)
 WHOLE_MAX = 2**63 - 1

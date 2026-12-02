@@ -92,6 +92,7 @@ def _analyse(source: str, path: Path | None = None) -> Analysis:
         for warning in warnings:
             warning.warning = False
         problems, warnings = problems + warnings, []
+    warnings = warnings + bridge_notes(program)  # (never mistakes, even in strict mode)
     problems.sort(key=lambda p: (bool(p.file), p.line or 0, (p.span or (0, 0))[0]))
     return Analysis(program, problems, checker.names, warnings, dict(checker.controls))
 
@@ -126,5 +127,17 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     with tempfile.TemporaryDirectory(prefix="alankar-") as work:
         obj = Path(work) / (exe.stem + ".obj")
         obj.write_bytes(object_code)
-        link(obj, exe, program.c_files, windowed=instructions.windowed)
-    return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences))
+        link(obj, exe, [*program.c_files, *bridge_objects(program)], windowed=instructions.windowed)
+    return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + bridge_notes(program))
+
+
+def bridge_objects(program: Program) -> list[Path]:
+    """The bridges' glue a program needs built in (only the ones it uses)."""
+    from .bridges import python
+    return [python.glue_object()] if python.uses_python(program.sentences) else []
+
+
+def bridge_notes(program: Program) -> list[AlankarError]:
+    """Notes that aren't mistakes: each line that uses Python runs at Python speed."""
+    from .bridges import python
+    return python.notes_for(program.sentences)

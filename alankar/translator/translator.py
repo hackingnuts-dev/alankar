@@ -21,6 +21,12 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
               target: str = "windows") -> InstructionList:
     """testing: for 'alankar test', where 'test that' sentences run (otherwise they are left out).
     debugging: for 'alankar debug', where each line of the program may pause."""
+    if target != "windows":
+        from ..errors import AlankarError
+        for used in (s for s in program.sentences if isinstance(s, UseC) and s.function and s.function.bridged):
+            raise AlankarError(f"A Python function can only be used in a program built for Windows, not for {target}.",
+                               at=used.line, why="Python runs inside the program, and there is no Python there.",
+                               fix="Build it for Windows, or do this step in Alankar itself.") from None
     taught = {instance.id: instance for instance in program.instances}
     t = _Translator(program.maybe_nothing, taught)
     t.strict = "strict" in program.modes
@@ -1820,6 +1826,8 @@ class _Translator(WindowsTranslation, BoardTranslation):
                       for a, wanted in zip(call.arguments, call.function.param_kinds))
         target = self.temporary(kind) if kind is not None else None
         self.out.append(ins.CallC(target, call.function, given))
+        if call.function.bridged:  # Python may raise an error, or give back the wrong kind of value
+            self.after_risky()
         return target
 
     def start_work(self, steps) -> str:
