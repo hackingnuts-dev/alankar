@@ -23,20 +23,24 @@ import os
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from ..boards import Board, board as find_board, boards
 from ..errors import AlankarError, BuildError
+from .board_code import NEEDS, constants, pieces
 from ..kinds import ChoiceKind, Kind
 from ..translator import instructions as ins
 from ..translator.instructions import Constant, InstructionList, NamedValue, Temporary
 
-DEFAULT_BOARD = "arduino:avr:uno"
+DEFAULT_BOARD = "uno"
 _C_TYPES = {Kind.WHOLE: "long long", Kind.DECIMAL: "double", Kind.TEXT: "String", Kind.YES_NO: "bool"}
 
-RUNTIME = r"""// Made by 'alankar build for arduino' from {source}. Change the .alk program, not this file.
+HEADER = r"""// Made by 'alankar build for {board_key}' from {source}, for the {board}. Change the .alk program, not this file.
 #include <Arduino.h>
+"""
 
+RUNTIME = r"""
 static bool alk_failed = false;
 static String alk_failure;
 
@@ -51,7 +55,14 @@ static String alk_whole_text(long long n) {
 
 static String alk_decimal_text(double x) {
   char written[24];
+#if defined(__AVR__)  // (a decimal there is a float: about 7 digits are real, so show no more than 6)
+  double size = x < 0 ? -x : x;
+  int places = 6;
+  for (double whole = 1; size >= whole * 10 && places > 0; whole *= 10) places--;
+  dtostrf(x, 1, places, written);
+#else
   dtostrf(x, 1, 6, written);
+#endif
   String text(written);
   if (text.indexOf('.') >= 0) {
     while (text.endsWith("0")) text.remove(text.length() - 1);
@@ -65,9 +76,31 @@ static String alk_text(double x) { return alk_decimal_text(x); }
 static String alk_text(bool b) { return b ? "yes" : "no"; }
 static String alk_text(const String &s) { return s; }
 
-static void alk_stop(const String &message) {
-  Serial.println(message);
+// what the program shows goes over serial (on a Pico, to the USB connection and to pins GP0 and GP1)
+static void alk_print(const String &text) {
+  Serial.println(text);
+#if ALK_ALSO_SERIAL1
+  Serial1.println(text);
+#endif
+}
+
+static void alk_print_flush() {
   Serial.flush();
+#if ALK_ALSO_SERIAL1
+  Serial1.flush();
+#endif
+}
+
+static void alk_serial_begin() {
+  Serial.begin(ALK_SERIAL_SPEED);
+#if ALK_ALSO_SERIAL1
+  Serial1.begin(ALK_SERIAL_SPEED);
+#endif
+}
+
+static void alk_stop(const String &message) {
+  alk_print(message);
+  alk_print_flush();
   while (true) delay(1000);  // a board can't end: it waits here
 }
 
@@ -81,12 +114,21 @@ static bool alk_pin_is_on(long long pin) {
   return digitalRead((uint8_t)pin) == HIGH;
 }
 
+static double alk_round_places(double x, long long places) {
+  double scale = pow(10.0, (double)places);
+  return round(x * scale) / scale;
+}
+
 static long long alk_power(long long base, long long times) {
   long long answer = 1;
   while (times-- > 0) answer *= base;
   return answer;
 }
 """
+
+# Maths functions a board has (C's own); the others ('the sine of 30 degrees') are worked out by the translator.
+_MATHS = {"round": "round", "ceil": "ceil", "floor": "floor", "sqrt": "sqrt", "sin": "sin", "cos": "cos",
+          "tan": "tan", "exp": "exp", "log": "log", "log10": "log10", "fabs": "fabs", "abs": "fabs"}
 
 # What each instruction a board can't do yet is for, to say so in the mistake.
 _WHAT = {"AskFor": "asking questions (a board has no keyboard)", "StartWork": "doing things at the same time",
@@ -100,20 +142,88 @@ _TOOLS = {"read_file": "files", "write_file": "files", "get_page": "the internet
 
 @dataclass
 class ArduinoBuild:
-    sketch: Path       # the .ino file made from the program
-    hex: Path | None   # the compiled program for the board
+    sketch: Path              # the .ino file made from the program
+    firmware: Path | None     # the compiled program for the board (.hex, .bin or .uf2)
     uploaded: bool
+    board: Board | None = None
+    elf: Path | None = None   # the same, with names (for the simulator's debugger)
+    program_bytes: int | None = None  # how much of the board's program memory it uses
+    ram_bytes: int | None = None      # and of its RAM, before it runs
+    wiring: list = field(default_factory=list)  # (what it is used for, pin), for the simulator's diagram
+
+    @property
+    def hex(self) -> Path | None:
+        return self.firmware
 
 
 class _Sketch:
     """Writes the C++ of one function (setup, or a taught sentence) from its instructions."""
 
-    def __init__(self, program: InstructionList, functions: dict):
-        self.program, self.functions = program, functions
+    def __init__(self, program: InstructionList, functions: dict, board: Board):
+        self.program, self.functions, self.board = program, functions, board
+        self.used: set[str] = set()   # the hardware tools it uses (so only their code goes in the program)
+        self.handlers = 0             # how many timers and pin changes it waits for
+        self.wiring: list[tuple[str, int]] = []  # (what it is used for, pin): for the simulator's diagram
+        self.pins: dict[int, int] = {}  # temporaries holding a named pin ('analogue input 1') -> the pin
         self.where = None  # the line the current steps come from (from the DebugLine markers)
         self.names: dict[str, object] = {}
         self.temporaries: dict[int, object] = {}
         self.code: list[str] = []
+
+    def lacks(self, what: str, why: str | None = None, fix: str | None = None) -> AlankarError:
+        """A mistake: the board can't do this (from its description file)."""
+        where = f"Line {self.where[0]}: '{self.where[1]}'. " if self.where else ""
+        return AlankarError(f"{where}{what}", why=why,
+                            fix=fix or "Build it for a board that can (alankar build for esp32), or put it inside "
+                                       "'if building for arduino:' and leave it out.")
+
+    def pin(self, operand, use: str) -> str:
+        """A pin, checked against the board when it is written as a number."""
+        b = self.board
+        n = None
+        if isinstance(operand, Constant) and isinstance(operand.value, int):
+            n = operand.value
+        elif isinstance(operand, Temporary) and operand.number in self.pins:
+            n = self.pins[operand.number]
+        if n is not None:
+            self.wiring.append((use, n))
+            if n not in b.digital:
+                raise self.lacks(f"The {b.name} has no pin {n}.", fix="Use the number printed next to the pin on "
+                                 "the board, or a name such as 'the built-in light' or 'analogue input 1'.")
+            if n in b.reserved and use == "output":
+                raise self.lacks(f"Pin {n} of the {b.name} is used by {b.reserved[n]}.",
+                                 why="Turning it on or off would garble what the board sends and receives.",
+                                 fix="Use another pin.")
+            if n in b.input_only and use in ("output", "dim"):
+                raise self.lacks(f"Pin {n} of the {b.name} can only be read, not turned on.",
+                                 fix="Use another pin for an output.")
+            if use == "dim" and b.dimmable is not None and n not in b.dimmable:
+                raise self.lacks(f"Pin {n} of the {b.name} can't be dimmed.",
+                                 why=f"Only pins {_listed(sorted(b.dimmable))} can (they have PWM).",
+                                 fix="Move the light to one of those pins.")
+            if use in ("analogue", "temperature") and n not in b.analogue_inputs:
+                raise self.lacks(f"Pin {n} of the {b.name} can't be read as a voltage.",
+                                 why=f"Its analogue pins are {_listed(b.analogue_inputs)} ('analogue input 1' is "
+                                     f"pin {b.analogue_inputs[0]}).",
+                                 fix="Use one of those, or 'analogue input 1'.")
+            if use == "volts" and n not in b.analogue_outputs:
+                raise self.lacks(f"Pin {n} of the {b.name} can't be given a voltage.",
+                                 why=f"Only pins {_listed(b.analogue_outputs)} can (they have a DAC).",
+                                 fix="Use one of those pins.")
+        return self.value(operand)
+
+    def needs(self, feature: str, what: str) -> None:
+        b = self.board
+        if feature == "wifi" and not b.wifi:
+            raise self.lacks(f"The {b.name} has no Wi-Fi.", why=f"{what} needs a board with Wi-Fi, such as an ESP32.")
+        if feature == "bluetooth" and not b.bluetooth:
+            raise self.lacks(f"The {b.name} has no Bluetooth.",
+                             why=f"{what} needs a board with Bluetooth, such as an ESP32.")
+        if feature == "volts" and not b.analogue_outputs:
+            raise self.lacks(f"The {b.name} can't give a pin a voltage: it has no DAC.",
+                             why="Its pins are either on or off; 'dim the light on pin ...' switches one quickly "
+                                 "to look dimmer.",
+                             fix="Use 'dim the light on pin 5 to 40 percent', or a board with a DAC (an ESP32).")
 
     def refuse(self, what: str):
         where = f"Line {self.where[0]}: '{self.where[1]}'. " if self.where else ""
@@ -164,7 +274,7 @@ class _Sketch:
                 self.kind(operand.kind)
                 self.code.append(f"  {_c_name(name)} = {v(operand)};")
             case ins.ShowValue(operand=operand):
-                self.code.append(f"  Serial.println(alk_text({v(operand)}));")
+                self.code.append(f"  alk_print(alk_text({v(operand)}));")
             case ins.Calculate(target=target, op=op, left=left, right=right, stop_message=stop):
                 a, b = v(left), v(right)
                 if op == "join":
@@ -206,12 +316,20 @@ class _Sketch:
                 self.code.append(f"  goto L{label};")
             case ins.Branch(condition=condition, if_yes=yes, if_no=no):
                 self.code.append(f"  if ({v(condition)}) goto L{yes}; else goto L{no};")
+            case ins.TextTool(target=target, tool="round_places", operands=(number, places)):
+                self.set(target, f"alk_round_places({v(number)}, {v(places)})")
+            case ins.MathsFunction(target=target, name=name, operand=operand) if name in _MATHS:
+                self.set(target, f"{_MATHS[name]}((double){v(operand)})")
+            case ins.WholeOf(target=target, operand=operand):
+                self.set(target, f"(long long){v(operand)}")
             case ins.TextTool(target=target, tool="wait", operands=(seconds,)):
                 self.code.append(f"  delay((unsigned long)({v(seconds)} * 1000.0));")
             case ins.TextTool(target=target, tool="pin_on" | "pin_off" as tool, operands=(pin,)):
-                self.code.append(f"  alk_pin({v(pin)}, {'true' if tool == 'pin_on' else 'false'});")
+                self.code.append(f"  alk_pin({self.pin(pin, 'output')}, {'true' if tool == 'pin_on' else 'false'});")
+            case ins.TextTool(tool=tool) if tool in NEEDS:
+                self.hardware(step)
             case ins.TextTool(target=target, tool="pin_is_on" | "pin_is_off" as tool, operands=(pin,)):
-                self.set(target, ("" if tool == "pin_is_on" else "!") + f"alk_pin_is_on({v(pin)})")
+                self.set(target, ("" if tool == "pin_is_on" else "!") + f"alk_pin_is_on({self.pin(pin, 'input')})")
             case ins.TextTool(tool=tool):
                 raise self.refuse(_TOOLS.get(tool, f"'{tool.replace('_', ' ')}'"))
             case ins.Call(target=target, function=name, arguments=arguments):
@@ -237,6 +355,78 @@ class _Sketch:
                 name = type(step).__name__
                 raise self.refuse(_WHAT.get(name, "this step"))
 
+    def hardware(self, step: ins.TextTool) -> None:
+        """A hardware tool: the board's own code for it (see board_code.py)."""
+        v, b, tool, ops, target = self.value, self.board, step.tool, step.operands, step.target
+        self.used.add(tool)
+        line = lambda code: self.code.append(f"  {code};")
+        match tool:
+            case "board_pin":
+                how, number = ops
+                if how.value == "built-in light":
+                    self.pins[target.number] = b.built_in_light
+                    self.set(target, f"{b.built_in_light}LL")
+                elif isinstance(number, Constant):
+                    pin = b.analogue_input(number.value)
+                    if pin is None:
+                        raise self.lacks(f"The {b.name} has no analogue input {number.value}.",
+                                         why=f"It has {len(b.analogue_inputs)}: pins "
+                                             f"{_listed(b.analogue_inputs)}.",
+                                         fix=f"Use analogue input 1 to {len(b.analogue_inputs)}.")
+                    self.pins[target.number] = pin
+                    self.set(target, f"{pin}LL")
+                else:
+                    self.set(target, f"alk_analogue_input({v(number)})")
+            case "pin_reading" | "pin_voltage" | "pin_temperature":
+                function = {"pin_reading": "alk_reading", "pin_voltage": "alk_voltage",
+                            "pin_temperature": "alk_temperature"}[tool]
+                self.set(target, f"{function}({self.pin(ops[0], 'temperature' if tool == 'pin_temperature' else 'analogue')})")
+            case "board_dim":
+                line(f"alk_dim({self.pin(ops[0], 'dim')}, (double){v(ops[1])})")
+            case "board_volts":
+                self.needs("volts", "Giving a pin a voltage")
+                line(f"alk_volts({self.pin(ops[0], 'volts')}, (double){v(ops[1])})")
+            case "board_sleep":
+                line(f"alk_sleep((double){v(ops[0])})")
+            case "i2c_read":
+                self.set(target, f"alk_i2c_read({v(ops[0])}, {v(ops[1])}, {v(ops[2])})")
+            case "i2c_write":
+                line(f"alk_i2c_write({v(ops[0])}, {v(ops[1])}, {v(ops[2])})")
+            case "spi_transfer":
+                self.set(target, f"alk_spi({v(ops[0])})")
+            case "serial_send":
+                line(f"alk_print({v(ops[0])})")
+            case "serial_line_ready":
+                self.set(target, "alk_serial_line_ready()")
+            case "serial_line":
+                self.set(target, "alk_serial_got")
+            case "timer_due":
+                self.handlers = max(self.handlers, ops[0].value + 1)
+                self.set(target, f"alk_timer_due({ops[0].value}, (double){v(ops[1])})")
+            case "pin_went":
+                self.handlers = max(self.handlers, ops[0].value + 1)
+                self.set(target, f"alk_pin_went({ops[0].value}, {self.pin(ops[1], 'input')}, {v(ops[2])})")
+            case "board_idle":
+                line("delay(1)")  # (lets the board look after Wi-Fi and its watchdog)
+            case "wifi_connect":
+                self.needs("wifi", "Connecting to Wi-Fi")
+                line(f"alk_wifi_connect({v(ops[0])}, {v(ops[1])})")
+            case "web_post":
+                self.needs("wifi", "Sending to a web address")
+                line(f"alk_web_post({v(ops[0])}, {v(ops[1])})")
+            case "get_page":
+                self.needs("wifi", "Getting a web page")
+                self.set(target, f"alk_get_page({v(ops[0])})")
+            case "bluetooth_advertise":
+                self.needs("bluetooth", "Advertising over Bluetooth")
+                line(f"alk_advertise({v(ops[0])})")
+            case "bluetooth_send":
+                self.needs("bluetooth", "Sending over Bluetooth")
+                line(f"alk_bluetooth_send({v(ops[0])})")
+            case "phone_event":
+                self.needs("bluetooth", "Waiting for a phone")
+                self.set(target, f"alk_phone_event({v(ops[0])})")
+
     def declarations(self, skip: set[str]) -> list[str]:
         lines = [f"  {self.kind(k)} {_c_name(n)}{_zero(k)};" for n, k in self.names.items() if n not in skip]
         lines += [f"  {self.kind(k)} t{n}{_zero(k)};" for n, k in sorted(self.temporaries.items())]
@@ -259,17 +449,28 @@ def _c_text(text: str) -> str:
     return '"' + "".join(out) + '"'
 
 
-def sketch_text(program: InstructionList, source_name: str) -> str:
-    """The Arduino sketch (C++) for a program translated for the arduino target."""
+def _listed(numbers) -> str:
+    numbers = [str(n) for n in numbers]
+    return numbers[0] if len(numbers) == 1 else ", ".join(numbers[:-1]) + " and " + numbers[-1]
+
+
+def sketch_text(program: InstructionList, source_name: str, board: Board | str = DEFAULT_BOARD) -> str:
+    """The Arduino sketch (C++) for a program translated for the arduino target, for this board."""
+    return sketch_parts(program, source_name, board)[0]
+
+
+def sketch_parts(program: InstructionList, source_name: str, board: Board | str = DEFAULT_BOARD):
+    """The sketch, and what each pin it names is used for: [(output|dim|input|analogue|temperature|volts, pin)]."""
+    board = _board(board)
     functions = {f.name: f"alk_taught_{i}" for i, f in enumerate(program.functions)}
-    out = [RUNTIME.replace("{source}", source_name)]
-    bodies, signatures = [], []
+    bodies, signatures, sketches = [], [], []
     for f in program.functions:
         if f.generator:
             raise AlankarError(f"'{f.name}' uses 'give each', which can't be built for a board yet.",
                                fix="Use 'give back' with a list, or keep it for computers ('if building for "
                                    "windows:').")
-        sketch = _Sketch(program, functions)
+        sketch = _Sketch(program, functions, board)
+        sketches.append(sketch)
         returns = sketch.kind(f.result_kind) if f.result_kind is not None else "void"
         params = ", ".join(f"{sketch.kind(kind)} {_c_name(name)}" for name, kind in f.params)
         for step in f.instructions:
@@ -278,13 +479,34 @@ def sketch_text(program: InstructionList, source_name: str) -> str:
         signatures.append(signature + ";")
         ending = [f"  alk_stop(String({_c_text(f.no_answer_message)}));", "  return {};"] if f.result_kind else []
         bodies += [signature + " {", *sketch.declarations({n for n, _ in f.params}), *sketch.code, *ending, "}", ""]
-    main = _Sketch(program, functions)
+    main = _Sketch(program, functions, board)
+    sketches.append(main)
     for step in program.instructions:
         main.step(step)
+    used = set().union(*(s.used for s in sketches))
+    handlers = max(s.handlers for s in sketches)
+    out = [HEADER.replace("{source}", source_name).replace("{board}", board.name).replace("{board_key}", board.key),
+           constants(board, handlers), RUNTIME, pieces(used)]
     out += signatures + [""] + bodies
-    out += ["void setup() {", "  Serial.begin(9600);", *main.declarations(set()), *main.code, "}", "",
-            "void loop() {", "  // the program's steps run once, in setup()", "}", ""]
-    return "\n".join(out)
+    out += ["void setup() {", "  alk_serial_begin();", *main.declarations(set()), *main.code, "}", "",
+            "void loop() {", "  // the program's steps run in setup(); what happens on the board after them, there too",
+            "}", ""]
+    wiring = list(dict.fromkeys(w for s in sketches for w in s.wiring))
+    return "\n".join(out), wiring
+
+
+def _board(board: Board | str) -> Board:
+    """A board by its key (esp32) or arduino-cli name; another arduino-cli board is treated as an Uno."""
+    if isinstance(board, Board):
+        return board
+    found = find_board(board)
+    if found is not None:
+        return found
+    if ":" in board:  # arduino:avr:nano: built with the Uno's description, for that board
+        return replace(find_board(DEFAULT_BOARD), fqbn=board, name=board, key=board.split(":")[-1])
+    known = ", ".join(sorted(boards()))
+    raise BuildError(f"Alankar has no description of a board called '{board}'. It knows {known}. "
+                     f"(A description is a small file in alankar/boards: see its README.)")
 
 
 def arduino_cli() -> str:
@@ -297,29 +519,45 @@ def arduino_cli() -> str:
     return found
 
 
-def build_for_arduino(source: str, path: Path, folder: Path | None = None, board: str = DEFAULT_BOARD,
+def build_for_arduino(source: str, path: Path, folder: Path | None = None, board: Board | str = DEFAULT_BOARD,
                       port: str | None = None, compile_it: bool = True) -> ArduinoBuild:
+    """Write the board's program (a sketch) into folder (default: NAME_BOARD next to the program), and compile it
+    with arduino-cli; port: also put it on the board there."""
     from ..compiler import check_source
     from ..translator import translate
+    board = _board(board)
     program = check_source(source, path)
-    text = sketch_text(translate(program, target="arduino"), path.name)
-    folder = folder or path.with_name(path.stem + "_arduino")
+    text, wiring = sketch_parts(translate(program, target="arduino"), path.name, board)
+    folder = folder or path.with_name(f"{path.stem}_{board.key}")
     folder.mkdir(parents=True, exist_ok=True)
     sketch = folder / (folder.name + ".ino")  # arduino-cli wants the sketch named after its folder
     sketch.write_text(text, encoding="utf-8", newline="\n")
+    from .board_code import PIECES
+    if any(PIECES[piece] in text for piece in board.large.get("when", [])):  # (more room for a big program)
+        board = replace(board, fqbn=f"{board.fqbn}:{board.large['option']}",
+                                    flash=int(board.large["flash"]))
     if not compile_it:
-        return ArduinoBuild(sketch, None, False)
+        return ArduinoBuild(sketch, None, False, board, wiring=wiring)
     cli = arduino_cli()
     output = folder / "build"
-    command = [cli, "compile", "--fqbn", board, "--output-dir", str(output), str(folder)]
+    command = [cli, "compile", "--fqbn", board.fqbn, "--output-dir", str(output), str(folder)]
     if port:
         command += ["--upload", "--port", port]
     done = subprocess.run(command, capture_output=True, text=True)
     if done.returncode != 0:
         said = (done.stderr or done.stdout).strip()
-        if "platform not installed" in said.lower() or "not found" in said.lower() and "platform" in said.lower():
-            raise BuildError(f"arduino-cli doesn't have the tools for {board}. Install them with: "
-                             f"arduino-cli core install {':'.join(board.split(':')[:2])}\n{said}")
+        lowered = said.lower()
+        if "platform not installed" in lowered or ("not found" in lowered and "platform" in lowered):
+            raise BuildError(f"arduino-cli doesn't have the tools for the {board.name}. Install them with: "
+                             f"arduino-cli core install {':'.join(board.fqbn.split(':')[:2])}\n{said}")
         raise BuildError(f"arduino-cli couldn't build the board's program:\n{said}")
-    hex_file = next(output.glob("*.ino.hex"), None)
-    return ArduinoBuild(sketch, hex_file, bool(port))
+    firmware = next(output.glob(f"*.ino.{board.firmware}"), None)
+    return ArduinoBuild(sketch, firmware, bool(port), board, next(output.glob("*.ino.elf"), None),
+                        *_sizes(done.stdout), wiring=wiring)
+
+
+def _sizes(said: str) -> tuple[int | None, int | None]:
+    """How much of the board's program memory and RAM the program uses, from what arduino-cli says."""
+    program = re.search(r"Sketch uses (\d+) bytes", said)
+    ram = re.search(r"Global variables use (\d+) bytes", said)
+    return (int(program.group(1)) if program else None, int(ram.group(1)) if ram else None)

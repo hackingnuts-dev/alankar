@@ -140,6 +140,63 @@ windows:
     close {name}
     clear {name}
 
+board:
+    means: Makes a board do something; the same sentence works on every board (Arduino Uno, ESP32, Raspberry Pi Pico), and a board that can't do it says so when the program is built. "the built-in light" is the light on the board itself. "dim the light on pin 5 to 40 percent" sets how bright (PWM); "set pin 25 to 1.5 volts" gives a pin a voltage (only boards with a DAC, such as the ESP32). "sleep deeply for 10 minutes" saves power: on an ESP32 the program then starts again from the top. I2C devices are read and written by their address ("read 2 bytes from register 0x75 of the I2C device at address 0x68 and call it id": the bytes as one whole number, first byte highest); SPI sends a byte and gets one back. "send ... over serial" writes a line to the serial connection (what 'show' does on a board). Wi-Fi and Bluetooth need a board with them (an ESP32): "connect to the Wi-Fi called "Home" with the password ...", "send reading to the web address "http://..."", "advertise as "Alankar Sensor"" (then "send ... over Bluetooth" tells a connected phone).
+    example: turn the built-in light on
+    example: dim the light on pin 5 to 40 percent
+    example: set pin 25 to 1.5 volts
+    example: sleep deeply for 10 minutes
+    example: read 2 bytes from the I2C device at address 0x48 and call it data
+    example: read 1 byte from register 0x75 of the I2C device at address 0x68 and call it id
+    example: send 0 to register 0x6B of the I2C device at address 0x68
+    example: send 0x9F over SPI and call the answer reply
+    example: send "ready" over serial
+    example: connect to the Wi-Fi called "Wokwi-GUEST"
+    example: send "21.5" to the web address "http://example.com/readings"
+    example: advertise as "Alankar Sensor"
+    example: send "hello" over Bluetooth
+    turn the built-in light on
+    turn the built-in light off
+    dim the built-in light to {value} percent
+    dim the light on pin {value} to {value} percent
+    set pin {value} to {value} volts
+    sleep deeply for {value} seconds
+    sleep deeply for {value} second
+    sleep deeply for {value} minutes
+    sleep deeply for {value} minute
+    read {value} bytes from register {value} of the I2C device at address {value} and call it {name}
+    read {value} byte from register {value} of the I2C device at address {value} and call it {name}
+    read {value} bytes from the I2C device at address {value} and call it {name}
+    read {value} byte from the I2C device at address {value} and call it {name}
+    send {value} to register {value} of the I2C device at address {value}
+    send {value} to the I2C device at address {value}
+    send {value} over SPI and call the answer {name}
+    send {value} over SPI
+    send {value} over serial
+    send {value} over Bluetooth
+    connect to the Wi-Fi called {value} with the password {value}
+    connect to the Wi-Fi called {value}
+    send {value} to the web address {value}
+    advertise as {value}
+
+happens:
+    means: The steps moved in below it run each time something happens on a board, after the program's other steps are done, for as long as the board runs: on a timer ("every 2 seconds:", "every 500 milliseconds:"), when a pin changes ("when pin 4 goes high:", wired to a button or sensor), when a line of text comes in over serial (the name line holds it), or when a phone connects or disconnects over Bluetooth (after "advertise as ..."). They are written at the left edge.
+    example: every 2 seconds:
+    example: every 500 milliseconds:
+    example: when pin 4 goes high:
+    example: when a line comes in over serial:
+    example: when a phone connects:
+    every {value} milliseconds:
+    every {value} seconds:
+    every {value} minutes:
+    every second:
+    every minute:
+    when pin {value} goes high:
+    when pin {value} goes low:
+    when a line comes in over serial:
+    when a phone connects:
+    when a phone disconnects:
+
 set:
     means: Gives a name a value, to remember and use later. A name keeps one kind of value (text or number) for its whole life. "change item 2 of numbers to 5" changes one item of a list, in place; "change item 3 of planets's x to 4.5" changes a field of one record in a list.
     example: total is 5

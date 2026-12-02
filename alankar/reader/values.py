@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (BoardPin, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -701,6 +701,37 @@ class _Parser:
         argument = self.unary()
         return Call(self.line, name, argument, named=named, via=via, span=self.span(start))
 
+    def board_pin(self, start: int):
+        """'the built-in light' or 'analogue input 1' (also 'analog'): a pin named the same on every board."""
+        if self.at("the", "built-in", "light"):
+            self.i += 3
+            return BoardPin(self.line, "built-in light", span=self.span(start))
+        if self.word() in ("analogue", "analog") and self.word(1) == "input" and self.i + 2 < len(self.tokens):
+            self.i += 2
+            number = self.unary()
+            return BoardPin(self.line, "analogue input", number, span=self.span(start))
+        return None
+
+    def pin_reading(self, start: int):
+        """'the voltage on pin 34', 'the reading on analogue input 1', 'the temperature from the sensor on ...'."""
+        for words, what in ((("the", "voltage", "on"), "voltage"), (("the", "reading", "on"), "reading"),
+                            (("the", "temperature", "from", "the", "sensor", "on"), "temperature")):
+            if self.at(*words) and self.i + len(words) < len(self.tokens):
+                self.i += len(words)
+                at = self.i
+                pin = self.board_pin(at)
+                if pin is None:
+                    if not self.at("pin"):
+                        raise AlankarError(f"'{' '.join(words)}' needs a pin after it.", at=self.line,
+                                           why="A reading comes from one of the board's pins.",
+                                           fix=f"For example '{' '.join(words)} pin 34' or "
+                                               f"'{' '.join(words)} analogue input 1'.",
+                                           span=self.tokens[at].span)
+                    self.i += 1
+                    pin = self.unary()
+                return PinReading(self.line, what, pin, span=self.span(start))
+        return None
+
     def c_call(self, start: int) -> Expr:
         """'abs of minus 5', 'pow of 2 and 10', 'rand' (a C function that takes nothing)."""
         function = CFUNCTIONS.get()[self.word()]
@@ -728,6 +759,10 @@ class _Parser:
                 return self.call(start, name, takes_input, options)
         if self.word() in CFUNCTIONS.get():
             return self.c_call(start)
+        if (reading := self.pin_reading(start)) is not None:  # the voltage on pin 34
+            return reading
+        if (named := self.board_pin(start)) is not None:  # the built-in light, analogue input 1
+            return named
         if (self.at("pin") and self.i + 3 < len(self.tokens) and self.tokens[self.i + 1].kind is TokenKind.NUMBER
                 and self.word(2) == "is" and self.word(3) in ("on", "off")):
             pin = NumberLiteral(self.line, self.tokens[self.i + 1].value, span=self.tokens[self.i + 1].span,

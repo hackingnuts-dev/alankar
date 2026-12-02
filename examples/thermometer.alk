@@ -1,0 +1,16 @@
+note: Reads a temperature sensor (a thermistor) every 2 seconds and sends the reading over serial,
+note: while the board's light blinks to show it is running. It runs unchanged on every board:
+note:     alankar simulate thermometer.alk --board uno     (or esp32, or pico)
+note: Wire the sensor to the board's first analogue input: A0 on an Uno, GPIO 34 on an ESP32, GP26 on a Pico.
+light is no
+
+every 500 milliseconds:
+    light is not light
+    if light:
+        turn the built-in light on
+    otherwise:
+        turn the built-in light off
+
+every 2 seconds:
+    temperature is the temperature from the sensor on analogue input 1
+    send "Temperature: " joined with temperature rounded to 1 decimal place joined with " C" over serial

@@ -1,0 +1,9 @@
+note: Blinks the light on the board, once a second, forever.
+note: The same program works on an Arduino Uno, an ESP32 and a Raspberry Pi Pico:
+note:     alankar simulate blink.alk --board esp32
+show "Blinking"
+repeat forever:
+    turn the built-in light on
+    wait 0.5 seconds
+    turn the built-in light off
+    wait 0.5 seconds

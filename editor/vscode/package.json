@@ -1,8 +1,8 @@
 {
   "name": "alankar",
   "displayName": "Alankar",
-  "description": "Plain-English programming: colouring, autocomplete, live plain-English mistakes with quick fixes, hover help, formatting (alankar tidy), a debugger with breakpoints, and Run, Debug, Test, Documentation, Interactive and Write-with-AI buttons for .alk files.",
-  "version": "0.2.0",
+  "description": "Plain-English programming: colouring, autocomplete, live plain-English mistakes with quick fixes, hover help, formatting (alankar tidy), a debugger with breakpoints, a simulated board to watch hardware programs on (with the Wokwi extension), and Run, Debug, Test, Documentation, Interactive and Write-with-AI buttons for .alk files.",
+  "version": "0.3.0",
   "publisher": "alankar",
   "engines": {
     "vscode": "^1.91.0"
@@ -66,6 +66,12 @@
         "icon": "$(book)"
       },
       {
+        "command": "alankar.watchOnBoard",
+        "title": "Watch on a Simulated Board",
+        "category": "Alankar",
+        "icon": "$(circuit-board)"
+      },
+      {
         "command": "alankar.interactive",
         "title": "Open Interactive Alankar",
         "category": "Alankar",
@@ -112,6 +118,10 @@
         {
           "command": "alankar.docs",
           "when": "editorLangId == alankar"
+        },
+        {
+          "command": "alankar.watchOnBoard",
+          "when": "editorLangId == alankar"
         }
       ],
       "editor/title": [
@@ -119,6 +129,11 @@
           "command": "alankar.write",
           "when": "resourceLangId == alankar",
           "group": "navigation"
+        },
+        {
+          "command": "alankar.watchOnBoard",
+          "when": "resourceLangId == alankar",
+          "group": "navigation@5"
         }
       ],
       "explorer/context": [
@@ -165,6 +180,16 @@
           "type": "string",
           "default": "",
           "markdownDescription": "OpenRouter model used by **Write Program with AI**. Leave empty for the free default. The key is read from the `OPENROUTER_API_KEY` environment variable."
+        },
+        "alankar.board": {
+          "type": "string",
+          "enum": [
+            "uno",
+            "esp32",
+            "pico"
+          ],
+          "default": "uno",
+          "description": "The board 'Watch on a Simulated Board' offers first."
         }
       }
     },

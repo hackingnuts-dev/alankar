@@ -3,8 +3,10 @@
     alankar check hello.alk     report mistakes, build nothing
     alankar build hello.alk     make hello.exe next to hello.alk (or -o somewhere.exe)
     alankar build for web hello.alk       make hello_web/: the program as WebAssembly, and a page that runs it
-    alankar build for arduino blink.alk   make blink_arduino/: a sketch and its .hex (--port COM3 puts it on
-                                          the board; --board arduino:avr:nano for another board)
+    alankar build for esp32 blink.alk     make blink_esp32/: the board's program (also for uno or pico; 'for
+                                          arduino' is an Uno, or --board arduino:avr:nano), with wokwi.toml and
+                                          diagram.json to watch it in VS Code; --port COM3 puts it on the board
+    alankar simulate blink.alk --board esp32   run it on a simulated board (Wokwi) and show what it sends
     alankar run hello.alk       build, then run it straight away
     alankar write "..."         describe a program in English; the AI writes it,
                                 the compiler checks it, and it is saved as a .alk file
@@ -44,16 +46,27 @@ def make_parser() -> argparse.ArgumentParser:
 
     p = commands.add_parser("build", help="make a program you can run ('build for web' or 'build for arduino' "
                                           "for other computers)")
-    p.add_argument("program", nargs="+", metavar="[for web|arduino] program",
-                   help="the program, after 'for web' or 'for arduino' to build it for that computer")
+    p.add_argument("program", nargs="+", metavar="[for web|esp32|uno|pico|arduino] program",
+                   help="the program, after 'for web' or 'for esp32' (uno, pico) to build it for that computer")
     p.add_argument("-o", "--output", type=Path, help="where to put the .exe (default: next to the program; "
                                                      "for the web, a folder)")
     p.add_argument("--show-ir", action="store_true", help="also print the optimised LLVM IR")
     p.add_argument("--for-this-computer", action="store_true",
                    help="use every instruction this computer's processor has: faster, but the program may not run "
                         "on older computers")
-    p.add_argument("--board", default=None, help="for arduino: the board (default: arduino:avr:uno)")
+    p.add_argument("--board", default=None, help="for arduino: the board (uno, esp32, pico, or arduino-cli's "
+                                                 "name for another, such as arduino:avr:nano)")
     p.add_argument("--port", default=None, help="for arduino: put the program on the board on this port (COM3)")
+
+    p = commands.add_parser("simulate", help="run a board's program on a simulated board (Wokwi), with no board "
+                                             "at all, and show what it sends over serial")
+    p.add_argument("program", type=Path)
+    p.add_argument("--board", default="uno", help="the board: uno (the default), esp32 or pico")
+    p.add_argument("--seconds", type=float, default=10, help="the most it runs for, in seconds (default 10); each second counts against the Wokwi plan's minutes")
+    p.add_argument("--expect", default=None, help="stop as soon as the board sends this text")
+    p.add_argument("--scenario", type=Path, default=None, help="a Wokwi scenario file: press buttons, send text, "
+                                                               "check pins")
+    p.set_defaults(output=None, port=None)
 
     p = commands.add_parser("run", help="build the program and run it")
     p.add_argument("program", type=Path)
@@ -103,7 +116,7 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
-BUILD_TARGETS = ("web", "arduino")  # 'alankar build for web'
+BUILD_TARGETS = ("web", "arduino", "uno", "esp32", "pico")  # 'alankar build for web'
 
 
 def command_names() -> set[str]:
@@ -141,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
             target, words = words[1].lower(), words[2:]
         if len(words) != 1 or target not in ("windows", *BUILD_TARGETS):
             print("Write 'alankar build hello.alk', 'alankar build for web hello.alk' or "
-                  "'alankar build for arduino hello.alk'.", file=sys.stderr)
+                  "'alankar build for esp32 hello.alk' (or uno, pico, arduino).", file=sys.stderr)
             return 1
         args.program = Path(words[0])
     try:
@@ -160,15 +173,27 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{args.program.name}: no mistakes found.")
             return 0
 
-        if args.command == "build" and target == "arduino":
+        if (args.command == "build" and target != "windows" and target != "web") or args.command == "simulate":
             from ..backend.arduino import DEFAULT_BOARD, build_for_arduino
-            made = build_for_arduino(source, args.program.resolve(), args.output, args.board or DEFAULT_BOARD,
-                                     args.port)
-            print(f"Built {made.sketch.parent}: {made.sketch.name} (the sketch)"
-                  + (f" and {made.hex.name}" if made.hex else "") + ".")
+            from ..backend.wokwi import simulate, usage_text, write_project
+            board = args.board or (target if target not in ("arduino", "windows") else DEFAULT_BOARD)
+            made = build_for_arduino(source, args.program.resolve(), args.output, board,
+                                     getattr(args, "port", None))
+            folder = write_project(made, args.program.resolve())
+            size = (f" It uses {made.program_bytes:,} of the board's {made.board.flash:,} bytes of program memory"
+                    + (f" and {made.ram_bytes:,} of its {made.board.ram:,} bytes of RAM" if made.ram_bytes else "")
+                    + "." if made.program_bytes else "")
+            if args.command == "simulate":
+                print(f"Running it on a simulated {made.board.name} for {args.seconds:g} seconds.{size}")
+                ran = simulate(folder, args.seconds, args.expect, scenario=args.scenario, echo=True)
+                print(usage_text(ran))
+                return 0 if ran.code in (0, 42) else ran.code  # (42: it ran for the whole time, as boards do)
+            print(f"Built {folder} for the {made.board.name}: {made.sketch.name} (the sketch)"
+                  + (f" and {made.firmware.name}" if made.firmware else "") + f".{size}")
             print(f"Put it on the board on {args.port}." if made.uploaded else
                   "To put it on a board, add --port and the board's port (for example --port COM3); "
-                  "'arduino-cli board list' shows it.")
+                  "'arduino-cli board list' shows it. To watch it on a simulated board, run 'alankar simulate', "
+                  "or open that folder in VS Code and run 'Wokwi: Start Simulator'.")
             return 0
 
         if args.command == "build" and target == "web":

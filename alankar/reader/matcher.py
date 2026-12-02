@@ -23,7 +23,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import BoardAction, BoardEvent, BoardPin, PinReading, NumberLiteral, CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -125,7 +125,9 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
     for module in modules:  # a used file's sentences can be used here too
         for words, entry in module.taught.items():
             taught.setdefault(words, entry)
-    starters = {p.first_word for p in patterns if p.first_word} - {"to"}
+    # (the forms of what happens on a board, 'every 2 seconds:', always end in a time and ':', which a taught
+    # sentence never does, so 'to every square:' can still be taught: the built-in forms are tried first)
+    starters = {p.first_word for p in patterns if p.first_word and p.sentence != "happens"} - {"to"}
     clashing: set[str] = set()
     for words, (name, _, line_number, _) in list(taught.items()):
         if words[0] in starters:  # 'to say hello:' would clash with 'say' (show)
@@ -418,6 +420,9 @@ def _rename(node, hidden: dict[str, str]) -> None:
                         _rename(part, hidden)
                 else:
                     _rename(item, hidden)
+        elif isinstance(value, dict):  # (a board sentence's values, by role)
+            for item in value.values():
+                _rename(item, hidden)
         elif hasattr(value, "__dataclass_fields__") and not isinstance(value, SourceLine):
             _rename(value, hidden)
 
@@ -925,6 +930,65 @@ def _values_in_a_row(tokens: list[Token], line: SourceLine) -> list:
     return [read_value(part, line) for part in parts]
 
 
+def _build_board(line: SourceLine, captured: Captured, patterns):
+    """A board doing something (the 'board' sentences)."""
+    words = [t.value for t in line.tokens if t.kind is TokenKind.WORD]
+    value = lambda slot: read_value(captured[slot], line)
+    named = (captured["name"][0].value, captured["name"][0].span) if "name" in captured else (None, None)
+    if words[:3] == ["turn", "the", "built-in"]:
+        return TurnPin(line, BoardPin(line, "built-in light", span=line.tokens[2].span), words[-1] == "on")
+    if words[0] == "dim":
+        if words[1:3] == ["the", "built-in"]:
+            pin = BoardPin(line, "built-in light", span=line.tokens[2].span)
+            return BoardAction(line, "dim", {"pin": pin, "percent": value("value")})
+        return BoardAction(line, "dim", {"pin": value("value"), "percent": value("value2")})
+    if words[0] == "set":
+        return BoardAction(line, "volts", {"pin": value("value"), "volts": value("value2")})
+    if words[0] == "sleep":
+        seconds = value("value")
+        if words[-1].startswith("minute"):
+            seconds = BinaryOp(line, "times", seconds, NumberLiteral(line, 60, span=seconds.span), "times",
+                               span=seconds.span)
+        return BoardAction(line, "sleep", {"seconds": seconds})
+    if words[0] == "read":  # I2C: read N bytes [from register R] of/from the device at address A
+        roles = ["count", "register", "address"] if "register" in words else ["count", "address"]
+        slots = ["value", "value2", "value3"]
+        return BoardAction(line, "i2c read", {r: value(slot) for r, slot in zip(roles, slots)}, *named)
+    if words[0] == "send" and "i2c" in words:
+        roles = ["value", "register", "address"] if "register" in words else ["value", "address"]
+        return BoardAction(line, "i2c write", {r: value(slot) for r, slot in zip(roles, ["value", "value2", "value3"])})
+    if words[0] == "send" and "over" in words:
+        over = words[words.index("over") + 1]
+        return BoardAction(line, {"spi": "spi", "serial": "serial", "bluetooth": "bluetooth"}[over],
+                           {"value": value("value")}, *named)
+    if words[0] == "send":
+        return BoardAction(line, "post", {"value": value("value"), "url": value("value2")})
+    if words[0] == "connect":
+        values = {"network": value("value")}
+        if "value2" in captured:
+            values["password"] = value("value2")
+        return BoardAction(line, "wifi", values)
+    return BoardAction(line, "advertise", {"name": value("value")})
+
+
+def _build_happens(line: SourceLine, captured: Captured, patterns) -> BoardEvent:
+    """Steps that run when something happens on a board (the 'happens' sentences)."""
+    words = [t.value for t in line.tokens if t.kind is TokenKind.WORD]
+    if words[0] == "every":
+        unit = words[-1]
+        every = read_value(captured["value"], line) if "value" in captured else NumberLiteral(
+            line, 1, span=line.tokens[-2].span)
+        scale = {"milliseconds": 1, "seconds": 1000, "second": 1000, "minutes": 60000, "minute": 60000}[unit]
+        if scale != 1:
+            every = BinaryOp(line, "times", every, NumberLiteral(line, scale, span=every.span), "times", span=every.span)
+        return BoardEvent(line, "every", every)
+    if words[:2] == ["when", "pin"]:
+        return BoardEvent(line, "pin", read_value(captured["value"], line), high=words[-1] == "high")
+    if "serial" in words:
+        return BoardEvent(line, "serial")
+    return BoardEvent(line, "phone " + words[-1])
+
+
 def _build_event(line: SourceLine, captured: Captured, patterns) -> WhenEvent:
     event = line.tokens[-2].value  # clicked, chosen, changed (before the colon)
     if "name" not in captured:  # when a button is clicked:
@@ -937,6 +1001,8 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "window": _build_window,
     "control": _build_control,
     "event": _build_event,
+    "board": _build_board,
+    "happens": _build_happens,
     "windows": lambda line, captured, patterns: WindowAction(
         line, line.tokens[0].value, captured["name"][0].value, captured["name"][0].span),
     "show": _build_show,

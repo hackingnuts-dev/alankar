@@ -67,3 +67,18 @@ python -m alankar.tools.grammar editor/vscode/syntaxes/alankar.tmLanguage.json
 ```
 
 The test suite fails if you forget.
+
+## Watch a program on a simulated board
+
+Programs for an Arduino Uno, an ESP32 or a Raspberry Pi Pico can be watched running with no board at all:
+
+1. Install the **Wokwi Simulator** extension (free for personal use), and run **Wokwi: Request a New License** once.
+2. Open a board program, such as `examples/thermometer.alk`, and click the circuit-board button (or run
+   **Alankar: Watch on a Simulated Board**), then choose the board.
+3. Alankar builds it (it needs `arduino-cli` with that board's tools) and starts the simulator: the board, its
+   lights and sensors, and what it sends over serial. Click a temperature sensor while it runs to change the
+   temperature.
+
+Simulation time counts against the Wokwi plan's minutes; stop the simulator when you've seen enough. From a
+terminal, `alankar simulate thermometer.alk --board esp32 --seconds 5` runs it for at most 5 seconds and says how
+many minutes it used.

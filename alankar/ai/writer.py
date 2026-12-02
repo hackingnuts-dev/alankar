@@ -161,6 +161,12 @@ Choosing sentences:
   controls show with fields: 'amount's text', 'basket's choice', 'basket's items', 'set total's text to sum',
   'add "Tea" to basket', 'clear basket', 'close Shop'. A typed number: 'the number in amount's text' (inside
   'try to'). Such a program has no console: show results in a label, not with 'show' or 'ask'.
+- A program for a board (an Arduino Uno, an ESP32, a Raspberry Pi Pico): name pins so it runs on any board:
+  'turn the built-in light on', 'the temperature from the sensor on analogue input 1', 'the voltage on
+  analogue input 2'; numbered pins only when asked ('turn pin 2 on', 'dim the light on pin 5 to 40 percent').
+  What happens again and again goes at the left edge, after the other steps: 'every 500 milliseconds:',
+  'when pin 4 goes low:' (a button), 'when a line comes in over serial:' (the name 'line'); never alongside
+  'repeat forever:'. Send readings with 'send "..." over serial'. Wi-Fi and Bluetooth only on an ESP32.
 
 The sentences:
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (BoardPin, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -11,6 +11,7 @@ from ..reader.tree import (ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFo
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
 from .windows import WindowsTranslation
+from .board import BoardTranslation
 from . import instructions as ins
 from .checks import plan
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
@@ -37,8 +38,10 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         t.out.append(ins.StoreName(hidden, empty))
     t.lazy_names = _lazy_answers(program.sentences, taught)
     t.controls, t.window_handlers = list(program.controls), list(program.window_handlers)
+    t.board_handlers = list(program.board_handlers)
     t.steps(program.sentences)
     t.event_loop()  # (a program with a window: the steps for each click, until the last window is closed)
+    t.board_loop()  # (a board: the steps for each timer, pin change or line over serial, for as long as it runs)
     functions = []
     for instance in taught.values():
         if not instance.called:
@@ -165,7 +168,7 @@ def has_value(name: str) -> str:
     return f"has.{name}"
 
 
-class _Translator(WindowsTranslation):
+class _Translator(WindowsTranslation, BoardTranslation):
     def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
@@ -210,6 +213,8 @@ class _Translator(WindowsTranslation):
 
     def sentence(self, sentence) -> None:
         if self.controls and self.window_sentence(sentence):  # (windows, controls, and changing what one shows)
+            return
+        if self.board_sentence(sentence):  # (what a board does: dimming, I2C, Wi-Fi, ...)
             return
         match sentence:
             case Show(value=value):
@@ -778,6 +783,8 @@ class _Translator(WindowsTranslation):
         return self.calculate("join", asked, Constant(Kind.TEXT, " "), Kind.TEXT)
 
     def value(self, expr: Expr) -> Operand:
+        if isinstance(expr, (BoardPin, PinReading)):
+            return self.board_value(expr)
         if self.controls and isinstance(expr, FieldRef) and (shown := self.control_value(expr)) is not None:
             return shown  # display's text, basket's choice
         kind = _checked(expr.kind)

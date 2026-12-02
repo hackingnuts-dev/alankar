@@ -88,6 +88,22 @@ class PinIsOn(Expr):
 
 
 @dataclass
+class BoardPin(Expr):
+    """A pin named the same way on every board: 'the built-in light', 'analogue input 1'. The board's description
+    file (alankar/boards) says which pin it is."""
+    how: str                        # built-in light, analogue input
+    number: Expr | None = None      # analogue input 1
+
+
+@dataclass
+class PinReading(Expr):
+    """'the voltage on pin 34', 'the reading on analogue input 1' (0 to 1), 'the temperature from the sensor on
+    analogue input 1' (a thermistor, in degrees Celsius)."""
+    what: str                       # voltage, reading, temperature
+    pin: Expr
+
+
+@dataclass
 class CCall(Expr):
     """'abs of minus 5': a C function, used with its values."""
     function: object  # a CFunction (alankar/cfunctions.py)
@@ -1026,6 +1042,31 @@ class WindowAction:
 
 
 @dataclass
+class BoardAction:
+    """A board doing something: 'dim the light on pin 5 to 40 percent', 'set pin 25 to 1.5 volts', 'sleep deeply
+    for 10 minutes', I2C and SPI, 'send ... over serial', Wi-Fi, Bluetooth."""
+    line: SourceLine
+    action: str                     # dim, volts, sleep, i2c read, i2c write, spi, serial, bluetooth, wifi, post,
+    #                                 advertise
+    values: dict                    # its values by role: pin, percent, volts, seconds, count, register, address,
+    #                                 value, network, password, url, name
+    name: str | None = None         # 'and call it data'
+    name_span: tuple[int, int] | None = None
+
+
+@dataclass
+class BoardEvent:
+    """Steps that run each time something happens on a board, after the program's other steps: 'every 2 seconds:',
+    'when pin 4 goes high:', 'when a line comes in over serial:' (the name line holds it), 'when a phone
+    connects:'."""
+    line: SourceLine
+    event: str                      # every, pin, serial, phone connects, phone disconnects
+    value: Expr | None = None       # every: how many milliseconds; pin: which pin
+    high: bool = True               # pin: goes high (or low)
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class CallSentence:
     """A taught sentence used on its own line: 'greet "Ravi"'."""
     line: SourceLine
@@ -1034,7 +1075,7 @@ class CallSentence:
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
-            | CreateWindow | AddControl | WhenEvent | WindowAction)
+            | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent)
 
 
 @dataclass
@@ -1050,4 +1091,5 @@ class Program:
     packages: object = None  # the package versions it uses (alankar/packages.py Resolver), for alankar.lock
     controls: list = field(default_factory=list)  # every window and control, in order (from the Checker)
     window_handlers: list = field(default_factory=list)  # the 'when ... is clicked:' sentences
+    board_handlers: list = field(default_factory=list)  # every 2 seconds:, when pin 4 goes high: (from the Checker)
     recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact", 'use wrapping maths' -> "wrapping"

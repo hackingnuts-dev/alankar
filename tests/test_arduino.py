@@ -45,8 +45,8 @@ def test_the_sketch_turns_pins_waits_and_shows_on_the_serial_monitor(tmp_path):
     sketch = _sketch(tmp_path, BLINK)
     assert "static void alk_taught_0(long long v_pin) {\n  alk_pin(v_pin, true);\n  delay((unsigned long)(0.5 * 1000.0));" \
            in sketch
-    assert "void setup() {\n  Serial.begin(9600);" in sketch
-    assert "alk_taught_0(13LL);" in sketch and "Serial.println(alk_text(t" in sketch
+    assert "void setup() {\n  alk_serial_begin();" in sketch and "#define ALK_SERIAL_SPEED 9600" in sketch
+    assert "alk_taught_0(13LL);" in sketch and "alk_print(alk_text(t" in sketch
     assert "alk_pin_is_on(2LL)" in sketch
 
 
@@ -71,7 +71,7 @@ def test_arduino_cli_compiles_it_for_an_uno(tmp_path, capsys):
     program.write_text(BLINK, encoding="utf-8")
     assert cli.main(["build", "for", "arduino", str(program)]) == 0
     printed = capsys.readouterr().out
-    assert "blink_arduino.ino (the sketch) and blink_arduino.ino.hex" in printed
-    hex_file = tmp_path / "blink_arduino" / "build" / "blink_arduino.ino.hex"
+    assert "for the Arduino Uno: blink_uno.ino (the sketch) and blink_uno.ino.hex" in printed
+    hex_file = tmp_path / "blink_uno" / "build" / "blink_uno.ino.hex"
     assert hex_file.read_text().startswith(":")  # Intel HEX, ready for the board
     assert "build for arduino" in cli.command_names()

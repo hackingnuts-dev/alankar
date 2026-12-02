@@ -21,7 +21,7 @@ alankar-language-server = "alankar.langserver.server:main"
 include = ["alankar*"]
 
 [tool.setuptools.package-data]
-alankar = ["patterns/*.patterns"]
+alankar = ["patterns/*.patterns", "boards/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

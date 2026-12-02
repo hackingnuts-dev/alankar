@@ -82,6 +82,8 @@ _PUNCTUATION = {
 _OPEN_QUOTES = '"“”'
 _CLOSE_QUOTES = '"”“'
 _NUMBER = re.compile(r"\d+(?:_\d+)*(\.\d+(?:_\d+)*)?")  # 1_000_000 is one million
+_HYPHENATED = re.compile(r"(?i)(?:built-in|wi-fi)(?![\w-])")
+_HEX = re.compile(r"0[xX][0-9A-Fa-f]+(?:_[0-9A-Fa-f]+)*(?![\w.])")  # 0x48, 0xFF_FF
 _VERSION = re.compile(r"\d+\.\d+\.\d+(?![\w.])")  # 1.2.3: a version, kept as one word
 # A word, or a file name written as one: notes.txt, results.final.csv
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*")
@@ -185,6 +187,16 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
 
         if m := _VERSION.match(raw, i):
             tokens.append(Token(TokenKind.WORD, m.group(), m.group(), column))
+            i = m.end()
+            continue
+
+        if m := _HYPHENATED.match(raw, i):  # built-in, Wi-Fi: words with a hyphen (any other '-' is a mistake)
+            tokens.append(Token(TokenKind.WORD, m.group(), m.group().lower(), column))
+            i = m.end()
+            continue
+
+        if m := _HEX.match(raw, i):  # 0x48, as datasheets write addresses and registers
+            tokens.append(Token(TokenKind.NUMBER, m.group(), int(m.group()[2:].replace("_", ""), 16), column))
             i = m.end()
             continue
 

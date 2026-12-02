@@ -228,6 +228,58 @@ async function writeDocs(uri) {
         });
 }
 
+const BOARDS = [
+    { label: 'Arduino Uno', key: 'uno', description: 'pins, sensors, I2C, SPI' },
+    { label: 'ESP32', key: 'esp32', description: 'also Wi-Fi and Bluetooth' },
+    { label: 'Raspberry Pi Pico', key: 'pico', description: 'pins, sensors, I2C, SPI' },
+];
+
+/** Builds the program for a board, then shows it running on a simulated one, with the Wokwi extension: the board,
+ *  its lights and sensors (drag a sensor's slider while it runs), and what it sends over serial. */
+async function watchOnBoard(uri) {
+    const document = await savedProgram(uri, 'simulate');
+    if (!document) return;
+    const wokwi = vscode.extensions.getExtension('wokwi.wokwi-vscode');
+    if (!wokwi) {
+        const install = 'Install Wokwi Simulator';
+        if (await vscode.window.showInformationMessage(
+            'Watching a board needs the Wokwi Simulator extension (free for personal use; it asks you to sign in '
+            + 'and get a licence the first time: run "Wokwi: Request a New License").', install) === install) {
+            vscode.commands.executeCommand('workbench.extensions.installExtension', 'wokwi.wokwi-vscode');
+        }
+        return;
+    }
+    const remembered = vscode.workspace.getConfiguration('alankar').get('board', '');
+    const choices = BOARDS.map((b) => Object.assign({ picked: b.key === remembered }, b));
+    const board = await vscode.window.showQuickPick(choices, { placeHolder: 'Which board?' });
+    if (!board) return;
+    await vscode.workspace.getConfiguration('alankar').update('board', board.key, vscode.ConfigurationTarget.Global);
+    const file = document.uri.fsPath;
+    const folder = path.join(path.dirname(file), `${path.basename(file, path.extname(file))}_${board.key}`);
+    await vscode.window.withProgress({
+        location: vscode.ProgressLocation.Notification, title: `Building ${path.basename(file)} for the ${board.label}`,
+    }, () => new Promise((resolve) => {
+        execFile(findPython(document), ['-m', 'alankar', 'build', 'for', board.key, file], { cwd: path.dirname(file) },
+            async (error, stdout, stderr) => {
+                resolve();
+                if (error) {
+                    output.appendLine(stderr || stdout || error.message);
+                    output.show(true);
+                    vscode.window.showErrorMessage(`Alankar: it couldn't be built for the ${board.label}. See the "Alankar" output.`);
+                    return;
+                }
+                output.appendLine(stdout.trim());
+                const config = vscode.Uri.file(path.join(folder, 'wokwi.toml'));
+                const chosen = await vscode.commands.executeCommand('wokwi-vscode.selectConfigFile', config);
+                if (chosen && chosen.result === false) {
+                    vscode.window.showErrorMessage(`Wokwi couldn't use ${config.fsPath}: ${chosen.error}`);
+                    return;
+                }
+                await vscode.commands.executeCommand('wokwi-vscode.start');
+            });
+    }));
+}
+
 /** `alankar interactive` in a terminal: type one sentence at a time. */
 function openInteractive() {
     const document = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
@@ -324,6 +376,7 @@ async function activate(context) {
         vscode.commands.registerCommand('alankar.write', writeWithAI),
         vscode.commands.registerCommand('alankar.debug', debugProgram),
         vscode.commands.registerCommand('alankar.docs', writeDocs),
+        vscode.commands.registerCommand('alankar.watchOnBoard', watchOnBoard),
         vscode.commands.registerCommand('alankar.interactive', openInteractive),
         vscode.debug.registerDebugAdapterDescriptorFactory('alankar', debugAdapterFactory),
         vscode.debug.registerDebugConfigurationProvider('alankar', debugConfigurationProvider),

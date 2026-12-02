@@ -1,0 +1,46 @@
+# ESP32 (the common DevKitC board): Wi-Fi, Bluetooth, two cores, 3.3 volts.
+
+name = "ESP32"
+fqbn = "esp32:esp32:esp32"
+firmware = "bin"
+
+[pins]
+digital = "0-5, 12-19, 21-23, 25-27, 32-39"
+built_in_light = 2                  # most ESP32 boards have their light on GPIO 2
+analogue_inputs = [34, 35, 32, 33, 36, 39]   # analogue input 1 is GPIO 34 (ADC1: these still work with Wi-Fi on)
+dimmable = "all outputs"            # any pin that can be an output can be dimmed
+analogue_outputs = [25, 26]         # the DAC
+input_only = [34, 35, 36, 39]       # these can be read, not turned on
+reserved = { 1 = "the serial connection (TX)", 3 = "the serial connection (RX)" }
+
+[power]
+volts = 3.3
+analogue_bits = 12                  # readings from 0 to 4095
+deep_sleep = "deep sleep"           # wakes by its timer, and starts the program again from the top
+
+[buses]
+i2c = { sda = 21, scl = 22 }
+spi = { mosi = 23, miso = 19, sck = 18, select = 5 }
+serial_speed = 115200
+
+[radios]
+wifi = true
+bluetooth = true                    # Bluetooth Low Energy
+
+[large]
+# Wi-Fi and Bluetooth together don't fit in the usual 1.2 MB for the program, so a program using Bluetooth is built
+# with more room for itself (3 MB) and none for updates sent over Wi-Fi
+when = ["bluetooth"]
+option = "PartitionScheme=huge_app"
+flash = 3145728
+
+[memory]
+ram = 327680
+flash = 1310720
+
+[simulator]
+part = "board-esp32-devkit-c-v4"
+pin_names = {}
+ground = ["GND.1", "GND.2", "GND.3"]
+power = "3V3"
+wifi_name = "Wokwi-GUEST"           # the simulator's own Wi-Fi network (no password)

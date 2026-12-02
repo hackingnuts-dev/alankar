@@ -1,0 +1,40 @@
+# Arduino Uno: what the board has, so universal sentences ("turn the built-in light on", "the voltage on
+# analogue input 1") become this board's own pins, and anything it lacks is a clear mistake.
+# Anyone can write one of these for another board: see alankar/boards/README.md.
+
+name = "Arduino Uno"
+fqbn = "arduino:avr:uno"            # what arduino-cli calls it
+firmware = "hex"                    # what the build makes, and the simulator runs
+
+[pins]
+digital = "0-19"                    # 14 to 19 are A0 to A5
+built_in_light = 13
+analogue_inputs = [14, 15, 16, 17, 18, 19]   # analogue input 1 is A0
+dimmable = [3, 5, 6, 9, 10, 11]     # the pins with PWM ("dim the light on pin 5 ...")
+analogue_outputs = []               # no DAC: "set pin 25 to 1.5 volts" can't be done
+reserved = { 0 = "the serial connection (RX)", 1 = "the serial connection (TX)" }
+
+[power]
+volts = 5.0                         # what a pin gives when on, and the top of an analogue reading
+analogue_bits = 10                  # readings from 0 to 1023
+deep_sleep = "power down"           # the chip stops; the watchdog timer wakes it
+
+[buses]
+i2c = { sda = 18, scl = 19 }        # A4, A5
+spi = { mosi = 11, miso = 12, sck = 13, select = 10 }
+serial_speed = 9600
+
+[radios]
+wifi = false
+bluetooth = false
+
+[memory]
+ram = 2048
+flash = 32256
+
+[simulator]                         # Wokwi
+part = "wokwi-arduino-uno"
+has_light = true                    # the board has its own light on pin 13
+pin_names = { 14 = "A0", 15 = "A1", 16 = "A2", 17 = "A3", 18 = "A4", 19 = "A5" }   # others: the number
+ground = ["GND.1", "GND.2", "GND.3"]
+power = "5V"
