@@ -22,6 +22,7 @@
     alankar bench --ai          time training the handwritten-digit reader, in Alankar and C++ LibTorch
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
+    alankar doctor              check everything Alankar needs on this computer, and say how to fix what's missing
 """
 
 from __future__ import annotations
@@ -121,7 +122,10 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
-    p = commands.add_parser("parity", help="compare Alankar with Python, Java and Rust, concept by concept")
+    commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
+                                       "fixes whatever is missing")
+
+    p = commands.add_parser("parity",help="compare Alankar with Python, Java and Rust, concept by concept")
     p.add_argument("--details", action="store_true", help="say why each concept isn't working")
     p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown (CONCEPTS.md)")
 
@@ -162,6 +166,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "install":
         from .install import main as install
         return install(args.what.lower(), yes=args.yes)
+    if args.command == "doctor":
+        from .doctor import main as doctor
+        return doctor(say=lambda *words, **how: print(*words, **how, flush=True))
     if args.command == "parity":
         from .parity import main as parity
         return parity(details=args.details, markdown=args.markdown)

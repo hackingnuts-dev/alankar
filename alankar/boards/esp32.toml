@@ -3,6 +3,7 @@
 name = "ESP32"
 fqbn = "esp32:esp32:esp32"
 firmware = "bin"
+index_url = "https://espressif.github.io/arduino-esp32/package_esp32_index.json"   # where arduino-cli finds its tools
 
 [pins]
 digital = "0-5, 12-19, 21-23, 25-27, 32-39"

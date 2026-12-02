@@ -11,7 +11,8 @@ dependencies = ["llvmlite>=0.50"]
 
 [project.optional-dependencies]
 langserver = ["pygls>=2.1,<3"]
-dev = ["pytest>=8", "pygls>=2.1,<3"]
+web = ["ziglang==0.17.1"]
+dev = ["pytest>=8", "alankar[langserver,web]"]
 
 [project.scripts]
 alankar = "alankar.tools.cli:main"

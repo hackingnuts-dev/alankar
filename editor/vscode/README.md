@@ -26,6 +26,9 @@ python -m venv .venv
 ```
 
 Building programs also needs *Visual Studio Build Tools* with "Desktop development with C++" (for the linker).
+`.venv\Scripts\alankar doctor` checks everything Alankar needs on the computer (the linker, Zig, arduino-cli and the
+boards' tools, wokwi-cli, LibTorch and the graphics card, and this extension) and gives the command that fixes
+whatever is missing.
 
 The extension finds Python automatically when a `.venv` sits in the workspace or in any folder above the open `.alk` file.
 Otherwise set **Alankar: Python Path** (`alankar.pythonPath`) to the Python that has Alankar installed.

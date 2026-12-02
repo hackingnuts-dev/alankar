@@ -57,6 +57,12 @@ class Board:
     flash: int
     simulator: dict = field(default_factory=dict)
     large: dict = field(default_factory=dict)  # when: pieces that need more room; option: arduino-cli's; flash
+    index_url: str = ""          # where arduino-cli finds the board's tools, when they don't come from Arduino
+
+    @property
+    def core(self) -> str:
+        """arduino-cli's name for the board's tools: esp32:esp32:esp32 -> esp32:esp32."""
+        return ":".join(self.fqbn.split(":")[:2])
 
     def sim_pin(self, pin: int) -> str:
         """The simulator's name for a pin of this board (A0 on an Uno, GP26 on a Pico)."""
@@ -81,7 +87,7 @@ def _read(path: Path) -> Board:
         i2c=dict(buses["i2c"]), spi=dict(buses["spi"]), serial_speed=int(buses["serial_speed"]),
         wifi=bool(radios["wifi"]), bluetooth=bool(radios["bluetooth"]),
         ram=int(data["memory"]["ram"]), flash=int(data["memory"]["flash"]), simulator=dict(data.get("simulator", {})),
-        large=dict(data.get("large", {})))
+        large=dict(data.get("large", {})), index_url=data.get("index_url", ""))
 
 
 def _folders() -> list[Path]:

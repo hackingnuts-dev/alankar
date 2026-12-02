@@ -17,6 +17,7 @@ replaces it.
 | Section | Key | Meaning |
 |---|---|---|
 | (top) | `name`, `fqbn`, `firmware` | the board's name; arduino-cli's name for it; the program file it takes (`hex`, `bin`, `uf2`) |
+| | `index_url` | (optional) where arduino-cli finds the board's tools, when they don't come from Arduino itself (`alankar doctor` uses it) |
 | `[pins]` | `digital` | pins that can be turned on and off, such as `"0-13, 14-19"` |
 | | `built_in_light` | the pin of the light on the board |
 | | `analogue_inputs` | the pins of analogue input 1, 2, 3 and so on, in order |

@@ -184,7 +184,8 @@ def zig() -> list[str]:
         import ziglang  # noqa: F401
     except ImportError:
         raise BuildError("Building for the web needs Zig's linker. Install it into this Python with: "
-                         "python -m pip install ziglang") from None
+                         "python -m pip install \"ziglang==0.17.1\" (or pip install -e \".[web]\" in Alankar's "
+                         "folder). 'alankar doctor' checks everything else Alankar needs.") from None
     return [sys.executable, "-m", "ziglang"]
 
 

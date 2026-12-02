@@ -1,0 +1,446 @@
+"""alankar doctor: check everything Alankar needs on this computer, and say how to fix what is missing.
+
+    Python             this Python, and the packages Alankar is installed with (pyproject.toml)
+    Windows programs   Microsoft's linker, its C++ compiler and rc.exe (Visual Studio Build Tools, Windows SDK)
+    Other computers    Zig (building for the web), arduino-cli and each board's tools, wokwi-cli and its token
+    AI                 LibTorch and the handwritten digits (alankar install ai), and the graphics card
+    Editor             VS Code and the Alankar extension
+
+Each check uses the same code as the build that needs it, so a check that passes means that build will find what it
+looks for. Nothing is installed or changed: a missing thing comes with the exact command that fixes it. The Wokwi
+token is only checked for; it is never shown.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from importlib import metadata
+from pathlib import Path
+
+from ..errors import BuildError
+
+SOURCE = Path(__file__).parents[2]                    # Alankar's own folder, when it is installed from source
+EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
+EXTENSION_ID = "alankar.alankar"
+
+BUILD_TOOLS = ('winget install Microsoft.VisualStudio.BuildTools --override "--passive --wait '
+               '--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"')
+WINDOWS_SDK = "winget install Microsoft.WindowsSDK.10.0.26100"
+WOKWI_INSTALL = "iwr https://wokwi.com/ci/install.ps1 -useb | iex"
+WOKWI_TOKEN = ('[Environment]::SetEnvironmentVariable("WOKWI_CLI_TOKEN", "your token", "User")   '
+               '(make the token at https://wokwi.com/dashboard/ci, then open a new terminal)')
+
+# What each group of packages is for (the extras in pyproject.toml).
+EXTRAS = {"": "compiling programs", "langserver": "the VS Code extension's language server",
+          "web": "building for the web", "dev": "running Alankar's own tests"}
+CHECKED_ELSEWHERE = {"ziglang"}  # (has a check of its own, that also runs it)
+
+
+@dataclass
+class Finding:
+    what: str            # what was checked: "Microsoft's linker (link.exe)"
+    ok: bool
+    detail: str = ""     # what was found, or what is wrong, in plain English
+    fix: str = ""        # the exact command that fixes it
+    note: bool = False   # fine, but worth knowing (no graphics card: networks run on the processor)
+
+
+def command(path: Path | str) -> str:
+    """A program's path as it is typed in PowerShell (a path with a space needs & and quotes)."""
+    path = str(path)
+    return f'& "{path}"' if " " in path else path
+
+
+def python_command() -> str:
+    return command(sys.executable)
+
+
+def _run(*words, timeout: float = 30) -> subprocess.CompletedProcess:
+    return subprocess.run([str(w) for w in words], capture_output=True, text=True, timeout=timeout)
+
+
+# --- Python and its packages ------------------------------------------------------------------------
+
+_OPERATORS = (">=", "<=", "==", "!=", "~=", "<", ">")
+
+
+def _version(text: str) -> tuple[int, ...]:
+    """'2.1.1' -> (2, 1, 1); '0.50.0rc1' -> (0, 50, 0): the numbers at the start of each part."""
+    numbers = []
+    for part in text.split("."):
+        digits = re.match(r"\d+", part)
+        if not digits:
+            break
+        numbers.append(int(digits.group()))
+    return tuple(numbers)
+
+
+def _padded(a: tuple, b: tuple) -> tuple[tuple, tuple]:
+    size = max(len(a), len(b))
+    return a + (0,) * (size - len(a)), b + (0,) * (size - len(b))
+
+
+def satisfies(version: str, spec: str) -> bool:
+    """Does this version fit a pip version spec such as '>=2.1,<3' or '==0.17.1'?"""
+    for part in filter(None, (p.strip() for p in spec.split(","))):
+        operator = next((o for o in _OPERATORS if part.startswith(o)), "")
+        wanted = part[len(operator):].strip()
+        have, want = _padded(_version(version), _version(wanted))
+        if operator == "~=":  # ~=2.1: 2.1 or newer, but still 2.x
+            prefix = _version(wanted)[:-1]
+            fits = have >= want and _version(version)[:len(prefix)] == prefix
+        else:
+            fits = {">=": have >= want, "<=": have <= want, "==": have == want, "": have == want,
+                    "!=": have != want, "<": have < want, ">": have > want}[operator]
+        if not fits:
+            return False
+    return True
+
+
+@dataclass(frozen=True)
+class Requirement:
+    name: str
+    spec: str        # '>=2.1,<3', or '' for any version
+    extra: str       # '' (always needed), 'langserver', 'web', 'dev'
+
+    @property
+    def pip(self) -> str:
+        return f'"{self.name}{self.spec}"'
+
+
+def parse_requirement(line: str) -> Requirement | None:
+    """'pygls<3,>=2.1; extra == "langserver"' -> Requirement('pygls', '<3,>=2.1', 'langserver')."""
+    wanted, _, marker = line.partition(";")
+    extra = re.search(r"""extra\s*==\s*['"]([^'"]+)['"]""", marker)
+    found = re.match(r"\s*([A-Za-z0-9_.\-]+)\s*(\[[^\]]*\])?\s*\(?([^)]*)\)?", wanted)
+    if not found:
+        return None
+    return Requirement(found.group(1), found.group(3).replace(" ", ""), extra.group(1) if extra else "")
+
+
+def requirements() -> list[Requirement]:
+    """What Alankar is installed with, from its own package's record (pyproject.toml's dependencies and extras),
+    leaving out Alankar itself (dev is 'alankar[langserver,web]')."""
+    found = [parse_requirement(line) for line in metadata.requires("alankar") or []]
+    return [r for r in found if r is not None and r.name.lower() != "alankar"]
+
+
+def installed_version(name: str) -> str | None:
+    try:
+        return metadata.version(name)
+    except metadata.PackageNotFoundError:
+        return None
+
+
+def check_python() -> list[Finding]:
+    version = ".".join(map(str, sys.version_info[:3]))
+    found = [Finding(f"Python {version}", sys.version_info >= (3, 11), f"at {sys.executable}",
+                     "winget install Python.Python.3.14   (then make the .venv again with it)")]
+    dll = Path(sys.base_prefix) / "python3.dll"
+    found.append(Finding("python3.dll", dll.exists(), f"for programs that use Python functions; "
+                         + (f"in {dll.parent}" if dll.exists() else f"not in {dll.parent}"),
+                         "winget install Python.Python.3.14   (the python.org Python has it)"))
+    try:
+        reqs = requirements()
+    except metadata.PackageNotFoundError:
+        return found + [Finding("Alankar's packages", False, "Alankar isn't installed into this Python",
+                                f'cd "{SOURCE}"; {python_command()} -m pip install -e ".[dev]"')]
+    for req in reqs:
+        if req.name.lower() in CHECKED_ELSEWHERE:
+            continue
+        have = installed_version(req.name)
+        purpose = EXTRAS.get(req.extra, f"the '{req.extra}' extra")
+        fix = f"{python_command()} -m pip install {req.pip}"
+        if have is None:
+            found.append(Finding(req.name, False, f"for {purpose}; it isn't installed", fix))
+        elif req.spec and not satisfies(have, req.spec):
+            found.append(Finding(f"{req.name} {have}", False, f"for {purpose}; Alankar needs {req.spec}", fix))
+        else:
+            found.append(Finding(f"{req.name} {have}", True, f"for {purpose}"))
+    return found
+
+
+# --- Microsoft's tools, for Windows programs --------------------------------------------------------------
+
+def _visual_studio_without_cpp() -> str | None:
+    """Where Visual Studio is, if it is installed but without the C++ tools."""
+    vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / \
+        "Microsoft Visual Studio/Installer/vswhere.exe"
+    if not vswhere.exists():
+        return None
+    found = _run(vswhere, "-latest", "-products", "*", "-property", "installationPath").stdout.strip().splitlines()
+    return found[0] if found else None
+
+
+def _add_cpp_tools(path: str) -> str:
+    setup = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / \
+        "Microsoft Visual Studio/Installer/setup.exe"
+    return (f'{command(setup)} modify --installPath "{path}" --add Microsoft.VisualStudio.Workload.VCTools '
+            f"--includeRecommended --passive")
+
+
+def check_microsoft() -> list[Finding]:
+    from ..backend.msvc_linker import find_msvc, msvc_environment
+    try:
+        tools = find_msvc()
+    except BuildError as problem:
+        said = str(problem)
+        if "Windows SDK" in said:
+            return [Finding("Microsoft's linker (link.exe)", False,
+                            "Visual Studio's C++ tools are here, but the Windows SDK libraries aren't", WINDOWS_SDK)]
+        existing = _visual_studio_without_cpp()
+        return [Finding("Microsoft's linker (link.exe)", False,
+                        "needed to make every Windows program; " + said.split(". Install")[0].rstrip(".") + ".",
+                        _add_cpp_tools(existing) if existing else BUILD_TOOLS)]
+    msvc_version = tools.link_exe.parents[3].name
+    found = [Finding(f"Microsoft's linker (link.exe), MSVC {msvc_version}", True, str(tools.link_exe))]
+    try:
+        msvc_environment()
+        found.append(Finding("Microsoft's C++ compiler (cl.exe)", True, "for the Python and AI bridges"))
+    except BuildError:
+        found.append(Finding("Microsoft's C++ compiler (cl.exe)", False,
+                             "for the Python and AI bridges; it should be next to the linker, but isn't",
+                             _add_cpp_tools(str(tools.link_exe.parents[7]))))
+    rc = next((d / "rc.exe" for d in tools.tool_dirs if (d / "rc.exe").exists()), None)
+    sdk = tools.library_dirs[1].parents[1].name
+    found.append(Finding(f"rc.exe (Windows SDK {sdk})", rc is not None,
+                         "for programs with windows, buttons and menus; "
+                         + (str(rc) if rc else "it isn't with the Windows SDK's other tools"), WINDOWS_SDK))
+    return found
+
+
+# --- other computers: the web, boards, the simulator ----------------------------------------------------
+
+def check_zig() -> list[Finding]:
+    pin = next((r for r in _requirements_or_empty() if r.name.lower() == "ziglang"), None)
+    spec = pin.spec if pin else ""
+    fix = f"{python_command()} -m pip install {pin.pip if pin else 'ziglang'}"
+    have = installed_version("ziglang")
+    if have is None:
+        return [Finding("Zig's linker (ziglang)", False, "for 'alankar build for web'; it isn't installed", fix)]
+    if spec and not satisfies(have, spec):
+        return [Finding(f"Zig's linker (ziglang {have})", False, f"for 'alankar build for web'; Alankar needs {spec}",
+                        fix)]
+    ran = _run(sys.executable, "-m", "ziglang", "version")
+    if ran.returncode != 0:
+        return [Finding(f"Zig's linker (ziglang {have})", False, "it is installed but doesn't run: "
+                        + (ran.stderr or ran.stdout).strip(), f"{fix} --force-reinstall")]
+    return [Finding(f"Zig's linker (ziglang {have})", True, "for 'alankar build for web'")]
+
+
+def _requirements_or_empty() -> list[Requirement]:
+    try:
+        return requirements()
+    except metadata.PackageNotFoundError:
+        return []
+
+
+def core_fix(cli: str, board, configured_urls: list[str]) -> str:
+    """The commands that install a board's tools with arduino-cli (telling it where they are, if it must)."""
+    steps = []
+    if board.index_url and board.index_url not in configured_urls:
+        steps.append(f"{cli} config add board_manager.additional_urls {board.index_url}")
+    steps += [f"{cli} core update-index", f"{cli} core install {board.core}"]
+    return "; ".join(steps)
+
+
+def installed_cores(said: str) -> dict[str, str]:
+    """arduino-cli core list --format json -> {'arduino:avr': '1.8.8', ...} (old and new layouts)."""
+    data = json.loads(said or "{}")
+    platforms = data.get("platforms", []) if isinstance(data, dict) else data
+    return {p["id"]: p.get("installed_version") or p.get("installed", "")
+            for p in platforms or [] if p.get("installed_version") or p.get("installed")}
+
+
+def check_arduino() -> list[Finding]:
+    from ..backend.arduino import arduino_cli
+    from ..boards import boards
+    every = sorted(boards().values(), key=lambda b: b.key)
+    try:
+        found_cli = arduino_cli()
+    except BuildError:
+        return [Finding("arduino-cli", False, "for 'alankar build for uno' (esp32, pico) and 'alankar simulate'",
+                        "winget install ArduinoSA.CLI   (then open a new terminal, and run 'alankar doctor' again "
+                        "for each board's tools)")]
+    cli = command(found_cli) if not shutil.which("arduino-cli") else "arduino-cli"
+    version = ""
+    try:
+        version = json.loads(_run(found_cli, "version", "--format", "json").stdout).get("VersionString", "")
+    except (ValueError, AttributeError):
+        pass
+    findings = [Finding(f"arduino-cli {version}".strip(), True, found_cli)]
+    try:
+        cores = installed_cores(_run(found_cli, "core", "list", "--format", "json", timeout=60).stdout)
+        config = json.loads(_run(found_cli, "config", "dump", "--format", "json").stdout or "{}")
+        urls = (config.get("config", config).get("board_manager") or {}).get("additional_urls") or []
+    except (ValueError, subprocess.TimeoutExpired) as problem:
+        return findings + [Finding("the boards' tools", False, f"arduino-cli didn't say which are installed: {problem}",
+                                   f"{cli} core list")]
+    for board in every:
+        have = cores.get(board.core)
+        findings.append(Finding(f"{board.name} tools ({board.core}{' ' + have if have else ''})", bool(have),
+                                f"for 'alankar build for {board.key}'" + ("" if have else "; they aren't installed"),
+                                core_fix(cli, board, urls)))
+    return findings
+
+
+def check_wokwi() -> list[Finding]:
+    from ..backend.wokwi import token, wokwi_cli
+    try:
+        found = wokwi_cli()
+        said = _run(found, "--version").stdout.strip().split()
+        findings = [Finding(f"wokwi-cli {said[0] if said else ''}".strip(), True, "for 'alankar simulate'")]
+    except BuildError:
+        findings = [Finding("wokwi-cli", False, "for 'alankar simulate'", WOKWI_INSTALL)]
+    has_token = bool(token())  # (only whether there is one: it is never shown)
+    findings.append(Finding("Wokwi token (WOKWI_CLI_TOKEN)", has_token,
+                            "set (not shown)" if has_token else "wokwi-cli needs it to simulate; it isn't set",
+                            WOKWI_TOKEN))
+    return findings
+
+
+# --- the AI pillar ----------------------------------------------------------------------------------
+
+def check_ai(check_card: bool = True) -> list[Finding]:
+    from .install import check_gpu, libtorch_folder, libtorch_installed, mnist_folder, mnist_installed, pinned
+    torch = pinned()["libtorch"]
+    findings = [
+        Finding(f"LibTorch {torch['version']} (CUDA {torch['cuda']})", libtorch_installed(),
+                f"for networks; {'in' if libtorch_installed() else 'not yet in'} {libtorch_folder()}",
+                "alankar install ai"),
+        Finding("The handwritten digits (MNIST)", mnist_installed(),
+                f"for 'the handwritten digits'; {'in' if mnist_installed() else 'not yet in'} {mnist_folder()}",
+                "alankar install ai"),
+    ]
+    if not libtorch_installed():
+        findings.append(Finding("The graphics card", True, "not checked until LibTorch is installed", note=True))
+        return findings
+    if not check_card:
+        return findings
+    try:
+        card = check_gpu()
+    except BuildError as problem:
+        findings.append(Finding("The graphics card", False, "the small LibTorch program that checks it couldn't be "
+                                f"built or run: {str(problem).splitlines()[0]}",
+                                "Fix the Microsoft tools above first, then run 'alankar doctor' again"))
+        return findings
+    if card.cuda and card.right:
+        findings.append(Finding(f"The graphics card: {card.device}", True,
+                                f"networks run on it (a 4096 by 4096 matrix multiply took {card.seconds * 1000:.1f} "
+                                f"ms, and its answer was right)"))
+    elif card.cuda:
+        findings.append(Finding(f"The graphics card: {card.device}", False,
+                                "it gave a wrong answer to a matrix multiply, so networks can't be trusted on it",
+                                "Install the newest driver from https://www.nvidia.com/drivers, restart, then run "
+                                "'alankar doctor' again"))
+    else:
+        findings.append(Finding("The graphics card", True, "there is no NVIDIA card LibTorch can use, so networks "
+                                "run on the processor (slower, but they work)", note=True))
+    return findings
+
+
+# --- the editor -------------------------------------------------------------------------------------
+
+def vscode() -> str | None:
+    found = shutil.which("code")
+    if found:
+        return found
+    default = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Microsoft VS Code" / "bin" / "code.cmd"
+    return str(default) if default.exists() else None
+
+
+def extensions_folder() -> Path:
+    return Path(os.environ.get("VSCODE_EXTENSIONS") or Path.home() / ".vscode" / "extensions")
+
+
+def installed_extension(folder: Path | None = None) -> str | None:
+    """The version of the Alankar extension VS Code has, or None. (An uninstalled or replaced one can stay on the
+    disk until VS Code tidies up: VS Code lists those in .obsolete.)"""
+    folder = folder or extensions_folder()
+    try:
+        obsolete = set(json.loads((folder / ".obsolete").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        obsolete = set()
+    versions = [d.name.removeprefix(EXTENSION_ID + "-") for d in folder.glob(EXTENSION_ID + "-*")
+                if d.is_dir() and d.name not in obsolete]
+    return max(versions, key=_version, default=None)
+
+
+def source_extension_version() -> str | None:
+    try:
+        return json.loads((EXTENSION_SOURCE / "package.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def extension_fix(version: str | None) -> str:
+    if version is None:
+        return ("The extension is built from editor/vscode in Alankar's source: get a copy of the source, then run "
+                "'alankar doctor' from its .venv")
+    build = (f'cd "{EXTENSION_SOURCE}"; npm ci; npm run package; '
+             f"code --install-extension alankar-{version}.vsix --force")
+    if shutil.which("npm"):
+        return build
+    return f"winget install OpenJS.NodeJS.LTS; then, in a new terminal: {build}"
+
+
+def check_editor(folder: Path | None = None) -> list[Finding]:
+    code = vscode()
+    findings = [Finding("VS Code", code is not None, code or "for writing Alankar with the extension",
+                        "winget install Microsoft.VisualStudioCode")]
+    have, newest = installed_extension(folder), source_extension_version()
+    if have is None:
+        findings.append(Finding("The Alankar extension for VS Code", False, "colours, mistakes as you type, running "
+                                "and debugging; it isn't installed", extension_fix(newest)))
+    elif newest and _version(have) < _version(newest):
+        findings.append(Finding(f"The Alankar extension {have}", False, f"the source here is version {newest}",
+                                extension_fix(newest)))
+    else:
+        findings.append(Finding(f"The Alankar extension {have}", True, "installed in VS Code"))
+    return findings
+
+
+# --- the command ------------------------------------------------------------------------------------
+
+SECTIONS = [
+    ("Python", check_python),
+    ("Windows programs", check_microsoft),
+    ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi()]),
+    ("The AI pillar", check_ai),
+    ("The editor", check_editor),
+]
+
+
+def report(findings: list[Finding], say=print) -> None:
+    for f in findings:
+        mark = "note" if f.note else "ok" if f.ok else "MISSING"
+        say(f"  {mark:<8} {f.what}" + (f": {f.detail}" if f.detail else ""))
+        if not f.ok and f.fix:
+            say(f"           Fix: {f.fix}")
+
+
+def main(say=print, sections=None) -> int:
+    say("Alankar doctor: checking what Alankar needs on this computer.")
+    missing = 0
+    for title, check in sections or SECTIONS:
+        say("")
+        say(title)
+        try:
+            findings = check()
+        except Exception as problem:  # (a check that breaks must not hide the others)
+            findings = [Finding(title, False, f"I couldn't check this: {type(problem).__name__}: {problem}")]
+        report(findings, say)
+        missing += sum(not f.ok for f in findings)
+    say("")
+    if not missing:
+        say("Everything Alankar needs is here.")
+        return 0
+    say(f"{missing} {'thing is' if missing == 1 else 'things are'} missing or not working. Each one says the "
+        f"command that fixes it; run 'alankar doctor' again afterwards.")
+    return 1
