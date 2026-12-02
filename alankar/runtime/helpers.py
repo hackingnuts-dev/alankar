@@ -209,6 +209,8 @@ def _stop(rt: Runtime, fn: ir.Function) -> None:
         b.call(rt.helper("alk_log"), [fn.args[0]])
     fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
     b.call(fprintf, [_stream(rt, b, STDERR), rt.text("%s\n"), fn.args[0]])
+    if getattr(rt, "windowed", False):  # a program with a window has no console: say it in a box too, unless
+        b.call(rt.helper("alk_ui_stop_box"), [fn.args[0]])  # its messages are going somewhere (a file, a test)
     b.call(rt.outside_function("exit", VOID, [I32]), [ir.Constant(I32, 1)])
     b.unreachable()
 

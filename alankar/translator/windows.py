@@ -1,0 +1,143 @@
+"""The Translator's part for windows and the controls in them.
+
+Each window and control has the number the Checker gave it; the running program keeps a table of them (see
+alankar/runtime/ui.py), and every sentence about one becomes a call to the runtime with that number. Once the
+program's other steps are done, the windows appear and the program waits: each click (or choice, or typing) is
+one event, the number of the control it happened to, and the steps under its 'when ... is clicked:' run, in the
+program itself, so they see and change its names like any other steps. When the last window is closed, there are
+no more events and the program ends.
+"""
+
+from __future__ import annotations
+
+from ..errors import AlankarError
+from ..kinds import Kind, ListKind
+from ..reader.tree import AddControl, AddToEnd, CreateWindow, FieldRef, NameRef, Set, WhenEvent, WindowAction
+from . import instructions as ins
+from .instructions import Constant
+
+# The kinds of control, as the runtime knows them.
+CONTROL_CODES = {"button": 1, "text box": 2, "label": 3, "list": 4}
+BUTTON = "button"  # the name 'when a button is clicked:' gives the text of the button clicked
+
+
+class WindowsTranslation:
+    """Mixed into the Translator."""
+
+    controls: list = []        # every window and control (the Checker's Control), in order
+    window_handlers: list = []
+
+    def _controls_named(self) -> dict:
+        return {c.name: c for c in self.controls if c.name is not None}
+
+    def _number(self, control) -> Constant:
+        return Constant(Kind.WHOLE, control.number)
+
+    def _shown(self, expr) -> object:
+        """What a control shows, as text (a number or yes/no as 'show' would show it)."""
+        return self.as_text(self.text_or_value(expr))
+
+    def window_sentence(self, sentence) -> bool:
+        """Translate one of the windows sentences (or a change to a control); False if it isn't one."""
+        named = self._controls_named() if self.controls else {}
+        match sentence:
+            case CreateWindow(width=width, height=height, line=line):
+                self._for_windows(line)
+                [window] = [c for c in self.controls if c.line is line]
+                size = [self.value(v) if v is not None else Constant(Kind.WHOLE, 0) for v in (width, height)]
+                self.text_tool("ui_window", Kind.YES_NO, self._number(window), self._shown(sentence.title), *size)
+            case AddControl(line=line):
+                self._for_windows(line)
+                for control in (c for c in self.controls if c.line is line):
+                    window = Constant(Kind.WHOLE, control.window)
+                    if control.what == "menu":
+                        self.text_tool("ui_menu", Kind.YES_NO, self._number(control), window,
+                                       self._shown(control.text))
+                    elif control.what == "menu item":
+                        self.text_tool("ui_menu_item", Kind.YES_NO, self._number(control),
+                                       Constant(Kind.WHOLE, control.menu), Constant(Kind.TEXT, _shown_name(control)))
+                    else:
+                        text = (self._shown(control.text) if control.text is not None
+                                else Constant(Kind.TEXT, _shown_name(control) if control.what == "button" else ""))
+                        self.text_tool("ui_add", Kind.YES_NO, self._number(control),
+                                       Constant(Kind.WHOLE, CONTROL_CODES[control.what]), window,
+                                       Constant(Kind.WHOLE, control.row), text)
+            case WhenEvent():
+                pass  # (its steps run from the event loop, after the program's other steps)
+            case WindowAction(action=action, name=name):
+                self.text_tool(f"ui_{action}", Kind.YES_NO, self._number(named[name]))
+            case Set(name=name, value=value) if name in named and sentence.into_list_box:
+                self.text_tool("ui_list_add", Kind.YES_NO, self._number(named[name]), self._shown(value.right),
+                               Constant(Kind.WHOLE, 0))
+            case Set(name=name, value=value) if name in named:
+                self.text_tool("ui_set_text", Kind.YES_NO, self._number(named[name]), self._shown(value))
+            case AddToEnd(name=name, value=value, at_start=at_start) if name in named:
+                self.text_tool("ui_list_add", Kind.YES_NO, self._number(named[name]), self._shown(value),
+                               Constant(Kind.WHOLE, int(at_start)))
+            case _:
+                return False
+        return True
+
+    def control_value(self, expr):
+        """display's text, basket's choice, basket's items; None if it isn't a control's field."""
+        if not (self.controls and isinstance(expr, FieldRef) and isinstance(expr.record, NameRef)):
+            return None
+        control = self._controls_named().get(expr.record.name)
+        if control is None or expr.record.kind is not None:  # (a name of the program's own, not a control)
+            return None
+        tool, kind = {"text": ("ui_text", Kind.TEXT), "choice": ("ui_choice", Kind.TEXT),
+                      "items": ("ui_items", ListKind(Kind.TEXT))}[expr.field]
+        return self.text_tool(tool, kind, self._number(control))
+
+    def _for_windows(self, line) -> None:
+        if self.target != "windows":
+            raise AlankarError(f"Windows can only be built for Windows for now, not for {self.target}.", at=line,
+                               fix="Put the window and its steps inside 'if building for windows:', or build the "
+                                   "program for windows.")
+
+    def event_loop(self) -> None:
+        """After the program's other steps: show the windows, then run the steps for each click until the last
+        window is closed."""
+        if not any(c.what == "window" for c in self.controls):
+            return
+        self.text_tool("ui_show", Kind.YES_NO)
+        top, done = self.label(), self.label()
+        event = self.hidden_name("event")
+        self.out.append(ins.Label(top))
+        self.out.append(ins.StoreName(event, self.text_tool("ui_next_event", Kind.WHOLE)))
+        happened = ins.NamedValue(event, Kind.WHOLE)
+        self._go_if(happened, 0, done)  # 0: the last window was closed
+        any_button = next((h for h in self.window_handlers if h.name is None), None)
+        named = self._controls_named()
+        for handler in self.window_handlers:
+            if handler.name is None or handler.name not in named:
+                continue
+            steps, after = self.label(), self.label()
+            same = self.temporary(Kind.YES_NO)
+            self.out.append(ins.Compare(same, "is", happened, self._number(named[handler.name])))
+            self.out.append(ins.Branch(same, steps, after))
+            self.out.append(ins.Label(steps))
+            self.steps(handler.body)
+            self.out.append(ins.Jump(top))
+            self.out.append(ins.Label(after))
+        if any_button is not None:  # any other button: its text is the name 'button'
+            steps = self.label()
+            is_button = self.text_tool("ui_is_button", Kind.YES_NO, happened)
+            self.out.append(ins.Branch(is_button, steps, top))
+            self.out.append(ins.Label(steps))
+            self.store(BUTTON, self.text_tool("ui_text", Kind.TEXT, happened))
+            self.steps(any_button.body)
+        self.out.append(ins.Jump(top))
+        self.out.append(ins.Label(done))
+
+    def _go_if(self, value, number: int, where: int) -> None:
+        same, carry_on = self.temporary(Kind.YES_NO), self.label()
+        self.out.append(ins.Compare(same, "is", value, Constant(Kind.WHOLE, number)))
+        self.out.append(ins.Branch(same, where, carry_on))
+        self.out.append(ins.Label(carry_on))
+
+
+def _shown_name(control) -> str:
+    """A button or menu item with no 'showing' shows its name, starting with a capital: quit -> Quit."""
+    name = control.name or ""
+    return name[:1].upper() + name[1:]

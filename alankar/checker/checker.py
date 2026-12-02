@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 
 from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
+from .windows import WindowsChecks
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
 from ..reader.tree import (ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -80,10 +81,11 @@ def copy_steps(teach: Teach) -> Teach:
     return copy.deepcopy(teach)
 
 
-class Checker:
+class Checker(WindowsChecks):
     def __init__(self) -> None:
         self.names: dict[str, NameInfo] = {}  # every name given a value so far
         self.decimal_names: set[str] = set()  # names that must hold decimal numbers
+        self.controls, self.all_controls, self.handlers = {}, [], []  # windows and what is in them (windows.py)
         self.number_answers: set[str] = set() # asked-for names the program does maths with
         self.answer_why: dict[str, str] = {}  # why an asked-for number is the kind it is (learned; for editors)
         self._asked: set[str] = set()         # names whose value (so far) came from 'ask'
@@ -154,7 +156,9 @@ class Checker:
             found = self._found = []
             try:
                 self._find_taught(program.sentences)
+                self._find_controls(program.sentences)
                 self.check_steps(program.sentences)
+                self._check_handlers()
                 self._check_overloads()
                 for overloads in list(self.teach.values()):  # a taught sentence that is never used is still checked
                     for teach in overloads:  # (one from a file this program uses is checked with that file)
@@ -188,6 +192,8 @@ class Checker:
             program.maybe_nothing = set(self.maybe)
             program.constants = dict(self.constant_values)
             program.remembered = dict(self.remembered)
+            program.controls = list(self.all_controls)
+            program.window_handlers = list(self.handlers)
             if problems is None and found:
                 raise found[0]
             if problems is not None:
@@ -556,6 +562,8 @@ class Checker:
         self._check_sentence(sentence)
 
     def _check_sentence(self, sentence: Sentence) -> None:
+        if self._window_sentence(sentence):  # (windows, controls, and changing what a control shows)
+            return
         match sentence:
             case Freeze(name=name, name_span=span, line=line):
                 if self.depth:
@@ -1355,6 +1363,8 @@ class Checker:
 
     def give(self, name: str, kind: AnyKind, line, span) -> None:
         """Give a name a value of this kind, keeping to 'one kind for a whole life'."""
+        if name in getattr(self, "controls", {}):
+            raise self._not_a_value(NameRef(line, name, span=span))
         if name in TAKEN_WORDS:  # ('yes is 5' was accepted, then 'show yes' still showed yes)
             raise AlankarError(
                 f"'{name}' can't be a name: it is one of Alankar's own words.", at=line,
@@ -1515,6 +1525,8 @@ class Checker:
                 self._huge_division(left, right, division)
                 division.kind = expr.kind = Kind.HUGE
             case NameRef(name=name):
+                if name not in self.names and name in self.controls:
+                    raise self._not_a_value(expr)  # (a button's name: its text is button's text)
                 if name not in self.names:
                     raise self._unknown_name(expr)
                 if name not in self.given:
@@ -1620,6 +1632,8 @@ class Checker:
                 expr.kind = self.choices[choice]
             case RecordLiteral():
                 expr.kind = self._record(expr)
+            case FieldRef() if (shown := self._control_field(expr)) is not None:
+                expr.kind = shown  # display's text, basket's choice
             case FieldRef(record=record, field=field) if isinstance(self._chained(record), MaybeKind):
                 inner = record.kind.inner
                 looked_at = FieldRef(expr.line, NameRef(expr.line, " inner", span=record.span), field,

@@ -192,3 +192,21 @@ def test_hover_on_an_asked_number_says_its_kind_and_why():
     _, age = run(source, lambda client: ask(client, 2))
     assert ("It is a whole number because it is needed as a whole number for the number of times on line 4 "
             "('do this age times:').") in age.contents.value
+
+
+def test_hover_and_completion_know_windows_and_controls():
+    source = ('create a window called Shop\nadd a list called basket\nadd a button called buy\n'
+              'when buy is clicked:\n    add "Tea" to basket\n    show basket\n')
+
+    async def hover(client):
+        return await client.text_document_hover_async(lsp.HoverParams(
+            text_document=doc(), position=lsp.Position(4, 19)))
+    _, answer = run(source, hover)
+    assert answer.contents.value.startswith("**basket**: a list in the window 'shop', made on line 2.")
+    assert "'basket's choice', 'basket's items'" in answer.contents.value
+
+    async def complete(client):
+        return await client.text_document_completion_async(lsp.CompletionParams(
+            text_document=doc(), position=lsp.Position(5, 9)))
+    _, offered = run(source, complete)
+    assert {"shop", "basket", "buy"} <= {i.label for i in offered.items}

@@ -151,6 +151,16 @@ Choosing sentences:
   answers "Paris"'. They only work in 'alankar test'.
 - Looking inside a program: 'show me the value of total' shows "total is 5"; 'pause here' pauses it in the
   debugger ('alankar debug') and does nothing otherwise. Don't add these unless asked to.
+- A program with a window, buttons and boxes (an app, a form, a calculator, a till): first, at the left edge,
+  'create a window called Shop, 400 by 300', then its controls top to bottom, each on its own row:
+  'add a text box called amount', 'add a label called total showing "Total: 0"', 'add a button called buy
+  showing "Buy"', 'add a list called basket', 'add a row of buttons showing "7", "8" and "9"' (side by side),
+  'add a menu called file with save and quit'. Then the starting values, then the steps for what the person
+  does: 'when buy is clicked:', 'when basket is chosen:', 'when amount is changed:', and for a row of buttons
+  'when a button is clicked:' (the name 'button' is the text of the one clicked). Read and change what
+  controls show with fields: 'amount's text', 'basket's choice', 'basket's items', 'set total's text to sum',
+  'add "Tea" to basket', 'clear basket', 'close Shop'. A typed number: 'the number in amount's text' (inside
+  'try to'). Such a program has no console: show results in a label, not with 'show' or 'ask'.
 
 The sentences:
 

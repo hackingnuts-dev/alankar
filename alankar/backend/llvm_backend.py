@@ -1498,6 +1498,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     rt.recording = program.recording  # stopping with a message also records it
     rt.exact = program.exact
     rt.strict = program.strict
+    rt.windowed = program.windowed  # stopping with a message also shows it in a box
     rt.debugging = program.debugging
     rt.target = program.target
 

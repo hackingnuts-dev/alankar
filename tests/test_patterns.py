@@ -31,6 +31,11 @@ def test_every_example_in_the_table_is_valid_alankar():
                 program = "to double a number:\n    give back number times 2\n\n" + program
             if example.startswith("record "):  # a line is recorded only where a record is kept
                 program = "keep a record of what happens\n" + program
+            if sentence.name == "control":  # a control goes in a window
+                program = "create a window called Calculator\n" + program
+            if sentence.name in ("event", "windows"):  # and these need the window and controls they name
+                program = ("create a window called Calculator\nadd a button called equals\n"
+                           "add a list called basket\nadd a text box called display\n" + program)
             if sentence.name == "when":  # and this inside 'depending on'
                 program = "depending on 3:\n" + "\n".join("    " + l for l in program.splitlines())
             problems = [p for p in analyse(program).problems

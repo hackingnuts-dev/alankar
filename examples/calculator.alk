@@ -1,0 +1,50 @@
+create a window called Calculator, 300 by 400
+add a text box called display showing "0"
+add a row of buttons showing "7", "8", "9" and "/"
+add a row of buttons showing "4", "5", "6" and "*"
+add a row of buttons showing "1", "2", "3" and "-"
+add a row of buttons showing "0", ".", "=" and "+"
+add a button called clear showing "C"
+add a menu called file with reset and quit
+add a list called history
+
+first is 0
+operation is ""
+fresh is yes
+
+when a button is clicked:
+    if button is in a list of "+", "-", "*", "/":
+        first is the number in display's text
+        operation is button
+        fresh is yes
+    otherwise if button is "=":
+        second is the number in display's text
+        depending on operation:
+            when it is "+":
+                answer is first plus second
+            when it is "-":
+                answer is first minus second
+            when it is "*":
+                answer is first times second
+            when it is "/":
+                answer is first divided by second
+            otherwise:
+                answer is second
+        set display's text to answer
+        add answer to history
+        fresh is yes
+    otherwise if fresh:
+        set display's text to button
+        fresh is no
+    otherwise:
+        set display's text to display's text joined with button
+
+when clear is clicked:
+    set display's text to "0"
+    fresh is yes
+
+when quit is clicked:
+    close Calculator
+
+when reset is clicked:
+    clear history

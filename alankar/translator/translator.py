@@ -10,6 +10,7 @@ from ..reader.tree import (ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFo
                            RandomItem, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program,
                            Set, Show, TextLiteral, YesNoLiteral)
+from .windows import WindowsTranslation
 from . import instructions as ins
 from .checks import plan
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
@@ -35,7 +36,9 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         t.out.append(ins.MakeList(empty, ()))
         t.out.append(ins.StoreName(hidden, empty))
     t.lazy_names = _lazy_answers(program.sentences, taught)
+    t.controls, t.window_handlers = list(program.controls), list(program.window_handlers)
     t.steps(program.sentences)
+    t.event_loop()  # (a program with a window: the steps for each click, until the last window is closed)
     functions = []
     for instance in taught.values():
         if not instance.called:
@@ -68,6 +71,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         t.out.append(ins.TestSummary())
     made = InstructionList(t.out, functions, testing)
     made.recording = program.recording
+    made.windowed = any(c.what == "window" for c in program.controls)
     made.exact = "exact" in program.modes
     made.strict = "strict" in program.modes
     made.debugging = debugging
@@ -161,7 +165,7 @@ def has_value(name: str) -> str:
     return f"has.{name}"
 
 
-class _Translator:
+class _Translator(WindowsTranslation):
     def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
@@ -205,6 +209,8 @@ class _Translator:
         return Temporary(self.count, kind)
 
     def sentence(self, sentence) -> None:
+        if self.controls and self.window_sentence(sentence):  # (windows, controls, and changing what one shows)
+            return
         match sentence:
             case Show(value=value):
                 shown = self.text_or_value(value)
@@ -772,6 +778,8 @@ class _Translator:
         return self.calculate("join", asked, Constant(Kind.TEXT, " "), Kind.TEXT)
 
     def value(self, expr: Expr) -> Operand:
+        if self.controls and isinstance(expr, FieldRef) and (shown := self.control_value(expr)) is not None:
+            return shown  # display's text, basket's choice
         kind = _checked(expr.kind)
         match expr:
             case NumberLiteral(value=float(), written=str() as written) if self.exact:

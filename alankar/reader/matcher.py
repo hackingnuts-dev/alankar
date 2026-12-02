@@ -23,7 +23,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -883,7 +883,62 @@ def _change_item(line: SourceLine, captured: Captured) -> ChangeItem:
     return ChangeItem(line, item, read_value(captured["value3"], line), name, getattr(root, "span", None))
 
 
+def _build_window(line: SourceLine, captured: Captured, patterns) -> CreateWindow:
+    [name] = captured["name"]
+    made = CreateWindow(line, name.value, name.span)
+    made.title = read_value(captured["value"], line) if "value" in captured and "value2" not in captured else None
+    if "value2" in captured:  # , 320 by 460
+        made.width, made.height = read_value(captured["value"], line), read_value(captured["value2"], line)
+    if made.title is None:  # the title is the name as it is written: Calculator
+        made.title = TextLiteral(line, name.text, span=name.span)
+    return made
+
+
+def _build_control(line: SourceLine, captured: Captured, patterns) -> AddControl:
+    words = [t.value for t in line.tokens[:6] if t.kind is TokenKind.WORD]
+    what = ("row of buttons" if words[2:5] == ["row", "of", "buttons"] else "text box" if words[2:4] == ["text", "box"]
+            else words[2])
+    if what == "row of buttons":
+        return AddControl(line, what, None, None, texts=_values_in_a_row(captured["value"], line))
+    [name] = captured["name"]
+    if what == "menu":
+        return AddControl(line, what, name.value, name.span, TextLiteral(line, name.text.capitalize(), span=name.span),
+                          items=read_names(captured["names"], line))
+    text = read_value(captured["value"], line) if "value" in captured else None
+    return AddControl(line, what, name.value, name.span, text)
+
+
+def _values_in_a_row(tokens: list[Token], line: SourceLine) -> list:
+    """'"7", "8", "9" and "+"': each value, split at the commas and the 'and's outside brackets."""
+    parts, part, depth = [], [], 0
+    for token in tokens:
+        depth += token.kind is TokenKind.LEFT_BRACKET
+        depth -= token.kind is TokenKind.RIGHT_BRACKET
+        if depth == 0 and (token.kind is TokenKind.COMMA or (token.kind is TokenKind.WORD and token.value == "and")):
+            if part:
+                parts.append(part)
+            part = []
+        else:
+            part.append(token)
+    if part:
+        parts.append(part)
+    return [read_value(part, line) for part in parts]
+
+
+def _build_event(line: SourceLine, captured: Captured, patterns) -> WhenEvent:
+    event = line.tokens[-2].value  # clicked, chosen, changed (before the colon)
+    if "name" not in captured:  # when a button is clicked:
+        return WhenEvent(line, None, None, event)
+    [name] = captured["name"]
+    return WhenEvent(line, name.value, name.span, event)
+
+
 _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sentence]] = {
+    "window": _build_window,
+    "control": _build_control,
+    "event": _build_event,
+    "windows": lambda line, captured, patterns: WindowAction(
+        line, line.tokens[0].value, captured["name"][0].value, captured["name"][0].span),
     "show": _build_show,
     "set": _build_set,
     "ask": _build_ask,

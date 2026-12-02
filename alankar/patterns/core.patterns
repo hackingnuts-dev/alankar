@@ -95,6 +95,51 @@ variant:
     a {name} is {value}
     an {name} is {value}
 
+window:
+    means: Makes a window on the screen, with the name as its title ('showing "..."' gives it another title), and optionally its size inside, in points: ", 320 by 460" is 320 wide and 460 tall. Buttons, text boxes, labels, lists and menus added after it go in it, one row each, from top to bottom, and stretch when the window is made bigger. The window appears once the program's other steps are done; the program then waits for clicks (see "when ... is clicked") until the window is closed. A program with a window has no console of its own.
+    example: create a window called Calculator
+    example: create a window called Shop, 400 by 300
+    example: create a window called shop showing "Corner Shop"
+    create a window called {name}, {value} by {value}
+    create a window called {name} showing {value}
+    create a window called {name}
+
+control:
+    means: Adds a control to the window made last, on a row of its own: a button to click, a text box to type in, a label (text to read), a list of choices, or a row of buttons side by side. A control is named so the program can use it: "display's text" is what a text box, label or button shows ("set display's text to ..." changes it), "basket's choice" is the item chosen in a list ("" when none is), "basket's items" are all of a list's items, and 'add "Tea" to basket' adds one. A button shows its name unless 'showing ...' says what it shows. The buttons of a row have no names: "when a button is clicked:" handles them. "add a menu called file with save and quit" puts a File menu at the top of the window, with the items Save and Quit.
+    example: add a button called equals showing "="
+    example: add a text box called display
+    example: add a label called total showing "Total: 0"
+    example: add a list called basket
+    example: add a row of buttons showing "7", "8", "9" and "+"
+    example: add a menu called file with clear and quit
+    add a row of buttons showing {value}
+    add a menu called {name} with {names}
+    add a button called {name} showing {value}
+    add a button called {name}
+    add a text box called {name} showing {value}
+    add a text box called {name}
+    add a label called {name} showing {value}
+    add a label called {name}
+    add a list called {name}
+
+event:
+    means: The steps moved in below it run each time something happens in a window: a button or menu item is clicked, an item of a list is chosen, or a text box's text is changed by typing. "when a button is clicked:" runs for any button that has no steps of its own, and the name button holds the text it shows. These steps run after the program's other steps, as often as it happens, until the last window is closed; they are written at the left edge.
+    example: when equals is clicked:
+    example: when a button is clicked:
+    example: when basket is chosen:
+    example: when display is changed:
+    when a button is clicked:
+    when {name} is clicked:
+    when {name} is chosen:
+    when {name} is changed:
+
+windows:
+    means: "close Calculator" closes a window (the program ends when the last one is closed). "clear basket" takes every item out of a list; "clear display" empties a text box or label.
+    example: close Calculator
+    example: clear basket
+    close {name}
+    clear {name}
+
 set:
     means: Gives a name a value, to remember and use later. A name keeps one kind of value (text or number) for its whole life. "change item 2 of numbers to 5" changes one item of a list, in place; "change item 3 of planets's x to 4.5" changes a field of one record in a list.
     example: total is 5

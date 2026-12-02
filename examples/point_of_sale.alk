@@ -1,0 +1,35 @@
+create a window called Shop, 360 by 460
+add a label called hint showing "Choose an item, then click Add."
+add a list called products
+add a button called buy showing "Add to basket"
+add a list called basket
+add a label called total showing "Total: 0"
+add a button called receipt showing "Print receipt"
+add a button called empty showing "Empty the basket"
+
+prices is a table of "Tea" to 2.5, "Coffee" to 3, "Cake" to 4.25, "Sandwich" to 5.5
+for each thing in prices:
+    add thing to products
+sum is 0
+
+when buy is clicked:
+    if products's choice is "":
+        set hint's text to "Choose an item first."
+    otherwise:
+        add products's choice to basket
+        add prices for products's choice to sum
+        set total's text to "Total: " joined with sum
+        set hint's text to "Choose an item, then click Add."
+
+when receipt is clicked:
+    write "Receipt" to the file receipt.txt
+    for each thing in basket's items:
+        add thing joined with "  " joined with prices for thing to the end of the file receipt.txt
+    add "Total: " joined with sum to the end of the file receipt.txt
+    show "Total: " joined with sum
+    set hint's text to "Receipt saved in receipt.txt."
+
+when empty is clicked:
+    clear basket
+    sum is 0
+    set total's text to "Total: 0"

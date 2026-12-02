@@ -63,6 +63,7 @@ class Analysis:
     problems: list[AlankarError]     # every mistake found, in line order
     names: dict[str, NameInfo]       # every name given a value, and where
     warnings: list[AlankarError]     # likely mistakes that don't stop the build (steps that never run)
+    controls: dict = field(default_factory=dict)  # every window and control, by its name (see checker/windows.py)
 
     @property
     def taught(self) -> dict[str, Teach]:
@@ -92,7 +93,7 @@ def _analyse(source: str, path: Path | None = None) -> Analysis:
             warning.warning = False
         problems, warnings = problems + warnings, []
     problems.sort(key=lambda p: (bool(p.file), p.line or 0, (p.span or (0, 0))[0]))
-    return Analysis(program, problems, checker.names, warnings)
+    return Analysis(program, problems, checker.names, warnings, dict(checker.controls))
 
 
 @_guarded
@@ -125,5 +126,5 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     with tempfile.TemporaryDirectory(prefix="alankar-") as work:
         obj = Path(work) / (exe.stem + ".obj")
         obj.write_bytes(object_code)
-        link(obj, exe, program.c_files)
+        link(obj, exe, program.c_files, windowed=instructions.windowed)
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences))

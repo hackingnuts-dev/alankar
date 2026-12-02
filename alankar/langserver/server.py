@@ -187,6 +187,14 @@ def completion(ls: LanguageServer, params: lsp.CompletionParams) -> lsp.Completi
                 sort_text=("2" if typing_first_word else "0") + info.name,
             ))
 
+    # Windows and controls made above this line.
+    for name, control in analyse(doc.source, _path(doc)).controls.items():
+        if control.line.number - 1 < pos.line:
+            items.append(lsp.CompletionItem(
+                label=name, kind=lsp.CompletionItemKind.Field,
+                detail=f"{control.what}, made on line {control.line.number}",
+                sort_text=("2" if typing_first_word else "0") + name))
+
     # Sentences this program teaches, usable as a sentence or inside a value.
     for name, teach in analyse(doc.source, _path(doc)).taught.items():
         written = teach.line.text.rstrip(":")
@@ -273,6 +281,12 @@ def hover(ls: LanguageServer, params: lsp.HoverParams) -> lsp.Hover | None:
                 text = (f"**{name}**: a sentence taught on line {teach.line.number}{takes}{gives}.\n\n"
                         f"```alankar\n{teach.line.text}\n```")
                 return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown, value=text), range=where)
+
+    # A window or control.
+    if (control := analysis.controls.get(token.value)) is not None:
+        from ..checker.windows import describe
+        return lsp.Hover(contents=lsp.MarkupContent(kind=lsp.MarkupKind.Markdown,
+                                                    value=describe(control, analysis.controls)), range=where)
 
     # A name.
     info = analyse(doc.source, _path(doc)).names.get(token.value)

@@ -512,6 +512,7 @@ class Set:
     path: list[str] = field(default_factory=list, kw_only=True)  # student's age: name 'student', path ['age']
     constant: bool = field(default=False, kw_only=True)  # 'days is always 7'
     into_set: bool = field(default=False, kw_only=True)  # 'add "green" to colours', where colours is a set
+    into_list_box: bool = field(default=False, kw_only=True)  # 'add "Tea" to basket', where basket is a list control
 
 
 @dataclass
@@ -969,6 +970,61 @@ class GiveEach:
     value: Expr
 
 
+# --- Windows and buttons ----------------------------------------------------------------------------------
+# A window and the controls in it are made by sentences at the left edge of the program, so the program knows
+# them all before it runs: each has a name, and a number of its own (given by the Checker) the running program
+# knows it by. The steps under 'when ... is clicked:' run each time it happens, after the program's other steps,
+# until the last window is closed.
+
+CONTROLS = ("button", "text box", "label", "list", "menu", "menu item", "row of buttons")
+
+
+@dataclass
+class CreateWindow:
+    """'create a window called Calculator' (showing "My calculator"), (, 320 by 460)."""
+    line: SourceLine
+    name: str
+    name_span: tuple[int, int]
+    title: Expr | None = None
+    width: Expr | None = None
+    height: Expr | None = None
+
+
+@dataclass
+class AddControl:
+    """'add a button called equals showing "="', 'add a text box called display', 'add a list called basket',
+    'add a row of buttons showing "7", "8", "9" and "+"', 'add a menu called file with clear and quit'."""
+    line: SourceLine
+    what: str                       # one of CONTROLS
+    name: str | None                # (a row of buttons has no name: 'when a button is clicked:' handles them)
+    name_span: tuple[int, int] | None
+    text: Expr | None = None        # 'showing ...'
+    texts: list = field(default_factory=list)   # a row of buttons: what each shows
+    items: list = field(default_factory=list)   # a menu: (name, span) of each item
+    window: str | None = None       # 'to Calculator' (otherwise the window made last)
+    window_span: tuple[int, int] | None = None
+
+
+@dataclass
+class WhenEvent:
+    """'when equals is clicked:', 'when basket is chosen:', 'when display is changed:', 'when a button is
+    clicked:' (any button without steps of its own; the name 'button' holds the text it shows)."""
+    line: SourceLine
+    name: str | None                # None: any button
+    name_span: tuple[int, int] | None
+    event: str                      # clicked, chosen, changed
+    body: list = field(default_factory=list)
+
+
+@dataclass
+class WindowAction:
+    """'close Calculator' (a window), 'clear basket' (a list's items, or the text of a text box or label)."""
+    line: SourceLine
+    action: str                     # close, clear
+    name: str
+    name_span: tuple[int, int]
+
+
 @dataclass
 class CallSentence:
     """A taught sentence used on its own line: 'greet "Ravi"'."""
@@ -977,7 +1033,8 @@ class CallSentence:
 
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
-            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem)
+            | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
+            | CreateWindow | AddControl | WhenEvent | WindowAction)
 
 
 @dataclass
@@ -991,4 +1048,6 @@ class Program:
     modes: set = field(default_factory=set)
     c_files: list = field(default_factory=list)  # .obj and .lib files with C functions it uses, to link in
     packages: object = None  # the package versions it uses (alankar/packages.py Resolver), for alankar.lock
+    controls: list = field(default_factory=list)  # every window and control, in order (from the Checker)
+    window_handlers: list = field(default_factory=list)  # the 'when ... is clicked:' sentences
     recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact", 'use wrapping maths' -> "wrapping"

@@ -630,6 +630,7 @@ class InstructionList:
     recording: bool = False  # it keeps a record of what happens: messages it stops with are recorded too
     exact: bool = False      # 'use exact decimals': every decimal is an exact decimal
     strict: bool = False     # 'use strict mode': decimals are never fused, and asked numbers never change
+    windowed: bool = False   # it makes a window: built as a Windows app (no console), with modern-looking controls
     debugging: bool = False  # built for the debugger: each line may pause
     target: str = "windows"  # the kind of computer it is built for: windows, web or arduino
 
