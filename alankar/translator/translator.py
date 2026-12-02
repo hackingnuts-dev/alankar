@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (GameValue, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -12,6 +12,8 @@ from ..reader.tree import (AiStep, AiValue, BoardPin, FreeMemory, PinReading, Ch
                            Set, Show, TextLiteral, YesNoLiteral)
 from .windows import WindowsTranslation
 from .board import BoardTranslation
+from .games import GameTranslation
+from ..bridges.games.pillar import makes_a_window, uses_games
 from . import instructions as ins
 from .checks import plan
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
@@ -51,9 +53,14 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
     t.lazy_names = _lazy_answers(program.sentences, taught)
     t.controls, t.window_handlers = list(program.controls), list(program.window_handlers)
     t.board_handlers = list(program.board_handlers)
+    t.game_handlers = list(program.game_handlers)
+    t.makes_game = uses_games(program.sentences)
+    if t.makes_game:  # (the bridge is given the program's own stop and folder before anything else)
+        t.game_begin(program.folder, escape_closes=True)
     t.steps(program.sentences)
     t.event_loop()  # (a program with a window: the steps for each click, until the last window is closed)
     t.board_loop()  # (a board: the steps for each timer, pin change or line over serial, for as long as it runs)
+    t.game_loop()  # (a game: the steps for each frame, until its window is closed)
     functions = []
     for instance in taught.values():
         if not instance.called:
@@ -86,7 +93,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         t.out.append(ins.TestSummary())
     made = InstructionList(t.out, functions, testing)
     made.recording = program.recording
-    made.windowed = any(c.what == "window" for c in program.controls)
+    made.windowed = any(c.what == "window" for c in program.controls) or makes_a_window(program.sentences)
     made.exact = "exact" in program.modes
     made.strict = "strict" in program.modes
     made.debugging = debugging
@@ -180,7 +187,7 @@ def has_value(name: str) -> str:
     return f"has.{name}"
 
 
-class _Translator(WindowsTranslation, BoardTranslation):
+class _Translator(WindowsTranslation, BoardTranslation, GameTranslation):
     def __init__(self, maybe_nothing: set[str] = frozenset(), taught: dict | None = None,
                  result_kind: AnyKind | None = None, in_sentence: bool = False) -> None:
         self.in_sentence = in_sentence  # translating a taught sentence's steps
@@ -227,6 +234,8 @@ class _Translator(WindowsTranslation, BoardTranslation):
         if self.controls and self.window_sentence(sentence):  # (windows, controls, and changing what one shows)
             return
         if self.board_sentence(sentence):  # (what a board does: dimming, I2C, Wi-Fi, ...)
+            return
+        if self.game_sentence(sentence):  # (a game window, drawing, sprites, sound, ...)
             return
         match sentence:
             case Show(value=value):
@@ -801,6 +810,8 @@ class _Translator(WindowsTranslation, BoardTranslation):
     def value(self, expr: Expr) -> Operand:
         if isinstance(expr, (BoardPin, PinReading, FreeMemory)):
             return self.board_value(expr)
+        if isinstance(expr, GameValue):
+            return self.game_value(expr)
         if self.controls and isinstance(expr, FieldRef) and (shown := self.control_value(expr)) is not None:
             return shown  # display's text, basket's choice
         kind = _checked(expr.kind)

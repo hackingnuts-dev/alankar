@@ -242,6 +242,16 @@ OPERATORS = (
     OperatorHelp("where networks run", "Text saying where networks run: on the graphics card (with its name), "
                  "or on the processor when the computer has no NVIDIA graphics card.",
                  "show where networks run"),
+    OperatorHelp("the time since the last frame", "In a game, how long the frame before took, in seconds (a "
+                 "decimal, about 0.017 at 60 frames a second). Moving something by its speed times this keeps it "
+                 "the same speed however fast the computer is.",
+                 "change x to x plus 200 times the time since the last frame"),
+    OperatorHelp("the time since the game started", "In a game, how many seconds of frames there have been (a "
+                 "decimal).", "show the time since the game started"),
+    OperatorHelp("the frames per second", "In a game, how many frames were drawn in the last second (a whole "
+                 "number, about 60).", "draw text the frames per second in white at 10, 10"),
+    OperatorHelp("the screen width", "In a game, how wide the game window is inside, in pixels (and 'the screen "
+                 "height', how tall).", "x is the screen width divided by 2"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -253,7 +263,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
                   "channel", "next", "average", "same", "building", "windows", "arduino", "web",
-                  "handwritten", "accuracy", "networks"}
+                  "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -800,6 +810,9 @@ class _Parser:
             return self.c_call(start)
         if (ai := self.ai_value(start)) is not None:  # the accuracy of reader on testing
             return ai
+        from .games import game_value
+        if (game := game_value(self, start)) is not None:  # the time since the last frame
+            return game
         if (reading := self.pin_reading(start)) is not None:  # the voltage on pin 34
             return reading
         if (named := self.board_pin(start)) is not None:  # the built-in light, analogue input 1

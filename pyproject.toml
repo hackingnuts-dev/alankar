@@ -23,7 +23,7 @@ include = ["alankar*"]
 
 [tool.setuptools.package-data]
 alankar = ["patterns/*.patterns", "boards/*.toml", "bridges/*.c", "bridges/torch/*.cpp", "bridges/torch/*.h",
-           "toolchain/*.toml"]
+           "bridges/games/*.c", "toolchain/*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

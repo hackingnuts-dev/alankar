@@ -104,6 +104,25 @@ variant:
     a {name} is {value}
     an {name} is {value}
 
+game:
+    means: Makes the window a game is drawn in (a program has one), with the title shown after "showing" and its size inside in pixels: ", 960 by 540" is 960 wide and 540 tall (800 by 450 if no size is given). The steps under "every frame:" then run again and again, about 60 times a second, until the window is closed; the keys of the keyboard work in it, and pressing Escape closes it (unless the program uses the Escape key itself). Games are built on raylib, which "alankar install games" gets once. A program with a game window has no console of its own.
+    example: create a game window showing "Coin Run", 960 by 540
+    example: create a game window, 800 by 600
+    create a game window showing {value}, {value} by {value}
+    create a game window showing {value}
+    create a game window, {value} by {value}
+    create a game window
+
+closing:
+    means: "close the game window" ends the game when this frame is finished: the steps after "every frame:" don't run again, and the program ends.
+    example: close the game window
+    close the game window
+
+frame:
+    means: The steps moved in below it run once for every frame of the game, about 60 times a second, after the program's other steps, until the game window is closed. "the time since the last frame" is how long the frame before took, in seconds (about 0.017): moving something by its speed times that keeps it the same speed however fast the computer is. They are written at the left edge.
+    example: every frame:
+    every frame:
+
 window:
     means: Makes a window on the screen, with the name as its title ('showing "..."' gives it another title), and optionally its size inside, in points: ", 320 by 460" is 320 wide and 460 tall. Buttons, text boxes, labels, lists and menus added after it go in it, one row each, from top to bottom, and stretch when the window is made bigger. The window appears once the program's other steps are done; the program then waits for clicks (see "when ... is clicked") until the window is closed. A program with a window has no console of its own.
     example: create a window called Calculator

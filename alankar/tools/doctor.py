@@ -4,6 +4,7 @@
     Windows programs   Microsoft's linker, its C++ compiler and rc.exe (Visual Studio Build Tools, Windows SDK)
     Other computers    Zig (building for the web), arduino-cli and each board's tools, wokwi-cli and its token
     AI                 LibTorch and the handwritten digits (alankar install ai), and the graphics card
+    Games              raylib (alankar install games)
     Editor             VS Code and the Alankar extension
 
 Each check uses the same code as the build that needs it, so a check that passes means that build will find what it
@@ -345,6 +346,17 @@ def check_ai(check_card: bool = True) -> list[Finding]:
     return findings
 
 
+# --- the graphics and games pillar ------------------------------------------------------------------------
+
+def check_games() -> list[Finding]:
+    from .install import games_pinned, raylib_folder, raylib_installed
+    version = games_pinned()["raylib"]["version"]
+    installed = raylib_installed()
+    return [Finding(f"raylib {version}", installed,
+                    f"for game windows; {'in' if installed else 'not yet in'} {raylib_folder()}",
+                    "alankar install games")]
+
+
 # --- the editor -------------------------------------------------------------------------------------
 
 def vscode() -> str | None:
@@ -413,6 +425,7 @@ SECTIONS = [
     ("Windows programs", check_microsoft),
     ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi()]),
     ("The AI pillar", check_ai),
+    ("The games pillar", check_games),
     ("The editor", check_editor),
 ]
 

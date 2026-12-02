@@ -141,6 +141,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if _uses_ai(program):
         from .bridges.torch import bridge_library
         found.append(bridge_library().with_suffix(".lib"))
+    from .bridges.games.pillar import uses_games
+    if uses_games(program.sentences):
+        from .bridges.games import link_inputs
+        found += link_inputs()  # the games bridge and raylib, built in: a game is one .exe
     return found
 
 

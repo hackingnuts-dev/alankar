@@ -22,7 +22,8 @@
     alankar bench --ai          time training the handwritten-digit reader, in Alankar and C++ LibTorch
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
-    alankar doctor              check everything Alankar needs on this computer, and say how to fix what's missing
+    alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
+    alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
 """
 
 from __future__ import annotations
@@ -118,8 +119,9 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--ai", action="store_true", help="the AI speed test: training the handwritten-digit reader "
                                                      "on the graphics card, against C++ LibTorch")
 
-    p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' (it asks first)")
-    p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits")
+    p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
+                                            "games' (it asks first)")
+    p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits; games: raylib")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "

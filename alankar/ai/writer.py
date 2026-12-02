@@ -183,6 +183,11 @@ Choosing sentences:
   answer is a whole number from 0); 'save reader to digits.net', 'load the network from digits.net and call it
   reader'; 'where networks run' is text. It runs on the graphics card when there is one. Put picture and file
   steps inside 'try to ...; if that fails:'.
+- A game (the graphics and games pillar): 'create a game window showing "Coin Run", 960 by 540' at the left
+  edge, then the program's setup steps, then 'every frame:' at the left edge with the steps for one frame (about
+  60 a second) moved in below it; never a 'repeat forever:' loop for a game. Move things by a speed times 'the
+  time since the last frame' (seconds), so they move as fast on any computer. 'the screen width' and 'the screen
+  height' are whole numbers; 'close the game window' ends the game.
 
 The sentences:
 

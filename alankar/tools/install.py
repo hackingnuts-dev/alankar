@@ -1,5 +1,6 @@
 """alankar install ai: get what the AI pillar is built on, checked against the pinned values, then check the
-graphics card really works.
+graphics card really works. alankar install games: get raylib's source (pinned in toolchain/games.toml) and build
+it once.
 
 What is downloaded, its size and its fingerprint are pinned in alankar/toolchain/ai.toml, so every computer
 installs exactly the same files. Before downloading, it says what and how big, and asks. A file is used only
@@ -277,12 +278,99 @@ def install_ai(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
+# --- the graphics and games pillar: raylib ---------------------------------------------------------------
+
+GAMES_PINNED = Path(__file__).parents[1] / "toolchain" / "games.toml"
+
+
+@cache
+def games_pinned() -> dict:
+    with open(GAMES_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def raylib_download() -> Download:
+    raylib = games_pinned()["raylib"]
+    return Download(raylib["file"], raylib["url"], raylib["size"], raylib["sha256"], what=raylib["what"])
+
+
+def raylib_folder() -> Path:
+    """Where raylib's source is unpacked: it has src/ and LICENSE (ALANKAR_RAYLIB chooses another)."""
+    if os.environ.get("ALANKAR_RAYLIB"):
+        return Path(os.environ["ALANKAR_RAYLIB"])
+    return alankar_home() / "raylib" / games_pinned()["raylib"]["version"]
+
+
+def raylib_installed() -> bool:
+    if os.environ.get("ALANKAR_RAYLIB"):
+        return (raylib_folder() / "src" / "raylib.h").exists()
+    marker = _marker(raylib_folder())
+    return marker.exists() and marker.read_text().strip() == games_pinned()["raylib"]["sha256"]
+
+
+def _unpack_raylib(download: Download, say) -> None:
+    """Only src/ and LICENSE: the examples, games and pictures in the tarball aren't needed to build it."""
+    import tarfile
+    folder = raylib_folder()
+    top = games_pinned()["raylib"]["folder"] + "/"
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    with tarfile.open(download.cached, "r:gz") as tar:
+        for entry in tar:
+            inside = entry.name[len(top):] if entry.name.startswith(top) else ""
+            if not entry.isfile() or not (inside.startswith("src/") or inside == "LICENSE"):
+                continue
+            target = work / inside
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"The raylib tarball has an unsafe name in it: {entry.name}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(entry) as source, open(target, "wb") as out:
+                shutil.copyfileobj(source, out)
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(games_pinned()["raylib"]["sha256"])
+
+
+def install_games(yes: bool = False, say=print, ask=input) -> int:
+    download = raylib_download()
+    version = games_pinned()["raylib"]["version"]
+    if not raylib_installed():
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"The graphics and games pillar needs raylib {version}'s source: {download.name} "
+            f"({'already downloaded' if not needed else size_text(download.size)}).")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; only its src/ folder "
+                f"(about 15 MB) is unpacked, into {raylib_folder()}.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        say(f"  Unpacking raylib's source into {raylib_folder()}...")
+        _unpack_raylib(download, say)
+    else:
+        say(f"raylib {version} is already installed.")
+    say("Building raylib with Microsoft's compiler (once; later games reuse it)...")
+    from ..bridges.games import raylib_library
+    library = raylib_library()
+    say(f"The graphics and games pillar is ready: {library.name} ({size_text(library.stat().st_size)}).")
+    return 0
+
+
 def main(what: str, yes: bool = False) -> int:
-    if what != "ai":
-        print(f"I don't know how to install '{what}'. Write 'alankar install ai'.", file=sys.stderr)
+    if what not in ("ai", "games"):
+        print(f"I don't know how to install '{what}'. Write 'alankar install ai' or 'alankar install games'.",
+              file=sys.stderr)
         return 1
     try:
-        return install_ai(yes)
+        return install_games(yes) if what == "games" else install_ai(yes)
     except (InstallError, BuildError) as problem:
         print(f"Install problem: {problem}", file=sys.stderr)
         return 2

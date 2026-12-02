@@ -1094,6 +1094,33 @@ class AiStep:
 
 
 @dataclass
+class GameValue(Expr):
+    """A value from the graphics and games pillar (alankar/bridges/games/pillar.py): 'the time since the last
+    frame', 'the screen width', ... op names the operation; values are what it is given, in order."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class GameStep:
+    """A sentence of the graphics and games pillar: 'create a game window ...', 'close the game window', ... (see
+    GameValue)."""
+    line: SourceLine
+    op: str
+    values: list
+
+
+@dataclass
+class GameEvent:
+    """Steps that run in a game, after the program's other steps, for as long as its window is open: 'every
+    frame:' (event "frame")."""
+    line: SourceLine
+    event: str                      # frame
+    value: object = None
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class CallSentence:
     """A taught sentence used on its own line: 'greet "Ravi"'."""
     line: SourceLine
@@ -1102,7 +1129,8 @@ class CallSentence:
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
-            | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep)
+            | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep
+            | GameStep | GameEvent)
 
 
 @dataclass
@@ -1119,4 +1147,6 @@ class Program:
     controls: list = field(default_factory=list)  # every window and control, in order (from the Checker)
     window_handlers: list = field(default_factory=list)  # the 'when ... is clicked:' sentences
     board_handlers: list = field(default_factory=list)  # every 2 seconds:, when pin 4 goes high: (from the Checker)
+    game_handlers: list = field(default_factory=list)  # every frame:, when the space key is pressed: (likewise)
+    folder: str = ""  # the folder the program is in ("" if it wasn't read from a file)
     recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact", 'use wrapping maths' -> "wrapping"

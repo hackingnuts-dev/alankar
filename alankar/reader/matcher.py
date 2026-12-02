@@ -27,6 +27,9 @@ from .tree import AiStep, ListLiteral, BoardAction, BoardEvent, BoardPin, PinRea
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
+# Steps for something that happens (written at the left edge): their first words ('every', 'when') can still start
+# a taught sentence, as 'to every square:' does.
+EVENT_SENTENCES = {"happens", "frame"}
 
 
 def read_program(
@@ -66,6 +69,7 @@ def read_program(
     program.private = module.private_from_used
     program.c_files = list(module.c_files)
     program.packages = resolver  # the package versions chosen, for the lock file
+    program.folder = str(where.parent) if where else ""
     return program
 
 
@@ -127,7 +131,7 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
             taught.setdefault(words, entry)
     # (the forms of what happens on a board, 'every 2 seconds:', always end in a time and ':', which a taught
     # sentence never does, so 'to every square:' can still be taught: the built-in forms are tried first)
-    starters = {p.first_word for p in patterns if p.first_word and p.sentence != "happens"} - {"to"}
+    starters = {p.first_word for p in patterns if p.first_word and p.sentence not in EVENT_SENTENCES} - {"to"}
     clashing: set[str] = set()
     for words, (name, _, line_number, _) in list(taught.items()):
         if words[0] in starters:  # 'to say hello:' would clash with 'say' (show)
@@ -1099,7 +1103,10 @@ def _build_ask_network(line: SourceLine, captured, patterns) -> AiStep:
                   [_named(captured, "name", line), read_value(captured["value"], line)], name, span)
 
 
+from .games import BUILDERS as _GAME_BUILDERS  # (the graphics and games pillar's sentences)
+
 _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sentence]] = {
+    **_GAME_BUILDERS,
     "network": _build_network,
     "train": _build_train,
     "save": lambda line, captured, patterns: AiStep(

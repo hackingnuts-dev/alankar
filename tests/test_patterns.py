@@ -14,6 +14,9 @@ def test_core_table_loads_and_every_sentence_has_a_builder():
         assert sentence.examples, f"{sentence.name} needs at least one example"
 
 
+GAME_SENTENCES = {"frame", "closing"}
+
+
 def test_every_example_in_the_table_is_valid_alankar():
     from alankar.compiler import analyse
     for sentence in load_table().sentences:
@@ -36,6 +39,8 @@ def test_every_example_in_the_table_is_valid_alankar():
             if sentence.name in ("event", "windows"):  # and these need the window and controls they name
                 program = ("create a window called Calculator\nadd a button called equals\n"
                            "add a list called basket\nadd a text box called display\n" + program)
+            if sentence.name in GAME_SENTENCES:  # a game's sentences need its window
+                program = 'create a game window showing "Game"\n' + program
             if sentence.name == "when":  # and this inside 'depending on'
                 program = "depending on 3:\n" + "\n".join("    " + l for l in program.splitlines())
             problems = [p for p in analyse(program).problems

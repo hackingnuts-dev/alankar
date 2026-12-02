@@ -25,9 +25,10 @@ from ..errors import AlankarError, Fix
 from .patterns import PatternError, compile_pattern
 from .windows import WindowsChecks
 from .board import BoardChecks
+from .games import GameChecks
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (GameValue, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -82,7 +83,7 @@ def copy_steps(teach: Teach) -> Teach:
     return copy.deepcopy(teach)
 
 
-class Checker(WindowsChecks, BoardChecks):
+class Checker(WindowsChecks, BoardChecks, GameChecks):
     def __init__(self) -> None:
         self.names: dict[str, NameInfo] = {}  # every name given a value so far
         self.decimal_names: set[str] = set()  # names that must hold decimal numbers
@@ -159,9 +160,11 @@ class Checker(WindowsChecks, BoardChecks):
                 self._find_taught(program.sentences)
                 self._find_controls(program.sentences)
                 self._find_board_handlers(program.sentences)
+                self._find_game_handlers(program.sentences)
                 self.check_steps(program.sentences)
                 self._check_handlers()
                 self._check_board_handlers()
+                self._check_game_handlers()
                 self._check_overloads()
                 for overloads in list(self.teach.values()):  # a taught sentence that is never used is still checked
                     for teach in overloads:  # (one from a file this program uses is checked with that file)
@@ -198,6 +201,7 @@ class Checker(WindowsChecks, BoardChecks):
             program.controls = list(self.all_controls)
             program.window_handlers = list(self.handlers)
             program.board_handlers = list(self.board_handlers)
+            program.game_handlers = list(self.game_handlers)
             if problems is None and found:
                 raise found[0]
             if problems is not None:
@@ -569,6 +573,8 @@ class Checker(WindowsChecks, BoardChecks):
         if self._window_sentence(sentence):  # (windows, controls, and changing what a control shows)
             return
         if self._board_sentence(sentence):  # (what a board does: dimming, I2C, Wi-Fi, ...)
+            return
+        if self._game_sentence(sentence):  # (a game window, drawing, sprites, sound, ...)
             return
         match sentence:
             case Freeze(name=name, name_span=span, line=line):
@@ -1753,6 +1759,8 @@ class Checker(WindowsChecks, BoardChecks):
                 expr.kind = Kind.YES_NO
             case BoardPin() | PinReading() | FreeMemory():
                 expr.kind = self._board_expr(expr)
+            case GameValue():
+                expr.kind = self._game_expr(expr)
             case PinIsOn(pin=pin, line=line):
                 self._pin(pin, line)
                 expr.kind = Kind.YES_NO

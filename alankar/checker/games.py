@@ -1,0 +1,103 @@
+"""Checker, the graphics and games pillar: each game sentence and value is given values of the kinds its operation
+takes (alankar/bridges/games/pillar.py: OPERATIONS), and the steps that run in a game ('every frame:') are written
+at the left edge, in a program that makes a game window.
+"""
+
+from __future__ import annotations
+
+from ..errors import AlankarError
+from ..kinds import Kind
+from ..reader.tree import GameEvent, GameStep, GameValue, While, YesNoLiteral
+
+_NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
+_WANTS = {"number": "a number", "colour": "a colour", "key": "a key", "sprites": "a sprite, or a list of sprites"}
+
+
+class GameChecks:
+    """Mixed into the Checker."""
+
+    def _find_game_handlers(self, sentences: list, top: bool = True) -> None:
+        """Every 'every frame:' (and the like), before the steps are checked: they are written at the left edge."""
+        if top:
+            self.game_handlers: list[GameEvent] = []
+        for sentence in sentences:
+            if isinstance(sentence, GameEvent):
+                if not top or sentence.line.file:
+                    self._found.append(AlankarError(
+                        f"'{sentence.line.text.strip()}' is written at the left edge of the program.",
+                        at=sentence.line,
+                        why="Its steps run after the program's other steps, for as long as the game goes on."
+                            if not sentence.line.file else "A file the program uses only teaches sentences and "
+                                                           "fixes values.",
+                        fix="Move it to the left edge of the program, outside other steps."))
+                    continue
+                self.game_handlers.append(sentence)
+                continue
+            for inner in (getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []):
+                self._find_game_handlers(inner, top=False)
+        if not top:
+            return
+        for handler in self.game_handlers:
+            self._find_game_handlers(handler.body, top=False)
+        if not self.game_handlers:
+            return
+        if not any(isinstance(s, GameStep) and s.op == "window" for s in sentences):
+            first = self.game_handlers[0]
+            self._found.append(AlankarError(
+                f"'{first.line.text.strip()}' needs a game window, and this program doesn't make one.",
+                at=first.line, why="A game's frames are drawn in its window, and its keys are pressed there.",
+                fix="Make one at the left edge before it, for example 'create a game window showing \"My Game\", "
+                    "800 by 450'."))
+        forever = next((s for s in sentences if isinstance(s, While) and isinstance(s.condition, YesNoLiteral)
+                        and s.condition.value), None)
+        if forever is not None:
+            first = self.game_handlers[0]
+            self._found.append(AlankarError(
+                f"The steps for '{first.line.text.strip()}' (line {first.line.number}) would never run.",
+                at=forever.line,
+                why="A game's frames start after the program's other steps, and 'repeat forever:' never finishes.",
+                fix="Put these steps under 'every frame:' instead."))
+
+    def _game_values(self, op: str, values: list, line) -> None:
+        """Refuse a value of the wrong kind, saying what was wanted."""
+        from ..bridges.games.pillar import NUMBER, OPERATIONS
+        from .checker import a
+        operation = OPERATIONS[op]
+        for value, wanted in zip(values, operation.takes):
+            given = self.kind_of(value)
+            fits = given in _NUMBERS if wanted == NUMBER else given == wanted
+            if not fits:
+                raise AlankarError(f"'{operation.words}' needs {_WANTS.get(wanted) or a(wanted)} here, but "
+                                   f"'{line.text_at(value.span)}' is {a(given)}.", at=line,
+                                   fix="Give it a value of that kind.", span=value.span)
+
+    def _game_sentence(self, sentence) -> bool:
+        """Check a game sentence; False if it isn't one."""
+        match sentence:
+            case GameStep(op=op, values=values, line=line):
+                self._game_values(op, values, line)
+                return True
+            case GameEvent():
+                return True  # (its steps are checked after the program's others: see _check_game_handlers)
+        return False
+
+    def _game_expr(self, expr: GameValue):
+        from ..bridges.games.pillar import OPERATIONS
+        self._game_values(expr.op, expr.values, expr.line)
+        return OPERATIONS[expr.op].gives
+
+    def _check_game_handlers(self) -> None:
+        """A game's steps run after the program's others, again and again: each starts from the names certain to
+        have a value when those steps are done."""
+        seen: dict[str, GameEvent] = {}
+        for handler in self.game_handlers:
+            key = f"{handler.event} {handler.value}"
+            if key in seen:
+                self._found.append(AlankarError(
+                    f"There are already steps for this, on line {seen[key].line.number}.", at=handler.line,
+                    fix="Put all its steps under one of them."))
+                continue
+            seen[key] = handler
+            before, start = set(self.given), set(self.something)
+            self.check_steps(handler.body)
+            self.given, self.something = before, start & self.something
