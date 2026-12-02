@@ -22,6 +22,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 import time
 import sys
 from dataclasses import dataclass
@@ -179,10 +180,12 @@ def usage_text(ran: Simulation) -> str:
 
 
 def simulate(folder: Path, seconds: float = 10, expect: str | None = None, fail: str | None = None,
-             scenario: Path | None = None, echo: bool = False) -> Simulation:
-    """Run the simulated board in folder for at most this many seconds (--timeout keeps every run short: each
-    second is counted against the plan's minutes); expect: stop as soon as this text comes over serial;
-    scenario: a Wokwi scenario file (pressing buttons, waiting for text)."""
+             scenario: Path | None = None, echo: bool = False, wall_seconds: float | None = None) -> Simulation:
+    """Run the simulated board in folder for at most this many simulated seconds (wokwi-cli's --timeout); expect:
+    stop as soon as this text comes over serial; scenario: a Wokwi scenario file (pressing buttons, waiting for
+    text). A simulated board can run slower than a real one (a busy Pico, about 6 times slower), and the plan's
+    minutes are counted by the clock, so it is also stopped after wall_seconds of clock time (default: twice the
+    simulated seconds, and at least 30)."""
     key = token()
     if not key:
         raise BuildError(SIGN_UP)
@@ -197,6 +200,14 @@ def simulate(folder: Path, seconds: float = 10, expect: str | None = None, fail:
     process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                encoding="utf-8", errors="replace")
     said, started = [], None
+    limit = wall_seconds if wall_seconds is not None else max(30.0, 2 * seconds)
+    stopped = threading.Event()
+
+    def stop() -> None:
+        stopped.set()
+        process.kill()
+    stopper = threading.Timer(limit, stop)  # (counted from the start: connecting is quick)
+    stopper.start()
     for line in process.stdout:
         if started is None and line.startswith("Starting simulation"):
             started = time.monotonic()  # (connecting and uploading aren't counted)
@@ -204,6 +215,9 @@ def simulate(folder: Path, seconds: float = 10, expect: str | None = None, fail:
             print(line, end="", flush=True)
         said.append(line)
     code = process.wait()
+    stopper.cancel()
+    if stopped.is_set():
+        said.append(f"Stopped after {limit:g} seconds of clock time (the simulated board was running slowly).\n")
     used = time.monotonic() - started if started is not None else 0.0
     if used:
         _note_usage(used)

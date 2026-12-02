@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (BoardPin, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -783,7 +783,7 @@ class _Translator(WindowsTranslation, BoardTranslation):
         return self.calculate("join", asked, Constant(Kind.TEXT, " "), Kind.TEXT)
 
     def value(self, expr: Expr) -> Operand:
-        if isinstance(expr, (BoardPin, PinReading)):
+        if isinstance(expr, (BoardPin, PinReading, FreeMemory)):
             return self.board_value(expr)
         if self.controls and isinstance(expr, FieldRef) and (shown := self.control_value(expr)) is not None:
             return shown  # display's text, basket's choice

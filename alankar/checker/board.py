@@ -13,7 +13,7 @@ from ..errors import AlankarError
 from ..kinds import Kind
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL, Kind.HUGE)
-from ..reader.tree import (BoardAction, BoardEvent, BoardPin, ForEach, ForRange, NumberLiteral, PinReading, Repeat,
+from ..reader.tree import (BoardAction, BoardEvent, BoardPin, ForEach, FreeMemory, ForRange, NumberLiteral, PinReading, Repeat,
                            Stop, While, YesNoLiteral)
 
 LINE = "line"  # in 'when a line comes in over serial:', the line that came in
@@ -129,6 +129,8 @@ class BoardChecks:
             case PinReading(pin=pin, line=line):
                 self._board_value(pin, "pin", line)
                 return Kind.DECIMAL
+            case FreeMemory():
+                return Kind.WHOLE
         return None
 
     def _check_board_handlers(self) -> None:

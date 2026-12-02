@@ -1,0 +1,7 @@
+note: The plan's 24-hour test, for a real board: the thermometer, with how much memory is free sent alongside
+note: each reading. tests/test_board.py's test_a_real_board_runs_for_24_hours puts it on the board and checks
+note: that a reading comes every 2 seconds for the whole time, each one sensible, and that free memory never falls.
+send "Starting" over serial
+every 2 seconds:
+    temperature is the temperature from the sensor on analogue input 1
+    send "Temperature: " joined with temperature rounded to 1 decimal place joined with " C, " joined with the free memory joined with " bytes free" over serial

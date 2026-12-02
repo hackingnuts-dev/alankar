@@ -104,6 +104,11 @@ class PinReading(Expr):
 
 
 @dataclass
+class FreeMemory(Expr):
+    """'the free memory': how many bytes of the board's memory are free (to check a program's use doesn't grow)."""
+
+
+@dataclass
 class CCall(Expr):
     """'abs of minus 5': a C function, used with its values."""
     function: object  # a CFunction (alankar/cfunctions.py)

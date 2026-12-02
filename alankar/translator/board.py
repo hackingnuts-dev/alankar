@@ -16,12 +16,12 @@ from __future__ import annotations
 
 from ..errors import AlankarError
 from ..kinds import Kind
-from ..reader.tree import BoardAction, BoardEvent, BoardPin, PinReading
+from ..reader.tree import BoardAction, BoardEvent, BoardPin, FreeMemory, PinReading
 from . import instructions as ins
 from .instructions import Constant
 
 LINE = "line"
-WHAT = {"dim": "Dimming a light", "volts": "Setting a pin's voltage", "sleep": "Sleeping deeply",
+WHAT = {"free memory": "Free memory", "dim": "Dimming a light", "volts": "Setting a pin's voltage", "sleep": "Sleeping deeply",
         "i2c read": "I2C", "i2c write": "I2C", "spi": "SPI", "serial": "Sending over serial",
         "bluetooth": "Bluetooth", "wifi": "Wi-Fi", "post": "Sending to a web address",
         "advertise": "Bluetooth", "voltage": "Reading a pin's voltage", "reading": "Reading a pin",
@@ -96,6 +96,9 @@ class BoardTranslation:
             case PinReading(what=what, pin=pin):
                 self._for_a_board(what, expr.line)
                 return self.text_tool("pin_" + what, Kind.DECIMAL, self.value(pin))
+            case FreeMemory():
+                self._for_a_board("free memory", expr.line)
+                return self.text_tool("free_memory", Kind.WHOLE)
         return None
 
     def board_loop(self) -> None:

@@ -1,0 +1,22 @@
+note: The thermometer's reading, done 100,000 times as fast as the board can, to check in a short simulation that
+note: every reading is right and the program's memory use never grows. (The sensor is set to 35.5 degrees.)
+show "Starting: " joined with the free memory joined with " bytes free"
+wrong is 0
+first is 0
+lowest is 0
+done is 0
+do this 100000 times:
+    temperature is the temperature from the sensor on analogue input 1
+    reading is "Temperature: " joined with temperature rounded to 1 decimal place joined with " C"
+    if reading is not "Temperature: 35.5 C":
+        add 1 to wrong
+    add 1 to done
+    if done is 1:
+        first is the free memory
+        lowest is first
+    if the free memory is less than lowest:
+        lowest is the free memory
+    if the remainder of done divided by 20000 is 0:
+        show done joined with " readings, " joined with wrong joined with " wrong, " joined with the free memory joined with " bytes free"
+show "Finished: " joined with done joined with " readings, " joined with wrong joined with " wrong"
+show "Free memory: " joined with first joined with " after the first reading, " joined with lowest joined with " at the lowest"

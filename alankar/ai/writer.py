@@ -166,7 +166,7 @@ Choosing sentences:
   analogue input 2'; numbered pins only when asked ('turn pin 2 on', 'dim the light on pin 5 to 40 percent').
   What happens again and again goes at the left edge, after the other steps: 'every 500 milliseconds:',
   'when pin 4 goes low:' (a button), 'when a line comes in over serial:' (the name 'line'); never alongside
-  'repeat forever:'. Send readings with 'send "..." over serial'. Wi-Fi and Bluetooth only on an ESP32.
+  'repeat forever:'. Send readings with 'send "..." over serial'; 'the free memory' is bytes free. Wi-Fi and Bluetooth only on an ESP32.
 
 The sentences:
 

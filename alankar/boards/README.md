@@ -34,3 +34,17 @@ replaces it.
 
 Wi-Fi works in the simulator (the network is called `Wokwi-GUEST`). Bluetooth and the ESP32's voltage output (DAC)
 are not simulated, so they are built and checked but untested on a board.
+
+## Staying up for a long time
+
+The plan asks for a sensor program that runs for 24 hours without stopping. The free simulator plan can't run that
+long, so there are two tests in `tests/test_board.py`:
+
+- `test_100000_readings_in_one_short_simulation` (with `ALANKAR_SIMULATE=1`): `tests/hardware/soak.alk` takes the
+  thermometer's reading 100,000 times as fast as a simulated Pico can, checking every reading and, with
+  `the free memory`, that the program's memory use doesn't grow. The simulated Pico runs about 6 times slower than a
+  real one, so it uses about 2.8 of the plan's minutes. Result (2026-12-01): 100,000 readings, none wrong; free memory
+  fell 96 bytes in the first 40,000 readings as the memory allocator settled, then not at all in the next 60,000.
+- `test_a_real_board_runs_for_24_hours`, for when there is a real board: it puts `tests/hardware/day_long.alk` on the
+  board and listens on its port for 24 hours (see the test for the settings: `ALANKAR_BOARD_PORT`, `ALANKAR_BOARD`,
+  `ALANKAR_SOAK_HOURS`, and `pip install pyserial`).

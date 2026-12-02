@@ -66,6 +66,9 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--expect", default=None, help="stop as soon as the board sends this text")
     p.add_argument("--scenario", type=Path, default=None, help="a Wokwi scenario file: press buttons, send text, "
                                                                "check pins")
+    p.add_argument("--most-seconds", type=float, default=None,
+                   help="stop it after this many seconds of clock time, however far the simulated board has got "
+                        "(default: twice --seconds, and at least 30): the plan's minutes are counted by the clock")
     p.set_defaults(output=None, port=None)
 
     p = commands.add_parser("run", help="build the program and run it")
@@ -185,7 +188,8 @@ def main(argv: list[str] | None = None) -> int:
                     + "." if made.program_bytes else "")
             if args.command == "simulate":
                 print(f"Running it on a simulated {made.board.name} for {args.seconds:g} seconds.{size}")
-                ran = simulate(folder, args.seconds, args.expect, scenario=args.scenario, echo=True)
+                ran = simulate(folder, args.seconds, args.expect, scenario=args.scenario, echo=True,
+                               wall_seconds=args.most_seconds)
                 print(usage_text(ran))
                 return 0 if ran.code in (0, 42) else ran.code  # (42: it ran for the whole time, as boards do)
             print(f"Built {folder} for the {made.board.name}: {made.sketch.name} (the sketch)"

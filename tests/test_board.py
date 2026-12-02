@@ -177,6 +177,14 @@ def test_hardware_needs_a_board_when_built_for_a_computer():
     to_instructions('if building for arduino:\n    connect to the Wi-Fi called "Home"\nshow 1')  # (left out)
 
 
+def test_free_memory_is_each_boards_own_count():
+    for key, code in [("uno", "__brkval"), ("esp32", "ESP.getFreeHeap()"), ("pico", "rp2040.getFreeHeap()")]:
+        text, _ = _sketch("show the free memory", key)
+        assert "alk_free_memory()" in text and code in text
+    with pytest.raises(AlankarError, match="Free memory needs a board"):
+        to_instructions("show the free memory")
+
+
 def test_only_what_a_program_uses_goes_on_the_board():
     blink, _ = _sketch(BLINK)
     for unused in ["Wire.h", "SPI.h", "alk_timer_due", "alk_temperature", "alk_dim", "alk_sleep"]:
@@ -363,3 +371,82 @@ def test_i2c_spi_buttons_serial_and_sleep_fit_on_an_uno(built):
                                'when a line comes in over serial:\n    send "got " joined with line over serial\n'
                                'every 10 seconds:\n    sleep deeply for 1 second\n', "uno")
     assert made.firmware.exists() and made.program_bytes < board("uno").flash and made.ram_bytes < 1500
+
+
+# --- staying up: memory and readings over a long time ------------------------------------------------------------
+
+HARDWARE = Path(__file__).parent / "hardware"
+
+
+@simulator
+@needs_tools("pico")
+def test_100000_readings_in_one_short_simulation(built):
+    """In place of a 24-hour run (the free simulator plan can't): the thermometer's reading done 100,000 times as
+    fast as the board can, on a Pico (the Uno's converter alone needs 104 microseconds a reading, too slow to do
+    100,000 in under 30 seconds of simulated time), checking every reading and that free memory never falls once
+    it has settled. The simulated Pico runs slower than a real one: this took about 166 seconds of clock time, so
+    about 2.8 of the plan's minutes."""
+    source = (HARDWARE / "soak.alk").read_text(encoding="utf-8")
+    _, wiring = _sketch(source, "pico")
+    warm = diagram(board("pico"), wiring)
+    for part in warm["parts"]:
+        if part["type"] == "wokwi-ntc-temperature-sensor":
+            part["attrs"]["temperature"] = "35.5"
+    made = built("soak", source, "pico", warm)
+    ran = _run(made, 30, expect="Free memory: ", wall_seconds=240)
+    assert ran.code == 0, ran.output
+    assert "Finished: 100000 readings, 0 wrong" in ran.output, ran.output
+    first, lowest = map(int, re.search(r"Free memory: (\d+) after the first reading, (\d+) at the lowest",
+                                       ran.output).groups())
+    progress = re.findall(r"(\d+) readings, 0 wrong, (\d+) bytes free", ran.output)
+    assert [int(n) for n, _ in progress] == [20000, 40000, 60000, 80000, 100000], ran.output
+    # The memory allocator settles at first (on a Pico, 96 bytes in the first 40,000 readings); after that, a leak
+    # would show as free memory falling, and it must not fall by a byte in the 60,000 readings after.
+    settled = {int(free) for _, free in progress[1:]}
+    assert len(settled) == 1 and lowest == min(settled) and first - lowest < 256, ran.output
+
+
+@pytest.mark.skipif(not os.environ.get("ALANKAR_BOARD_PORT"),
+                    reason="needs a real board: set ALANKAR_BOARD_PORT (such as COM3) and ALANKAR_BOARD (uno, "
+                           "esp32 or pico), with a thermistor on analogue input 1")
+def test_a_real_board_runs_for_24_hours(tmp_path):
+    """The plan's test: a sensor program runs for 24 hours without stopping. For a real board, not the simulator.
+
+        set ALANKAR_BOARD_PORT=COM3        (the board's port: 'arduino-cli board list' shows it)
+        set ALANKAR_BOARD=uno              (or esp32, or pico)
+        set ALANKAR_SOAK_HOURS=24          (optional: fewer hours for a quicker try)
+        pip install pyserial
+        python -m pytest tests/test_board.py -k real_board -s
+
+    It puts tests/hardware/day_long.alk on the board, then listens: a reading must come every 2 seconds for the
+    whole time (no gap of more than 10 seconds, and no 'Starting' again, which would mean the board restarted), each
+    a sensible temperature, and free memory must never fall below what it was after the first minute."""
+    import time
+    serial = pytest.importorskip("serial", reason="pip install pyserial")
+    key, port = os.environ.get("ALANKAR_BOARD", "uno"), os.environ["ALANKAR_BOARD_PORT"]
+    hours = float(os.environ.get("ALANKAR_SOAK_HOURS", "24"))
+    program = tmp_path / "day_long.alk"
+    program.write_text((HARDWARE / "day_long.alk").read_text(encoding="utf-8"), encoding="utf-8")
+    build_for_arduino(program.read_text(encoding="utf-8"), program, board=key, port=port)
+    pattern = re.compile(r"Temperature: (-?[\d.]+) C, (\d+) bytes free")
+    readings, settled, last = 0, None, time.monotonic()
+    started = last
+    with serial.Serial(port, board(key).serial_speed, timeout=1) as link:
+        while time.monotonic() - started < hours * 3600:
+            said = link.readline().decode("utf-8", "replace").strip()
+            now = time.monotonic()
+            if not said:
+                assert now - last < 10, f"No reading for {now - last:.0f} seconds after {readings} readings."
+                continue
+            assert not (said == "Starting" and readings), f"The board started again after {readings} readings."
+            found = pattern.fullmatch(said)
+            if found is None:
+                continue
+            temperature, free = float(found.group(1)), int(found.group(2))
+            assert -40 <= temperature <= 125, f"Reading {readings + 1}: {temperature} C isn't a sensible temperature."
+            if settled is None and now - started > 60:
+                settled = free
+            assert settled is None or free >= settled, (
+                f"Free memory fell from {settled} to {free} bytes after {(now - started) / 3600:.1f} hours.")
+            readings, last = readings + 1, now
+    assert readings >= hours * 3600 / 2 * 0.99, f"Only {readings} readings in {hours} hours."

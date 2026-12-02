@@ -381,6 +381,8 @@ class _Sketch:
                 function = {"pin_reading": "alk_reading", "pin_voltage": "alk_voltage",
                             "pin_temperature": "alk_temperature"}[tool]
                 self.set(target, f"{function}({self.pin(ops[0], 'temperature' if tool == 'pin_temperature' else 'analogue')})")
+            case "free_memory":
+                self.set(target, "alk_free_memory()")
             case "board_dim":
                 line(f"alk_dim({self.pin(ops[0], 'dim')}, (double){v(ops[1])})")
             case "board_volts":

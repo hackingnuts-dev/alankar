@@ -13,7 +13,7 @@ from ..boards import Board
 
 # Which pieces each text tool needs.
 NEEDS = {
-    "board_pin": ["analogue pins"], "pin_reading": ["reading"], "pin_voltage": ["reading"],
+    "free_memory": ["free memory"], "board_pin": ["analogue pins"], "pin_reading": ["reading"], "pin_voltage": ["reading"],
     "pin_temperature": ["reading", "temperature"], "board_dim": ["dim"], "board_volts": ["volts"],
     "board_sleep": ["sleep"], "i2c_read": ["i2c"], "i2c_write": ["i2c"], "spi_transfer": ["spi"],
     "serial_line_ready": ["serial in"], "serial_line": ["serial in"], "timer_due": ["timers"],
@@ -31,6 +31,23 @@ static long long alk_analogue_input(long long n) {
     alk_stop(String("The ") + ALK_BOARD + " has no analogue input " + alk_text(n) + ".");
   return alk_analogue_pins[n - 1];
 }
+""",
+    "free memory": r"""
+// bytes free: on an AVR, between the top of the heap and the stack; elsewhere, the heap's own count
+#if defined(ARDUINO_ARCH_AVR)
+extern char *__brkval;
+extern char __heap_start;
+static long long alk_free_memory() {
+  char here;
+  return (long long)(&here - (__brkval ? __brkval : &__heap_start));
+}
+#elif defined(ARDUINO_ARCH_ESP32)
+static long long alk_free_memory() { return (long long)ESP.getFreeHeap(); }
+#elif defined(ARDUINO_ARCH_RP2040)
+static long long alk_free_memory() { return (long long)rp2040.getFreeHeap(); }
+#else
+static long long alk_free_memory() { return -1; }
+#endif
 """,
     "reading": r"""
 // a pin's reading, from 0 to 1, and its voltage
