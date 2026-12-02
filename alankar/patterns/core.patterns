@@ -602,9 +602,12 @@ record:
     record {value}
 
 serve:
-    means: Makes the program a website: it listens for browsers (and other programs) on the port given, from this line on, and answers them after the program's other steps are done, for as long as it runs (Ctrl+C stops it, and so does "stop the website"). Each address it answers has steps of its own ("when someone asks for /orders:"); requests are answered one at a time, in the order they come, so steps never get in each other's way. "from the folder site" also serves the files in that folder (pictures, style sheets, pages): a request for /logo.png gets site/logo.png. Open http://localhost:8000 in a browser to see it.
+    means: Makes the program a website: it listens for browsers (and other programs) on the port given, from this line on, and answers them after the program's other steps are done, for as long as it runs (Ctrl+C stops it, and so does "stop the website"). Each address it answers has steps of its own ("when someone asks for /orders:"); requests are answered one at a time, in the order they come, so steps never get in each other's way. "from the folder site" also serves the files in that folder (pictures, style sheets, pages): a request for /logo.png gets site/logo.png. Open http://localhost:8000 in a browser to see it. Only this computer can reach the website (it listens on 127.0.0.1, so Windows' firewall doesn't ask about it); "to the whole network" lets other computers reach it too, at this computer's address (Windows asks the first time whether to allow that).
     example: serve a website on port 8000
     example: serve a website on port 8000 from the folder site
+    example: serve a website on port 8000 to the whole network
+    serve a website on port {value} from the folder {file} to the whole network
+    serve a website on port {value} to the whole network
     serve a website on port {value} from the folder {file}
     serve a website on port {value}
 

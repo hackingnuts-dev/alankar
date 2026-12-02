@@ -56,7 +56,7 @@ class Client:
     def __init__(self, port: int, path: str):
         self.s = socket.create_connection(("127.0.0.1", port), timeout=10)
         key = base64.b64encode(os.urandom(16)).decode()
-        self.s.sendall(f"GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nUpgrade: websocket\r\n"
+        self.s.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
                        f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
         head = b""
         while b"\r\n\r\n" not in head:
@@ -160,9 +160,9 @@ def test_a_website_answers_live_connections(tmp_path):
 
 
 def test_a_program_opens_a_live_connection(tmp_path):
-    client = """try to open a live connection to "ws://localhost:PORT/nowhere" and call it lost; if that fails:
+    client = """try to open a live connection to "ws://127.0.0.1:PORT/nowhere" and call it lost; if that fails:
     show "no connection at /nowhere"
-open a live connection to "ws://localhost:PORT/chat" and call it chat
+open a live connection to "ws://127.0.0.1:PORT/chat" and call it chat
 got is 0
 send "hello" to chat
 when a message arrives from chat:
@@ -187,13 +187,13 @@ show "connected"
 def test_opening_a_connection_that_isnt_there_is_a_failure(tmp_path):
     port = free_port()
     program = tmp_path / "client.alk"
-    program.write_text(f'open a live connection to "ws://localhost:{port}/chat" and call it chat\n'
+    program.write_text(f'open a live connection to "ws://127.0.0.1:{port}/chat" and call it chat\n'
                        'when a message arrives from chat:\n    show message\n', encoding="utf-8")
     exe = build(program.read_text(encoding="utf-8"), tmp_path / "client.exe", path=program).exe
     done = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
     assert done.returncode == 1
-    assert f"I couldn't open a live connection to 'ws://localhost:{port}/chat': there was no answer." in done.stderr
-    program.write_text('open a live connection to "localhost/chat" and call it chat\n', encoding="utf-8")
+    assert f"I couldn't open a live connection to 'ws://127.0.0.1:{port}/chat': there was no answer." in done.stderr
+    program.write_text('open a live connection to "127.0.0.1/chat" and call it chat\n', encoding="utf-8")
     exe = build(program.read_text(encoding="utf-8"), tmp_path / "client.exe", path=program).exe
     done = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
     assert "isn't the address of a live connection: it starts with ws://" in done.stderr
@@ -238,7 +238,7 @@ when a message arrives from chat:
     runner.write_text(PAGE_RUNNER, encoding="utf-8")
     with running(CHAT, tmp_path) as (port, _):
         done = subprocess.run(["node", "--no-warnings", str(runner), str(made.folder / "alankar.js"),
-                               str(made.folder / "alankar_page.js"), str(made.wasm), f"http://localhost:{port}/"],
+                               str(made.folder / "alankar_page.js"), str(made.wasm), f"http://127.0.0.1:{port}/"],
                               capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert done.stdout.replace("\r\n", "\n") == "1: you said: from the page\n2: from the page\nENDED 0\n", \
         done.stdout + done.stderr
@@ -273,7 +273,7 @@ def test_a_window_program_with_a_live_connection_builds(tmp_path):
 add a text box called typed
 add a button called go showing "Send"
 add a list called heard
-open a live connection to "ws://localhost:8000/chat" and call it chat
+open a live connection to "ws://127.0.0.1:8000/chat" and call it chat
 when go is clicked:
     send typed's text to chat
 when a message arrives from chat:

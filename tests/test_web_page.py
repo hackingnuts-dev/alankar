@@ -65,7 +65,7 @@ const asked = [];
 const io = {
   write: (text, problem) => process.stdout.write((problem ? 'PROBLEM: ' : 'SHOWN: ') + text),
   ask: () => null,
-  page: { bridge: AlankarPage, document, window, files: JSON.parse(filesJson), base: 'http://localhost:8000/shop/',
+  page: { bridge: AlankarPage, document, window, files: JSON.parse(filesJson), base: 'http://127.0.0.1:8000/shop/',
           fetch: async (address) => { asked.push(address); await new Promise((done) => setTimeout(done, 2));
                                       if (!(address in answers)) throw new TypeError('Failed to fetch');
                                       const [status, text] = answers[address]; return { status, text: async () => text }; } },
@@ -198,18 +198,18 @@ when load is clicked:
         show "nothing there"
 """
     page, said, _ = run_page(tmp_path, source, [["click", "button", 0]],
-                             answers={"http://localhost:8000/orders": [200, '["tea"]'],
-                                      "http://localhost:8000/shop/missing": [404, "no"]})
+                             answers={"http://127.0.0.1:8000/orders": [200, '["tea"]'],
+                                      "http://127.0.0.1:8000/shop/missing": [404, "no"]})
     assert texts(page["body"])[-1] == 'Orders: ["tea"]'
-    assert page["asked"] == ["http://localhost:8000/orders", "http://localhost:8000/shop/missing"]
+    assert page["asked"] == ["http://127.0.0.1:8000/orders", "http://127.0.0.1:8000/shop/missing"]
     assert said == "SHOWN: nothing there\n"
     page, said, _ = run_page(tmp_path, source, [["click", "button", 0]], answers={})
     assert said == "SHOWN: no orders\nSHOWN: nothing there\n"
     untried = source.replace('try to get the page at "missing" and call it nothing_here; if that fails:\n'
                              '        show "nothing there"\n', 'get the page at "missing"\n')
     page, said, _ = run_page(tmp_path, untried, [["click", "button", 0]],
-                             answers={"http://localhost:8000/orders": [200, "[]"],
-                                      "http://localhost:8000/shop/missing": [404, "no"]})
+                             answers={"http://127.0.0.1:8000/orders": [200, "[]"],
+                                      "http://127.0.0.1:8000/shop/missing": [404, "no"]})
     assert "PROBLEM: " in said and "The page at 'missing' answered with code 404." in said
     assert page["ended"] == 1
 

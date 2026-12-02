@@ -323,3 +323,33 @@ def test_a_port_in_use_is_explained(tmp_path):
         done = subprocess.run([str(exe)], capture_output=True, timeout=30)
     assert done.returncode == 1
     assert f"The website can't use port {port}: another program is using it." in done.stderr.decode()
+
+
+def _listening_addresses(pid: int) -> set[str]:
+    """Where a program listens, as netstat says: '127.0.0.1:8000', '[::1]:8000', '0.0.0.0:8000', ..."""
+    shown = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True).stdout
+    shown += subprocess.run(["netstat", "-ano", "-p", "TCPv6"], capture_output=True, text=True).stdout
+    return {parts[1] for parts in (line.split() for line in shown.splitlines())
+            if len(parts) >= 5 and parts[3] == "LISTENING" and parts[4] == str(pid)}
+
+
+def test_a_website_listens_only_on_this_computer(tmp_path):
+    # (so Windows' firewall has nothing to ask about: other computers can't reach it)
+    source = 'serve a website on port PORT\nwhen someone asks for /:\n    reply with "hi"\n'
+    with website(source, tmp_path) as ask:
+        assert ask("/").text == "hi"
+        addresses = _listening_addresses(ask.running.pid)
+    assert f"127.0.0.1:{ask.port}" in addresses
+    assert addresses <= {f"127.0.0.1:{ask.port}", f"[::1]:{ask.port}"}, addresses
+
+
+def test_sharing_a_website_with_the_whole_network_is_said_outright():
+    # (not run here: listening on every address is what makes Windows' firewall ask)
+    from alankar.reader.tree import ServeWebsite
+    for sentence, everyone, folder in (("serve a website on port 8000 to the whole network", True, None),
+                                       ("serve a website on port 8000 from the folder site to the whole network",
+                                        True, "site"),
+                                       ("serve a website on port 8000 from the folder site", False, "site"),
+                                       ("serve a website on port 8000", False, None)):
+        [serve] = [s for s in analyse(sentence + "\n").program.sentences if isinstance(s, ServeWebsite)]
+        assert (serve.everyone, serve.folder) == (everyone, folder), sentence

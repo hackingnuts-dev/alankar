@@ -3,7 +3,9 @@
    The program (alankar/translator/web.py) does:
 
        alkw_begin(stop, program's folder, scope reset)       once, before 'serve a website'
-       alkw_serve(port, folder)                              'serve a website on port 8000' (it listens from here)
+       alkw_serve(port, folder, everyone)                    'serve a website on port 8000' (it listens from here:
+                                                             on this computer only, 127.0.0.1 and ::1, unless
+                                                             everyone, '... to the whole network')
        alkw_route(method, address, handler)                  for each 'when someone asks for /orders:'
        ... the program's other steps ...
        alkw_run()                                            answers requests until 'stop the website'
@@ -158,7 +160,9 @@ typedef struct { char *method, *path; Handler handler; int line; } Route;
 static Route *routes;
 static size_t route_count;
 static char static_folder[1024];
-static SOCKET listening = INVALID_SOCKET;
+static SOCKET listening = INVALID_SOCKET;   /* (the first of these) */
+static SOCKET listeners[2] = {INVALID_SOCKET, INVALID_SOCKET};
+static int whole_network;
 static int port_number;
 
 static SRWLOCK queue_lock = SRWLOCK_INIT;
@@ -1264,10 +1268,10 @@ finished:
     return 0;
 }
 
-static DWORD WINAPI accepting(void *unused) {
-    (void)unused;
+static DWORD WINAPI accepting(void *given) {
+    SOCKET on = (SOCKET)(uintptr_t)given;
     for (;;) {
-        SOCKET s = accept(listening, NULL, NULL);
+        SOCKET s = accept(on, NULL, NULL);
         if (s == INVALID_SOCKET) {
             if (stopping) return 0;
             Sleep(1);
@@ -1288,8 +1292,49 @@ static DWORD WINAPI accepting(void *unused) {
     }
 }
 
-/* serve a website on port 8000 [from the folder site]: listen from now on */
-void alkw_serve(int64_t port, const char *folder) {
+/* One listening socket, on an address of this computer (or, for the whole network, every address). */
+static SOCKET listen_on(int family, const void *address, int64_t port, int both, int required) {
+    SOCKET s = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) {
+        if (required) stopf("The website can't listen on port %lld.", (long long)port);
+        return INVALID_SOCKET;
+    }
+    if (family == AF_INET6) {  /* (both: IPv6 and IPv4, for the whole network; otherwise just ::1) */
+        int v6only = !both;
+        setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&v6only, sizeof v6only);
+    }
+    BOOL exclusive = TRUE;
+    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&exclusive, sizeof exclusive);
+    int bound;
+    if (family == AF_INET6) {
+        struct sockaddr_in6 where = {0};
+        where.sin6_family = AF_INET6;
+        where.sin6_port = htons((u_short)port);
+        where.sin6_addr = *(const struct in6_addr *)address;
+        bound = bind(s, (struct sockaddr *)&where, sizeof where);
+    } else {
+        struct sockaddr_in where = {0};
+        where.sin_family = AF_INET;
+        where.sin_port = htons((u_short)port);
+        where.sin_addr = *(const struct in_addr *)address;
+        bound = bind(s, (struct sockaddr *)&where, sizeof where);
+    }
+    if (bound != 0 || listen(s, SOMAXCONN) != 0) {
+        int why = WSAGetLastError();
+        closesocket(s);
+        if (!required) return INVALID_SOCKET;  /* (::1, on a computer without IPv6: 127.0.0.1 is enough) */
+        if (why == WSAEADDRINUSE || why == WSAEACCES)
+            stopf("The website can't use port %lld: another program is using it. Stop that program, or choose "
+                  "another port ('serve a website on port 8080').", (long long)port);
+        stopf("The website can't use port %lld (Windows said %d).", (long long)port, why);
+    }
+    return s;
+}
+
+/* serve a website on port 8000 [from the folder site] [to the whole network]: listen from now on. Without 'to the
+   whole network', only on this computer's own addresses (127.0.0.1 and ::1): nothing else can reach it, and
+   Windows' firewall has nothing to ask about. */
+void alkw_serve(int64_t port, const char *folder, int64_t everyone) {
     if (listening != INVALID_SOCKET) stop("This program already serves a website: it serves one, on one port.");
     if (port < 1 || port > 65535) stopf("A website can't be on port %lld: ports go from 1 to 65535 (8000 is usual "
                                         "while trying one out).", (long long)port);
@@ -1307,39 +1352,34 @@ void alkw_serve(int64_t port, const char *folder) {
     }
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) stop("Windows couldn't start its networking for the website.");
-    listening = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
-    int dual = 0;
-    if (listening != INVALID_SOCKET) {  /* both IPv6 and IPv4 (localhost may be either) */
-        setsockopt(listening, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&dual, sizeof dual);
-        BOOL exclusive = TRUE;
-        setsockopt(listening, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&exclusive, sizeof exclusive);
-        struct sockaddr_in6 where = {0};
-        where.sin6_family = AF_INET6;
-        where.sin6_port = htons((u_short)port);
-        where.sin6_addr = in6addr_any;
-        if (bind(listening, (struct sockaddr *)&where, sizeof where) != 0) {
-            int why = WSAGetLastError();
-            closesocket(listening);
-            listening = INVALID_SOCKET;
-            if (why == WSAEADDRINUSE || why == WSAEACCES)
-                stopf("The website can't use port %lld: another program is using it. Stop that program, or choose "
-                      "another port ('serve a website on port 8080').", (long long)port);
-            stopf("The website can't use port %lld (Windows said %d).", (long long)port, why);
-        }
+    whole_network = everyone != 0;
+    if (whole_network) {
+        listeners[0] = listen_on(AF_INET6, &in6addr_any, port, 1, 1);  /* every address, IPv6 and IPv4 */
+    } else {
+        struct in_addr loopback;
+        loopback.s_addr = htonl(INADDR_LOOPBACK);
+        listeners[0] = listen_on(AF_INET, &loopback, port, 0, 1);       /* 127.0.0.1 */
+        listeners[1] = listen_on(AF_INET6, &in6addr_loopback, port, 0, 0);  /* ::1 (localhost may be either) */
     }
-    if (listening == INVALID_SOCKET || listen(listening, SOMAXCONN) != 0)
-        stopf("The website can't listen on port %lld.", (long long)port);
+    listening = listeners[0];
     port_number = (int)port;
-    HANDLE thread = CreateThread(NULL, 0, accepting, NULL, 0, NULL);
-    if (!thread) stop("Windows couldn't start the website.");
-    CloseHandle(thread);
+    for (int i = 0; i < 2; i++) {
+        if (listeners[i] == INVALID_SOCKET) continue;
+        HANDLE thread = CreateThread(NULL, 0, accepting, (void *)(uintptr_t)listeners[i], 0, NULL);
+        if (!thread) stop("Windows couldn't start the website.");
+        CloseHandle(thread);
+    }
 }
 
 /* After the program's other steps: answer requests, one at a time, until 'stop the website'. */
 void alkw_run(void) {
     if (listening == INVALID_SOCKET) return;
     if (!getenv("ALANKAR_WEB_QUIET")) {
-        printf("The website is at http://localhost:%d (press Ctrl+C to stop it).\n", port_number);
+        if (whole_network)
+            printf("The website is at http://localhost:%d, and other computers on the network can reach it at this "
+                   "computer's address (press Ctrl+C to stop it).\n", port_number);
+        else
+            printf("The website is at http://localhost:%d (press Ctrl+C to stop it).\n", port_number);
         fflush(stdout);
     }
     for (;;) {
@@ -1388,5 +1428,6 @@ void alkw_run(void) {
             break;
         }
     }
-    closesocket(listening);
+    for (int i = 0; i < 2; i++)
+        if (listeners[i] != INVALID_SOCKET) closesocket(listeners[i]);
 }

@@ -230,7 +230,8 @@ Choosing sentences:
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to
-  serve the files in that folder too), then the program's setup, then, each at the left edge with its steps
+  serve the files in that folder too; only this computer can reach it unless the description asks for other
+  computers, then end it with 'to the whole network'), then the program's setup, then, each at the left edge with its steps
   moved in below, 'when someone asks for /orders:' (a browser opening an address) or 'when someone sends a form
   to /book:' (a form, or JSON, sent there). Addresses are written as they are, starting with /: /, /orders. Each
   such group of steps ends with a reply: 'reply with "<h1>Hello</h1>"' (text starting with < is a page), 'reply

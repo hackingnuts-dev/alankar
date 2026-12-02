@@ -1144,6 +1144,7 @@ class ServeWebsite:
     line: SourceLine
     port: Expr
     folder: str | None = None       # the folder whose files it also serves, as written
+    everyone: bool = False          # '... to the whole network'; otherwise only this computer can reach it
 
 
 @dataclass

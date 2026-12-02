@@ -160,7 +160,7 @@ def _text_back(symbol: str, params: list):
 
 def _register() -> None:
     nothing = [
-        ("serve", [I64, PTR]), ("route", [PTR, PTR, PTR]), ("run", []), ("reply", [PTR, I64, I64]),
+        ("serve", [I64, PTR, I64]), ("route", [PTR, PTR, PTR]), ("run", []), ("reply", [PTR, I64, I64]),
         ("go_to", [PTR]), ("reply_file", [PTR]), ("page_begin", []), ("page_text", [PTR]), ("page_value", [PTR]),
         ("page_end", [I64]), ("stop", []),
     ]

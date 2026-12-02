@@ -49,9 +49,10 @@ class WebTranslation:
     def web_sentence(self, sentence) -> bool:
         """Translate a web sentence; False if it isn't one."""
         match sentence:
-            case ServeWebsite(port=port, folder=folder, line=line):
+            case ServeWebsite(port=port, folder=folder, everyone=everyone, line=line):
                 self._for_web(line)
-                self.text_tool("web_serve", Kind.YES_NO, self.value(port), Constant(Kind.TEXT, folder or ""))
+                self.text_tool("web_serve", Kind.YES_NO, self.value(port), Constant(Kind.TEXT, folder or ""),
+                               Constant(Kind.WHOLE, int(everyone)))
                 for handler in self.web_handlers:
                     steps = self.temporary(Kind.TEXT)  # (where its function is)
                     self.out.append(ins.FunctionAddress(steps, handler_name(handler)))

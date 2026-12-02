@@ -45,7 +45,8 @@ def _address(captured, line: SourceLine) -> str:
 def build_serve(line: SourceLine, captured, patterns) -> ServeWebsite:
     from .values import read_value
     folder = _file(captured)[0] if "file" in captured else None
-    return ServeWebsite(line, read_value(captured["value"], line), folder)
+    everyone = _words(line)[-3:] == ["the", "whole", "network"]
+    return ServeWebsite(line, read_value(captured["value"], line), folder, everyone)
 
 
 def build_request(line: SourceLine, captured, patterns) -> WebEvent:
