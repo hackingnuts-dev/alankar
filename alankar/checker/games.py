@@ -91,6 +91,8 @@ class GameChecks:
                                    fix="Give it a value of that kind.", span=value.span)
         if op in ("picture", "sprite picture"):
             self._game_file(values[0], "picture", line)
+        if op in ("sound", "music"):
+            self._game_file(values[0], op, line)
 
     def _game_records(self) -> dict:
         """The kinds of record a game has without making them: a sprite."""

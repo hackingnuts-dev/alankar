@@ -209,6 +209,8 @@ Choosing sentences:
 - Collisions in a game: 'player touches coin' (yes or no: they overlap; either may be a list of sprites; hidden
   sprites touch nothing), so 'for each coin in coins:' then 'if player touches coin:' with 'hide coin' and 'add 1
   to score'; 'the mouse is over button'.
+- Sound in a game: 'play the sound "coin.wav"' (once, at once), 'play the music "theme.ogg"' (over and over),
+  'stop the music', 'set the volume to 50 percent'. The files are kept with the program.
 
 The sentences:
 

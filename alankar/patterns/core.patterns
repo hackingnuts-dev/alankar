@@ -172,6 +172,20 @@ pressed:
     when the mouse is clicked:
     when the controller's {value} button is pressed:
 
+play:
+    means: Plays a sound effect once ("play the sound"), from the start even if it is still playing, or music ("play the music"), over and over until "stop the music" or other music. Sounds are WAV, OGG or MP3 files, and music OGG, MP3, WAV, XM or MOD, kept with the program. In a program that makes a game window.
+    example: play the sound "coin.wav"
+    example: play the music "theme.ogg"
+    play the sound {value}
+    play the music {value}
+
+sound:
+    means: "stop the music" stops it; "set the volume to ... percent" sets how loud every sound and the music are, from 0 (silent) to 100 (as loud as they are).
+    example: stop the music
+    example: set the volume to 50 percent
+    stop the music
+    set the volume to {value} percent
+
 frame:
     means: The steps moved in below it run once for every frame of the game, about 60 times a second, after the program's other steps, until the game window is closed. "the time since the last frame" is how long the frame before took, in seconds (about 0.017): moving something by its speed times that keeps it the same speed however fast the computer is. They are written at the left edge.
     example: every frame:

@@ -541,3 +541,62 @@ def test_the_mouse_is_over(tmp_path):
     result = play(source, tmp_path, frames=3,
                   env={"ALANKAR_GAME_INPUT": "1:mouse 10 10; 2:mouse 120 110; 3:mouse 150 110"})
     assert out(result) == "no\nyes\nno\n"
+
+
+# --- sound effects and music ------------------------------------------------------------------------------------
+
+from game_pictures import wav  # noqa: E402
+
+
+def heard(result) -> list[str]:
+    return [line.removeprefix("ALANKAR_GAME_SOUND ") for line in result.stderr.decode().splitlines()
+            if line.startswith("ALANKAR_GAME_SOUND ")]
+
+
+def test_sound_sentences_are_read():
+    analysis = analyse(WINDOW + 'play the sound "coin.wav"\nplay the music "theme.wav"\nstop the music\n'
+                                "set the volume to 40 percent\n")
+    assert not analysis.problems
+    assert [s.op for s in analysis.program.sentences[1:]] == ["sound", "music", "stop music", "volume"]
+
+
+def test_a_sound_is_found_before_building(tmp_path):
+    program = tmp_path / "game.alk"
+    source = WINDOW + 'play the sound "boing.wav"\n'
+    program.write_text(source, encoding="utf-8")
+    assert "I can't find the sound \"boing.wav\" next to the program" in str(analyse(source, path=program).problems[0])
+
+
+def test_the_volume_is_a_number():
+    assert "needs a number" in problem(WINDOW + 'set the volume to "loud" percent\n')
+
+
+def test_stop_and_set_still_mean_what_they_did():
+    assert not analyse("for each n from 1 to 3:\n    stop\nvolume is 3\nset volume to 4\n").problems
+
+
+@needs_raylib
+def test_sounds_and_music_are_played(tmp_path):
+    source = (WINDOW + 'play the music "theme.wav"\nset the volume to 40 percent\n'
+              'when the space key is pressed:\n    play the sound "coin.wav"\n'
+              "every frame:\n    if the time since the game started is more than 0.09:\n        stop the music\n"
+              "        close the game window\n")
+    result = play(source, tmp_path, frames=10, files={"coin.wav": wav(0.05), "theme.wav": wav(1, 440)},
+                  env={"ALANKAR_GAME_SOUNDS": "1", "ALANKAR_GAME_INPUT": "2:key 32 down; 3:key 32 up; 4:key 32 down"})
+    assert result.returncode == 0, result.stderr.decode()
+    assert heard(result) == ["music theme.wav", "volume 40", "sound coin.wav", "sound coin.wav", "stop music"]
+
+
+@needs_raylib
+def test_a_file_that_isnt_a_sound(tmp_path):
+    result = play(WINDOW + 'play the sound "notes.wav"\n', tmp_path, files={"notes.wav": b"not a sound at all"})
+    said = result.stderr.decode() + out(result)
+    if "no sound output" in said:
+        pytest.skip("this computer has no sound output, so sounds aren't read")
+    assert result.returncode == 1 and "couldn't be read as a sound" in said
+
+
+@needs_raylib
+def test_the_volume_is_from_0_to_100(tmp_path):
+    result = play(WINDOW + "set the volume to 150 percent\n", tmp_path)
+    assert result.returncode == 1 and "from 0 to 100" in result.stderr.decode() + out(result)

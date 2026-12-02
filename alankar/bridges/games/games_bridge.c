@@ -45,6 +45,7 @@ static char program_folder[1024];   /* where the program was when it was built *
 static int escape_closes = 1;
 
 static int opened, in_frame, closing;
+static int audio_ready;
 static int64_t frames, frame_limit;
 static double step_seconds, last_time, frame_seconds = 1.0 / 60, game_seconds, frame_started;
 static int uncapped, want_stats;
@@ -52,6 +53,7 @@ static const char *screenshot;
 static Color background = { 0, 0, 0, 255 };
 
 static void read_input(void);  /* (keys, the mouse and controllers: below) */
+static void keep_music_playing(void);
 int alkg_key_pressed(int64_t key);
 
 /* --- stopping, files ----------------------------------------------------------------------------------- */
@@ -214,6 +216,7 @@ int alkg_next_frame(void) {
     if (in_frame) end_frame();
     if (closing || WindowShouldClose() || (frame_limit && frames >= frame_limit)) return 0;
     read_input();
+    keep_music_playing();
     if (escape_closes && alkg_key_pressed(KEY_ESCAPE)) return 0;  /* (a game that uses it decides) */
     double now = GetTime();
     if (step_seconds > 0) frame_seconds = step_seconds;
@@ -233,6 +236,7 @@ void alkg_finish(void) {
     if (!opened) return;
     if (in_frame) end_frame();
     write_stats();
+    if (audio_ready) CloseAudioDevice();
     CloseWindow();
     opened = 0;
 }
@@ -629,4 +633,112 @@ int alkg_mouse_over(void *given, int64_t is_list) {
         if (!s->hidden && mouse_x >= s->x && mouse_x < s->x + s->width && mouse_y >= s->y && mouse_y < s->y + s->height)
             return 1;
     return 0;
+}
+
+/* --- sound effects and music ------------------------------------------------------------------------------------ */
+
+/* The sound card is opened the first time something is played; a computer with none plays nothing (and says so
+   once). With ALANKAR_GAME_SOUNDS=1, what is played is also written on stderr, for tests. */
+static int audio_tried, sound_log = -1;
+
+static void audio(void) {
+    if (audio_tried) return;
+    audio_tried = 1;
+    InitAudioDevice();
+    audio_ready = IsAudioDeviceReady();
+    if (!audio_ready) fprintf(stderr, "This computer has no sound output that works, so the game is silent.\n");
+}
+
+static void heard(const char *what, const char *name) {
+    if (sound_log < 0) sound_log = getenv("ALANKAR_GAME_SOUNDS") != NULL;
+    if (sound_log) fprintf(stderr, "ALANKAR_GAME_SOUND %s %s\n", what, name);
+}
+
+static const char *sound_file(const char *name, char *found, size_t size, const char *what) {
+    if (!find_file(name ? name : "", found, size))
+        stopf("I can't find the %s \"%s\": it isn't in the folder the game runs in, next to the game, or in %s.",
+              what, name ? name : "", program_folder[0] ? program_folder : "the folder it was built in");
+    return found;
+}
+
+typedef struct { char *name; Sound sound; } Effect;
+static Effect *effects;
+static int64_t effect_count, effect_room;
+
+void alkg_sound(const char *name) {
+    if (!opened) stop("'play the sound' needs the game window first.");
+    char found[1200];
+    sound_file(name, found, sizeof found, "sound");
+    heard("sound", name);
+    audio();
+    Sound *sound = NULL;
+    for (int64_t i = 0; i < effect_count; i++)
+        if (strcmp(effects[i].name, name) == 0) sound = &effects[i].sound;
+    if (!sound) {
+        Sound loaded = { 0 };
+        if (audio_ready) {
+            loaded = LoadSound(found);
+            if (loaded.frameCount == 0)
+                stopf("\"%s\" couldn't be read as a sound: a game's sounds are WAV, OGG or MP3 files.", name);
+        }
+        if (effect_count == effect_room) {
+            effect_room = effect_room ? effect_room * 2 : 16;
+            effects = realloc(effects, (size_t)effect_room * sizeof *effects);
+            if (!effects) stop("There was no memory left for sounds.");
+        }
+        effects[effect_count].name = _strdup(name);
+        effects[effect_count].sound = loaded;
+        sound = &effects[effect_count++].sound;
+    }
+    if (audio_ready) PlaySound(*sound);  /* (from the start, even if it is still playing) */
+}
+
+static Music music;
+static int music_on;
+static char music_name[1024];
+
+void alkg_music(const char *name) {
+    if (!opened) stop("'play the music' needs the game window first.");
+    char found[1200];
+    sound_file(name, found, sizeof found, "music");
+    heard("music", name);
+    audio();
+    if (music_on && strcmp(music_name, name) == 0) return;  /* (already playing: it carries on) */
+    if (music_on) {
+        StopMusicStream(music);
+        UnloadMusicStream(music);
+        music_on = 0;
+    }
+    snprintf(music_name, sizeof music_name, "%s", name);
+    if (!audio_ready) return;
+    music = LoadMusicStream(found);
+    if (music.frameCount == 0)
+        stopf("\"%s\" couldn't be read as music: a game's music is an OGG, MP3, WAV, XM or MOD file.", name);
+    music.looping = true;
+    PlayMusicStream(music);
+    music_on = 1;
+}
+
+void alkg_stop_music(void) {
+    heard("stop", "music");
+    if (music_on) {
+        StopMusicStream(music);
+        UnloadMusicStream(music);
+    }
+    music_on = 0;
+    music_name[0] = 0;
+}
+
+void alkg_volume(double percent) {
+    if (!(percent >= 0 && percent <= 100)) stopf("The volume can't be %g percent: give a number from 0 to 100.", percent);
+    char said[32];
+    snprintf(said, sizeof said, "%g", percent);
+    heard("volume", said);
+    audio();
+    if (audio_ready) SetMasterVolume((float)(percent / 100));
+}
+
+/* Each frame: music is streamed a little at a time. */
+static void keep_music_playing(void) {
+    if (music_on) UpdateMusicStream(music);
 }

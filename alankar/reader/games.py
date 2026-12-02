@@ -133,6 +133,14 @@ def build_pressed(line: SourceLine, captured, patterns) -> GameEvent:
     return GameEvent(line, event, _named(KEYS, captured["value"], line, "key"))
 
 
+def build_play(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("music" if "music" in _words(line)[:3] else "sound", line, captured)
+
+
+def build_sound(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("volume" if "value" in captured else "stop music", line, captured)
+
+
 BUILDERS = {
     "game": build_game_window,
     "closing": build_game,
@@ -143,6 +151,8 @@ BUILDERS = {
     "hide": build_hide,
     "face": build_face,
     "pressed": build_pressed,
+    "play": build_play,
+    "sound": build_sound,
 }
 
 
