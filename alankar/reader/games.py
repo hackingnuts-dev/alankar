@@ -141,6 +141,26 @@ def build_sound(line: SourceLine, captured, patterns) -> GameStep:
     return _step("volume" if "value" in captured else "stop music", line, captured)
 
 
+def build_move(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("move", line, captured)
+
+
+def build_apply(line: SourceLine, captured, patterns) -> GameStep:
+    from ..bridges.games.pillar import GRAVITY
+    from .values import read_value
+    if "value2" in captured:  # apply gravity of 500 to balloons
+        return GameStep(line, "gravity", [read_value(captured["value2"], line), read_value(captured["value"], line)])
+    return _step("gravity", line, captured, defaults=[_number(line, GRAVITY, line.tokens[1])])
+
+
+def build_bounce(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("bounce off" if "value2" in captured else "bounce edges", line, captured)
+
+
+def build_keep(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("keep out" if "value2" in captured else "keep on screen", line, captured)
+
+
 BUILDERS = {
     "game": build_game_window,
     "closing": build_game,
@@ -153,6 +173,10 @@ BUILDERS = {
     "pressed": build_pressed,
     "play": build_play,
     "sound": build_sound,
+    "move": build_move,
+    "apply": build_apply,
+    "bounce": build_bounce,
+    "keep": build_keep,
 }
 
 

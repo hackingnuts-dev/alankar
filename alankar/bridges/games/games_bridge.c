@@ -742,3 +742,84 @@ void alkg_volume(double percent) {
 static void keep_music_playing(void) {
     if (music_on) UpdateMusicStream(music);
 }
+
+/* --- simple physics ------------------------------------------------------------------------------------------------ */
+
+/* Speeds are in pixels a second, so each step uses the time since the last frame. 'move' also starts the sprite's
+   frame not standing on anything: 'keep ... out of' and 'keep ... on the screen' say when it is. */
+void alkg_move(void *given, int64_t is_list) {
+    double seconds = alkg_frame_time();
+    EACH_SPRITE(given, is_list, s) {
+        s->x += s->x_speed * seconds;
+        s->y += s->y_speed * seconds;
+        s->standing = 0;
+    }
+}
+
+void alkg_gravity(void *given, int64_t is_list, double strength) {
+    double seconds = alkg_frame_time();
+    EACH_SPRITE(given, is_list, s)
+        s->y_speed += strength * seconds;  /* (standing too: so 'keep ... out of' finds it resting there each frame) */
+}
+
+/* How far a overlaps b on each side, and which way is shortest out: 0 left, 1 right, 2 up, 3 down (-1: apart). */
+static int way_out(const Sprite *a, const Sprite *b, double *distance) {
+    if (!overlap(a, b)) return -1;
+    double out[4] = {
+        a->x + a->width - b->x,    /* a moved left, out of b's left side */
+        b->x + b->width - a->x,    /* right */
+        a->y + a->height - b->y,   /* up, onto b */
+        b->y + b->height - a->y,   /* down, under b */
+    };
+    int best = 0;
+    for (int i = 1; i < 4; i++)
+        if (out[i] < out[best]) best = i;
+    *distance = out[best];
+    return best;
+}
+
+static void push_out(Sprite *a, int way, double distance, int bounce) {
+    switch (way) {
+    case 0: a->x -= distance; if (a->x_speed > 0) a->x_speed = bounce ? -a->x_speed : 0; break;
+    case 1: a->x += distance; if (a->x_speed < 0) a->x_speed = bounce ? -a->x_speed : 0; break;
+    case 2:
+        a->y -= distance;
+        if (a->y_speed > 0) a->y_speed = bounce ? -a->y_speed : 0;
+        if (!bounce) a->standing = 1;
+        break;
+    case 3: a->y += distance; if (a->y_speed < 0) a->y_speed = bounce ? -a->y_speed : 0; break;
+    }
+}
+
+static void keep_apart(void *a, int64_t a_list, void *b, int64_t b_list, int bounce) {
+    EACH_SPRITE(a, a_list, one)
+        EACH_SPRITE(b, b_list, other) {
+            double distance;
+            int way = way_out(one, other, &distance);
+            if (way >= 0) push_out(one, way, distance, bounce);
+        }
+}
+
+void alkg_keep_out(void *a, int64_t a_list, void *b, int64_t b_list) { keep_apart(a, a_list, b, b_list, 0); }
+void alkg_bounce_off(void *a, int64_t a_list, void *b, int64_t b_list) { keep_apart(a, a_list, b, b_list, 1); }
+
+static void keep_inside(void *given, int64_t is_list, int bounce) {
+    double width = alkg_screen_width(), height = alkg_screen_height();
+    EACH_SPRITE(given, is_list, s) {
+        if (s->hidden) continue;
+        if (s->x < 0) { s->x = 0; if (s->x_speed < 0) s->x_speed = bounce ? -s->x_speed : 0; }
+        if (s->x + s->width > width) {
+            s->x = width - s->width;
+            if (s->x_speed > 0) s->x_speed = bounce ? -s->x_speed : 0;
+        }
+        if (s->y < 0) { s->y = 0; if (s->y_speed < 0) s->y_speed = bounce ? -s->y_speed : 0; }
+        if (s->y + s->height >= height) {
+            s->y = height - s->height;
+            if (s->y_speed > 0) s->y_speed = bounce ? -s->y_speed : 0;
+            if (!bounce) s->standing = 1;
+        }
+    }
+}
+
+void alkg_keep_on_screen(void *given, int64_t is_list) { keep_inside(given, is_list, 0); }
+void alkg_bounce_edges(void *given, int64_t is_list) { keep_inside(given, is_list, 1); }

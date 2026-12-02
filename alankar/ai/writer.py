@@ -211,6 +211,11 @@ Choosing sentences:
   to score'; 'the mouse is over button'.
 - Sound in a game: 'play the sound "coin.wav"' (once, at once), 'play the music "theme.ogg"' (over and over),
   'stop the music', 'set the volume to 50 percent'. The files are kept with the program.
+- Physics in a game, under 'every frame:' in this order: 'apply gravity to player' (or 'apply gravity of 500 to
+  ...'), 'move player' (by its x speed and y speed, pixels a second), then 'keep player out of platforms' (stops
+  it; landing on top makes 'player's standing' yes) or 'bounce ball off paddle' (turns its speed round), and
+  'keep player on the screen' or 'bounce ball off the edges'. Jump with 'if player's standing:' then 'change
+  player's y speed to minus 600'. Negative numbers are written with 'minus', never '-'.
 
 The sentences:
 

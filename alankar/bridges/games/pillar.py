@@ -114,6 +114,13 @@ OPERATIONS = {
     "music": Operation("music", (Kind.TEXT,), None, "play the music"),
     "stop music": Operation("stop_music", (), None, "stop the music"),
     "volume": Operation("volume", (NUMBER,), None, "set the volume"),
+    # simple physics (speeds in pixels a second; gravity in pixels a second, each second)
+    "move": Operation("move", (SPRITES,), None, "move"),
+    "gravity": Operation("gravity", (SPRITES, NUMBER), None, "apply gravity"),
+    "bounce edges": Operation("bounce_edges", (SPRITES,), None, "bounce ... off the edges"),
+    "bounce off": Operation("bounce_off", (SPRITES, SPRITES), None, "bounce ... off"),
+    "keep on screen": Operation("keep_on_screen", (SPRITES,), None, "keep ... on the screen"),
+    "keep out": Operation("keep_out", (SPRITES, SPRITES), None, "keep ... out of"),
 }
 # Keys, by the words that name them ('the space key'), as raylib numbers them. Shift, Control and Alt are either
 # one (games_bridge.c: key_is).
@@ -133,6 +140,7 @@ BUTTONS = {
 # Its sticks ('the controller's left stick x'): from -1 to 1 (x: left to right; y: up to down).
 STICKS = {"left stick x": 0, "left stick y": 1, "right stick x": 2, "right stick y": 3}
 
+GRAVITY = 980          # 'apply gravity to ...': about Earth's, if a pixel were a millimetre
 TEXT_SIZE = 24          # 'draw text' without ', size ...'
 NATURAL = -1            # 'draw the picture' without a size: as big as the picture is
 

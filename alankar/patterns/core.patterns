@@ -186,6 +186,32 @@ sound:
     stop the music
     set the volume to {value} percent
 
+move:
+    means: Moves a sprite (or each in a list) by its speed: its "x speed" and "y speed" are in pixels a second, so it moves the same however fast frames come. Written under "every frame:", usually after "apply gravity" and before "keep ... out of".
+    example: move player
+    move {value}
+
+apply:
+    means: Gravity pulls a sprite (or each in a list) down, faster and faster: it adds to its "y speed" (980 pixels a second, each second, unless "of ..." says how strong). Written under "every frame:", before "move".
+    example: apply gravity to player
+    example: apply gravity of 500 to balloons
+    apply gravity to {value}
+    apply gravity of {value} to {value}
+
+bounce:
+    means: When a sprite (or any in a list) goes past an edge of the game window, or into another sprite (or any in a list), it is put back just outside and its speed that way is turned round, as a ball bounces.
+    example: bounce ball off the edges
+    example: bounce ball off paddle
+    bounce {value} off the edges
+    bounce {value} off {value}
+
+keep:
+    means: When a sprite (or any in a list) goes past an edge of the game window, or into another sprite (or any in a list), it is put back just outside and stops moving that way, as a player stops at a wall. Landing on top of one, or on the bottom of the window, makes its "standing" yes (until it next moves), so 'if player's standing is yes' says it can jump.
+    example: keep player on the screen
+    example: keep player out of platforms
+    keep {value} on the screen
+    keep {value} out of {value}
+
 frame:
     means: The steps moved in below it run once for every frame of the game, about 60 times a second, after the program's other steps, until the game window is closed. "the time since the last frame" is how long the frame before took, in seconds (about 0.017): moving something by its speed times that keeps it the same speed however fast the computer is. They are written at the left edge.
     example: every frame:

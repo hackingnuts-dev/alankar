@@ -600,3 +600,99 @@ def test_a_file_that_isnt_a_sound(tmp_path):
 def test_the_volume_is_from_0_to_100(tmp_path):
     result = play(WINDOW + "set the volume to 150 percent\n", tmp_path)
     assert result.returncode == 1 and "from 0 to 100" in result.stderr.decode() + out(result)
+
+
+# --- simple physics --------------------------------------------------------------------------------------------
+
+def where(name="s") -> str:
+    return (f"    show {name}'s x joined with \",\" joined with {name}'s y joined with \" \" joined with "
+            f"{name}'s x speed joined with \",\" joined with {name}'s y speed joined with \" \" joined with "
+            f"{name}'s standing\n")
+
+
+def test_physics_sentences_are_read():
+    analysis = analyse(WINDOW + "s is a sprite 10 by 10 in red at 0, 0\nwalls is a list of s\nevery frame:\n"
+                                "    apply gravity to s\n    apply gravity of 50 to walls\n    move s\n"
+                                "    bounce s off the edges\n    bounce s off walls\n    keep s on the screen\n"
+                                "    keep s out of walls\n")
+    assert not analysis.problems
+    steps = analysis.program.game_handlers[0].body
+    assert [s.op for s in steps] == ["gravity", "gravity", "move", "bounce edges", "bounce off", "keep on screen",
+                                     "keep out"]
+    assert steps[0].values[1].value == 980 and steps[1].values[1].value == 50
+
+
+def test_keep_still_keeps_a_record():
+    assert not analyse("keep a record of what happens\nshow 1\n").problems
+
+
+@needs_raylib
+def test_moving_by_speed(tmp_path):
+    result = play(WINDOW + "s is a sprite 10 by 10 in red at 0, 0\nchange s's x speed to 100\n"
+                           "change s's y speed to minus 50\nevery frame:\n    move s\n" + where(), tmp_path,
+                  frames=2, step=0.1)
+    assert out(result) == "10,-5 100,-50 no\n20,-10 100,-50 no\n"
+
+
+@needs_raylib
+def test_gravity(tmp_path):
+    result = play(WINDOW + "s is a sprite 10 by 10 in red at 0, 0\nevery frame:\n    apply gravity to s\n"
+                           "    move s\n" + where(), tmp_path, frames=2, step=0.1)
+    assert out(result) == "0,9.8 0,98 no\n0,29.4 0,196 no\n"
+
+
+@needs_raylib
+def test_bouncing_off_the_edges(tmp_path):
+    result = play(WINDOW + "s is a sprite 10 by 10 in red at 305, 100\nchange s's x speed to 100\n"
+                           "every frame:\n    move s\n    bounce s off the edges\n" + where(), tmp_path,
+                  frames=2, step=0.1)
+    assert out(result) == "310,100 -100,0 no\n300,100 -100,0 no\n"
+
+
+PLATFORM = (WINDOW + "s is a sprite 10 by 10 in red at 50, 0\nfloor is a sprite 200 by 20 in green at 0, 100\n"
+            "platforms is a list of floor\n"
+            "when the space key is pressed:\n    if s's standing:\n        change s's y speed to minus 300\n"
+            "every frame:\n    apply gravity to s\n    move s\n    keep s out of platforms\n")
+
+
+@needs_raylib
+def test_standing_on_a_platform(tmp_path):
+    result = play(PLATFORM + where(), tmp_path, frames=40, step=0.02)
+    # it falls, lands on the floor's top (y 100 - 10 = 90), and stays there, standing, frame after frame
+    lines = out(result).splitlines()
+    assert lines[-1] == "50,90 0,0 yes" and lines[-2] == "50,90 0,0 yes", lines[-3:]
+    assert lines[0].endswith(" no")
+
+
+@needs_raylib
+def test_jumping_from_a_platform(tmp_path):
+    result = play(PLATFORM + where(), tmp_path, frames=40, step=0.02,
+                  env={"ALANKAR_GAME_INPUT": "36:key 32 down"})
+    lines = out(result).splitlines()
+    assert lines[34] == "50,90 0,0 yes"
+    y, speed = float(lines[35].split()[0].split(",")[1]), float(lines[35].split()[1].split(",")[1])
+    assert y < 90 and speed < 0 and lines[35].endswith(" no")   # off the ground, going up
+
+
+@needs_raylib
+def test_keep_out_of_a_wall_stops_without_bouncing(tmp_path):
+    result = play(WINDOW + "s is a sprite 10 by 10 in red at 0, 50\nwall is a sprite 10 by 100 in grey at 15, 0\n"
+                           "change s's x speed to 100\nevery frame:\n    move s\n    keep s out of wall\n" + where(),
+                  tmp_path, frames=2, step=0.1)
+    assert out(result) == "5,50 0,0 no\n5,50 0,0 no\n"
+
+
+@needs_raylib
+def test_bouncing_off_a_paddle(tmp_path):
+    result = play(WINDOW + "s is a sprite 10 by 10 in red at 50, 80\npaddle is a sprite 100 by 10 in grey at 0, 95\n"
+                           "change s's y speed to 100\nevery frame:\n    move s\n    bounce s off paddle\n" + where(),
+                  tmp_path, frames=1, step=0.1)
+    assert out(result) == "50,85 0,-100 no\n"
+
+
+@needs_raylib
+def test_keep_on_the_screen_stands_on_the_bottom(tmp_path):
+    result = play(WINDOW + "s is a sprite 10 by 10 in red at 0, 185\nchange s's y speed to 200\n"
+                           "change s's x speed to minus 50\nevery frame:\n    move s\n    keep s on the screen\n" + where(),
+                  tmp_path, frames=1, step=0.1)
+    assert out(result) == "0,190 0,0 yes\n"
