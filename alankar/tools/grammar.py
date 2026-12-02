@@ -48,10 +48,14 @@ def generate(table: PatternTable | None = None) -> dict:
     repository: dict[str, dict] = {
         "note": {"name": "comment.line.note.alankar", "match": r"^\s*(?i:note:).*$"},
         "text": {"name": "string.quoted.double.alankar", "begin": QUOTES, "end": f"{QUOTES}|$"},
+        # an address on a website, written as it is: /orders, / (the reader's own rule: alankar/reader/lexer.py)
+        "address": {"name": "string.unquoted.address.alankar",
+                    "match": r"(?:(?<=\s)|^)/(?:(?:[A-Za-z_~%-][A-Za-z0-9_.~%-]*(?:/[A-Za-z0-9_.~%-]+)*/?)(?=$|[\s:,)])"
+                             r"|(?=$|[:,)]))"},
         "number": {"name": "constant.numeric.alankar", "match": r"\b\d+(\.\d+)?\b"},
         "constant": {"name": "constant.language.alankar", "match": rf"\b(?i:({_words(CONSTANT_WORDS)}))\b"},
     }
-    order = ["note", "text", "number", "constant"]
+    order = ["note", "text", "address", "number", "constant"]
     if name_first:
         repository["name-then-word"] = {
             "match": rf"^\s*({NAME})\s+(?i:({_words(name_first)}))\b",

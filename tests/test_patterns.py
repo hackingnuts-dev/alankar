@@ -41,6 +41,11 @@ def test_every_example_in_the_table_is_valid_alankar():
                            "add a list called basket\nadd a text box called display\n" + program)
             if sentence.name in GAME_SENTENCES:  # a game's sentences need its window
                 program = 'create a game window showing "Game"\n' + program
+            if sentence.name == "request":  # a website's address: on a website, answered with a reply
+                program = 'serve a website on port 8000\n' + example + '\n    reply with "hi"'
+            if sentence.name in ("reply", "website"):  # and these answer a request
+                program = ('remember an order with item "tea"\nserve a website on port 8000\nwhen someone asks for /:\n'
+                           + ('    reply with "bye"\n' if sentence.name == "website" else "") + "    " + example)
             if sentence.name == "when":  # and this inside 'depending on'
                 program = "depending on 3:\n" + "\n".join("    " + l for l in program.splitlines())
             problems = [p for p in analyse(program).problems

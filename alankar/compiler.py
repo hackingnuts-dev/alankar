@@ -145,6 +145,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_games(program.sentences):
         from .bridges.games import link_inputs
         found += link_inputs()  # the games bridge and raylib, built in: a game is one .exe
+    from .bridges.web.pillar import serves_a_website
+    if serves_a_website(program.sentences):
+        from .bridges.web import link_inputs as web_inputs
+        found += web_inputs()  # the website's bridge, and Windows' sockets
     return found
 
 

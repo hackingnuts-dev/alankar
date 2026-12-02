@@ -1139,6 +1139,69 @@ class GameEvent:
 
 
 @dataclass
+class ServeWebsite:
+    """'serve a website on port 8000' (and '... from the folder site'): the program answers browsers from here on."""
+    line: SourceLine
+    port: Expr
+    folder: str | None = None       # the folder whose files it also serves, as written
+
+
+@dataclass
+class WebEvent:
+    """The steps that answer one address of a website: 'when someone asks for /orders:' (method GET), 'when someone
+    sends a form to /book:' (POST). They run after the program's other steps, each time a request comes."""
+    line: SourceLine
+    method: str                     # GET or POST
+    path: str                       # the address, as written: /orders
+    body: list = field(default_factory=list)
+    number: int = 0                 # which handler it is (from the Checker), in the order they are written
+
+
+@dataclass
+class TemplateLoop:
+    """'{{ for each room in rooms }} ... {{ end }}' in a page."""
+    name: str
+    source: Expr
+    parts: list
+
+
+@dataclass
+class TemplateChoice:
+    """'{{ if ... }} ... {{ otherwise }} ... {{ end }}' in a page."""
+    condition: Expr
+    parts: list
+    otherwise: list
+
+
+@dataclass
+class Reply:
+    """'reply with ...': answers the request whose steps it is in. how: value (text, or JSON for anything else),
+    page (a page file filled in: its parts, from the Checker), file (a file as it is), go (to another address)."""
+    line: SourceLine
+    how: str
+    value: Expr | None = None       # value: what is sent; go: the address
+    status: Expr | None = None      # ', status 404'
+    file: str = ""                  # page, file: the file, as written
+    file_span: tuple[int, int] | None = None
+    parts: list = field(default_factory=list)  # page: text, values (made safe) and loops, in order
+
+
+@dataclass
+class PagePart:
+    """A piece of a page being filled in ('reply with the page ...'), made by the Checker from the page file: its own
+    text as it is (safe: False), or a value made safe to show in a page."""
+    line: SourceLine
+    value: Expr
+    safe: bool = True
+
+
+@dataclass
+class StopWebsite:
+    """'stop the website'."""
+    line: SourceLine
+
+
+@dataclass
 class CallSentence:
     """A taught sentence used on its own line: 'greet "Ravi"'."""
     line: SourceLine
@@ -1148,7 +1211,7 @@ class CallSentence:
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
             | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep
-            | GameStep | GameEvent)
+            | GameStep | GameEvent | ServeWebsite | WebEvent | Reply | StopWebsite | PagePart)
 
 
 @dataclass
@@ -1167,5 +1230,6 @@ class Program:
     window_handlers: list = field(default_factory=list)  # the 'when ... is clicked:' sentences
     board_handlers: list = field(default_factory=list)  # every 2 seconds:, when pin 4 goes high: (from the Checker)
     game_handlers: list = field(default_factory=list)  # every frame:, when the space key is pressed: (likewise)
+    web_handlers: list = field(default_factory=list)  # when someone asks for /orders: (likewise)
     folder: str = ""  # the folder the program is in ("" if it wasn't read from a file)
     recording: bool = False  # it keeps a record of what happens (a log)  # 'use strict mode' -> "strict", 'use exact decimals' -> "exact", 'use wrapping maths' -> "wrapping"

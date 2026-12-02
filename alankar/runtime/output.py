@@ -54,9 +54,14 @@ def _header(e: Emit, piece: ir.Value) -> ir.Value:
 def _alloc(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)
     size = fn.args[0]
+    serves = getattr(rt, "serves", False)  # (a website: a request's memory is its own, see webserver.py)
     with e.when(e.b.icmp_signed(">", size, e.c(LARGE))):
         base = _c(e, "malloc", PTR, [I64], e.b.add(size, e.c(HEADER)))
         e.b.store(e.b.or_(size, e.c(LARGE_FLAG)), base)
+        if serves:
+            from .webserver import _g
+            with e.when(e.b.icmp_signed("!=", e.b.load(_g(rt, "on"), typ=I64), e.c(0))):
+                e.helper("alk_scope_large", base)
         e.ret(e.at(base, HEADER, I8))
     next_, end = _arena(rt)
     need = e.b.and_(e.b.add(size, e.c(HEADER + ALIGN - 1)), e.c(-ALIGN))
@@ -68,10 +73,17 @@ def _alloc(rt: Runtime, fn: ir.Function) -> None:
     here = e.b.load(next_, typ=PTR)
     room = e.b.sub(e.b.ptrtoint(e.b.load(end, typ=PTR), I64), e.b.ptrtoint(here, I64))
     with e.when(e.b.or_(e.b.icmp_unsigned("==", here, ir.Constant(PTR, None)), e.b.icmp_signed("<", room, need))):
-        block = _c(e, "malloc", PTR, [I64], e.c(BLOCK + 64))
-        start = e.b.sub(e.b.and_(e.b.add(e.b.ptrtoint(block, I64), e.c(HEADER + 31)), e.c(-32)), e.c(HEADER))
-        e.b.store(e.b.inttoptr(start, PTR), next_)
-        e.b.store(e.at(block, BLOCK, I8), end)
+        def new_block():
+            block = _c(e, "malloc", PTR, [I64], e.c(BLOCK + 64))
+            start = e.b.sub(e.b.and_(e.b.add(e.b.ptrtoint(block, I64), e.c(HEADER + 31)), e.c(-32)), e.c(HEADER))
+            e.b.store(e.b.inttoptr(start, PTR), next_)
+            e.b.store(e.at(block, BLOCK, I8), end)
+        if serves:
+            from .webserver import _g
+            e.choose(e.b.icmp_signed("!=", e.b.load(_g(rt, "on"), typ=I64), e.c(0)),
+                     lambda: e.helper("alk_scope_more"), new_block)
+        else:
+            new_block()
     base = e.b.load(next_, typ=PTR)
     e.b.store(e.at(base, need, I8), next_)
     e.b.store(size, base)

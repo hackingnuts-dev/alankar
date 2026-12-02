@@ -205,6 +205,8 @@ def _stop(rt: Runtime, fn: ir.Function) -> None:
     fn.attributes.add("noreturn")
     b = ir.IRBuilder(fn.append_basic_block())
     _flush_all(rt, b)
+    if getattr(rt, "serves", False):  # a mistake while answering a request goes back to the website (which goes on)
+        b.call(rt.c_function("alkw_stopped", VOID, [PTR]), [fn.args[0]])
     if getattr(rt, "recording", False):
         b.call(rt.helper("alk_log"), [fn.args[0]])
     fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
@@ -219,6 +221,11 @@ def _stop_with_value(rt: Runtime, fn: ir.Function) -> None:
     """Like alk_stop, but the message is a printf form filled in with one decimal number."""
     fn.attributes.add("noreturn")
     b = ir.IRBuilder(fn.append_basic_block())
+    if getattr(rt, "serves", False):  # (as alk_stop: a mistake while answering a request goes back to the website)
+        _flush_all(rt, b)
+        said = _malloc(rt, b, ir.Constant(I64, 4200))
+        b.call(rt.outside_function("sprintf", I32, [PTR, PTR], var_arg=True), [said, fn.args[0], fn.args[1]])
+        b.call(rt.c_function("alkw_stopped", VOID, [PTR]), [said])
     _flush_all(rt, b)
     fprintf = rt.outside_function("fprintf", I32, [PTR, PTR], var_arg=True)
     stderr = _stream(rt, b, STDERR)
@@ -1321,6 +1328,12 @@ def _stop_if_failed(rt: Runtime, fn: ir.Function) -> None:
     failed, failure = _failure(rt)
     b.cbranch(b.load(failed, typ=ir.IntType(1)), stop, fine)
     b.position_at_end(stop)
+    if getattr(rt, "serves", False):  # (as alk_stop: while answering a request, it goes back to the website)
+        _flush_all(rt, b)
+        said = b.call(rt.helper("alk_join"), [fn.args[0], b.load(failure, typ=PTR)])
+        b.store(ir.Constant(ir.IntType(1), 0), failed)
+        b.call(rt.c_function("alkw_stopped", VOID, [PTR]), [said])
+        b.store(ir.Constant(ir.IntType(1), 1), failed)
     _flush_all(rt, b)
     if getattr(rt, "recording", False):
         join = rt.helper("alk_join")

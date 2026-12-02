@@ -223,6 +223,19 @@ Choosing sentences:
   player's y speed to minus 600'. Negative numbers are written with 'minus', never '-'.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
+- A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to
+  serve the files in that folder too), then the program's setup, then, each at the left edge with its steps
+  moved in below, 'when someone asks for /orders:' (a browser opening an address) or 'when someone sends a form
+  to /book:' (a form, or JSON, sent there). Addresses are written as they are, starting with /: /, /orders. Each
+  such group of steps ends with a reply: 'reply with "<h1>Hello</h1>"' (text starting with < is a page), 'reply
+  with every order' (a record, list or table is sent as JSON), 'reply with "No such room", status 404', 'reply by
+  going to /orders' (after a form is sent), 'reply with the file logo.png', or 'reply with the page rooms.html'.
+  Inside, "the form's guest" is the text sent for guest ("" if none; from the form, the address after ?, or
+  JSON), turned into a number with 'the number in the form's nights' (inside 'try to'); "request's path" and
+  "request's method" say what was asked. Never build HTML with values joined in: put the page in a file next
+  to the program, where {{ guest's name }} fills in a value (made safe), {{ for each room in rooms }} ...
+  {{ end }} repeats, and {{ if ... }} ... {{ otherwise }} ... {{ end }} chooses. Requests are answered one at a
+  time; a mistake answers that request with an error page and the website carries on.
 
 The sentences:
 

@@ -117,6 +117,20 @@ class ToJson:
 
 
 @dataclass(frozen=True)
+class FunctionAddress:
+    """Where a function is (for the bridge to call it: the steps for an address of a website)."""
+    target: Temporary
+    name: str
+
+
+@dataclass(frozen=True)
+class Keep:
+    """A copy of a value, text and all, in the memory the program keeps (not a request's own memory)."""
+    target: Temporary
+    operand: Operand
+
+
+@dataclass(frozen=True)
 class ToText:
     """A number as text, written the same way 'show' writes it: 2.5 -> "2.5" """
     target: Temporary
@@ -638,6 +652,7 @@ class Function:
     no_answer_message: str  # if it reaches its end without 'give back' but must give an answer
     generator: bool = False  # it uses 'give each': it runs in a thread of its own, its last input is its pipe
     places: frozenset = frozenset()  # inputs it is given as a Place (where the name's value is kept)
+    handler: bool = False  # the steps for an address of a website: it uses the program's own names
 
 
 @dataclass
@@ -651,6 +666,8 @@ class InstructionList:
     windowed: bool = False   # it makes a window: built as a Windows app (no console), with modern-looking controls
     debugging: bool = False  # built for the debugger: each line may pause
     target: str = "windows"  # the kind of computer it is built for: windows, web or arduino
+    shared: bool = False     # the program's names are kept where every function can reach them (a website's)
+    serves: bool = False     # it serves a website: a mistake while answering a request answers it, and goes on
 
     def __str__(self) -> str:
         return "\n".join(str(i) for i in self.instructions)

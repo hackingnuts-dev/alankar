@@ -594,6 +594,40 @@ record:
     keep a record of what happens
     record {value}
 
+serve:
+    means: Makes the program a website: it listens for browsers (and other programs) on the port given, from this line on, and answers them after the program's other steps are done, for as long as it runs (Ctrl+C stops it, and so does "stop the website"). Each address it answers has steps of its own ("when someone asks for /orders:"); requests are answered one at a time, in the order they come, so steps never get in each other's way. "from the folder site" also serves the files in that folder (pictures, style sheets, pages): a request for /logo.png gets site/logo.png. Open http://localhost:8000 in a browser to see it.
+    example: serve a website on port 8000
+    example: serve a website on port 8000 from the folder site
+    serve a website on port {value} from the folder {file}
+    serve a website on port {value}
+
+request:
+    means: The steps moved in below it answer a request for one address of the website ("serve a website on port 8000"), each time one comes; they end with a "reply". "asks for" is a browser opening the address (a link, or typing it in); "sends a form to" is a form being sent there, or a program sending data. Inside, "the form's guest" is what was typed in the form's box named guest (or given in the address, /rooms?night=3, or as JSON, {"guest": "Asha"}), as text ("" if it isn't there), and "request's path", "request's method" and "request's body" say what was asked. A mistake while answering (dividing by zero, text that isn't a number) answers that request with an error page, says what went wrong, and the website carries on. Written at the left edge. An address is written as it is, starting with /: /, /orders, /rooms/list.
+    example: when someone asks for /orders:
+    example: when someone asks for /:
+    example: when someone sends a form to /book:
+    when someone asks for {value}:
+    when someone sends a form to {value}:
+
+reply:
+    means: Answers the request whose steps it is in. 'reply with "<h1>Hello</h1>"' answers with a page (text starting with < is a web page; other text is plain text); a record, a list or a table is answered as JSON ('reply with every booking'), as is "... as JSON". ', status 404' sends that status too ('reply with "No such room", status 404'). 'reply with the page rooms.html' answers with that page, kept next to the program and read when the program is built: in it, {{ value }} is filled in with an Alankar value (made safe to show, so text typed by a visitor can never become part of the page), {{ for each room in rooms }} ... {{ end }} repeats what is between for each item, and {{ if ... }} ... {{ otherwise }} ... {{ end }} chooses. 'reply with the file logo.png' answers with a file as it is. 'reply by going to /rooms' sends the browser to another address (after a form is sent, so going back doesn't send it again). The steps after a reply still run, but a request is answered only once.
+    example: reply with "<h1>Welcome</h1>"
+    example: reply with every order
+    example: reply with "No such room", status 404
+    example: reply with the page rooms.html
+    example: reply with the file logo.png
+    example: reply by going to /rooms
+    reply with the page {file}
+    reply with the file {file}
+    reply by going to {value}
+    reply with {value}, status {value}
+    reply with {value}
+
+website:
+    means: "stop the website" stops answering requests once this one is answered, and the program carries on after its other steps (and ends, unless something else keeps it going).
+    example: stop the website
+    stop the website
+
 get:
     means: Gets the web page (or anything else) at a web address, and gives its text a name ("and call it ..."; without that, it is called page). If there is no answer, or the answer is an error such as 404 (not found), that is a failure (see "try to").
     example: get the page at "https://example.com" and call it home

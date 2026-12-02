@@ -11,6 +11,9 @@
       "include": "#text"
     },
     {
+      "include": "#address"
+    },
+    {
       "include": "#number"
     },
     {
@@ -38,6 +41,10 @@
       "name": "string.quoted.double.alankar",
       "begin": "[\"“”]",
       "end": "[\"“”]|$"
+    },
+    "address": {
+      "name": "string.unquoted.address.alankar",
+      "match": "(?:(?<=\\s)|^)/(?:(?:[A-Za-z_~%-][A-Za-z0-9_.~%-]*(?:/[A-Za-z0-9_.~%-]+)*/?)(?=$|[\\s:,)])|(?=$|[:,)]))"
     },
     "number": {
       "name": "constant.numeric.alankar",
@@ -70,7 +77,7 @@
       }
     },
     "sentence-word": {
-      "match": "^\\s*(?i:(a|add|advertise|an|animate|apply|ask|bounce|change|clear|close|connect|create|delete|depending|dim|display|divide|do|draw|every|face|fail|fill|for|freeze|get|give|hide|if|keep|let|load|make|measure|move|multiply|otherwise|pause|play|print|read|record|remember|remove|repeat|run|save|say|send|set|show|skip|sleep|start|stop|subtract|test|to|train|try|turn|use|wait|when|while|write))\\b",
+      "match": "^\\s*(?i:(a|add|advertise|an|animate|apply|ask|bounce|change|clear|close|connect|create|delete|depending|dim|display|divide|do|draw|every|face|fail|fill|for|freeze|get|give|hide|if|keep|let|load|make|measure|move|multiply|otherwise|pause|play|print|read|record|remember|remove|repeat|reply|run|save|say|send|serve|set|show|skip|sleep|start|stop|subtract|test|to|train|try|turn|use|wait|when|while|write))\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -79,7 +86,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(about|absolute|accuracy|address|ai|always|and|answer|answers|arduino|are|as|at|average|back|be|binary|bitwise|bluetooth|box|building|built\\-in|button|buttons|by|byte|bytes|c|call|called|capitals|changed|channel|chosen|circle|clicked|code|comes|connects|controller|cosine|cubed|decimal|decimals|deeply|degrees|device|disconnects|divided|down|each|edges|empty|end|ends|environment|exact|exists|expression|fails|fields|file|first|folder|forever|frame|frames|from|function|game|goes|gravity|handwritten|happens|here|hexadecimal|high|how|huge|i2c|imaginary|in|instructions|is|it|item|items|joined|json|key|keys|kind|label|largest|last|layers|least|left|length|less|library|light|line|list|logarithm|long|low|machine|match|matches|maths|matrix|me|meanwhile|menu|method|milliseconds|minus|minute|minutes|mode|more|most|mouse|music|natural|network|networks|next|not|number|numbers|octal|of|off|on|once|one|or|out|over|package|page|part|parts|password|pattern|percent|phone|picture|pictures|pin|places|plus|position|power|pressed|pretend|private|program|progress|python|radians|radius|random|real|rectangle|register|regular|released|remainder|replaced|right|root|rounded|row|same|says|screen|second|seconds|sentences|serial|setting|shifted|showing|since|sine|size|smallest|sorted|sound|spaces|spi|split|square|squared|started|starts|stick|strict|sum|sure|table|take|takes|tangent|testing|text|than|that|the|these|this|time|times|touches|typed|user|value|values|version|volts|volume|web|what|which|whole|whose|wi\\-fi|window|windows|with|without|wrapping|xor))\\b"
+      "match": "\\b(?i:(about|absolute|accuracy|address|ai|always|and|answer|answers|arduino|are|as|asks|at|average|back|be|binary|bitwise|bluetooth|box|building|built\\-in|button|buttons|by|byte|bytes|c|call|called|capitals|changed|channel|chosen|circle|clicked|code|comes|connects|controller|cosine|cubed|decimal|decimals|deeply|degrees|device|disconnects|divided|down|each|edges|empty|end|ends|environment|exact|exists|expression|fails|fields|file|first|folder|forever|form|frame|frames|from|function|game|goes|going|gravity|handwritten|happens|here|hexadecimal|high|how|huge|i2c|imaginary|in|instructions|is|it|item|items|joined|json|key|keys|kind|label|largest|last|layers|least|left|length|less|library|light|line|list|logarithm|long|low|machine|match|matches|maths|matrix|me|meanwhile|menu|method|milliseconds|minus|minute|minutes|mode|more|most|mouse|music|natural|network|networks|next|not|number|numbers|octal|of|off|on|once|one|or|out|over|package|page|part|parts|password|pattern|percent|phone|picture|pictures|pin|places|plus|port|position|power|pressed|pretend|private|program|progress|python|radians|radius|random|real|rectangle|register|regular|released|remainder|replaced|right|root|rounded|row|same|says|screen|second|seconds|sends|sentences|serial|setting|shifted|showing|since|sine|size|smallest|someone|sorted|sound|spaces|spi|split|square|squared|started|starts|status|stick|strict|sum|sure|table|take|takes|tangent|testing|text|than|that|the|these|this|time|times|touches|typed|user|value|values|version|volts|volume|web|website|what|which|whole|whose|wi\\-fi|window|windows|with|without|wrapping|xor))\\b"
     }
   }
 }

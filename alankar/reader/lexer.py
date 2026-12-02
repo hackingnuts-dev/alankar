@@ -91,6 +91,18 @@ _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*")
 _PATH = re.compile(r"(?:\.\.?|[A-Za-z_][A-Za-z0-9_.-]*)(?:[/\\][A-Za-z0-9_.-]+)+")
 
 
+# An address on a website, written as one word after a space: /orders, /, /rooms/3, /style.css. It is text, the same
+# as "/orders". ('10 / 2' is maths written with a symbol: there the / is followed by a space.)
+_ADDRESS = re.compile(r"/(?:[A-Za-z_~%-][A-Za-z0-9_.~%-]*(?:/[A-Za-z0-9_.~%-]+)*/?)?")
+
+
+def _is_address(raw: str, i: int, m) -> bool:
+    if i > 0 and not raw[i - 1].isspace():
+        return False
+    after = raw[m.end():m.end() + 1]
+    return (after == "" or after in ":,)" or after.isspace()) and (m.end() > i + 1 or after in ("", ":", ",", ")"))
+
+
 # Symbols people reach for out of habit, and the words Alankar uses instead.
 MATHS_SYMBOLS = {"+": "plus", "-": "minus", "*": "times", "×": "times", "/": "divided by", "÷": "divided by"}
 
@@ -217,6 +229,11 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
         if ch in _PUNCTUATION:
             tokens.append(Token(_PUNCTUATION[ch], ch, ch, column))
             i += 1
+            continue
+
+        if ch == "/" and (m := _ADDRESS.match(raw, i)) and _is_address(raw, i, m):
+            tokens.append(Token(TokenKind.TEXT, m.group(), m.group(), column))  # /orders: an address, as text
+            i = m.end()
             continue
 
         if ch in MATHS_SYMBOLS:

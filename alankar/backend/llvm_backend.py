@@ -57,8 +57,9 @@ _DECIMAL_MATHS = {"plus": "fadd", "minus": "fsub", "times": "fmul", "divide": "f
 class _FunctionBuilder:
     """Writes the machine code of one function: main, or a taught sentence."""
 
-    def __init__(self, rt: Runtime, function: ir.Function, functions: dict[str, ir.Function]):
+    def __init__(self, rt: Runtime, function: ir.Function, functions: dict[str, ir.Function], shared: bool = False):
         self.rt = rt
+        self.shared = shared  # the program's names are kept where every function can reach them (a website's)
         self.main = function
         self.functions = functions  # every taught sentence, so any can be used from anywhere
         self.b = ir.IRBuilder(self.main.append_basic_block("start"))
@@ -68,6 +69,9 @@ class _FunctionBuilder:
         self.blocks: dict[int, ir.Block] = {}       # one block of machine code per label
 
     def slot(self, name: str, kind: Kind) -> ir.AllocaInstr:
+        if name not in self.slots and self.shared:  # (kept with the program, not in this function)
+            self.slots[name] = self.rt.global_value(f"alk.name.{name}", machine_type(kind))
+            self.kinds[name] = kind
         if name not in self.slots:
             # Slots go at the very start of main, where LLVM turns them into registers.
             with self.b.goto_entry_block():
@@ -754,6 +758,10 @@ class _FunctionBuilder:
                 self.call("alk_test_result", ir.Constant(ir.IntType(1), int(passed)), self.rt.text(description), detail_text)
             case ins.TestSummary():
                 self.exit_code = self.call("alk_test_summary")
+            case ins.FunctionAddress(target=target, name=name):
+                self.temporaries[target.number] = self.functions[name]
+            case ins.Keep(target=target, operand=operand):
+                self.temporaries[target.number] = keep_value(self.rt, self.b, self.value(operand), operand.kind)
             case ins.ToJson(target=target, operand=operand):
                 self.temporaries[target.number] = value_json(self.rt, self.b, self.value(operand), operand.kind)
             case ins.CountItems(target=target, items=items):
@@ -1554,6 +1562,77 @@ def _make_copy(rt: Runtime, fn: ir.Function, kind) -> None:
     b.branch(fn.blocks[1])
 
 
+def _kept_apart(kind) -> bool:
+    """Is a value of this kind held in memory of its own (so keeping it means copying that memory)?"""
+    return _is_container(kind) or kind in (Kind.TEXT, Kind.HUGE, Kind.COMPLEX)
+
+
+def keep_value(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
+    """A deep copy of a value, text and all, made in the memory in use: for what outlives a website's request
+    (alankar/runtime/webserver.py). Nothing stays nothing."""
+    if not _kept_apart(kind):
+        return value
+    return b.call(_made_once(rt, "keep", kind, lambda fn: _make_keep(rt, fn, kind)), [value])
+
+
+def _make_keep(rt: Runtime, fn: ir.Function, kind) -> None:
+    if isinstance(kind, VariantKind):
+        _by_kind(rt, fn, kind, lambda b, v, option: keep_value(rt, b, v, option))
+        return
+    if isinstance(kind, MaybeKind):
+        _maybe(rt, fn, kind, lambda b: ir.Constant(PTR, None),
+               lambda b, v: _wrap(rt, b, keep_value(rt, b, v, kind.inner), kind.inner))
+        return
+    entry, nothing, something = (fn.append_basic_block(n) for n in ("entry", "nothing", "something"))
+    b = ir.IRBuilder(entry)
+    b.cbranch(b.icmp_unsigned("==", fn.args[0], ir.Constant(PTR, None)), nothing, something)
+    b.position_at_end(nothing)
+    b.ret(ir.Constant(PTR, None))
+    b.position_at_end(something)
+    given = fn.args[0]
+    if kind is Kind.TEXT:
+        b.ret(b.call(rt.helper("alk_strdup"), [given]))
+        return
+    if kind in (Kind.HUGE, Kind.COMPLEX):  # one piece of memory: its size is in the 16 bytes before it
+        size = b.and_(b.load(b.gep(given, [ir.Constant(I64, -16)], source_etype=I8), typ=I64),
+                      ir.Constant(I64, ~(1 << 62)))
+        copy = b.call(rt.outside_function("malloc", PTR, [I64]), [size])
+        b.call(rt.outside_function("memcpy", PTR, [PTR, PTR, I64]), [copy, given, size])
+        b.ret(copy)
+        return
+    if isinstance(kind, TableKind):
+        copy = b.call(rt.outside_function("malloc", PTR, [I64]), [ir.Constant(I64, 16)])
+        for which, part_kind in ((0, kind.keys), (1, kind.values)):
+            part = keep_value(rt, b, _table_part(b, given, which), part_kind)
+            b.store(part, b.gep(copy, [ir.Constant(I64, which)], source_etype=PTR))
+        b.ret(copy)
+        return
+    if isinstance(kind, RecordKind):
+        copy = _new_record(rt, b, kind)
+        for index, (_, field_kind) in enumerate(kind.fields):
+            bits = b.load(_record_slot(b, given, index), typ=I64)
+            if _kept_apart(field_kind):
+                bits = b.ptrtoint(keep_value(rt, b, b.inttoptr(bits, PTR), field_kind), I64)
+            b.store(bits, _record_slot(b, copy, index))
+        b.ret(copy)
+        return
+    item = kind.item
+    if not _kept_apart(item):  # numbers, yes or no, ...: copying the 8-byte items is a full copy
+        b.ret(b.call(rt.helper("alk_list_copy"), [given]))
+        return
+    length = b.load(_field(b, given, LENGTH), typ=I64)
+    copy = b.call(rt.helper("alk_list_new"), [length])
+    loop = ir.Function(rt.module, ir.FunctionType(PTR, [PTR, PTR]), name=rt.module.get_unique_name("keep.items"))
+    loop.linkage = "internal"
+
+    def step(lb, bits, at):
+        inner = keep_value(rt, lb, lb.inttoptr(bits, PTR), item)
+        lb.call(rt.helper("alk_list_push"), [loop.args[1], lb.ptrtoint(inner, I64)])
+
+    _each_item(rt, loop, loop.args[0], step, lambda lb, length: lb.ret(loop.args[1]))
+    b.ret(b.call(loop, [given, copy]))
+
+
 def build_module(program: InstructionList, triple: str | None = None) -> ir.Module:
     """Write the program as LLVM IR: a `main` function that runs each instruction in order."""
     _MODE["exact"] = program.exact
@@ -1573,6 +1652,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     rt.windowed = program.windowed  # stopping with a message also shows it in a box
     rt.debugging = program.debugging
     rt.target = program.target
+    rt.serves = program.serves  # (a website: requests have memory of their own, and a mistake answers one)
 
     # Every taught sentence first, so main and the sentences themselves can use any of them.
     functions: dict[str, ir.Function] = {}
@@ -1586,7 +1666,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
 
     # (the WASI C library calls a main that is given nothing __main_void)
     main = "__main_void" if module.triple.startswith("wasm") else "main"
-    m = _FunctionBuilder(rt, ir.Function(module, ir.FunctionType(I32, []), name=main), functions)
+    m = _FunctionBuilder(rt, ir.Function(module, ir.FunctionType(I32, []), name=main), functions, program.shared)
     if program.target == "windows" and _needs_utf8_console(program):
         m.call("alk_use_utf8_console")
     if program.target == "windows" and program.functions:  # (only a taught sentence can use itself)
@@ -1597,7 +1677,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     m.b.ret(getattr(m, "exit_code", ir.Constant(I32, 0)))
 
     for f in program.functions:
-        body = _FunctionBuilder(rt, functions[f.name], functions)
+        body = _FunctionBuilder(rt, functions[f.name], functions, f.handler)
         for argument, (name, kind) in zip(functions[f.name].args, f.params):
             if name in f.places:  # the input is kept where the name it was given is kept: changes go there
                 body.slots[name], body.kinds[name] = argument, kind

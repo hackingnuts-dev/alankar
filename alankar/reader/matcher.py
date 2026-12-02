@@ -1116,9 +1116,11 @@ def _build_ask_network(line: SourceLine, captured, patterns) -> AiStep:
 
 
 from .games import BUILDERS as _GAME_BUILDERS  # (the graphics and games pillar's sentences)
+from .web import BUILDERS as _WEB_BUILDERS  # (the web pillar's)
 
 _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sentence]] = {
     **_GAME_BUILDERS,
+    **_WEB_BUILDERS,
     "network": _build_network,
     "train": _build_train,
     "save": lambda line, captured, patterns: AiStep(
