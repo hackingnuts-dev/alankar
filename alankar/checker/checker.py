@@ -26,10 +26,13 @@ from .patterns import PatternError, compile_pattern
 from .windows import WindowsChecks
 from .board import BoardChecks
 from .games import GameChecks
+from ..reader.tree import GameStep
+from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, root_of, same_thing,
+                    thing_written, work_out_changes)
 from ..bridges.games.pillar import uses_games
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -139,6 +142,14 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
         self.program_sentences = program.sentences
         self.program_folder = program.folder
         self.makes_game = uses_games(program.sentences)
+        program.changed_by = work_out_changes(program.sentences)  # (what sentences do to their inputs)
+        changes = CHANGED_BY_SENTENCES.set(program.changed_by)
+        try:
+            self._check_program(program, problems)
+        finally:
+            CHANGED_BY_SENTENCES.reset(changes)
+
+    def _check_program(self, program: Program, problems: list[AlankarError] | None) -> None:
         while True:
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
@@ -336,6 +347,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
                 self.give(name, kind, teach.line, span)
                 self.something.add(name)
             self.check_steps(teach.body)
+            self._check_changes(instance)
             instance.maybe_nothing = set(self.maybe)
         finally:
             self._leave(saved)
@@ -361,6 +373,26 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
         if changed:
             raise _Learned
         instance.result_kind = result
+
+    def _check_changes(self, instance: "Instance") -> None:
+        """What a sentence does to the real things it is given must be something whoever uses it can count on."""
+        teach = instance.teach
+        for name, how in teach.changes.items():
+            if self._yields.get(instance.id):
+                self._found.append(AlankarError(
+                    f"'{teach.name}' gives each of its answers in turn, so it can't change '{name}', which it is "
+                    f"given.", at=teach.line,
+                    why="It makes its answers alongside the steps that use them, so whoever gave it the value couldn't "
+                        "tell when it changed.",
+                    fix=f"Change a value of its own: '{name}_now is {name}' gives it a copy to change."))
+                return
+            if how == "new" and name in self.maybe:
+                self._found.append(AlankarError(
+                    f"'{teach.name}' can leave '{name}' with nothing, so it can't change it.", at=teach.line,
+                    why="A taught sentence works on the real thing it is given, so whoever gave it the value would be "
+                        "left with nothing where they had a value.",
+                    fix=f"Give back the answer instead ('give back nothing'), or use a name of its own for it."))
+                return
 
     def _default_kind(self, default: Expr) -> AnyKind:
         """The kind of a named input's value when it is left out (worked out with no names around it)."""
@@ -498,10 +530,70 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
                 span=call.span)
         for captured, _ in instance.captures:  # names the sentence uses from the one it is taught inside
             self.kind_of(NameRef(call.line, captured, span=call.span))
+        self._check_given(name, teach, call)  # (after its steps: so it counts as used, with these kinds)
         if instance.id in self.result_kinds:
             return instance, self.result_kinds[instance.id]
         self._answers_guessed.add(instance.id)
         return instance, Kind.WHOLE  # it uses itself before its answer's kind is known; the next read knows it
+
+    def _check_given(self, name: str, teach: Teach, call: Call) -> None:
+        """A taught sentence works on the real thing it is given: so the same thing can't be given to it twice,
+        and what it changes must be something that can be changed."""
+        line = call.line
+        seen = []
+        for key, value in call_inputs(call):
+            what = "its value" if key == MAIN else f"its '{key}'"
+            text = line.text_at(value.span)
+            thing = thing_written(value)
+            if thing is not None:
+                for other_what, other_text, other in seen:
+                    if same_thing(thing, other):
+                        shorter = text if len(text) <= len(other_text) else other_text
+                        raise AlankarError(
+                            f"'{shorter}' is given to '{name}' twice: as {other_what} and as {what}.", at=line,
+                            why="A taught sentence works on the real thing it is given, so both would be one and the "
+                                "same thing, and changing one would change the other.",
+                            fix=f"Give it a copy for one of them: 'a copy of {text}'.", span=value.span)
+                seen.append((what, text, thing))
+            how = teach.changes.get(teach.param if key == MAIN else key)
+            root = root_of(value)
+            if not how or root is None:
+                continue  # (it changes nothing, or it is given a value made just now)
+            changes = (f"'{name}' changes the value it is given" if key == MAIN else
+                       f"'{name}' changes its '{key}'")
+            copy = f"Give it a copy to change instead: 'a copy of {text}'."
+            scope = self._current or ""
+            if (scope, root.name) in self.frozen or root.name in self.constants:
+                number, written = self.frozen.get((scope, root.name)) or self.constants[root.name]
+                frozen = (scope, root.name) in self.frozen
+                raise AlankarError(
+                    f"{changes}, so it can't be given '{text}': line {number} ('{written}') "
+                    f"{'froze' if frozen else 'fixes the value of'} '{root.name}'.", at=line,
+                    why="A taught sentence works on the real thing it is given, and "
+                        + ("a frozen name keeps its value, and everything in it, from that line on." if frozen else
+                           "a name given a value with 'is always' keeps it for the whole program."),
+                    fix=copy, span=value.span)
+            if root.name in self._captured:
+                around = self._parents.get(self._current, "")
+                around = self.instances[around].teach.name if around in self.instances else "the sentence around it"
+                raise AlankarError(
+                    f"{changes}, so it can't be given '{text}': '{root.name}' belongs to '{around}', so this sentence "
+                    f"can use it but not change it.", at=line,
+                    why="A taught sentence works on the real thing it is given, and a sentence taught inside another "
+                        "sees that one's names as they are when it is used.", fix=copy, span=value.span)
+            if how != "new":
+                continue
+            if value is root and root.name in self._answers_named:
+                raise AlankarError(
+                    f"{changes}, giving it a new value, so it can't be given '{text}': it is "
+                    f"{self._answers_named[root.name]}, not an item of a list.", at=line,
+                    why="A taught sentence works on the real thing it is given; here there is nothing for the new "
+                        "value to go back into.", fix=copy, span=value.span)
+            if not _can_take_a_new_value(value):
+                raise AlankarError(
+                    f"{changes}, giving it a new value, and '{text}' can't be given one.", at=line,
+                    why="A taught sentence works on the real thing it is given, so the new value goes back into it: "
+                        "a name, a field of a record, or an item of a list can take one.", fix=copy, span=value.span)
 
     def _described(self, teach: Teach, kinds) -> str:
         inputs = [name for name, _ in self._inputs(teach)]
@@ -541,7 +633,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
                 self._found.append(mistake)  # a later line may still teach us something
 
     def check_sentence(self, sentence: Sentence) -> None:
-        changed = _changed_names(sentence)
+        changed = _changed_names(sentence, calls=None)  # (what a sentence it uses changes: checked where it is used)
+        given_new = [n for n, _, how, _ in changed_by_calls(sentence) if how == "new"]
         for name, _ in changed:
             self.narrowed.pop(name, None)
         borrowed = next(((n, s) for n, s in changed if n in self._captured), None)
@@ -553,12 +646,13 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
                 at=sentence.line, why="A sentence taught inside another sees that one's names as they are when it "
                                       "is used.", fix=f"Use a new name here, or change '{borrowed[0]}' in '{around}'.",
                 span=borrowed[1])
+        changed += [(n, s) for n, s, _, node in changed_by_calls(sentence) if isinstance(node, GameStep)]
         fixed = next(((n, s) for n, s in changed if self._is_fixed(n)), None)
         if fixed is not None:
             raise self._fixed(fixed[0], sentence.line, fixed[1])
         if isinstance(sentence, (If, Repeat, While, ForEach, ForRange, Depending, Try, Measure, Together,
                                  Meanwhile)):
-            changed_inside = _changed_in([sentence])
+            changed_inside = _changed_in([sentence], calls="new")
             if isinstance(sentence, (Repeat, While, ForEach, ForRange)):
                 for name in changed_inside:  # a later time round may come after a change
                     self.narrowed.pop(name, None)
@@ -567,10 +661,12 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
                 self._check_sentence(sentence)
             finally:
                 self.depth -= 1
-                for name in changed_inside:  # after it, a name it changed may hold any kind
+                for name in [*changed_inside, *given_new]:  # after it, a name it changed may hold any kind
                     self.narrowed.pop(name, None)
             return
         self._check_sentence(sentence)
+        for name in given_new:  # a sentence gave it a new value, which may be another kind of a variant
+            self.narrowed.pop(name, None)
 
     def _check_sentence(self, sentence: Sentence) -> None:
         if self._window_sentence(sentence):  # (windows, controls, and changing what a control shows)
@@ -1009,16 +1105,16 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
                         why=f"It is a {kind}, and everything sent to a channel has the same kind.",
                         fix="Send a value of the same kind, or use another channel.", span=value.span)
             case Together(body=body, line=line):
+                self._in_threads(body)  # (first: the sentences its steps use are checked, then how they share)
                 self._apart([[step] for step in body], line)
-                self._in_threads(body)
             case Meanwhile(started=started, body=body, line=line):
                 if isinstance(started, (Together, Meanwhile, Teach)):
                     raise AlankarError("'start' is followed by one simple sentence.", at=line,
                                        why="That sentence runs while the steps below it do.",
                                        fix="Teach a sentence that does the steps, then start it.")
-                self._apart([[started], body], line)
                 self._in_threads([started])
                 self._in_threads(body)  # (it runs here, but it can't leave before the sentence is waited for)
+                self._apart([[started], body], line)
             case GiveBack(line=line) | GiveEach(line=line) if self.side_by_side:
                 word = "give back" if isinstance(sentence, GiveBack) else "give each"
                 raise AlankarError(
@@ -1819,6 +1915,13 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
             case AsJson(operand=operand):
                 self.kind_of(operand)
                 expr.kind = Kind.TEXT
+            case CopyOf(operand=operand):
+                kind = self.kind_of(operand)
+                if isinstance(kind, (SentenceKind, ChannelKind)):
+                    raise AlankarError(f"'{expr.line.text_at(operand.span)}' is {a(kind)}, which can't be copied.",
+                                       at=expr.line, why="A copy is a value of its own: a list, a record, a table, text "
+                                                         "or a number.", fix="Leave out 'a copy of'.", span=expr.span)
+                expr.kind = kind
             case Take(which=which, items=items, field=field):
                 root = items
                 while isinstance(root, FieldRef):
@@ -2691,8 +2794,29 @@ class Checker(WindowsChecks, BoardChecks, GameChecks):
                             span=ref.span, fixes=fixes)
 
 
-def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
-    """The names a sentence gives a new value or changes inside (with where each is written)."""
+def _can_take_a_new_value(value) -> bool:
+    """Can a new value go into this (a name, a field of a record that is there, an item of a list)?"""
+    match value:
+        case NameRef():
+            return True
+        case FieldRef(record=record):
+            return isinstance(record.kind, RecordKind)  # (not through a record that may be nothing)
+        case Item(items=items):
+            return isinstance(items.kind, ListKind)
+    return False
+
+
+def _changed_names(sentence, calls: str | None = "all") -> list[tuple[str, tuple[int, int]]]:
+    """The names a sentence gives a new value or changes inside (with where each is written). calls: also those
+    it gives to a taught sentence (or a game operation) that changes them ("all"), or that gives them a new
+    value ("new"), or neither (None)."""
+    written = _written_changes(sentence)
+    if calls:
+        written += [(name, span) for name, span, how, _ in changed_by_calls(sentence) if calls == "all" or how == "new"]
+    return written
+
+
+def _written_changes(sentence) -> list[tuple[str, tuple[int, int]]]:
     match sentence:
         case Set(constant=True):
             return []  # 'is always' says itself if the name already has a value
@@ -2767,16 +2891,16 @@ def _keeps_a_record(sentences) -> bool:
     return False
 
 
-def _changed_in(sentences) -> set[str]:
-    """Every name these steps (and the steps inside them) give a value or change."""
+def _changed_in(sentences, calls: str | None = "all") -> set[str]:
+    """Every name these steps (and the steps inside them) give a value or change (calls: see _changed_names)."""
     found: set[str] = set()
     for sentence in sentences:
-        found |= {name for name, _ in _changed_names(sentence)}
+        found |= {name for name, _ in _changed_names(sentence, calls)}
         inner = [getattr(sentence, "body", None) or [], getattr(sentence, "otherwise", None) or []]
         if isinstance(sentence, Try):
             inner.append([sentence.attempt])
         for steps in inner:
-            found |= _changed_in([s for s in steps if not isinstance(s, Teach)])
+            found |= _changed_in([s for s in steps if not isinstance(s, Teach)], calls)
     return found
 
 

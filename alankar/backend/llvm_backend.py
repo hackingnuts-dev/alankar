@@ -17,7 +17,7 @@ from ..runtime import F64, I32, I64, PTR, VOID, Runtime
 from ..runtime.exact import pack_constant
 from ..runtime.helpers import I8, _each_item, _field, LENGTH, ITEMS, CAPACITY
 from ..translator import instructions as ins
-from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand,
+from ..translator.instructions import (AskFor, Calculate, Constant, InstructionList, NamedValue, Negate, Operand, Place,
                                       ShowValue, StoreName, Temporary, ToDecimal, ToText)
 
 # How each kind of value is held in the machine.
@@ -80,6 +80,8 @@ class _FunctionBuilder:
 
     def value(self, operand: Operand) -> ir.Value:
         match operand:
+            case Place(name=name, kind=kind):  # where the name's value is kept (for a sentence that changes it)
+                return self.slot(name, kind)
             case Constant(kind=Kind.TEXT, value=text) | Constant(kind=ChoiceKind(), value=text):
                 return self.rt.text(text)
             case Constant(kind=kind, value=None) if machine_type(kind) is PTR:
@@ -960,7 +962,7 @@ def _names_in(steps) -> dict:
     found: dict = {}
 
     def visit(thing) -> None:
-        if isinstance(thing, NamedValue):
+        if isinstance(thing, (NamedValue, Place)):
             found.setdefault(thing.name, thing.kind)
         elif isinstance(thing, StoreName):
             found.setdefault(thing.name, thing.operand.kind)
@@ -1576,7 +1578,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     functions: dict[str, ir.Function] = {}
     for f in program.functions:
         returns = machine_type(f.result_kind) if f.result_kind is not None else VOID
-        params = [machine_type(kind) for _, kind in f.params]
+        params = [PTR if name in f.places else machine_type(kind) for name, kind in f.params]
         made = ir.Function(module, ir.FunctionType(returns, params),
                            name=module.get_unique_name("taught." + re.sub(r"[^A-Za-z0-9_.]", "_", f.name)))
         made.linkage = "internal"
@@ -1597,7 +1599,10 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
     for f in program.functions:
         body = _FunctionBuilder(rt, functions[f.name], functions)
         for argument, (name, kind) in zip(functions[f.name].args, f.params):
-            body.b.store(argument, body.slot(name, kind))
+            if name in f.places:  # the input is kept where the name it was given is kept: changes go there
+                body.slots[name], body.kinds[name] = argument, kind
+            else:
+                body.b.store(argument, body.slot(name, kind))
         for instruction in f.instructions:
             body.step(instruction)
         if not body.b.block.is_terminated:

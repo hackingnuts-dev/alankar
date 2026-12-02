@@ -122,6 +122,10 @@ OPERATIONS = {
     "keep on screen": Operation("keep_on_screen", (SPRITES,), None, "keep ... on the screen"),
     "keep out": Operation("keep_out", (SPRITES, SPRITES), None, "keep ... out of"),
 }
+# The operations that change the sprite (or sprites) they are given first, in place: a sprite given to them is
+# changed, as by 'change player's x to 5' (so a frozen sprite can't be given to them).
+CHANGES_FIRST = {"animate", "hide", "face", "move", "gravity", "bounce edges", "bounce off", "keep on screen",
+                 "keep out"}
 # Keys, by the words that name them ('the space key'), as raylib numbers them. Shift, Control and Alt are either
 # one (games_bridge.c: key_is).
 KEYS = {

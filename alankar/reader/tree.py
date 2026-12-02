@@ -362,6 +362,13 @@ class Every(Expr):
 
 
 @dataclass
+class CopyOf(Expr):
+    """'a copy of player': a value of its own, with copies of everything inside it, so changing it changes
+    nothing else (a taught sentence works on the real thing it is given; given a copy, it changes the copy)."""
+    operand: Expr
+
+
+@dataclass
 class AsJson(Expr):
     """'student as JSON': the value written as JSON text."""
     operand: Expr
@@ -905,6 +912,9 @@ class Teach:
     result_kind: AnyKind | None = field(default=None, kw_only=True)  # None: it gives nothing back
     maybe_nothing: set[str] = field(default_factory=set, kw_only=True)
     called: bool = field(default=False, kw_only=True)
+    # Filled in before checking: which inputs its steps change ('new': given a new value, which goes back into the
+    # name, field or item it was given; 'inside': changed inside, like a field of a record or the items of a list).
+    changes: dict = field(default_factory=dict, kw_only=True)
 
 
 @dataclass
@@ -1145,6 +1155,7 @@ Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | Fo
 class Program:
     sentences: list[Sentence]
     maybe_nothing: set[str] = field(default_factory=set)  # names that may hold nothing (from the Checker)
+    changed_by: dict = field(default_factory=dict)  # what each taught sentence does to its inputs (checker/given.py)
     constants: dict = field(default_factory=dict)  # name -> its written-out value, usable in taught sentences
     remembered: dict = field(default_factory=dict)  # 'remember ...': hidden list name -> its kind
     instances: list = field(default_factory=list)  # each taught sentence, once for each set of input kinds

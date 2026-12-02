@@ -4,12 +4,12 @@ On Intel(R) Core(TM) Ultra 9 275HX, Windows 11, the fastest of 5 runs each. C++:
 
 | Task | MSVC C++ | clang C++ | Alankar | Alankar vs MSVC | Alankar vs clang |
 | --- | ---: | ---: | ---: | --- | --- |
-| Sorting a million numbers | 0.072 s | 0.027 s | 0.027 s | 2.69x faster (-63%) | 1.01x slower (+1%) |
-| Multiplying matrices (500 x 500) | 0.048 s | 0.020 s | 0.020 s | 2.43x faster (-59%) | 1.04x faster (-4%) |
-| Finding primes (below 2 million) | 0.193 s | 0.116 s | 0.115 s | 1.67x faster (-40%) | 1.01x faster (-1%) |
-| Simulating planets (5 million steps) | 0.167 s | 0.156 s | 0.165 s | 1.01x faster (-1%) | 1.06x slower (+6%) |
-| Processing text | 0.057 s | 0.040 s | 0.042 s | 1.35x faster (-26%) | 1.06x slower (+6%) |
-| Reading and writing files | 0.039 s | 0.019 s | 0.018 s | 2.17x faster (-54%) | 1.08x faster (-7%) |
+| Sorting a million numbers | 0.093 s | 0.035 s | 0.037 s | 2.55x faster (-61%) | 1.03x slower (+3%) |
+| Multiplying matrices (500 x 500) | 0.066 s | 0.029 s | 0.026 s | 2.49x faster (-60%) | 1.08x faster (-8%) |
+| Finding primes (below 2 million) | 0.252 s | 0.136 s | 0.149 s | 1.69x faster (-41%) | 1.09x slower (+9%) |
+| Simulating planets (5 million steps) | 0.217 s | 0.202 s | 0.219 s | 1.01x slower (+1%) | 1.09x slower (+9%) |
+| Processing text | 0.076 s | 0.051 s | 0.049 s | 1.55x faster (-35%) | 1.03x faster (-3%) |
+| Reading and writing files | 0.055 s | 0.030 s | 0.028 s | 1.99x faster (-50%) | 1.10x faster (-9%) |
 
 
 Against Microsoft C++ (cl /O2): within the plan's 10% target on 6 of 6 tasks; overall (geometric mean) Alankar takes 0.56x as long.

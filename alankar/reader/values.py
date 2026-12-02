@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (GameValue, AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -979,6 +979,9 @@ class _Parser:
                 self.i += 2
                 operand = self.unary()
                 return Length(self.line, operand, span=self.span(start))
+            case TokenKind.WORD if token.value == "a" and self.at("copy", "of"):
+                self.i += 2  # a copy of player
+                return CopyOf(self.line, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value in ("a", "an") and self.word() in VARIANTS.get() and self.word(1) != "with":
                 option = self.tokens[self.i]  # 'a circle': which kind of shape (or one with no fields)
                 self.i += 1

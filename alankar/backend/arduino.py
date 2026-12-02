@@ -31,7 +31,7 @@ from ..errors import AlankarError, BuildError
 from .board_code import NEEDS, constants, pieces
 from ..kinds import ChoiceKind, Kind
 from ..translator import instructions as ins
-from ..translator.instructions import Constant, InstructionList, NamedValue, Temporary
+from ..translator.instructions import Constant, InstructionList, NamedValue, Place, Temporary
 
 DEFAULT_BOARD = "uno"
 _C_TYPES = {Kind.WHOLE: "long long", Kind.DECIMAL: "double", Kind.TEXT: "String", Kind.YES_NO: "bool"}
@@ -253,7 +253,7 @@ class _Sketch:
                 return "true" if b else "false"
             case Constant(kind=kind):
                 raise self.refuse(f"a {kind}")
-            case NamedValue(name=name, kind=kind):
+            case NamedValue(name=name, kind=kind) | Place(name=name, kind=kind):  # (a Place: given by reference)
                 self.names.setdefault(name, kind)
                 return _c_name(name)
             case Temporary(number=number, kind=kind):
@@ -474,7 +474,8 @@ def sketch_parts(program: InstructionList, source_name: str, board: Board | str 
         sketch = _Sketch(program, functions, board)
         sketches.append(sketch)
         returns = sketch.kind(f.result_kind) if f.result_kind is not None else "void"
-        params = ", ".join(f"{sketch.kind(kind)} {_c_name(name)}" for name, kind in f.params)
+        params = ", ".join(f"{sketch.kind(kind)}{'&' if name in f.places else ''} {_c_name(name)}"
+                           for name, kind in f.params)  # (an input it gives a new value: the caller's own)
         for step in f.instructions:
             sketch.step(step)
         signature = f"static {returns} {functions[f.name]}({params})"

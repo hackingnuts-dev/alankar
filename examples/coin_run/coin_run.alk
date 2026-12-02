@@ -34,21 +34,19 @@ score is 0
 play the music "music.wav"
 set the volume to 70 percent
 
-note: A taught sentence gets its own copy of the sprite it is given, so it gives the changed one back.
 to jump a sprite:
     if sprite's standing:
         change sprite's y speed to minus 640
         play the sound "jump.wav"
-    give back sprite
 
 when the space key is pressed:
-    change player to jump player
+    jump player
 when the up key is pressed:
-    change player to jump player
+    jump player
 when the w key is pressed:
-    change player to jump player
+    jump player
 when the controller's a button is pressed:
-    change player to jump player
+    jump player
 
 every frame:
     change player's x speed to speed times the controller's left stick x

@@ -514,7 +514,7 @@ for:
     for each {name} from {value} to {value}:
 
 teach:
-    means: Teaches Alankar a new sentence. The steps moved in below it say what the sentence does; the word after "a" names the value it is given. Use it anywhere by writing its words, for example "show double 21". The same sentence works for any kind of value its steps can handle. Named values come after "with", each with the value used when it is left out: 'to greet a person with greeting "Hello":', used as 'greet "Asha"' or 'greet "Asha" with greeting "Hi"'.
+    means: Teaches Alankar a new sentence. The steps moved in below it say what the sentence does; the word after "a" names the value it is given. Use it anywhere by writing its words, for example "show double 21". The same sentence works for any kind of value its steps can handle. Named values come after "with", each with the value used when it is left out: 'to greet a person with greeting "Hello":', used as 'greet "Asha"' or 'greet "Asha" with greeting "Hi"'. A taught sentence works on the real thing it is given, as "for each" works on the list's own items: "jump player" changes the player, and a new value its steps give the value ("change number to number times 2") goes back into the name, the field or the item of a list it was given. To change a copy instead, give it one: "jump a copy of player". The same thing can't be given twice in one use (give a copy for one of them), and a value fixed with "is always", or frozen, can't be given to a sentence that changes it.
     example: to double a number:
     example: to greet a person:
     example: to greet a person with greeting "Hello":
@@ -634,7 +634,7 @@ start:
     start {sentence}, and meanwhile:
 
 freeze:
-    means: From this line on, a name's value can't be changed: it isn't given a new value, and nothing is added to, taken from or changed inside its list, set, table or record. Write it at the left edge of the program (or of a taught sentence's steps), not inside an if or a loop. To change a frozen list, make a copy: "new_scores is scores".
+    means: From this line on, a name's value can't be changed: it isn't given a new value, and nothing is added to, taken from or changed inside its list, set, table or record. Write it at the left edge of the program (or of a taught sentence's steps), not inside an if or a loop. To change a frozen list, make a copy: "new_scores is a copy of scores" (or give a sentence that changes it "a copy of scores").
     example: freeze scores
     freeze {name}
 

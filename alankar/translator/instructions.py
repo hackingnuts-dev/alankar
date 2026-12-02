@@ -44,7 +44,15 @@ class Temporary:
     kind: AnyKind
 
 
-Operand = Constant | NamedValue | Temporary
+@dataclass(frozen=True)
+class Place:
+    """Where a name's value is kept, given to a taught sentence that gives its input a new value: the sentence
+    keeps its input there, so the new value is the name's (a sentence works on the real thing it is given)."""
+    name: str
+    kind: AnyKind
+
+
+Operand = Constant | NamedValue | Temporary | Place
 
 
 @dataclass(frozen=True)
@@ -629,6 +637,7 @@ class Function:
     instructions: list[Instruction]
     no_answer_message: str  # if it reaches its end without 'give back' but must give an answer
     generator: bool = False  # it uses 'give each': it runs in a thread of its own, its last input is its pipe
+    places: frozenset = frozenset()  # inputs it is given as a Place (where the name's value is kept)
 
 
 @dataclass

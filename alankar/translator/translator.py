@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -16,13 +16,23 @@ from .games import GameTranslation
 from ..bridges.games.pillar import makes_a_window, uses_escape, uses_games
 from . import instructions as ins
 from .checks import plan
-from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Temporary
+from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Place, Temporary
+from ..checker.given import MAIN, root_of
 
 
 def translate(program: Program, testing: bool = False, debugging: bool = False,
               target: str = "windows") -> InstructionList:
     """testing: for 'alankar test', where 'test that' sentences run (otherwise they are left out).
     debugging: for 'alankar debug', where each line of the program may pause."""
+    from ..checker.given import CHANGED_BY_SENTENCES
+    known = CHANGED_BY_SENTENCES.set(getattr(program, "changed_by", {}))  # (what each sentence does to its inputs)
+    try:
+        return _translate(program, testing, debugging, target)
+    finally:
+        CHANGED_BY_SENTENCES.reset(known)
+
+
+def _translate(program: Program, testing: bool, debugging: bool, target: str) -> InstructionList:
     if target != "windows":
         from ..errors import AlankarError
         for used in (s for s in program.sentences if isinstance(s, UseC) and s.function and s.function.bridged):
@@ -79,6 +89,7 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         inside.debugging = debugging
         inside.target = target
         inside.lazy_names = _lazy_answers(teach.body, taught)
+        inside.inputs = {teach.param, *(name for name, _, _ in teach.options)} - {None}
         inside.steps(teach.body)
         inside.finish()
         inputs = ([teach.param] if teach.param else []) + [name for name, _, _ in teach.options]
@@ -88,7 +99,9 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         functions.append(ins.Function(
             instance.id, params, result_kind, inside.out,
             f"'{teach.name}' (taught on line {teach.line.number}) finished without giving back an answer. "
-            f"Make sure every way through its steps ends with 'give back'.", generator=instance.generator))
+            f"Make sure every way through its steps ends with 'give back'.", generator=instance.generator,
+            places=frozenset() if instance.generator else frozenset(
+                name for name, how in teach.changes.items() if how == "new")))
     if testing:
         t.out.append(ins.TestSummary())
     made = InstructionList(t.out, functions, testing)
@@ -208,6 +221,7 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation):
         self.leave_label: int | None = None
         self.line = None                # the sentence being translated, for messages
         self.loop_items: dict = {}       # a for-each name -> (its list, the position it is at): it IS that item
+        self.inputs: set = set()         # in a taught sentence: the names its inputs go by (the real things given)
         self.lazy_names: set = set()     # names given a 'give each' sentence's answers once, never changed
         self.lazy: dict = {}             # of those, given so far -> (the instance, what it was given, kept)
         self.maybe = set(maybe_nothing)
@@ -585,7 +599,11 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation):
                     self.out.append(ins.Label(next_case))
                 self.out.append(ins.Label(end))
             case GiveBack(value=value):
-                self.out.append(ins.GiveBack(self.as_kind(self.value(value), self.result_kind)))
+                answer = self.value(value)
+                root = root_of(value)
+                if root is not None and root.name in self.inputs:  # (the real thing it was given: a copy of it)
+                    answer = self.owned(answer)
+                self.out.append(ins.GiveBack(self.as_kind(answer, self.result_kind)))
             case Send(value=value, channel=channel, kind=kind):
                 sent = self.as_kind(self.owned(self.value(value)), kind.item)
                 self.out.append(ins.ChannelSend(self.value(channel), sent))
@@ -1134,6 +1152,14 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation):
                 target = self.temporary(kind)
                 self.out.append(ins.MakeList(target, tuple(Constant(Kind.TEXT, f) for f, _ in operand.kind.fields)))
                 return target
+            case CopyOf(operand=operand):
+                copied = self.value(operand)  # a value of its own, with copies of everything inside it
+                if not isinstance(copied.kind, (ListKind, RecordKind, TableKind, VariantKind, MaybeKind)):
+                    return copied
+                target = self.temporary(copied.kind)
+                self.out.append((ins.CopyRecord if isinstance(copied.kind, (RecordKind, VariantKind, MaybeKind))
+                                 else ins.CopyList)(target, copied))
+                return target
             case AsJson(operand=operand):
                 target = self.temporary(Kind.TEXT)
                 self.out.append(ins.ToJson(target, self.value(operand)))
@@ -1504,12 +1530,80 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation):
         if call.dispatch:
             return self.dispatch(call)
         instance = self.taught[call.instance]
-        given = self.owned(self.value(call.argument)) if instance.teach.param is not None else None
-        return self.use(instance, given, call)  # the sentence gets its own copy of the value
+        if instance.generator:  # (it runs alongside: it gets its own copy, which it can't change)
+            given = self.owned(self.value(call.argument)) if instance.teach.param is not None else None
+            return self.use(instance, given, call)
+        places: list = []
+        given = (self.give(instance, MAIN, call.argument, instance.kinds[0], places)
+                 if instance.teach.param is not None else None)
+        return self.use(instance, given, call, places)  # the sentence works on the real thing it is given
+
+    def give(self, instance, key: str, expr, kind, places: list) -> Operand:
+        """What a taught sentence is given for one input: the real thing (a sentence works on the real thing it
+        is given, as 'for each' works on the list's own items). If its steps give the input a new value, it is
+        given where the value is kept (a Place), and afterwards the new value goes back into the name, field or
+        item it was given (noted in places)."""
+        teach = instance.teach
+        how = teach.changes.get(teach.param if key == MAIN else key)
+        if how != "new":
+            return self.as_kind(self.value(expr), kind)
+        if isinstance(expr, NameRef) and _checked(expr.kind) == kind and expr.name not in self.constants:
+            places.append((expr, None))
+            return Place(expr.name, kind)
+        hidden = self.hidden_name("given")
+        self.out.append(ins.StoreName(hidden, self.as_kind(self.value(expr), kind)))
+        if root_of(expr) is not None:  # (a field or an item of a list: the new value goes back there)
+            places.append((expr, NamedValue(hidden, kind)))
+        return Place(hidden, kind)
+
+    def put_back(self, places: list) -> None:
+        """After a taught sentence: the new values it gave its inputs go back where they came from."""
+        for expr, held in places:
+            if held is None:  # (it changed the name itself; a for-each name is also the list's item)
+                self.write_back(expr.name, expr.kind)
+            else:
+                self.store_into(expr, held)
+
+    def store_into(self, expr, value: Operand) -> None:
+        """Put a value into a name, a field of a record, or an item of a list."""
+        match expr:
+            case NameRef(name=name):
+                self.out.append(ins.StoreName(name, self.as_kind(value, _checked(expr.kind))))
+                self.write_back(name, expr.kind)
+            case FieldRef(record=record, field=field):
+                owner = self.value(record)
+                index, field_kind = owner.kind.field(field)
+                self.out.append(ins.SetField(owner, index, self.as_kind(value, field_kind)))
+            case Item(position=position, items=items):
+                line = expr.line
+                said = line.text.replace("%", "%%")
+                where = self.value(position)
+                if where.kind is Kind.DECIMAL:
+                    whole = self.temporary(Kind.WHOLE)
+                    braced = said.replace("{", "{{").replace("}", "}}")
+                    self.out.append(ins.ToWhole(whole, where, f"{line.where}: '{braced}'. There is no item {{}}: "
+                                                              f"items are counted in whole numbers."))
+                    where = whole
+                listed = self.value(items)
+                message = f"{line.where}: '{said}'. There is no item %lld: the list has %lld items."
+                if not expr.then:
+                    self.out.append(ins.ListPut(listed, where, self.as_kind(value, listed.kind.item), message))
+                    return
+                record = self.temporary(listed.kind.item)  # item 2 of planets's x
+                self.out.append(ins.ListItem(record, listed, where, message))
+                for field_name in expr.then[:-1]:
+                    index, inner = record.kind.field(field_name)
+                    part = self.temporary(inner)
+                    self.out.append(ins.GetField(part, record, index))
+                    record = part
+                index, field_kind = record.kind.field(expr.then[-1])
+                self.out.append(ins.SetField(record, index, self.as_kind(value, field_kind)))
+            case _:
+                raise TypeError(f"A new value can't go into {type(expr).__name__}")
 
     def dispatch(self, call: Call) -> Operand | None:
         """Ask which kind of its variant the value is, and use the sentence for that kind."""
-        given = self.owned(self.value(call.argument))
+        given = self.value(call.argument)  # (the real thing: see give)
         kept = self.hidden_name("given")
         self.out.append(ins.StoreName(kept, given))
         tag = self.temporary(Kind.WHOLE)
@@ -1523,7 +1617,12 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation):
             self.out.append(ins.Compare(same, "is", tag, Constant(Kind.WHOLE, option_tag)))
             self.out.append(ins.Branch(same, this, other))
             self.out.append(ins.Label(this))
-            got = self.use(instance, _retyped(NamedValue(kept, given.kind), instance.kinds[0]), call)
+            changes = instance.teach.changes.get(instance.teach.param)
+            real = (Place(kept, instance.kinds[0]) if changes == "new" else
+                    _retyped(NamedValue(kept, given.kind), instance.kinds[0]))
+            got = self.use(instance, real, call, [])
+            if changes == "new" and root_of(call.argument) is not None:
+                self.store_into(call.argument, NamedValue(kept, given.kind))
             if result_kind is not None:
                 self.out.append(ins.StoreName(answer, self.as_kind(got, result_kind)))
             self.out.append(ins.Jump(done))
@@ -1953,30 +2052,38 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation):
         self.out.append(ins.Label(end))
         return NamedValue(made, kind)
 
-    def arguments(self, instance, given: Operand | None, call: Call) -> list[Operand]:
-        """What a taught sentence is given: its value, its named values, then the names it uses from around it."""
+    def arguments(self, instance, given: Operand | None, call: Call, places: list | None = None) -> list[Operand]:
+        """What a taught sentence is given: its value, its named values, then the names it uses from around it.
+        places: the real things are given (see give); None: copies (a sentence that runs alongside)."""
         teach = instance.teach
         kinds = iter(instance.kinds)
         arguments = []
         if teach.param is not None:
-            arguments.append(self.as_kind(given, next(kinds)))
+            kind = next(kinds)
+            arguments.append(given if isinstance(given, Place) else self.as_kind(given, kind))
         named = {name: value for name, value, _ in call.named}
         for (name, default, _), kind in zip(teach.options, kinds):
+            if places is not None:
+                arguments.append(self.give(instance, name, named.get(name, default), kind, places))
+                continue
             given = self.owned(self.value(named.get(name, default)))
             arguments.append(self.as_kind(given, kind))
         for name, kind in instance.captures:  # names of the sentence it is taught inside, as they are now
             arguments.append(self.owned(NamedValue(name, kind)))
         return arguments
 
-    def use(self, instance, given: Operand | None, call: Call) -> Temporary | None:
-        """Use one instance of a taught sentence, with its value already worked out."""
+    def use(self, instance, given: Operand | None, call: Call, places: list | None = None) -> Temporary | None:
+        """Use one instance of a taught sentence, with its value already worked out (places: see give; None for
+        a sentence given copies)."""
         if instance.generator:
             return self.collect(instance, given, call)
-        arguments = self.arguments(instance, given, call)
+        arguments = self.arguments(instance, given, call, places)
         result_kind = instance.result_kind
         target = self.temporary(result_kind) if result_kind is not None else None
         self.out.append(ins.Call(target, instance.id, tuple(arguments)))
         self.after_risky()  # the sentence may have failed
+        if places:
+            self.put_back(places)
         return target
 
     def to_whole(self, number, line):
