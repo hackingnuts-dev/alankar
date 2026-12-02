@@ -87,8 +87,9 @@ def test_the_program_is_ordinary_wasi(tmp_path):
 
 
 def test_what_a_page_cant_do_is_a_mistake(tmp_path):
-    with pytest.raises(AlankarError, match=r"uses the internet \(getting web pages or asking the AI\), which a web page"):
-        _built(tmp_path, 'get the page at "https://example.com"\n')
+    with pytest.raises(AlankarError, match=r"uses asking the AI, which a web page can't do"):
+        _built(tmp_path, 'ask the AI "Hello"\n')
+    _built(tmp_path, 'get the page at "https://example.com"\n')  # (a page gets pages with the browser's fetch)
     _built(tmp_path, 'if building for windows:\n    get the page at "https://example.com"\nshow 1\n')  # left out
 
 

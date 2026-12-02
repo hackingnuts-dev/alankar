@@ -317,6 +317,9 @@ HTTP_STATUS_CODE = 19 | 0x20000000            # HTTP_QUERY_STATUS_CODE, as a num
 @_helper("alk_get_page", PTR, PTR)
 def _get_page(rt: Runtime, fn: ir.Function) -> None:
     """The text at a web address (http or https), using Windows' WinINet. No answer, or an error answer: fail."""
+    if rt.target == "web":
+        from .page import get_page_in_a_page
+        return get_page_in_a_page(rt, fn)
     e = Emit(rt, fn)
     address = fn.args[0]
     null = ir.Constant(PTR, None)

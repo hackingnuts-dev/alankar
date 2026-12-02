@@ -119,6 +119,15 @@ SHIM = r"""// Runs an Alankar program built for the web (WebAssembly with WASI) 
                         'frame (JSPI): a recent Chrome, Edge or Firefox.');
       game = io.games.bridge.games(() => memory, Object.assign({ write: io.write }, io.games));
     }
+    // A program with a window is a page (alankar_page.js): it waits for each click, and for the pages it gets.
+    let page = null;
+    if (wanted.some((w) => w.name.startsWith('alkp_'))) {
+      if (!io.page || !io.page.bridge) throw new Error('This program is a page, and needs alankar_page.js.');
+      if (typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function')
+        throw new Error('This page needs a browser that can pause a WebAssembly program while it waits for a ' +
+                        'click (JSPI): a recent Chrome, Edge or Firefox.');
+      page = io.page.bridge.page(() => memory, Object.assign({ write: io.write }, io.page));
+    }
     const imports = {};
     for (const w of wanted) {
       imports[w.module] = imports[w.module] || {};
@@ -126,13 +135,17 @@ SHIM = r"""// Runs an Alankar program built for the web (WebAssembly with WASI) 
       if (game && w.module === 'env' && w.name === 'alkg_next_frame')
         imports.env[w.name] = new WebAssembly.Suspending(game.nextFrame);
       else if (game && w.module === 'env' && game.imports[w.name]) imports.env[w.name] = game.imports[w.name];
+      else if (page && w.module === 'env' && page.suspending[w.name])
+        imports.env[w.name] = new WebAssembly.Suspending(page.suspending[w.name]);
+      else if (page && w.module === 'env' && page.imports[w.name]) imports.env[w.name] = page.imports[w.name];
       else imports[w.module][w.name] = (w.module === 'wasi_snapshot_preview1' && wasi[w.name]) || (() => NOSYS);
     }
     const instance = await WebAssembly.instantiate(module, imports);
     memory = instance.exports.memory;
     if (game) game.started(instance);
+    if (page) page.started(instance);
     try {
-      if (game) await WebAssembly.promising(instance.exports._start)();
+      if (game || page) await WebAssembly.promising(instance.exports._start)();
       else instance.exports._start();
       return 0;
     } catch (e) {
@@ -255,9 +268,75 @@ if (location.hash === '#play') play();  // (starts at once: sound may wait for a
 </html>
 """
 
+APP_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+  :root {{ color-scheme: light dark; }}
+  body {{ font: 17px/1.6 system-ui, sans-serif; margin: 0; color: #1d1d1f; background: #fafaf8; }}
+  .alankar-window {{ max-width: 48rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }}
+  .alankar-menus {{ display: flex; gap: 1.25rem; padding: .5rem 0 1rem; border-bottom: 1px solid #ddd;
+                   margin-bottom: 1rem; flex-wrap: wrap; }}
+  .alankar-menus[hidden] {{ display: none; }}
+  .alankar-menu {{ display: flex; gap: .25rem; align-items: center; }}
+  .alankar-menu-name {{ font-weight: 600; margin-right: .25rem; }}
+  .alankar-row {{ margin: .75rem 0; }}
+  .alankar-row.alankar-buttons, .alankar-row.alankar-button-row {{ display: flex; gap: .5rem; flex-wrap: wrap; }}
+  .alankar-picture {{ overflow: hidden; border-radius: 12px; }}
+  .alankar-picture img {{ display: block; width: 100%; height: auto; will-change: transform; }}
+  h2 {{ font-size: 2rem; line-height: 1.2; margin: 1.5rem 0 .5rem; }}
+  p {{ margin: 0; }}
+  button {{ font: inherit; padding: .5rem 1.1rem; border-radius: 8px; border: 1px solid #b9b9b9; background: #fff;
+           color: inherit; cursor: pointer; }}
+  button:hover {{ background: #f0f0ee; }}
+  .alankar-menu-item {{ padding: .2rem .7rem; }}
+  input, select {{ font: inherit; width: 100%; box-sizing: border-box; padding: .5rem .7rem; border-radius: 8px;
+                  border: 1px solid #b9b9b9; background: #fff; color: inherit; }}
+  .alankar-problem, .problem {{ color: #b00020; white-space: pre-wrap; max-width: 48rem; margin: 1rem auto;
+                                padding: 0 1rem; font: 15px/1.45 ui-monospace, Consolas, monospace; }}
+  @media (prefers-color-scheme: dark) {{
+    body {{ background: #121212; color: #eee; }}
+    button, input, select {{ background: #1e1e1e; border-color: #444; }}
+    button:hover {{ background: #2a2a2a; }}
+    .alankar-menus {{ border-color: #333; }}
+    .alankar-problem, .problem {{ color: #ff7b7b; }}
+  }}
+</style>
+</head>
+<body>
+<script>
+{shim}
+</script>
+<script>
+{page}
+</script>
+<script>
+const program = Uint8Array.from(atob("{wasm}"), (c) => c.charCodeAt(0));
+const files = {files};
+function write(text, problem) {{
+  if (!problem) {{ console.log(text); return; }}  // (what the program shows goes to the browser's console)
+  const box = document.createElement('div');
+  box.className = 'problem';
+  box.setAttribute('role', 'alert');
+  box.textContent = text;
+  document.body.appendChild(box);
+}}
+Alankar.run(program, {{
+  write, ask: (question) => prompt(question || 'Type an answer:'),
+  page: {{ bridge: AlankarPage, document, window, files, fetch: (address) => fetch(address), base: location.href }},
+}}).then((code) => {{ if (code !== 0) write('(The page stopped with code ' + code + '.)', true); }},
+         (problem) => write(String(problem.message || problem), true));
+</script>
+</body>
+</html>
+"""
+
 # A game's files, as the page holds them.
 FILE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".bmp": "image/bmp",
-              ".gif": "image/gif", ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp3": "audio/mpeg"}
+              ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp", ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp3": "audio/mpeg"}
 
 
 @dataclass
@@ -290,18 +369,21 @@ def build_for_web(source: str, path: Path, folder: Path | None = None) -> WebBui
     folder.mkdir(parents=True, exist_ok=True)
     wasm = folder / (path.stem + ".wasm")
     is_game = uses_games(program.sentences)
+    is_page = any(name.startswith("alkp_") for name in module.globals)  # (a window, or getting a page)
     with tempfile.TemporaryDirectory(prefix="alankar-web-") as work:
         obj = Path(work) / (path.stem + ".o")
         obj.write_bytes(object_code)
         # (a game's functions come from the page, alankar_games.js: the linker makes them imports, and only they
         # may be missing: see imported_from_the_page)
-        extra = ["-Wl,--import-symbols", "-Wl,--export=malloc", "-Wl,--export-table"] if is_game else []
+        extra = (["-Wl,--import-symbols", "-Wl,--export=malloc", "-Wl,--export-table"] if is_game or is_page
+                 else [])
         linked = subprocess.run([*zig(), "cc", "-target", "wasm32-wasi", "-O2", "-s", *extra, "-o", str(wasm),
                                  str(obj)], capture_output=True, text=True)
     if linked.returncode != 0:
         raise BuildError(f"Linking for the web failed:\n{linked.stdout}{linked.stderr}".rstrip())
-    if is_game:
-        unknown = sorted(set(imported_from_the_page(wasm.read_bytes())) - set(game_functions()))
+    if is_game or is_page:
+        unknown = sorted(set(imported_from_the_page(wasm.read_bytes())) - set(game_functions())
+                         - set(page_functions()))
         if unknown:
             raise BuildError(f"Linking for the web failed: {', '.join(unknown)} can't be found.")
     (folder / "alankar.js").write_text(SHIM, encoding="utf-8", newline="\n")
@@ -316,12 +398,27 @@ def build_for_web(source: str, path: Path, folder: Path | None = None) -> WebBui
         warnings = [*warnings, *missed]
         page.write_text(GAME_PAGE.format(title=title, shim=SHIM, games=games_js, wasm=program_wasm,
                                          files=json.dumps(files)), encoding="utf-8", newline="\n")
+    elif is_page:
+        page_js = PAGE_JS.read_text(encoding="utf-8")
+        (folder / "alankar_page.js").write_text(page_js, encoding="utf-8", newline="\n")
+        files, missed = page_files(program, path)
+        warnings = [*warnings, *missed]
+        page.write_text(APP_PAGE.format(title=title, shim=SHIM, page=page_js, wasm=program_wasm,
+                                        files=json.dumps(files)), encoding="utf-8", newline="\n")
     else:
         page.write_text(PAGE.format(title=title, shim=SHIM, wasm=program_wasm), encoding="utf-8", newline="\n")
     return WebBuild(folder, wasm, page, warnings)
 
 
 GAMES_JS = Path(__file__).parent.parent / "bridges" / "games" / "games_web.js"
+PAGE_JS = Path(__file__).parent.parent / "bridges" / "page" / "page_web.js"
+
+
+def page_functions() -> list[str]:
+    """Every function of the page (alankar_page.js) a program may call (alkp_...): its list FUNCTIONS."""
+    import re
+    listed = re.search(r"const FUNCTIONS = \[(.*?)\];", PAGE_JS.read_text(encoding="utf-8"), re.S).group(1)
+    return re.findall(r"'(alkp_\w+)'", listed)
 
 
 def game_functions() -> list[str]:
@@ -396,6 +493,31 @@ def game_files(program, path: Path) -> tuple[dict, list]:
         kind = FILE_TYPES.get(found.suffix.lower())
         if kind and found.exists():
             files[named.value] = {"type": kind, "data": base64.b64encode(found.read_bytes()).decode("ascii")}
+    return files, missed
+
+
+def page_files(program, path: Path) -> tuple[dict, list]:
+    """The pictures a page names (a picture's 'showing "hills.jpg"', or text it is set to), read from next to the
+    program, for the page to hold; and a warning for each one named some other way."""
+    from ..checker.checker import _every_node
+    from ..reader.tree import AddControl, Set, TextLiteral
+    pictures = {c.name for c in program.controls if c.what == "picture"}
+    files, missed, named = {}, [], []
+    for node in _every_node(program.sentences):
+        if isinstance(node, AddControl) and node.what == "picture":
+            named.append((node.text, node.line))
+        elif isinstance(node, Set) and node.name in pictures and node.path == ["text"]:
+            named.append((node.value, node.line))
+    for value, line in named:
+        if not isinstance(value, TextLiteral):
+            missed.append(AlankarError("The page holds only the pictures it names as text, as in 'add a picture "
+                                       "called hills showing \"hills.jpg\"', so this one is looked for next to the "
+                                       "page instead.", at=line))
+            continue
+        found = path.parent / value.value
+        kind = FILE_TYPES.get(found.suffix.lower())
+        if kind and found.exists():
+            files[value.value] = f"data:{kind};base64," + base64.b64encode(found.read_bytes()).decode("ascii")
     return files, missed
 
 

@@ -227,13 +227,15 @@ window:
     create a window called {name}
 
 control:
-    means: Adds a control to the window made last, on a row of its own: a button to click, a text box to type in, a label (text to read), a list of choices, or a row of buttons side by side. A control is named so the program can use it: "display's text" is what a text box, label or button shows ("set display's text to ..." changes it), "basket's choice" is the item chosen in a list ("" when none is), "basket's items" are all of a list's items, and 'add "Tea" to basket' adds one. A button shows its name unless 'showing ...' says what it shows. The buttons of a row have no names: "when a button is clicked:" handles them. "add a menu called file with save and quit" puts a File menu at the top of the window, with the items Save and Quit.
+    means: Adds a control to the window made last, on a row of its own: a button to click, a text box to type in, a label (text to read), a list of choices, or a row of buttons side by side. A control is named so the program can use it: "display's text" is what a text box, label or button shows ("set display's text to ..." changes it), "basket's choice" is the item chosen in a list ("" when none is), "basket's items" are all of a list's items, and 'add "Tea" to basket' adds one. A button shows its name unless 'showing ...' says what it shows. The buttons of a row have no names: "when a button is clicked:" handles them. "add a menu called file with save and quit" puts a File menu at the top of the window, with the items Save and Quit. A heading is a title over a part of the window (it shows its name unless 'showing ...' says what). A picture shows the picture file named ("hills.jpg", kept next to the program; "set hills's text to ..." shows another); pictures are shown in a page ("alankar build for web"), not yet in a Windows window. In a page, "hills's offset" moves a control down by that many points ("set hills's offset to shop's scroll times 0.5" while the page scrolls makes it move at half speed: parallax); in a Windows window it changes nothing.
     example: add a button called equals showing "="
     example: add a text box called display
     example: add a label called total showing "Total: 0"
     example: add a list called basket
     example: add a row of buttons showing "7", "8", "9" and "+"
     example: add a menu called file with clear and quit
+    example: add a heading called welcome showing "Fresh bread every morning"
+    example: add a picture called hills showing "hills.jpg"
     add a row of buttons showing {value}
     add a menu called {name} with {names}
     add a button called {name} showing {value}
@@ -243,17 +245,22 @@ control:
     add a label called {name} showing {value}
     add a label called {name}
     add a list called {name}
+    add a heading called {name} showing {value}
+    add a heading called {name}
+    add a picture called {name} showing {value}
 
 event:
-    means: The steps moved in below it run each time something happens in a window: a button or menu item is clicked, an item of a list is chosen, or a text box's text is changed by typing. "when a button is clicked:" runs for any button that has no steps of its own, and the name button holds the text it shows. These steps run after the program's other steps, as often as it happens, until the last window is closed; they are written at the left edge.
+    means: The steps moved in below it run each time something happens in a window: a button or menu item is clicked, an item of a list is chosen, or a text box's text is changed by typing; in a page ("alankar build for web"), "when shop is scrolled:" runs as the page is scrolled, and "shop's scroll" is how far down it is, in points (in a Windows window it never happens, and "shop's scroll" is 0). "when a button is clicked:" runs for any button that has no steps of its own, and the name button holds the text it shows. These steps run after the program's other steps, as often as it happens, until the last window is closed; they are written at the left edge.
     example: when equals is clicked:
     example: when a button is clicked:
     example: when basket is chosen:
     example: when display is changed:
+    example: when Calculator is scrolled:
     when a button is clicked:
     when {name} is clicked:
     when {name} is chosen:
     when {name} is changed:
+    when {name} is scrolled:
 
 windows:
     means: "close Calculator" closes a window (the program ends when the last one is closed). "clear basket" takes every item out of a list; "clear display" empties a text box or label.

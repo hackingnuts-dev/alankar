@@ -166,6 +166,12 @@ Choosing sentences:
   controls show with fields: 'amount's text', 'basket's choice', 'basket's items', 'set total's text to sum',
   'add "Tea" to basket', 'clear basket', 'close Shop'. A typed number: 'the number in amount's text' (inside
   'try to'). Such a program has no console: show results in a label, not with 'show' or 'ask'.
+- A web page (an app in the browser): the same window program, built with 'alankar build for web'; the window
+  is the page. Pages also have 'add a heading called title showing "Fresh bread"' and 'add a picture called
+  hills showing "hills.jpg"' (the file next to the program). Parallax: 'when Shop is scrolled:' then 'set hills's
+  offset to Shop's scroll times 0.5' (the picture moves at half speed). 'get the page at "/orders" and call it
+  orders' (inside 'try to') asks the website the page came from, for example an Alankar website serving the
+  page's folder with 'serve a website on port 8000 from the folder shop_web'.
 - A program for a board (an Arduino Uno, an ESP32, a Raspberry Pi Pico): name pins so it runs on any board:
   'turn the built-in light on', 'the temperature from the sensor on analogue input 1', 'the voltage on
   analogue input 2'; numbered pins only when asked ('turn pin 2 on', 'dim the light on pin 5 to 40 percent').

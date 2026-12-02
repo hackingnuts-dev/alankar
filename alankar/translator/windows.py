@@ -17,7 +17,7 @@ from . import instructions as ins
 from .instructions import Constant
 
 # The kinds of control, as the runtime knows them.
-CONTROL_CODES = {"button": 1, "text box": 2, "label": 3, "list": 4}
+CONTROL_CODES = {"button": 1, "text box": 2, "label": 3, "list": 4, "heading": 8, "picture": 9}
 BUTTON = "button"  # the name 'when a button is clicked:' gives the text of the button clicked
 
 
@@ -33,6 +33,11 @@ class WindowsTranslation:
     def _number(self, control) -> Constant:
         return Constant(Kind.WHOLE, control.number)
 
+    def _ui(self, tool: str, kind, *operands):
+        """One of the runtime's window steps: Windows' own controls (alk_ui_...), or, built for the web, the page's
+        elements (alk_page_...)."""
+        return self.text_tool(("page_" if self.target == "web" else "ui_") + tool, kind, *operands)
+
     def _shown(self, expr) -> object:
         """What a control shows, as text (a number or yes/no as 'show' would show it)."""
         return self.as_text(self.text_or_value(expr))
@@ -45,34 +50,44 @@ class WindowsTranslation:
                 self._for_windows(line)
                 [window] = [c for c in self.controls if c.line is line]
                 size = [self.value(v) if v is not None else Constant(Kind.WHOLE, 0) for v in (width, height)]
-                self.text_tool("ui_window", Kind.YES_NO, self._number(window), self._shown(sentence.title), *size)
+                self._ui("window", Kind.YES_NO, self._number(window), self._shown(sentence.title), *size)
             case AddControl(line=line):
                 self._for_windows(line)
                 for control in (c for c in self.controls if c.line is line):
                     window = Constant(Kind.WHOLE, control.window)
                     if control.what == "menu":
-                        self.text_tool("ui_menu", Kind.YES_NO, self._number(control), window,
+                        self._ui("menu", Kind.YES_NO, self._number(control), window,
                                        self._shown(control.text))
                     elif control.what == "menu item":
-                        self.text_tool("ui_menu_item", Kind.YES_NO, self._number(control),
+                        self._ui("menu_item", Kind.YES_NO, self._number(control),
                                        Constant(Kind.WHOLE, control.menu), Constant(Kind.TEXT, _shown_name(control)))
                     else:
+                        if control.what == "picture" and self.target != "web":
+                            raise AlankarError("A picture can only be shown in a page for now, not in a Windows "
+                                               "window.", at=line, fix="Build the program for the web: 'alankar "
+                                                                      "build for web'.")
                         text = (self._shown(control.text) if control.text is not None
-                                else Constant(Kind.TEXT, _shown_name(control) if control.what == "button" else ""))
-                        self.text_tool("ui_add", Kind.YES_NO, self._number(control),
-                                       Constant(Kind.WHOLE, CONTROL_CODES[control.what]), window,
+                                else Constant(Kind.TEXT, _shown_name(control) if control.what in ("button", "heading")
+                                              else ""))
+                        code = CONTROL_CODES[control.what]
+                        if control.what == "heading" and self.target != "web":
+                            code = CONTROL_CODES["label"]  # (a Windows window shows a heading as a label)
+                        self._ui("add", Kind.YES_NO, self._number(control), Constant(Kind.WHOLE, code), window,
                                        Constant(Kind.WHOLE, control.row), text)
             case WhenEvent():
                 pass  # (its steps run from the event loop, after the program's other steps)
             case WindowAction(action=action, name=name):
-                self.text_tool(f"ui_{action}", Kind.YES_NO, self._number(named[name]))
+                self._ui(f"{action}", Kind.YES_NO, self._number(named[name]))
+            case Set(name=name, value=value, path=["offset"]) if name in named:
+                self._ui("set_offset", Kind.YES_NO, self._number(named[name]),
+                         self.as_kind(self.value(value), Kind.DECIMAL))
             case Set(name=name, value=value) if name in named and sentence.into_list_box:
-                self.text_tool("ui_list_add", Kind.YES_NO, self._number(named[name]), self._shown(value.right),
+                self._ui("list_add", Kind.YES_NO, self._number(named[name]), self._shown(value.right),
                                Constant(Kind.WHOLE, 0))
             case Set(name=name, value=value) if name in named:
-                self.text_tool("ui_set_text", Kind.YES_NO, self._number(named[name]), self._shown(value))
+                self._ui("set_text", Kind.YES_NO, self._number(named[name]), self._shown(value))
             case AddToEnd(name=name, value=value, at_start=at_start) if name in named:
-                self.text_tool("ui_list_add", Kind.YES_NO, self._number(named[name]), self._shown(value),
+                self._ui("list_add", Kind.YES_NO, self._number(named[name]), self._shown(value),
                                Constant(Kind.WHOLE, int(at_start)))
             case _:
                 return False
@@ -85,13 +100,15 @@ class WindowsTranslation:
         control = self._controls_named().get(expr.record.name)
         if control is None or expr.record.kind is not None:  # (a name of the program's own, not a control)
             return None
-        tool, kind = {"text": ("ui_text", Kind.TEXT), "choice": ("ui_choice", Kind.TEXT),
-                      "items": ("ui_items", ListKind(Kind.TEXT))}[expr.field]
-        return self.text_tool(tool, kind, self._number(control))
+        tool, kind = {"text": ("text", Kind.TEXT), "choice": ("choice", Kind.TEXT),
+                      "items": ("items", ListKind(Kind.TEXT)), "scroll": ("scroll", Kind.DECIMAL),
+                      "offset": ("offset", Kind.DECIMAL)}[expr.field]
+        return self._ui(tool, kind, self._number(control))
 
     def _for_windows(self, line) -> None:
-        if self.target != "windows":
-            raise AlankarError(f"Windows can only be built for Windows for now, not for {self.target}.", at=line,
+        if self.target not in ("windows", "web"):
+            raise AlankarError(f"Windows can only be built for Windows or the web for now, not for {self.target}.",
+                               at=line,
                                fix="Put the window and its steps inside 'if building for windows:', or build the "
                                    "program for windows.")
 
@@ -100,11 +117,11 @@ class WindowsTranslation:
         window is closed."""
         if not any(c.what == "window" for c in self.controls):
             return
-        self.text_tool("ui_show", Kind.YES_NO)
+        self._ui("show", Kind.YES_NO)
         top, done = self.label(), self.label()
         event = self.hidden_name("event")
         self.out.append(ins.Label(top))
-        self.out.append(ins.StoreName(event, self.text_tool("ui_next_event", Kind.WHOLE)))
+        self.out.append(ins.StoreName(event, self._ui("next_event", Kind.WHOLE)))
         happened = ins.NamedValue(event, Kind.WHOLE)
         self._go_if(happened, 0, done)  # 0: the last window was closed
         any_button = next((h for h in self.window_handlers if h.name is None), None)
@@ -122,10 +139,10 @@ class WindowsTranslation:
             self.out.append(ins.Label(after))
         if any_button is not None:  # any other button: its text is the name 'button'
             steps = self.label()
-            is_button = self.text_tool("ui_is_button", Kind.YES_NO, happened)
+            is_button = self._ui("is_button", Kind.YES_NO, happened)
             self.out.append(ins.Branch(is_button, steps, top))
             self.out.append(ins.Label(steps))
-            self.store(BUTTON, self.text_tool("ui_text", Kind.TEXT, happened))
+            self.store(BUTTON, self._ui("text", Kind.TEXT, happened))
             self.steps(any_button.body)
         self.out.append(ins.Jump(top))
         self.out.append(ins.Label(done))

@@ -1007,7 +1007,7 @@ class GiveEach:
 # knows it by. The steps under 'when ... is clicked:' run each time it happens, after the program's other steps,
 # until the last window is closed.
 
-CONTROLS = ("button", "text box", "label", "list", "menu", "menu item", "row of buttons")
+CONTROLS = ("button", "text box", "label", "list", "menu", "menu item", "row of buttons", "heading", "picture")
 
 
 @dataclass

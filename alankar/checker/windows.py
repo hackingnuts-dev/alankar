@@ -18,11 +18,15 @@ from ..reader.tree import AddControl, AddToEnd, BinaryOp, CreateWindow, FieldRef
 
 # What can happen to each kind of control, and the fields it has (the field's kind).
 EVENTS = {"button": ("clicked",), "menu item": ("clicked", "chosen"), "list": ("chosen", "clicked"),
-          "text box": ("changed",)}
-FIELDS = {"window": {"text": Kind.TEXT}, "button": {"text": Kind.TEXT}, "text box": {"text": Kind.TEXT},
-          "label": {"text": Kind.TEXT}, "menu": {"text": Kind.TEXT}, "menu item": {"text": Kind.TEXT},
-          "list": {"choice": Kind.TEXT, "items": ListKind(Kind.TEXT)}}
-CHANGEABLE = {"window", "button", "text box", "label"}  # their text can be changed
+          "text box": ("changed",), "window": ("scrolled",)}
+FIELDS = {"window": {"text": Kind.TEXT, "scroll": Kind.DECIMAL}, "button": {"text": Kind.TEXT},
+          "text box": {"text": Kind.TEXT}, "label": {"text": Kind.TEXT}, "menu": {"text": Kind.TEXT},
+          "menu item": {"text": Kind.TEXT}, "list": {"choice": Kind.TEXT, "items": ListKind(Kind.TEXT)},
+          "heading": {"text": Kind.TEXT}, "picture": {"text": Kind.TEXT}}
+CHANGEABLE = {"window", "button", "text box", "label", "heading", "picture"}  # their text can be changed
+MOVABLE = {"window", "button", "text box", "label", "list", "heading", "picture"}  # (a page's 'offset': parallax)
+for _what in MOVABLE:
+    FIELDS[_what]["offset"] = Kind.DECIMAL
 MOST_CONTROLS = 4000  # (each has a number the running program keeps in a table)
 BUTTON = "button"  # in 'when a button is clicked:', the text the button clicked shows
 
@@ -187,6 +191,13 @@ class WindowsChecks:
                         value.word == "add" and isinstance(value.left, NameRef) and value.left.name == name:
                     sentence.into_list_box = True  # add "Tea" to basket
                     self._shown_text(value.right, "an item of a list")
+                    return True
+                if path == ["offset"] and control.what in MOVABLE:
+                    if self.kind_of(value) not in (Kind.WHOLE, Kind.DECIMAL):
+                        raise AlankarError(f"'{name}'s offset' is a number of points, but "
+                                           f"'{value.line.text_at(value.span)}' is {_a(str(self.kind_of(value)))}.",
+                                           at=line, fix="Use a number, for example 'shop's scroll times 0.5'.",
+                                           span=value.span)
                     return True
                 if path != ["text"] or control.what not in CHANGEABLE:
                     can = ("its text: \"set " + name + "'s text to ...\"" if control.what in CHANGEABLE
