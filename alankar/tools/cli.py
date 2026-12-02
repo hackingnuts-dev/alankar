@@ -19,6 +19,7 @@
     alankar debug hello.alk     run it, pausing at 'pause here' (and --stop-at lines) to look inside
     alankar update hello.alk    choose the newest versions of the packages it uses, and lock them
     alankar bench               time the same programs in Alankar and C++ (the plan's speed test)
+    alankar bench --ai          time training the handwritten-digit reader, in Alankar and C++ LibTorch
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
 """
@@ -113,6 +114,8 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--runs", type=int, default=5, help="how many times to run each program (the fastest counts)")
     p.add_argument("--task", default=None, help="only the tasks whose file name has this in it (e.g. primes)")
     p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown")
+    p.add_argument("--ai", action="store_true", help="the AI speed test: training the handwritten-digit reader "
+                                                     "on the graphics card, against C++ LibTorch")
 
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' (it asks first)")
     p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits")
@@ -150,6 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.ai:
+        from .bench_ai import main as bench_ai
+        return bench_ai(max(1, args.runs), args.markdown)
     if args.command == "bench":
         from .bench import main as bench
         return bench(max(1, args.runs), args.task, args.markdown)

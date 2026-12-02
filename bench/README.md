@@ -69,3 +69,12 @@ ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very process
   items are tagged for LLVM, adding to a list is written inline (only growing it is a call), and, the biggest
   step, memory pieces of 64 bytes or more (and lists growing past that) start on 32-byte boundaries, so 32-byte
   vector loads never straddle two cache lines. Now level with clang.
+
+## The AI pillar
+
+    alankar bench --ai                  train the handwritten-digit reader on the graphics card, 5 runs each
+
+`train_digits.alk` trains the network through Alankar's LibTorch bridge; `train_digits.cpp` trains the same
+network the same way in C++ with LibTorch directly (same layers, made in the same order, Adam at 0.001, 64
+digits at a time in a new random order each round, seed 1). Both must reach exactly the same accuracy. The
+target is the same: Alankar's training within 10% of C++. The latest numbers are in [RESULTS_AI.md](RESULTS_AI.md).

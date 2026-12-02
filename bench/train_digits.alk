@@ -1,0 +1,10 @@
+note: The AI benchmark: the handwritten-digit reader, trained on the graphics card. bench/train_digits.cpp is
+note: the same network trained the same way, written in C++ with LibTorch. 'alankar bench --ai' times both.
+
+training is the handwritten digits for training
+testing is the handwritten digits for testing
+create a network called reader with layers of 784, 128 and 10
+measure how long this takes and call it seconds:
+    train reader on training 5 times
+show "training seconds: " joined with seconds
+show "accuracy: " joined with the accuracy of reader on testing
