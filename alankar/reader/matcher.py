@@ -23,7 +23,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import BoardAction, BoardEvent, BoardPin, PinReading, NumberLiteral, CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import AiStep, ListLiteral, BoardAction, BoardEvent, BoardPin, PinReading, NumberLiteral, CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -1049,7 +1049,62 @@ def _build_event(line: SourceLine, captured: Captured, patterns) -> WhenEvent:
     return WhenEvent(line, name.value, name.span, event)
 
 
+def _named(captured, slot: str, line: SourceLine):
+    """A {name} slot's name, as a value ('reader' in 'train reader on training 5 times')."""
+    return read_value(captured[slot], line)
+
+
+def _layers(tokens: list[Token], line: SourceLine):
+    """'784, 128 and 10' (a list of numbers written out), or a value holding a list ('sizes')."""
+    parts, part, depth = [], [], 0
+    for token in tokens:
+        depth += token.kind is TokenKind.LEFT_BRACKET
+        depth -= token.kind is TokenKind.RIGHT_BRACKET
+        if depth == 0 and (token.kind is TokenKind.COMMA or (token.kind is TokenKind.WORD and token.value == "and")):
+            parts.append(part)
+            part = []
+        else:
+            part.append(token)
+    parts.append(part)
+    if len(parts) == 1:
+        return read_value(tokens, line)
+    if any(not p for p in parts):
+        raise AlankarError("Each layer is a number, with commas and 'and' between them.", at=line,
+                           fix="For example 'with layers of 784, 128 and 10'.", span=(tokens[0].span[0], tokens[-1].span[1]))
+    return ListLiteral(line, [read_value(p, line) for p in parts], span=(tokens[0].span[0], tokens[-1].span[1]))
+
+
+def _build_network(line: SourceLine, captured, patterns) -> AiStep:
+    name, span = captured["name"][0].value, captured["name"][0].span
+    if line.tokens[0].value == "create":
+        return AiStep(line, "create", [_layers(captured["value"], line)], name, span)
+    return AiStep(line, "load", [read_file_name(captured["file"], line)], name, span)
+
+
+def _build_train(line: SourceLine, captured, patterns) -> AiStep:
+    if "value" in captured:
+        times = read_value(captured["value"], line)
+    else:  # once
+        word = next(t for t in line.tokens if t.kind is TokenKind.WORD and t.value == "once")
+        times = NumberLiteral(line, 1, span=word.span, written="1")
+    return AiStep(line, "train", [_named(captured, "name", line), _named(captured, "name2", line), times],
+                  progress=line.tokens[-1].kind is TokenKind.WORD and line.tokens[-1].value == "progress")
+
+
+def _build_ask_network(line: SourceLine, captured, patterns) -> AiStep:
+    picture = [t.value for t in line.tokens[2:5]] == ["about", "the", "picture"]
+    name, span = ((captured["name2"][0].value, captured["name2"][0].span) if "name2" in captured
+                  else ("answer", line.tokens[0].span))
+    return AiStep(line, "ask picture" if picture else "ask",
+                  [_named(captured, "name", line), read_value(captured["value"], line)], name, span)
+
+
 _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sentence]] = {
+    "network": _build_network,
+    "train": _build_train,
+    "save": lambda line, captured, patterns: AiStep(
+        line, "save", [_named(captured, "name", line), read_file_name(captured["file"], line)]),
+    "consult": _build_ask_network,
     "window": _build_window,
     "control": _build_control,
     "event": _build_event,

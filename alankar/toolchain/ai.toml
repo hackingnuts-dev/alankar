@@ -1,0 +1,64 @@
+# The exact files the AI pillar is built on, pinned so every build, on every computer, uses the same ones.
+#
+# 'alankar install ai' downloads each file, and refuses it unless its size and SHA-256 match the values here
+# exactly. Nothing is unpacked or used until they do.
+#
+# Where the SHA-256 values come from: PyTorch publishes no checksum for its LibTorch zips (the server answers
+# 403 for a .sha256 file), and the MNIST files only have MD5 values, published in torchvision's source. So on
+# 2026-12-02 the files below were downloaded once over HTTPS from the official hosts, and accepted only after:
+#   1. each file's byte size matched the Content-Length the official server reports for it;
+#   2. the LibTorch zip opened completely: all 9,539 entries read back with correct CRC-32 checks;
+#   3. each MNIST file matched the MD5 in torchvision/datasets/mnist.py (pytorch/vision, main branch at
+#      commit 4174d08e42fb04453a373a1208bb086913347adf).
+# Only then were these SHA-256 values computed and recorded. From now on they are the reference.
+#
+# To move to a newer LibTorch, change [libtorch] (all of it, after the same checks) and rebuild.
+
+[libtorch]
+version = "2.12.1"
+cuda = "13.2"
+url = "https://download.pytorch.org/libtorch/cu132/libtorch-win-shared-with-deps-2.12.1%2Bcu132.zip"
+file = "libtorch-win-shared-with-deps-2.12.1+cu132.zip"
+size = 3814278648
+sha256 = "e47883fd423acc8429cefee1356985a962e2f102ce601146a80d782150f567c3"
+unpacked_size = 5464792112
+entries = 9539
+downloaded_on = "2026-12-02T17:10:02Z"
+downloaded_from = "download.pytorch.org, redirected to download-r2.pytorch.org (PyTorch's official mirror)"
+what = "LibTorch, PyTorch's C++ core, built for NVIDIA graphics cards (CUDA 13.2, which includes the RTX 50 series); it also runs on the processor"
+
+[mnist]
+what = "MNIST: 70,000 pictures of handwritten digits (60,000 to learn from, 10,000 to test with)"
+folder = "mnist"
+
+[[mnist.files]]
+name = "train-images-idx3-ubyte.gz"
+url = "https://ossci-datasets.s3.amazonaws.com/mnist/train-images-idx3-ubyte.gz"
+size = 9912422
+md5 = "f68b3c2dcbeaaa9fbdd348bbdeb94873"
+sha256 = "440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609"
+downloaded_on = "2026-12-02T17:10:03Z"
+
+[[mnist.files]]
+name = "train-labels-idx1-ubyte.gz"
+url = "https://ossci-datasets.s3.amazonaws.com/mnist/train-labels-idx1-ubyte.gz"
+size = 28881
+md5 = "d53e105ee54ea40749a09fcbcd1e9432"
+sha256 = "3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c"
+downloaded_on = "2026-12-02T17:10:03Z"
+
+[[mnist.files]]
+name = "t10k-images-idx3-ubyte.gz"
+url = "https://ossci-datasets.s3.amazonaws.com/mnist/t10k-images-idx3-ubyte.gz"
+size = 1648877
+md5 = "9fb629c4189551a2d022fa330f9573f3"
+sha256 = "8d422c7b0a1c1c79245a5bcf07fe86e33eeafee792b84584aec276f5a2dbc4e6"
+downloaded_on = "2026-12-02T17:10:03Z"
+
+[[mnist.files]]
+name = "t10k-labels-idx1-ubyte.gz"
+url = "https://ossci-datasets.s3.amazonaws.com/mnist/t10k-labels-idx1-ubyte.gz"
+size = 4542
+md5 = "ec29112dd5afa0611ce80d1b7f02629c"
+sha256 = "f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6"
+downloaded_on = "2026-12-02T17:10:03Z"

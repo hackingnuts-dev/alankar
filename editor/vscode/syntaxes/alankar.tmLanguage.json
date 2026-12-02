@@ -59,7 +59,7 @@
       }
     },
     "word-then-name": {
-      "match": "^\\s*(?i:(a|an|change|clear|close|divide|freeze|let|multiply|set|when))\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+      "match": "^\\s*(?i:(a|an|ask|change|clear|close|divide|freeze|let|multiply|save|set|train|when))\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -70,7 +70,7 @@
       }
     },
     "sentence-word": {
-      "match": "^\\s*(?i:(a|add|advertise|an|ask|change|clear|close|connect|create|delete|depending|dim|display|divide|do|every|fail|for|freeze|get|give|if|keep|let|make|measure|multiply|otherwise|pause|print|read|record|remember|remove|repeat|run|say|send|set|show|skip|sleep|start|stop|subtract|test|to|try|turn|use|wait|when|while|write))\\b",
+      "match": "^\\s*(?i:(a|add|advertise|an|ask|change|clear|close|connect|create|delete|depending|dim|display|divide|do|every|fail|for|freeze|get|give|if|keep|let|load|make|measure|multiply|otherwise|pause|print|read|record|remember|remove|repeat|run|save|say|send|set|show|skip|sleep|start|stop|subtract|test|to|train|try|turn|use|wait|when|while|write))\\b",
       "captures": {
         "1": {
           "name": "keyword.control.sentence.alankar"
@@ -79,7 +79,7 @@
     },
     "joining-word": {
       "name": "keyword.operator.word.alankar",
-      "match": "\\b(?i:(absolute|address|ai|always|and|answer|answers|apply|arduino|are|as|at|average|back|be|binary|bitwise|bluetooth|box|building|built\\-in|button|buttons|by|byte|bytes|c|call|called|capitals|changed|channel|chosen|clicked|code|comes|connects|cosine|cubed|decimal|decimals|deeply|degrees|device|disconnects|divided|down|each|empty|end|ends|environment|exact|exists|expression|fails|fields|file|first|folder|forever|from|function|goes|happens|here|hexadecimal|high|how|huge|i2c|imaginary|in|instructions|is|it|item|items|joined|json|keys|kind|label|largest|last|least|left|length|less|library|light|line|list|logarithm|long|low|machine|match|matches|maths|matrix|me|meanwhile|menu|method|milliseconds|minus|minute|minutes|mode|more|most|natural|next|not|number|numbers|octal|of|off|on|one|or|over|package|page|part|parts|password|pattern|percent|phone|pin|places|plus|position|power|pretend|private|program|python|radians|random|real|register|regular|remainder|replaced|right|root|rounded|row|same|says|second|seconds|sentences|serial|setting|shifted|showing|sine|smallest|sorted|spaces|spi|split|square|squared|starts|strict|sum|sure|table|take|takes|tangent|testing|text|than|that|the|these|this|time|times|typed|user|value|values|version|volts|web|what|which|whole|whose|wi\\-fi|window|windows|with|without|wrapping|xor))\\b"
+      "match": "\\b(?i:(about|absolute|accuracy|address|ai|always|and|answer|answers|apply|arduino|are|as|at|average|back|be|binary|bitwise|bluetooth|box|building|built\\-in|button|buttons|by|byte|bytes|c|call|called|capitals|changed|channel|chosen|clicked|code|comes|connects|cosine|cubed|decimal|decimals|deeply|degrees|device|disconnects|divided|down|each|empty|end|ends|environment|exact|exists|expression|fails|fields|file|first|folder|forever|from|function|goes|handwritten|happens|here|hexadecimal|high|how|huge|i2c|imaginary|in|instructions|is|it|item|items|joined|json|keys|kind|label|largest|last|layers|least|left|length|less|library|light|line|list|logarithm|long|low|machine|match|matches|maths|matrix|me|meanwhile|menu|method|milliseconds|minus|minute|minutes|mode|more|most|natural|network|networks|next|not|number|numbers|octal|of|off|on|once|one|or|over|package|page|part|parts|password|pattern|percent|phone|picture|pin|places|plus|position|power|pretend|private|program|progress|python|radians|random|real|register|regular|remainder|replaced|right|root|rounded|row|same|says|second|seconds|sentences|serial|setting|shifted|showing|sine|smallest|sorted|spaces|spi|split|square|squared|starts|strict|sum|sure|table|take|takes|tangent|testing|text|than|that|the|these|this|time|times|typed|user|value|values|version|volts|web|what|which|whole|whose|wi\\-fi|window|windows|with|without|wrapping|xor))\\b"
     }
   }
 }

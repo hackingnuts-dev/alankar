@@ -208,6 +208,26 @@ def test_python_functions_are_labelled_as_running_at_python_speed():
     assert "**at Python speed**" in answer.contents.value
 
 
+def test_hover_knows_networks():
+    source = ("create a network called reader with layers of 784, 128 and 10\n"
+              "training is the handwritten digits for training\n"
+              "train reader on training 5 times\n"
+              "show the accuracy of reader on training\n")
+
+    async def hover(client):
+        answers = []
+        for line, column in ((2, 1), (3, 10), (3, 23), (1, 20)):
+            answers.append(await client.text_document_hover_async(lsp.HoverParams(
+                text_document=doc(), position=lsp.Position(line, column))))
+        return answers
+    found, (train, accuracy, name, digits) = run(source, hover)
+    assert not found
+    assert "**Train**: Teaches a network from a data set" in train.contents.value
+    assert "How often a network gives the right answer" in accuracy.contents.value
+    assert "**reader**: a name holding a network" in name.contents.value
+    assert "60,000" in digits.contents.value
+
+
 def test_hover_and_completion_know_windows_and_controls():
     source = ('create a window called Shop\nadd a list called basket\nadd a button called buy\n'
               'when buy is clicked:\n    add "Tea" to basket\n    show basket\n')

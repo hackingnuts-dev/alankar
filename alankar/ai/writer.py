@@ -175,6 +175,14 @@ Choosing sentences:
   Python method upper, which takes text and gives back text'. A Python name that is an Alankar word gets
   another: 'use the Python function list from builtins as letters, which ...'. Put each use inside 'try to ...;
   if that fails:' when Python may raise an error.
+- A neural network (the AI pillar; never through Python): 'create a network called reader with layers of 784,
+  128 and 10' (inputs, sizes in between, answers); data from 'the handwritten digits for training' (or 'for
+  testing'), or 'a data set from rows and answers' (rows: a list of lists of numbers; answers: whole numbers
+  from 0); 'train reader on training 5 times, showing progress'; 'the accuracy of reader on testing' (a
+  percentage); 'ask reader about the picture "seven.png" and call it guess' or 'ask reader about numbers' (the
+  answer is a whole number from 0); 'save reader to digits.net', 'load the network from digits.net and call it
+  reader'; 'where networks run' is text. It runs on the graphics card when there is one. Put picture and file
+  steps inside 'try to ...; if that fails:'.
 
 The sentences:
 

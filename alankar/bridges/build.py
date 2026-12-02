@@ -28,11 +28,13 @@ def cache_folder() -> Path:
 
 
 def compile_once(source: Path, flags: list[str], output_suffix: str = ".obj", extra_inputs: list = (),
-                 link_flags: list[str] = (), fingerprint_extra: str = "") -> Path:
+                 link_flags: list[str] = (), fingerprint_extra: str = "", named: str = "") -> Path:
     """Compile this C or C++ file (to a .obj, or with output_suffix '.dll' to a library), or give back the copy
-    already made from exactly the same things."""
+    already made from exactly the same things. named: the file's own name (e.g. alankar_torch.dll, the name a
+    program looks for), kept in a folder named by the fingerprint instead."""
     from ..backend.msvc_linker import msvc_environment
     cl, env = msvc_environment()
+    source = Path(source).resolve()  # (the compiler runs in its own folder)
     fingerprint = hashlib.sha256()
     for part in (source.read_bytes(), str(cl).encode(), "\0".join(flags).encode(),
                  "\0".join(map(str, extra_inputs)).encode(), "\0".join(link_flags).encode(),
@@ -40,6 +42,9 @@ def compile_once(source: Path, flags: list[str], output_suffix: str = ".obj", ex
         fingerprint.update(part)
         fingerprint.update(b"\1")
     made = cache_folder() / f"{source.stem}-{fingerprint.hexdigest()[:16]}{output_suffix}"
+    if named:
+        made = made.with_suffix("") / named
+        made.parent.mkdir(exist_ok=True)
     if made.exists():
         return made
     work = made.with_suffix(".building")

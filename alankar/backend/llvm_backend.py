@@ -180,7 +180,21 @@ class _FunctionBuilder:
         kinds.initializer = ir.Constant(ir.ArrayType(I32, max(count, 1)),
                                         [kind_code(k) for k in function.param_kinds] or [0])
         kinds.global_constant, kinds.linkage = True, "internal"
-        values = self.entry_slot(ir.ArrayType(I64, max(count, 1)))
+        values, answer, problem = self.bridge_slots(arguments)
+        slot = (ir.Constant(PTR, None) if function.method else
+                self.rt.global_value(f"alk_py_function.{function.python}.{function.outside_name}", PTR))
+        bridge = self.rt.c_function("alk_py_call", I32, [PTR, PTR, PTR, I32, I32, PTR, PTR, I32, PTR, PTR, PTR, PTR])
+        self.call("alk_out_flush")  # the program's output so far, before anything Python writes
+        failed = self.b.call(bridge, [
+            slot, self.rt.text(function.python), self.rt.text(function.outside_name), ir.Constant(I32, int(function.method)),
+            ir.Constant(I32, count), kinds, values, ir.Constant(I32, kind_code(function.result_kind)), answer, problem,
+            self.rt.outside_function("malloc", PTR, [I64]), self.rt.text(python_setup().config)])
+        self.bridge_answer(failed, answer, problem, target)
+
+    def bridge_slots(self, arguments) -> tuple:
+        """The values given to a bridge, each in an 8-byte slot (a decimal as a C double's bits), and room for
+        its answer and for what went wrong."""
+        values = self.entry_slot(ir.ArrayType(I64, max(len(arguments), 1)))
         answer, problem = self.entry_slot(I64), self.entry_slot(PTR)
         for i, operand in enumerate(arguments):
             value = self.value(operand)
@@ -190,14 +204,10 @@ class _FunctionBuilder:
                 value = self.encode(value, operand.kind)
             self.b.store(value, self.b.gep(values, [ir.Constant(I32, 0), ir.Constant(I32, i)]))
         self.b.store(ir.Constant(I64, 0), answer)
-        slot = (ir.Constant(PTR, None) if function.method else
-                self.rt.global_value(f"alk_py_function.{function.python}.{function.outside_name}", PTR))
-        bridge = self.rt.c_function("alk_py_call", I32, [PTR, PTR, PTR, I32, I32, PTR, PTR, I32, PTR, PTR, PTR, PTR])
-        self.call("alk_out_flush")  # the program's output so far, before anything Python writes
-        failed = self.b.call(bridge, [
-            slot, self.rt.text(function.python), self.rt.text(function.outside_name), ir.Constant(I32, int(function.method)),
-            ir.Constant(I32, count), kinds, values, ir.Constant(I32, kind_code(function.result_kind)), answer, problem,
-            self.rt.outside_function("malloc", PTR, [I64]), self.rt.text(python_setup().config)])
+        return values, answer, problem
+
+    def bridge_answer(self, failed, answer, problem, target) -> None:
+        """After a bridge's function: a failure if it says so, otherwise its answer (if one is wanted)."""
         with self.b.if_then(self.b.icmp_signed("!=", failed, ir.Constant(I32, 0)), likely=False):
             self.call("alk_fail", self.b.load(problem, typ=PTR))
         if target is not None:
@@ -208,6 +218,14 @@ class _FunctionBuilder:
                                                    else number)
             else:
                 self.temporaries[target.number] = self.decode(bits, target.kind)
+
+    def bridge_call(self, target, symbol: str, arguments) -> None:
+        """One of a bridge's functions, all of one shape: int f(values, &answer, &problem, alloc)."""
+        values, answer, problem = self.bridge_slots(arguments)
+        function = self.rt.c_function(symbol, I32, [PTR, PTR, PTR, PTR])
+        self.call("alk_out_flush")  # the program's output so far, before anything the bridge writes
+        failed = self.b.call(function, [values, answer, problem, self.rt.outside_function("malloc", PTR, [I64])])
+        self.bridge_answer(failed, answer, problem, target)
 
     def encode(self, value: ir.Value, kind: Kind) -> ir.Value:
         """Every list item and record field is kept in 8 bytes, whatever its kind."""
@@ -601,6 +619,8 @@ class _FunctionBuilder:
                 for i, name in enumerate(names):
                     value = result if count == 1 else self.b.extract_value(result, i)
                     self.b.store(value, self.slot(name, Kind.WHOLE))
+            case ins.CallBridge(target=target, symbol=symbol, arguments=arguments):
+                self.bridge_call(target, symbol, arguments)
             case ins.CallC(target=target, function=function, arguments=arguments) if function.bridged:
                 self.python_call(target, function, arguments)
             case ins.CallC(target=target, function=function, arguments=arguments):

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
-from .tree import (BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -230,6 +230,18 @@ OPERATORS = (
                  "'send 5 to results' puts a value on it; 'the next message from results' takes the one sent first, "
                  "waiting while it is empty ('for each message in results:' takes each until nothing more can "
                  "arrive).", "results is a channel"),
+    OperatorHelp("the handwritten digits for training", "A data set of handwritten digits (MNIST): 60,000 "
+                 "pictures of 28 by 28 grey dots for training a network, each with the digit it shows, or 10,000 "
+                 "more 'for testing' that a network never learns from. 'alankar install ai' gets them.",
+                 "training is the handwritten digits for training"),
+    OperatorHelp("a data set from rows and answers", "A data set made from lists: each row a list of numbers "
+                 "(one example), and the answer for each, a whole number counted from 0.",
+                 "tiny is a data set from rows and answers"),
+    OperatorHelp("the accuracy of reader on testing", "How often a network gives the right answer for a data "
+                 "set, as a decimal percentage.", "show the accuracy of reader on testing"),
+    OperatorHelp("where networks run", "Text saying where networks run: on the graphics card (with its name), "
+                 "or on the processor when the computer has no NVIDIA graphics card.",
+                 "show where networks run"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -240,7 +252,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
-                  "channel", "next", "average", "same", "building", "windows", "arduino", "web"}
+                  "channel", "next", "average", "same", "building", "windows", "arduino", "web",
+                  "handwritten", "accuracy", "networks"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -736,6 +749,28 @@ class _Parser:
                 return PinReading(self.line, what, pin, span=self.span(start))
         return None
 
+    def ai_value(self, start: int):
+        """The AI pillar's values (alankar/bridges/torch/pillar.py): 'the handwritten digits for training',
+        'a data set from rows and answers', 'the accuracy of reader on testing', 'where networks run'."""
+        if self.at("the", "handwritten", "digits", "for") and self.word(4) in ("training", "testing"):
+            which = self.word(4)
+            self.i += 5
+            return AiValue(self.line, "digits", [], which=which, span=self.span(start))
+        if self.at("where", "networks", "run"):
+            self.i += 3
+            return AiValue(self.line, "device", [], span=self.span(start))
+        if self.at("the", "accuracy", "of") and self.i + 3 < len(self.tokens):
+            self.i += 3
+            network = self.power()
+            self.expect("on")
+            return AiValue(self.line, "accuracy", [network, self.power()], span=self.span(start))
+        if self.at("a", "data", "set", "from") and self.i + 4 < len(self.tokens):
+            self.i += 4
+            rows = self.power()
+            self.expect("and")
+            return AiValue(self.line, "data", [rows, self.power()], span=self.span(start))
+        return None
+
     def c_call(self, start: int) -> Expr:
         """'abs of minus 5', 'pow of 2 and 10', 'rand' (a C function that takes nothing)."""
         function = CFUNCTIONS.get()[self.word()]
@@ -763,6 +798,8 @@ class _Parser:
                 return self.call(start, name, takes_input, options)
         if self.word() in CFUNCTIONS.get():
             return self.c_call(start)
+        if (ai := self.ai_value(start)) is not None:  # the accuracy of reader on testing
+            return ai
         if (reading := self.pin_reading(start)) is not None:  # the voltage on pin 34
             return reading
         if (named := self.board_pin(start)) is not None:  # the built-in light, analogue input 1

@@ -404,6 +404,15 @@ class CallC:
 
 
 @dataclass(frozen=True)
+class CallBridge:
+    """target = the answer of one of a bridge's functions (the AI pillar's: alankar/bridges/torch), given
+    these values; None when it gives nothing back. It can fail, with a message."""
+    target: Temporary | None
+    symbol: str
+    arguments: tuple
+
+
+@dataclass(frozen=True)
 class ExactWhere:
     """'use exact decimals': the line about to be worked on, for a message if an answer has too many digits."""
     said: str  # Line 4: 'show x times x'.

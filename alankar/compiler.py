@@ -128,13 +128,25 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
         obj = Path(work) / (exe.stem + ".obj")
         obj.write_bytes(object_code)
         link(obj, exe, [*program.c_files, *bridge_objects(program)], windowed=instructions.windowed)
+    if _uses_ai(program):
+        from .bridges.torch import place_libraries
+        place_libraries(exe)  # alankar_torch.dll and only the LibTorch DLLs it needs, next to the program
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + bridge_notes(program))
 
 
 def bridge_objects(program: Program) -> list[Path]:
     """The bridges' glue a program needs built in (only the ones it uses)."""
     from .bridges import python
-    return [python.glue_object()] if python.uses_python(program.sentences) else []
+    found = [python.glue_object()] if python.uses_python(program.sentences) else []
+    if _uses_ai(program):
+        from .bridges.torch import bridge_library
+        found.append(bridge_library().with_suffix(".lib"))
+    return found
+
+
+def _uses_ai(program: Program) -> bool:
+    from .bridges.torch.pillar import uses_ai
+    return uses_ai(program.sentences)
 
 
 def bridge_notes(program: Program) -> list[AlankarError]:

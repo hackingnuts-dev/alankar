@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
+from ..reader.tree import (AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -27,6 +27,12 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
             raise AlankarError(f"A Python function can only be used in a program built for Windows, not for {target}.",
                                at=used.line, why="Python runs inside the program, and there is no Python there.",
                                fix="Build it for Windows, or do this step in Alankar itself.") from None
+        from ..bridges.torch.pillar import first_ai_line
+        if (line := first_ai_line(program.sentences)) is not None:
+            raise AlankarError(f"Networks can only be used in a program built for Windows, not for {target}.",
+                               at=line, why="They run through LibTorch, which runs on Windows computers.",
+                               fix="Build it for Windows; a network trained there can be saved and its answers "
+                                   "used elsewhere.") from None
     taught = {instance.id: instance for instance in program.instances}
     t = _Translator(program.maybe_nothing, taught)
     t.strict = "strict" in program.modes
@@ -647,6 +653,10 @@ class _Translator(WindowsTranslation, BoardTranslation):
                     which = self.as_text(self.text_or_value(key)) if key is not None else Constant(Kind.TEXT, "")
                     self.text_tool("pretend", Kind.YES_NO, Constant(Kind.TEXT, what), which,
                                    self.as_text(self.text_or_value(value)))
+            case AiStep(op=op, values=values, name=name):
+                answer = self.ai_call(op, values, sentence)
+                if name is not None and answer is not None:
+                    self.store(name, answer)
             case AskAI(question=question, name=name):
                 answer = self.text_tool("ask_ai", Kind.TEXT, self.as_text(self.text_or_value(question)))
                 self.after_risky()  # no key, no internet, a refusal
@@ -1069,6 +1079,8 @@ class _Translator(WindowsTranslation, BoardTranslation):
                 opposite = self.temporary(Kind.YES_NO)
                 self.out.append(ins.Not(opposite, target))
                 return opposite
+            case AiValue(op=op, values=values):
+                return self.ai_call(op, values, expr)
             case FolderFiles(path=path):
                 files = self.text_tool("folder_files", kind, self.value(path))
                 self.after_risky()  # there may be no such folder
@@ -1828,6 +1840,27 @@ class _Translator(WindowsTranslation, BoardTranslation):
         self.out.append(ins.CallC(target, call.function, given))
         if call.function.bridged:  # Python may raise an error, or give back the wrong kind of value
             self.after_risky()
+        return target
+
+    def ai_call(self, op: str, values: list, node) -> Temporary | None:
+        """One of the AI pillar's operations: a call into alankar_torch.dll (see alankar/bridges/torch)."""
+        from ..bridges.torch.pillar import NUMBERS, OPERATIONS, ROWS
+        from ..checker.ai import decimal_numbers
+        operation = OPERATIONS[op]
+        given = []
+        for value, wanted in zip(values, operation.takes):
+            operand = self.value(value)
+            given.append(operand)
+            if wanted in (NUMBERS, ROWS):  # and whether its numbers are decimals or whole numbers
+                given.append(Constant(Kind.WHOLE, int(decimal_numbers(operand.kind))))
+        if op == "train":
+            given.append(Constant(Kind.WHOLE, int(node.progress)))
+        elif op == "digits":
+            from ..tools.install import mnist_folder
+            given += [Constant(Kind.TEXT, node.which), Constant(Kind.TEXT, str(mnist_folder()))]
+        target = self.temporary(operation.gives) if operation.gives is not None else None
+        self.out.append(ins.CallBridge(target, operation.symbol, tuple(given)))
+        self.after_risky()  # no graphics card memory, a file that isn't there, examples of the wrong size, ...
         return target
 
     def start_work(self, steps) -> str:

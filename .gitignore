@@ -8,3 +8,6 @@ build/
 *.ll
 node_modules/
 *.vsix
+*.dll
+*.lib
+*.net

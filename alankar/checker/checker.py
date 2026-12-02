@@ -27,7 +27,7 @@ from .windows import WindowsChecks
 from .board import BoardChecks
 from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -840,6 +840,9 @@ class Checker(WindowsChecks, BoardChecks):
                 if key is not None:
                     self._text(key, {"file": "the file", "page": "the page at", "ai": "to"}[what])
                 self._text(value, "says" if what != "ai" else "answers")
+            case AiStep():
+                from .ai import check_step
+                check_step(self, sentence)
             case AskAI(question=question, name=name, name_span=span, line=line):
                 self._text(question, "ask the AI")
                 self.give(name, Kind.TEXT, line, span)
@@ -1861,6 +1864,9 @@ class Checker(WindowsChecks, BoardChecks):
                                        f"'{expr.line.text_at(operand.span)}' is {a(kind)}.", at=expr.line,
                                        fix="Use a list of whole numbers from 0 to 255.", span=operand.span)
                 expr.kind = Kind.TEXT
+            case AiValue():
+                from .ai import kind_of_value
+                expr.kind = kind_of_value(self, expr)
             case InBase(number=number, base=base):
                 if self._number(number, "in hexadecimal") is not Kind.WHOLE:
                     raise AlankarError("Only a whole number can be written in another base.", at=expr.line,
@@ -2682,7 +2688,8 @@ def _changed_names(sentence) -> list[tuple[str, tuple[int, int]]]:
         case Ask(names=names) | Unpack(names=names):
             return list(names)
         case (Measure(name=str() as name, name_span=span) | RunProgram(name=str() as name, name_span=span)
-              | GetPage(name=name, name_span=span) | AskAI(name=name, name_span=span)):
+              | GetPage(name=name, name_span=span) | AskAI(name=name, name_span=span)
+              | AiStep(name=str() as name, name_span=span)):
             return [(name, span)]
         case ChangeItem(name=str() as name, name_span=span) if name:
             return [(name, span)]

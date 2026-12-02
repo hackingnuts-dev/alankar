@@ -1072,6 +1072,28 @@ class BoardEvent:
 
 
 @dataclass
+class AiValue(Expr):
+    """A value from the AI pillar (alankar/bridges/torch/pillar.py): 'the handwritten digits for training',
+    'a data set from rows and answers', 'the accuracy of reader on testing', 'where networks run'.
+    op names the operation; values are what it is given, in order."""
+    op: str
+    values: list = field(default_factory=list)
+    which: str = ""  # for the handwritten digits: "training" or "testing"
+
+
+@dataclass
+class AiStep:
+    """A sentence of the AI pillar: create, load, save, train or ask a network (see AiValue). name is the
+    name it gives a value ('call it guess'), or None."""
+    line: SourceLine
+    op: str
+    values: list
+    name: str | None = None
+    name_span: tuple[int, int] | None = None
+    progress: bool = False  # train ..., showing progress
+
+
+@dataclass
 class CallSentence:
     """A taught sentence used on its own line: 'greet "Ravi"'."""
     line: SourceLine
@@ -1080,7 +1102,7 @@ class CallSentence:
 
 Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | ForEach | Teach | GiveBack
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
-            | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent)
+            | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep)
 
 
 @dataclass

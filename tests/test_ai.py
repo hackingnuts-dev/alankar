@@ -1,0 +1,209 @@
+"""The AI pillar: networks made, trained, saved, loaded and asked from Alankar, through LibTorch (PyTorch's C++
+core) directly, on the graphics card when there is one. The tests that run a network need 'alankar install ai';
+the others don't."""
+
+import os
+import struct
+import subprocess
+import zlib
+from pathlib import Path
+
+import pytest
+
+from alankar.compiler import analyse, build
+from alankar.errors import AlankarError
+from alankar.tools.install import libtorch_installed, mnist_installed, mnist_folder
+
+needs_libtorch = pytest.mark.skipif(not libtorch_installed(), reason="LibTorch isn't installed (alankar install ai)")
+needs_digits = pytest.mark.skipif(not (libtorch_installed() and mnist_installed()),
+                                  reason="LibTorch or the handwritten digits aren't installed (alankar install ai)")
+
+TINY = ("low is a list of 0, 0\nhigh is a list of 1, 1\nrows is a list of low, high\nanswers is a list of 0, 1\n"
+        "tiny is a data set from rows and answers\n"
+        "create a network called small with layers of 2, 4 and 2\n")
+
+
+def _run(source, tmp_path, env=None, name="program"):
+    program = tmp_path / f"{name}.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / f"{name}.exe", path=program).exe
+    return subprocess.run([str(exe)], capture_output=True, timeout=300, cwd=tmp_path,
+                          env=None if env is None else {**os.environ, **env})
+
+
+def _out(result):
+    return result.stdout.decode("utf-8").replace("\r\n", "\n")
+
+
+def _problem(source):
+    analysis = analyse(source)
+    assert analysis.problems, "expected a mistake"
+    return str(analysis.problems[0])
+
+
+# What the reader and checker do (no LibTorch needed)
+
+def test_the_sentences_read_and_check():
+    analysis = analyse(TINY + "train small on tiny 3 times, showing progress\ntrain small on tiny once\n"
+                       "ask small about low and call it guess\nshow guess plus 1\n"
+                       "ask small about a list of 0.5, 0.5\nshow answer\n"
+                       "save small to small.net\nload the network from small.net and call it again\n"
+                       "show the accuracy of again on tiny plus 1.5\nshow where networks run\n"
+                       'ask again about the picture "seven.png" and call it digit\n'
+                       "training is the handwritten digits for training\nsizes is a list of 2, 3\n"
+                       "create a network called other with layers of sizes\n")
+    assert not analysis.problems, analysis.problems
+
+
+@pytest.mark.parametrize("source, said", [
+    ("train low on tiny 3 times\n", "'train' needs a network here, but 'low' is a list of whole numbers"),
+    ("train small on low 3 times\n", "needs a data set here"),
+    ('ask small about "seven"\n', "needs a list of numbers here"),
+    ("create a network called n with layers of 784, 12.5 and 10\n", "needs a list of whole numbers"),
+    ("tiny2 is a data set from low and answers\n", "a list of lists of numbers"),
+    ('ask small about the picture 7\n', "needs text here"),
+    ("use exact decimals\nask small about a list of 0.5, 0.5\n", "can't take exact decimals"),
+])
+def test_the_wrong_kind_is_refused(source, said):
+    assert said in _problem(TINY + source)
+
+
+def test_networks_can_only_be_built_for_windows(tmp_path):
+    from alankar.backend.web import build_for_web
+    program = tmp_path / "p.alk"
+    program.write_text(TINY + "show small\n", encoding="utf-8")
+    with pytest.raises(AlankarError, match="Networks can only be used in a program built for Windows"):
+        build_for_web(program.read_text(), program, tmp_path / "web")
+
+
+def test_the_imports_of_a_windows_library_are_read():
+    from alankar.bridges.pe import imports
+    found = [name.lower() for name in imports(Path(os.environ["WINDIR"]) / "System32" / "notepad.exe")]
+    assert "user32.dll" in found and "gdi32.dll" in found
+
+
+# Running networks (LibTorch needed)
+
+@needs_libtorch
+def test_a_network_learns_saves_and_loads(tmp_path):
+    result = _run(TINY + "train small on tiny 200 times\nask small about high\nshow answer\n"
+                  "ask small about low and call it guess\nshow guess\nshow small\nshow tiny\n"
+                  "save small to small.net\nload the network from small.net and call it again\n"
+                  "ask again about a list of 1.0, 1.0\nshow answer\nshow the accuracy of again on tiny\n", tmp_path)
+    lines = _out(result).splitlines()
+    assert result.returncode == 0, result.stderr
+    assert lines[:2] == ["1", "0"]
+    assert lines[2].startswith("a network with layers of 2, 4 and 2, on ")
+    assert lines[3] == "2 examples of 2 numbers each"
+    assert lines[4:] == ["1", "100"]
+    assert (tmp_path / "small.net").exists()
+
+
+@needs_libtorch
+def test_only_the_libraries_it_needs_are_put_next_to_it(tmp_path):
+    from alankar.bridges.torch import libraries, libtorch
+    _run(TINY + "show small\n", tmp_path)
+    placed = {p.name for p in tmp_path.glob("*.dll")}
+    assert placed == {p.name for p in libraries()}
+    assert "alankar_torch.dll" in placed and "torch_cuda.dll" in placed
+    everything = {p.name for p in (libtorch() / "lib").glob("*.dll")}
+    assert len(placed) < len(everything) and "torch_python.dll" not in placed
+    _run(TINY + "show small\n", tmp_path)  # built again, the ones there are kept
+
+
+@needs_libtorch
+def test_without_a_graphics_card_it_runs_on_the_processor_and_says_so(tmp_path):
+    result = _run(TINY + "show where networks run\ntrain small on tiny 200 times\nask small about high\n"
+                  "show answer\nshow small\n", tmp_path, env={"ALANKAR_AI_DEVICE": "processor"})
+    assert _out(result).splitlines() == ["the processor", "1", "a network with layers of 2, 4 and 2, on the processor"]
+    assert b"Note: networks are running on the processor" in result.stderr
+
+
+@needs_libtorch
+def test_problems_are_failures_that_try_can_handle(tmp_path):
+    result = _run(TINY + 'try to ask small about the picture "missing.png"; if that fails:\n    show "no picture"\n'
+                  "try to ask small about a list of 1, 2, 3; if that fails:\n    show \"wrong size\"\n"
+                  "try to load the network from nothing.net and call it other; if that fails:\n"
+                  "    show \"no file\"\n"
+                  "ask small about a list of 1\n", tmp_path)
+    assert _out(result).splitlines() == ["no picture", "wrong size", "no file"]
+    assert result.returncode != 0
+    assert b"The network takes 2 numbers, but it was given 1." in result.stderr
+
+
+def _png(path: Path, pixels: bytes, invert: bool) -> None:
+    rows = b"".join(b"\0" + bytes(255 - p if invert else p for p in pixels[r * 28:(r + 1) * 28]) for r in range(28))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 28, 28, 8, 0, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+@needs_digits
+def test_the_handwritten_digit_reader(tmp_path):
+    """The milestone: a network learns the handwritten digits on the graphics card and reads pictures."""
+    images = (mnist_folder() / "t10k-images-idx3-ubyte").read_bytes()
+    labels = (mnist_folder() / "t10k-labels-idx1-ubyte").read_bytes()
+    for i in range(3):  # the first is light on dark, as the digits are; the second dark on light, as on paper
+        _png(tmp_path / f"digit{i}.png", images[16 + 784 * i:16 + 784 * (i + 1)], invert=i == 1)
+    result = _run("training is the handwritten digits for training\ntesting is the handwritten digits for testing\n"
+                  "show testing\ncreate a network called reader with layers of 784, 128 and 10\n"
+                  "train reader on training 2 times, showing progress\n"
+                  "show the accuracy of reader on testing\nsave reader to digits.net\n"
+                  "load the network from digits.net and call it again\n"
+                  'ask again about the picture "digit0.png" and call it first\n'
+                  'ask again about the picture "digit1.png" and call it second\n'
+                  'ask again about the picture "digit2.png" and call it third\n'
+                  "show a list of first, second, third\n", tmp_path)
+    lines = _out(result).splitlines()
+    assert result.returncode == 0, result.stderr
+    assert lines[0] == "10000 handwritten digits for testing (pictures of 28 by 28)"
+    assert lines[1].startswith("Round 1 of 2: average loss ") and lines[2].startswith("Round 2 of 2")
+    assert float(lines[3]) > 95
+    assert lines[4] == ", ".join(str(b) for b in labels[8:11])
+
+
+# 'alankar install ai' (nothing is downloaded by these tests)
+
+def test_the_downloads_are_pinned_with_where_and_when_they_came_from():
+    from alankar.tools.install import downloads, pinned
+    torch = pinned()["libtorch"]
+    assert torch["version"] == "2.12.1" and torch["url"].startswith("https://download.pytorch.org/")
+    assert torch["downloaded_on"] and torch["downloaded_from"]
+    for download in downloads():
+        assert len(download.sha256) == 64 and int(download.sha256, 16) >= 0 and download.size > 0
+    assert all(len(d.md5) == 32 for d in downloads()[1:])  # torchvision's MD5 for each of the digits' files
+    assert all(f["downloaded_on"] for f in pinned()["mnist"]["files"])
+
+
+@pytest.mark.parametrize("content, said", [(b"x" * 4542, "its SHA-256 is"), (b"short", "it is 5 bytes")])
+def test_a_download_that_isnt_the_pinned_file_is_deleted_and_stops(tmp_path, content, said):
+    from alankar.tools.install import InstallError, check_file, downloads
+    labels = next(d for d in downloads() if d.name == "mnist-t10k-labels-idx1-ubyte.gz")
+    file = tmp_path / labels.name
+    file.write_bytes(content)
+    with pytest.raises(InstallError, match=said):
+        check_file(labels, file)
+    assert not file.exists()
+
+
+def test_the_pinned_file_passes(tmp_path):
+    from alankar.tools.install import check_file, downloads
+    labels = next(d for d in downloads() if d.name == "mnist-t10k-labels-idx1-ubyte.gz")
+    if not labels.cached.exists():
+        pytest.skip("the digits haven't been downloaded")
+    copy = tmp_path / labels.name
+    copy.write_bytes(labels.cached.read_bytes())
+    check_file(labels, copy)
+
+
+def test_install_says_how_big_and_asks_first(tmp_path, monkeypatch):
+    from alankar.tools.install import install_ai
+    monkeypatch.setenv("ALANKAR_HOME", str(tmp_path))
+    monkeypatch.delenv("ALANKAR_LIBTORCH", raising=False)
+    said = []
+    assert install_ai(say=said.append, ask=lambda question: "no") == 1
+    text = "\n".join(said)
+    assert "GB to download" in text and "Nothing was downloaded." in text
+    assert not any(tmp_path.rglob("*.zip"))
