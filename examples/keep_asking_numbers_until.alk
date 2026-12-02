@@ -1,0 +1,16 @@
+note: Keep asking for numbers until the user types 0.
+total is 0
+largest is nothing
+ask "Enter a number (0 to stop):" and call it number
+while number is not 0:
+    add number to total
+    if largest is nothing:
+        set largest to number
+    otherwise if number is more than largest:
+        set largest to number
+    ask "Enter a number (0 to stop):" and call it number
+show total
+if largest is not nothing:
+    show largest
+otherwise:
+    show "No numbers were entered."

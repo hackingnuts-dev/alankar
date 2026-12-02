@@ -1,0 +1,9 @@
+note: This program teaches a sentence to work out a factorial, then shows the factorial of 10.
+to factorial a number:
+    set result to 1
+    set i to 1
+    while i is at most number:
+        multiply result by i
+        add 1 to i
+    give back result
+show factorial 10

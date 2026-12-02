@@ -1,0 +1,9 @@
+note: remember my name and age
+name is "Alice"
+age is 25
+note: greet me
+show "Hello"
+show name
+note: show my age
+show "Your age is"
+show age

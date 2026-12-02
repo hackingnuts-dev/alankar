@@ -1,0 +1,5 @@
+note: Ask for the person's name and age.
+ask "What is your name?" and call it name
+ask "What is your age?" and call it age
+show "Hello, " joined with name
+show age
