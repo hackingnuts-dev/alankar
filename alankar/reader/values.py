@@ -232,6 +232,10 @@ OPERATORS = (
                  "(GB), power and power limit (watts), clock speed, memory clock and highest clock (MHz), "
                  "performance state (0 is the fastest) and limited by (what holds it back now). 'the graphics "
                  "cards' is a list of them all.", "show the graphics card's temperature"),
+    OperatorHelp("the computer's temperatures", "Every temperature the computer has (the processor, graphics "
+                 "cards, drives, the battery), each with name, degrees (Celsius), readable (yes or no) and why "
+                 "(in words, when Windows doesn't give it). Also 'the computer's fans' (speed: % of its highest).",
+                 "show the length of the computer's temperatures"),
     OperatorHelp("the volume of part", "How much space a shape takes, in cubic millimetres. Also 'the surface area "
                  "of part' (square millimetres) and 'the width of part', 'the depth of part', 'the height of part' "
                  "(its size along x, y and z, in millimetres).", "show the volume of part"),
@@ -377,7 +381,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "overlap", "print", "check", "naca", "aerofoil", "airfoil", "chord", "extruded", "loft", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
                   "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches",
                   "computer", "processor", "drives", "battery", "running", "programs", "graphics", "card",
-                  "cards"}
+                  "cards", "temperatures", "fans"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),

@@ -317,6 +317,11 @@ Choosing sentences:
   clock, highest clock (MHz), performance state (0 is the fastest, up to 15), limited by (text: what holds its
   speed back now: "nothing", "nothing to do" (idle), "power limit", "temperature", "power supply", "clock
   setting", "a reason NVIDIA doesn't name", ...).
+  'the computer's temperatures' and 'the computer's fans' are lists of every one the computer has, read or not:
+  name ("processor", "graphics card (...)", "drive C: (...)", "battery", "fan 1"), degrees (Celsius) or speed (% of
+  its highest), readable (yes or no) and why (plain words saying why it can't be read, "" when it can). Many
+  laptops give no processor temperature or fan speed to ordinary programs (only to the maker's own software or a
+  kernel driver, which Alankar doesn't install), so check 'readable' and show 'why'. Nothing changes fans.
   'show part in a window' shows it in 3D (drag to turn, wheel to zoom, right-drag to slide); the program waits
   until the window is closed. It needs 'alankar install games' too, and can't be used while a game window is open.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the

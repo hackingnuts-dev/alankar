@@ -9,6 +9,8 @@
     the graphics card             name, driver, usage, memory activity, temperature, memory total, memory used,
                                   memory free, power, power limit, clock speed, memory clock, highest clock,
                                   performance state, limited by (the first NVIDIA card; 'the graphics cards': each)
+    the computer's temperatures   a list: name, degrees, readable, why (why it can't be read, in plain words)
+    the computer's fans           a list: name, speed (% of its highest), readable, why
 
 Sizes are GB (as Windows shows them), speeds GHz, MB a second (drives) and megabits a second (the network), usages
 percentages; a graphics card's clocks are MHz, its power watts, its temperature degrees Celsius (through
@@ -46,7 +48,10 @@ GRAPHICS_CARD = RecordKind("graphics card", (
     ("memory free", Kind.DECIMAL), ("power", Kind.DECIMAL), ("power limit", Kind.DECIMAL),
     ("clock speed", Kind.DECIMAL), ("memory clock", Kind.DECIMAL), ("highest clock", Kind.DECIMAL),
     ("performance state", Kind.WHOLE), ("limited by", Kind.TEXT)))
-RECORDS = (PROCESSOR, MEMORY, DRIVE, BATTERY, NETWORK, PROGRAM, GRAPHICS_CARD)
+TEMPERATURE = RecordKind("temperature", (("name", Kind.TEXT), ("degrees", Kind.DECIMAL), ("readable", Kind.YES_NO),
+                                         ("why", Kind.TEXT)))
+FAN = RecordKind("fan", (("name", Kind.TEXT), ("speed", Kind.DECIMAL), ("readable", Kind.YES_NO), ("why", Kind.TEXT)))
+RECORDS = (PROCESSOR, MEMORY, DRIVE, BATTERY, NETWORK, PROGRAM, GRAPHICS_CARD, TEMPERATURE, FAN)
 
 
 @dataclass(frozen=True)
@@ -66,11 +71,14 @@ OPERATIONS = {
     "programs": Operation("alk_sys_programs", (), ListKind(PROGRAM), "the running programs"),
     "graphics card": Operation("alk_sys_graphics_card", (), GRAPHICS_CARD, "the graphics card"),
     "graphics cards": Operation("alk_sys_graphics_cards", (), ListKind(GRAPHICS_CARD), "the graphics cards"),
+    "temperatures": Operation("alk_sys_temperatures", (), ListKind(TEMPERATURE), "the computer's temperatures"),
+    "fans": Operation("alk_sys_fans", (), ListKind(FAN), "the computer's fans"),
 }
 
 # 'the computer's ...': the words after it, and the operation they read
 READINGS = {("processor",): "processor", ("memory",): "memory", ("drives",): "drives", ("battery",): "battery",
-            ("network",): "network", ("graphics", "cards"): "graphics cards", ("graphics", "card"): "graphics card"}
+            ("network",): "network", ("graphics", "cards"): "graphics cards", ("graphics", "card"): "graphics card",
+            ("temperatures",): "temperatures", ("fans",): "fans"}
 # and the readings written without 'the computer's': 'the running programs', 'the graphics card'
 OWN_READINGS = {("running", "programs"): "programs", ("graphics", "cards"): "graphics cards",
                 ("graphics", "card"): "graphics card"}

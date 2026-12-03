@@ -305,3 +305,59 @@ def test_no_graphics_card_is_said_plainly(tmp_path):
     assert done.returncode != 0
     assert said.startswith("0"), said
     assert "There is no NVIDIA graphics card to read here" in said, said
+
+
+# --- temperatures and fans: what Windows lets a program read, and why not where it doesn't --------------------------
+
+def test_temperatures_and_fans_are_read_and_have_kinds():
+    analysis = analyse("t is the computer's temperatures\nf is the computer's fans\nfirst is item 1 of t\n"
+                       "fan is item 1 of f\nshow first's degrees plus fan's speed\n"
+                       "show first's readable and fan's readable\nshow first's why joined with fan's name\n")
+    assert not analysis.problems, analysis.problems
+    kinds = {name: str(info.kind) for name, info in analysis.names.items()}
+    assert (kinds["t"], kinds["f"]) == ("list of temperatures", "list of fans")
+
+
+def test_temperatures(tmp_path):
+    lines = run("for each t in the computer's temperatures:\n    show t's name joined with \"|\" joined with "
+                "t's degrees joined with \"|\" joined with t's readable joined with \"|\" joined with t's why\n",
+                tmp_path)
+    rows = [line.split("|") for line in lines]
+    names = [row[0] for row in rows]
+    for name, degrees, readable, why in rows:
+        if readable == "yes":
+            assert 5 <= float(degrees) <= 110 and why == "", (name, degrees)
+        else:
+            assert float(degrees) == 0 and len(why) > 40, (name, why)  # (a reason, in words)
+    assert any(name.startswith("drive C:") for name in names), names  # (Windows' own drive: always listed)
+    assert "processor" in names or any(name.startswith("thermal zone") for name in names), names
+    if nvml() is not None:
+        card = next(row for row in rows if row[0].startswith("graphics card ("))
+        assert card[2] == "yes"
+        degrees = ctypes.c_uint()
+        handle = ctypes.c_void_p()
+        nvml().nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(handle))
+        nvml().nvmlDeviceGetTemperature(handle, 0, ctypes.byref(degrees))
+        assert abs(float(card[1]) - degrees.value) <= 3
+
+
+def test_fans(tmp_path):
+    lines = run("for each f in the computer's fans:\n    show f's name joined with \"|\" joined with f's speed "
+                "joined with \"|\" joined with f's readable joined with \"|\" joined with f's why\n", tmp_path)
+    for name, speed, readable, why in (line.split("|") for line in lines):
+        if readable == "yes":
+            assert 0 <= float(speed) <= 100 and why == ""
+        else:
+            assert float(speed) == 0 and len(why) > 40, (name, why)
+
+
+def test_temperatures_are_left_out_of_nothing_on_this_laptop(tmp_path):
+    """What this laptop gives, as the pillar's notes say (skipped on another computer)."""
+    lines = run("for each t in the computer's temperatures:\n    show t's name joined with \"|\" joined with "
+                "t's readable\n", tmp_path)
+    found = dict(line.split("|") for line in lines)
+    if "graphics card (NVIDIA GeForce RTX 5090 Laptop GPU)" not in found:
+        pytest.skip("not the laptop the notes were written on")
+    assert found["graphics card (NVIDIA GeForce RTX 5090 Laptop GPU)"] == "yes"
+    assert found["drive C: (3500 SED Micron 2048GB)"] == "yes"
+    assert found["processor"] == "no" and found["battery"] == "no"

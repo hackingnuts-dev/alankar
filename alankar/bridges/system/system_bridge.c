@@ -128,6 +128,21 @@ static int counters_open(Counters *c, const char **paths, int n) {
     return 1;
 }
 
+/* a query of a few counters that are read as they are, not measured over time (temperatures) */
+static int counters_open_now(Counters *c, const char **paths, int n) {
+    if (PdhOpenQueryW(NULL, 0, &c->query) != ERROR_SUCCESS) return 0;
+    for (int i = 0; i < n; i++) {
+        wchar_t wide[200];
+        MultiByteToWideChar(CP_UTF8, 0, paths[i], -1, wide, 200);
+        if (PdhAddEnglishCounterW(c->query, wide, 0, &c->counter[i]) != ERROR_SUCCESS) {
+            PdhCloseQuery(c->query);
+            return 0;
+        }
+    }
+    PdhCollectQueryData(c->query);
+    return 1;
+}
+
 /* every instance of a counter: names and values (the caller frees them) */
 static PDH_FMT_COUNTERVALUE_ITEM_W *instances(PDH_HCOUNTER counter, DWORD *count) {
     DWORD size = 0;
@@ -595,3 +610,7 @@ __declspec(dllexport) int alk_sys_programs(const int64_t *values, int64_t *answe
 /* --- the graphics card (NVIDIA's management library) ----------------------------------------------------------- */
 
 #include "graphics_card.c"
+
+/* --- temperatures and fans ------------------------------------------------------------------------------------- */
+
+#include "heat.c"
