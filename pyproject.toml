@@ -22,9 +22,12 @@ alankar-language-server = "alankar.langserver.server:main"
 include = ["alankar*"]
 
 [tool.setuptools.package-data]
-alankar = ["patterns/*.patterns", "boards/*.toml", "bridges/*.c", "bridges/torch/*.cpp", "bridges/torch/*.h",
-           "bridges/games/*.c", "bridges/media/*.c", "bridges/science/*.c", "bridges/science/*.h",
-           "bridges/science/*.cpp", "bridges/science/sgp4/*", "toolchain/*.toml"]
+# Every file the bridges build or load while Alankar runs (tests/test_packaging.py checks none is missing, and
+# 'alankar doctor' checks they were installed).
+alankar = ["patterns/*.patterns", "boards/*.toml", "toolchain/*.toml", "bridges/*.c",
+           "bridges/torch/*.cpp", "bridges/torch/*.h", "bridges/games/*.c", "bridges/games/*.js",
+           "bridges/media/*.c", "bridges/page/*.js", "bridges/web/*.c", "bridges/database/*.c",
+           "bridges/science/*.c", "bridges/science/*.h", "bridges/science/*.cpp", "bridges/science/sgp4/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

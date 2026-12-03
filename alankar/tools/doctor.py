@@ -1,6 +1,7 @@
 """alankar doctor: check everything Alankar needs on this computer, and say how to fix what is missing.
 
     Python             this Python, and the packages Alankar is installed with (pyproject.toml)
+    Alankar's files    the sentence table, and the C, C++ and JavaScript files the bridges build or load
     Windows programs   Microsoft's linker, its C++ compiler and rc.exe (Visual Studio Build Tools, Windows SDK)
     Other computers    Zig (building for the web), arduino-cli and each board's tools, wokwi-cli and its token
     AI                 LibTorch and the handwritten digits (alankar install ai), and the graphics card
@@ -27,6 +28,20 @@ from pathlib import Path
 from ..errors import BuildError
 
 SOURCE = Path(__file__).parents[2]                    # Alankar's own folder, when it is installed from source
+PACKAGE = Path(__file__).parents[1]                   # where the alankar package is (installed or not)
+
+# Every file that isn't Python which Alankar reads while it runs, by where it is in the package. pyproject.toml
+# ships each one; tests/test_packaging.py keeps the two lists in step.
+OWN_FILES = [
+    "patterns/core.patterns", "boards/uno.toml", "boards/esp32.toml", "boards/pico.toml", "toolchain/ai.toml",
+    "toolchain/games.toml", "toolchain/media.toml", "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
+    "bridges/torch/gpu_check.cpp", "bridges/torch/card.h", "bridges/games/games_bridge.c",
+    "bridges/games/games_web.js", "bridges/media/media_bridge.c", "bridges/page/page_web.js",
+    "bridges/web/web_bridge.c", "bridges/database/database_bridge.c", "bridges/science/science_bridge.c",
+    "bridges/science/algebra.h", "bridges/science/algebra.c", "bridges/science/calculus.c",
+    "bridges/science/solving.c", "bridges/science/astronomy.cpp", "bridges/science/sgp4/SGP4.cpp",
+    "bridges/science/sgp4/SGP4.h", "bridges/science/sgp4/LICENSE",
+]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
 
@@ -165,6 +180,22 @@ def check_python() -> list[Finding]:
         else:
             found.append(Finding(f"{req.name} {have}", True, f"for {purpose}"))
     return found
+
+
+def check_own_files() -> list[Finding]:
+    """Alankar's own files that aren't Python: an install that left any out (as one built from an older
+    pyproject.toml did) builds some programs and fails on others."""
+    missing = [name for name in OWN_FILES if not (PACKAGE / name).is_file()]
+    if (SOURCE / "pyproject.toml").is_file() and (SOURCE / "alankar") == PACKAGE:
+        fix = f'cd "{SOURCE}"; {python_command()} -m pip install -e ".[dev]"'
+    else:
+        fix = (f"{python_command()} -m pip install --force-reinstall --no-deps <the Alankar folder or wheel it was "
+               f"installed from>")
+    if not missing:
+        return [Finding(f"Alankar's own files ({len(OWN_FILES)})", True,
+                        f"the sentence table and the bridges' C, C++ and JavaScript, in {PACKAGE}")]
+    return [Finding(f"Alankar's own files", False, f"{len(missing)} of {len(OWN_FILES)} weren't installed: "
+                    + ", ".join(missing), fix)]
 
 
 # --- Microsoft's tools, for Windows programs --------------------------------------------------------------
@@ -422,6 +453,7 @@ def check_editor(folder: Path | None = None) -> list[Finding]:
 
 SECTIONS = [
     ("Python", check_python),
+    ("Alankar's files", check_own_files),
     ("Windows programs", check_microsoft),
     ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi()]),
     ("The AI pillar", check_ai),
