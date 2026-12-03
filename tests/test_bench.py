@@ -108,3 +108,20 @@ def test_the_media_speed_test_judges_fairly():
 
 def test_the_media_speed_test_program_has_no_mistakes():
     assert not analyse(read_source(BENCH_DIR / "video_player.alk")).problems
+
+
+def test_the_science_speed_test_judges_fairly():
+    from alankar.tools.bench_science import close_enough, report
+    printed = "1 2026-12-03 09:39:41 2026-12-03 09:40:43 2026-12-03 09:41:44 11.09\n1 passes\n"
+    nudged = printed.replace("09:40:43", "09:40:44")
+    found = {"passes": (0.60, printed), "passes_cpp": (0.50, printed), "passes_clang": (0.55, nudged)}
+    said = report(found, 1)
+    assert "1.20 times as long" in said and "NOT met" in said and "exactly the same passes" in said
+    assert "to within a second" in said
+    assert close_enough(nudged, printed) and not close_enough(printed.replace("09:40:43", "09:40:46"), printed)
+    found["passes"] = (0.50, nudged)
+    assert "PROBLEM" in report(found, 1) and "1.00 times as long" in report(found, 1)
+
+
+def test_the_science_speed_test_program_has_no_mistakes():
+    assert not analyse(read_source(BENCH_DIR / "passes.alk")).problems

@@ -159,3 +159,24 @@ latest numbers are in [RESULTS_MEDIA.md](RESULTS_MEDIA.md).
 What they say: level with C++ (1.01x). Between 660 and 770 full HD pictures a second (from run to run) are
 decoded, converted and drawn, nearly all of it in FFmpeg and the graphics card, and both call them the same way. At 60 frames a second, 99% of frames
 are within 16.7 ms for both. Each has one slow frame (about 70 ms) at the start, while the sound card starts.
+
+## The science pillar
+
+    alankar bench --science             a week of satellite passes, against C++ calling the same SGP4, 5 runs each
+
+`passes.alk` reads `visual.tle` (the elements of the 155 satellites in Celestrak's "visual" group, the brightest,
+fetched on 2 December 2026 and kept here so the work never changes), makes each one a satellite, and prints every
+pass over Greenwich above 10 degrees in the week from 2 December 2026, 20:00 UTC: 5,452 passes. `passes.cpp` does
+the same in C++, calling the pillar's astronomy code (`astronomy.cpp`, with David Vallado's `SGP4.cpp`) directly,
+so the comparison is of everything Alankar puts around it: reading and splitting the file, making the satellites,
+the calls, and building and printing the lines. Alankar's output must be exactly C++'s (cl); clang's maths library
+rounds a little differently, so one time of the 5,452 lands on the other side of a half second, and its answers
+must agree to within a second. The latest numbers are in [RESULTS_SCIENCE.md](RESULTS_SCIENCE.md).
+
+What they say: level with C++ (1.00x with cl, 0.96x against clang). Nearly all the time is SGP4: about 1.6 million
+positions, looking every minute (or more often for faster orbits), then each rise, highest point and set found to a
+millisecond.
+
+How right the answers are is tested in `tests/test_science.py`, against published data: all 588 positions and
+velocities in Vallado's verification file (`tcppver.out`) within a centimetre, and the ISS's passes over Greenwich
+and Sydney for a week as Skyfield (an independent library) predicts them, every time within a second.

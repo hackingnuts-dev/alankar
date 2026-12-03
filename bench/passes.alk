@@ -1,0 +1,18 @@
+note: The science pillar's speed test: every pass over Greenwich, in the week after their elements, of the 155
+note: satellites in visual.tle (Celestrak's "visual" group: the brightest, as three lines each).
+
+read the file visual.tle and call it elements
+lines is split elements by lines
+greenwich is a place at latitude 51.4769 and longitude minus 0.0005 and height 46
+total is 0
+satellites is the whole part of (the length of lines divided by 3)
+for each number from 1 to satellites:
+    last is number times 3
+    before is last minus 1
+    first is item before of lines
+    second is item last of lines
+    satellite is a satellite from first and second
+    for each pass in the passes of satellite over greenwich from "2026-12-02 20:00" to "2026-12-09 20:00" above 10 degrees:
+        show number joined with " " joined with pass's rises joined with " " joined with pass's highest joined with " " joined with pass's sets joined with " " joined with (pass's elevation with 2 decimal places)
+        total is total plus 1
+show total joined with " passes"

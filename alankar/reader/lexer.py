@@ -81,7 +81,7 @@ _PUNCTUATION = {
 # Editors such as Word turn " into curly quotes; accept those too.
 _OPEN_QUOTES = '"“”'
 _CLOSE_QUOTES = '"”“'
-_NUMBER = re.compile(r"\d+(?:_\d+)*(\.\d+(?:_\d+)*)?")  # 1_000_000 is one million
+_NUMBER = re.compile(r"\d+(?:_\d+)*(\.\d+(?:_\d+)*)?(?:[eE][+-]?\d+(?![\w.]))?")  # 1_000_000; 6.674e-11
 _HYPHENATED = re.compile(r"(?i)(?:built-in|wi-fi)(?![\w-])")
 _HEX = re.compile(r"0[xX][0-9A-Fa-f]+(?:_[0-9A-Fa-f]+)*(?![\w.])")  # 0x48, 0xFF_FF
 _VERSION = re.compile(r"\d+\.\d+\.\d+(?![\w.])")  # 1.2.3: a version, kept as one word
@@ -215,7 +215,7 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
         if m := _NUMBER.match(raw, i):
             written = m.group()
             plain = written.replace("_", "")
-            value = float(plain) if "." in plain else int(plain)
+            value = float(plain) if "." in plain or "e" in plain.lower() else int(plain)
             tokens.append(Token(TokenKind.NUMBER, written, value, column))
             i = m.end()
             continue
@@ -259,7 +259,8 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
 
 # Fields named by two words: after "'s", these are one word (player's x speed, a sprite's; clip's frame rate and
 # clip's has sound, a video's).
-TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed"), ("frame", "rate"), ("has", "sound")}
+TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed"), ("frame", "rate"), ("has", "sound"), ("rise", "azimuth"),
+                   ("set", "azimuth")}
 
 
 def _two_word_fields(tokens: list[Token], raw: str) -> list[Token]:

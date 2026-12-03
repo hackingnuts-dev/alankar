@@ -1,0 +1,35 @@
+note: When will the International Space Station pass over the Royal Observatory, Greenwich, in the week after its
+note: elements were published, and when can it be seen from Sydney? iss.tle, kept next to this program, holds them:
+note: the three lines Celestrak gives (https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=tle).
+note: Times are in UTC.
+
+read the file iss.tle and call it elements
+iss is a satellite from elements
+greenwich is a place at latitude 51.4769 and longitude minus 0.0005 and height 46
+sydney is a place at latitude minus 33.8688 and longitude 151.2093
+
+to point a number:
+    names is a list of "N", "NE", "E", "SE", "S", "SW", "W", "NW", "N"
+    which is the whole part of ((number plus 22.5) divided by 45) plus 1
+    give back item which of names
+
+show "Passes of " joined with iss
+show "over Greenwich (51.4769 N, 0.0005 W), at least 10 degrees up:"
+show ""
+seen is 0
+for each pass in the passes of iss over greenwich from "2026-12-02 20:00" to "2026-12-09 20:00" above 10 degrees:
+    way is "from " joined with (point pass's rise azimuth) joined with " to " joined with (point pass's set azimuth)
+    line is pass's rises joined with " to " joined with pass's sets joined with ", highest "
+    line is line joined with (pass's elevation with 0 decimal places) joined with " degrees at " joined with pass's highest
+    line is line joined with ", " joined with way
+    if pass's visible:
+        line is line joined with "  VISIBLE"
+        seen is seen plus 1
+    show line
+show ""
+show seen joined with " of them can be seen: the station in sunlight while the sky there is dark."
+show ""
+show "From Sydney (33.8688 S, 151.2093 E), it can be seen:"
+for each pass in the passes of iss over sydney from "2026-12-02 20:00" to "2026-12-09 20:00" above 10 degrees:
+    if pass's visible:
+        show pass's rises joined with ", highest " joined with (pass's elevation with 0 decimal places) joined with " degrees, " joined with (point pass's rise azimuth) joined with " to " joined with (point pass's set azimuth) joined with "  VISIBLE"

@@ -32,9 +32,9 @@ from ..reader.tree import GameStep, Forget, KeepRemembered
 from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, root_of, same_thing,
                     thing_written, work_out_changes)
 from ..bridges.games.pillar import uses_games
-from ..kinds import (ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
+from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -1031,6 +1031,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case AiStep():
                 from .ai import check_step
                 check_step(self, sentence)
+            case UseSymbols():
+                from .science import check_symbols
+                check_symbols(self, sentence)
             case AskAI(question=question, name=name, name_span=span, line=line):
                 self._text(question, "ask the AI")
                 self.give(name, Kind.TEXT, line, span)
@@ -1748,6 +1751,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if name in self.maybe and name not in self.something and not may_be_nothing:
                     raise self._maybe_nothing(expr)
                 expr.kind = self.narrowed.get(name, self.names[name].kind)
+            case Negate(operand=operand) if self._is_algebra(operand):
+                from ..bridges.science.pillar import EXPRESSION
+                expr.kind = EXPRESSION
             case Negate(operand=operand) if self._is_complex(operand):
                 expr.kind = Kind.COMPLEX
             case Negate(operand=operand):
@@ -2074,6 +2080,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case AiValue():
                 from .ai import kind_of_value
                 expr.kind = kind_of_value(self, expr)
+            case ScienceValue():
+                from .science import kind_of_value as science_kind
+                expr.kind = science_kind(self, expr)
             case InBase(number=number, base=base):
                 if self._number(number, "in hexadecimal") is not Kind.WHOLE:
                     raise AlankarError("Only a whole number can be written in another base.", at=expr.line,
@@ -2105,6 +2114,10 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self._date(first, "the number of days from")
                 self._date(last, "the number of days from")
                 expr.kind = Kind.WHOLE
+            case BinaryOp(op=op) if op in ("plus", "minus", "times", "divide", "power") and (
+                    self._is_algebra(expr.left) or self._is_algebra(expr.right)):
+                from .science import arithmetic
+                arithmetic(self, expr)  # x squared plus 1: algebra
             case BinaryOp(op=op, left=left, right=right) if op in ("plus", "minus") and self._is_date(left):
                 if not isinstance(right, Days):
                     raise AlankarError(
@@ -2114,6 +2127,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                             "number of days from a to b'.", span=right.span)
                 self.kind_of(right)
                 expr.kind = Kind.DATE
+            case MathsFunction(operand=operand) if self._is_algebra(operand):
+                from .science import maths_function
+                maths_function(self, expr)
             case MathsFunction(name=name, operand=operand) if name in ("sqrt", "abs") and (
                     self._is_complex(operand) or (name == "sqrt" and _written_negative(operand))):
                 self.kind_of(operand)  # the square root of minus 1 is i
@@ -2474,6 +2490,10 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             raise AlankarError("I can't divide by zero.", at=expr.line, why="Nothing can be shared out into 0 parts.",
                                fix="Divide by a number other than 0.", span=right.span)
 
+    def _is_algebra(self, expr: Expr) -> bool:
+        from .science import is_algebra
+        return is_algebra(self, expr)
+
     def _is_complex(self, expr: Expr) -> bool:
         try:
             return self.kind_of(expr) is Kind.COMPLEX
@@ -2778,6 +2798,10 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
         )
 
     def _compare(self, expr: Compare) -> None:
+        if expr.op not in ("ends with", "starts with") and (self._is_algebra(expr.left) or self._is_algebra(expr.right)):
+            from .science import compare
+            compare(self, expr)  # f is x squared plus 1
+            return
         if expr.op in ("ends with", "starts with"):
             self._text(expr.left, expr.op)
             self._text(expr.right, expr.op)
@@ -3180,6 +3204,8 @@ def a(kind: Kind) -> str:
         return f"{a(kind.inner)} (or nothing)"
     if isinstance(kind, TableKind):
         return f"a {kind}"
+    if isinstance(kind, OutsideKind):  # 'an expression', 'a Python value'
+        return kind.a
     return {Kind.TEXT: "text", Kind.YES_NO: "a yes-or-no value"}.get(kind, f"a {kind}")
 
 

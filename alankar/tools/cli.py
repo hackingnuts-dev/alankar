@@ -22,6 +22,7 @@
     alankar bench --ai          time training the handwritten-digit reader, in Alankar and C++ LibTorch
     alankar bench --web         requests a second to the booking website, in Alankar and in C++
     alankar bench --media       a video player's frames, in Alankar and in C++ with FFmpeg
+    alankar bench --science     satellite passes over a place, in Alankar and in C++ with the same SGP4
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
@@ -127,6 +128,8 @@ def make_parser() -> argparse.ArgumentParser:
                                                       "website, against the same website in C++")
     p.add_argument("--media", action="store_true", help="the media speed test: a video player's frames, against "
                                                         "the same player in C++ with FFmpeg")
+    p.add_argument("--science", action="store_true", help="the science speed test: a week of satellite passes, "
+                                                          "against C++ calling the same SGP4")
 
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
@@ -169,6 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.science:
+        from .bench_science import main as bench_science
+        return bench_science(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.media:
         from .bench_media import main as bench_media
         return bench_media(max(1, args.runs), args.markdown)

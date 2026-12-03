@@ -1110,6 +1110,23 @@ class AiValue(Expr):
 
 
 @dataclass
+class ScienceValue(Expr):
+    """A value of the science and mathematics pillar (alankar/bridges/science/pillar.py): 'the derivative of f',
+    'f factored', 'the solutions of x squared is 2', 'a satellite from tle', 'the passes of iss over here from a to
+    b'. op names the operation; values are what it is given, in order (None: left out, as the symbol in 'the
+    derivative of f' when f has only one)."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class UseSymbols:
+    """'use the symbols x and y': names that stand for themselves in algebra, each an expression."""
+    line: SourceLine
+    names: list  # (name, span)
+
+
+@dataclass
 class AiStep:
     """A sentence of the AI pillar: create, load, save, train or ask a network (see AiValue). name is the
     name it gives a value ('call it guess'), or None."""
@@ -1257,7 +1274,7 @@ Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | Fo
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | Forget | KeepRemembered | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
             | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep
             | GameStep | GameEvent | ServeWebsite | WebEvent | Reply | StopWebsite | PagePart | OpenLive | SendEveryone
-            | LiveEvent)
+            | LiveEvent | UseSymbols)
 
 
 @dataclass

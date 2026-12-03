@@ -44,7 +44,9 @@ class ListKind:
             return f"{what} of lists"
         if type(self.item).__name__ in ("TableKind", "MatrixKind", "ChannelKind"):  # (not 'whole numberss')
             return f"{what} of {type(self.item).__name__[:-4].lower().replace('matrix', 'matrice')}s"
-        return f"{what} of {_PLURAL.get(self.item, str(self.item) + 's')}"  # list of persons
+        name = str(self.item)
+        plural = name + ("es" if name.endswith(("s", "x", "sh", "ch")) else "s")  # list of persons, of passes
+        return f"{what} of {_PLURAL.get(self.item, plural)}"
 
 
 @dataclass(frozen=True)

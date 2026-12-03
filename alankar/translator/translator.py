@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -36,6 +36,11 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
         CHANGED_BY_SENTENCES.reset(known)
 
 
+from .science import use_symbols, value as science_value  # (the science and mathematics pillar)
+
+_SCIENCE_FORMS = (ScienceValue, BinaryOp, Negate, MathsFunction, Compare)
+
+
 def _translate(program: Program, testing: bool, debugging: bool, target: str) -> InstructionList:
     if target != "windows":
         from ..errors import AlankarError
@@ -49,6 +54,12 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
                                at=line, why="They run through LibTorch, which runs on Windows computers.",
                                fix="Build it for Windows; a network trained there can be saved and its answers "
                                    "used elsewhere.") from None
+        from ..bridges.science.pillar import first_science_line
+        if (line := first_science_line(program.sentences)) is not None:
+            raise AlankarError(f"Algebra and astronomy can only be used in a program built for Windows, not for "
+                               f"{target}, for now.", at=line,
+                               why="They are worked out by a bridge written in C and C++, built for Windows.",
+                               fix="Build it for Windows.") from None
     taught = {instance.id: instance for instance in program.instances}
     t = _Translator(program.maybe_nothing, taught)
     t.strict = "strict" in program.modes
@@ -774,6 +785,8 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                     which = self.as_text(self.text_or_value(key)) if key is not None else Constant(Kind.TEXT, "")
                     self.text_tool("pretend", Kind.YES_NO, Constant(Kind.TEXT, what), which,
                                    self.as_text(self.text_or_value(value)))
+            case UseSymbols():
+                use_symbols(self, sentence)
             case AiStep(op=op, values=values, name=name):
                 answer = self.ai_call(op, values, sentence)
                 if name is not None and answer is not None:
@@ -939,6 +952,8 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             return self.game_value(expr)
         if isinstance(expr, ColourWords):  # the colour sky blue: its name, as text
             return Constant(Kind.TEXT, expr.name)
+        if isinstance(expr, _SCIENCE_FORMS) and (made := science_value(self, expr)) is not None:
+            return made  # the derivative of f, x squared plus 1 (algebra), a satellite from tle
         if self.controls and isinstance(expr, FieldRef) and (shown := self.control_value(expr)) is not None:
             return shown  # display's text, basket's choice
         kind = _checked(expr.kind)

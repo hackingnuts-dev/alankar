@@ -247,6 +247,23 @@ Choosing sentences:
   the program goes on. 'save the frame at 2 seconds of clip to "frame.png"' and 'save the sound of clip to
   "sound.wav"' need no window. 'play the sound' and 'play the music' take any sound format through FFmpeg (M4A,
   AAC, Opus, the sound of a video). Not for the web yet.
+- Algebra (the science and mathematics pillar): 'use the symbols x and y' makes each name an expression standing
+  for itself, so 'f is x squared plus 3 times x minus 4' is an expression (shown x^2 + 3x - 4), worked on
+  exactly with fractions and square roots: 'f factored' ((x - 1)(x + 4)), 'f expanded', 'f where x is 2' (an
+  expression), 'the value of f where x is 0.5' (a decimal), 'the derivative of f' and 'the integral of f' (the
+  whole sum after 'of'; 'with respect to x' if it has several symbols; 'from 0 to 1' for a definite integral),
+  'the solutions of x squared is 2' (a list of expressions, smallest first; 'for y' picks the symbol). With an
+  expression, angles are in radians: 'the sine of x radians'. 'f is g' asks if they are equal once multiplied out.
+  Physics constants are decimals in SI units: 'the speed of light', 'the gravitational constant', 'the planck
+  constant', 'the boltzmann constant', 'the avogadro constant', 'the elementary charge', 'the electron mass', ...
+  Very big and small numbers: 6.674e-11.
+- Astronomy: 'iss is a satellite from elements' (its two-line elements as text, two lines or three with a name
+  first; or 'a satellite from line1 and line2'), 'here is a place at latitude 51.48 and longitude minus 0.12 and
+  height 35' (degrees, metres). Times are text in UTC: "2026-12-02 18:04:31", "2026-12-02" or "now". 'where iss is
+  at T' (latitude, longitude, height in km), 'where iss is in the sky from here at T' and 'where the sun is in the
+  sky from here at T' (azimuth, elevation, distance, sunlit), 'the passes of iss over here from T1 to T2 above 10
+  degrees' (a list of passes: rises, highest, sets as times; elevation, azimuth, rise azimuth, set azimuth;
+  visible).
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

@@ -37,7 +37,8 @@ from .tree import (CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading,
 # they show the word is a name, not the start of 'a person with ...' or 'item 2 of ...'.
 _NOT_A_FIELD = {"not", "the", "it", "every", "nothing", "yes", "no", "a", "an"}  # (after 'whose ... and')
 _GOES_BETWEEN = {"plus", "minus", "times", "divided", "joined", "is", "and", "or", "rounded", "sorted", "to",
-                 "squared", "cubed", "in", "with", "as", "if", "otherwise", "for", "whose", "mod"}
+                 "squared", "cubed", "in", "with", "as", "if", "otherwise", "for", "whose", "mod", "expanded",
+                 "factored", "where"}
 
 _TAUGHT_INDEX: dict = {}
 
@@ -151,6 +152,43 @@ OPERATORS = (
     OperatorHelp("the square root of x", "Also: the sine / cosine / tangent of x (in degrees; add 'radians' for "
                  "radians), the logarithm of x (base 10), the natural logarithm of x, the absolute value of x.",
                  "show the square root of 16"),
+    OperatorHelp("the derivative of f", "Algebra (after 'use the symbols x and y'): the derivative of an "
+                 "expression, exactly: the derivative of x cubed plus 2 times x is 3x^2 + 2. Add 'with respect to x' "
+                 "when it has several symbols. Angles are in radians: 'the sine of x radians'.",
+                 "show the derivative of x cubed plus 2 times x"),
+    OperatorHelp("the integral of f from 0 to 1", "Algebra: the integral of an expression, exactly where a rule "
+                 "fits (the integral of x squared is x^3/3; no '+ C'); between two limits it is exact if it can be "
+                 "(-13/6), otherwise worked out as a decimal.", "show the integral of x squared from 0 to 1"),
+    OperatorHelp("the solutions of x squared is 2", "Algebra: a list of the real solutions of an equation (or of "
+                 "an expression, meaning it is 0), smallest first: exact fractions and square roots (-sqrt(2), "
+                 "sqrt(2)), or decimals when there is no exact form. 'for y' says which symbol to solve for.",
+                 "show the solutions of x squared minus 5 times x plus 6"),
+    OperatorHelp("f factored", "Algebra: an expression with its brackets put in: x^2 + 3x - 4 factored is (x - 1)(x "
+                 "+ 4). 'f expanded' multiplies them out. 'f where x is 2' puts a value in for a symbol (an "
+                 "expression or a number); 'the value of f where x is 2' is it as a decimal number.",
+                 "show x squared plus 3 times x minus 4 factored"),
+    OperatorHelp("the speed of light", "A physics constant, a decimal number in SI units (CODATA 2022): also the "
+                 "gravitational constant, the planck constant, the reduced planck constant, the boltzmann constant, "
+                 "the avogadro constant, the gas constant, the elementary charge, the electron mass, the proton mass, "
+                 "the neutron mass, the stefan boltzmann constant, the vacuum permittivity, the vacuum permeability, "
+                 "the fine structure constant, the standard gravity, the astronomical unit, the light year. Very big "
+                 "and small numbers can be written 6.674e-11.", "show the speed of light times 2"),
+    OperatorHelp("a satellite from tle", "A satellite, from its two-line elements (two lines, or three with its "
+                 "name first, as Celestrak gives them), followed with SGP4. 'a satellite from line1 and line2' takes "
+                 "the lines one by one.", "iss is a satellite from elements"),
+    OperatorHelp("a place at latitude 51.48 and longitude 0", "A place on the Earth (degrees north and east; "
+                 "'and height 46' in metres), with fields latitude, longitude and height.",
+                 "here is a place at latitude 51.48 and longitude minus 0.12"),
+    OperatorHelp("where iss is in the sky from here at \"2026-12-02 18:00\"", "Where a satellite (or 'the sun') is "
+                 "in the sky from a place at a time (UTC): azimuth (degrees from north, through east), elevation "
+                 "(degrees above the horizon), distance (km), sunlit (yes or no). 'where iss is at T' is the point "
+                 "of the Earth it is over: latitude, longitude, height (km).",
+                 'show where iss is in the sky from here at "now"'),
+    OperatorHelp("the passes of iss over here from T1 to T2", "Every time a satellite rises over a place between "
+                 "two times (UTC), each a pass with rises, highest, sets (times as text, UTC), elevation and azimuth "
+                 "(at its highest), rise azimuth, set azimuth, and visible (in sunlight while the sky there is dark). "
+                 "'above 10 degrees' counts it as risen only from 10 degrees up.",
+                 'for each pass in the passes of iss over here from "2026-12-02" to "2026-12-09":'),
     OperatorHelp("x rounded", "The nearest whole number (halves go away from zero). Also 'rounded up', 'rounded "
                  "down', and 'rounded to 2 decimal places' (a number; 'with 2 decimal places' gives text).",
                  "show 2.5 rounded"),
@@ -542,6 +580,7 @@ class _Parser:
         return left
 
     in_every_condition = 0  # while reading the condition of 'every ...', 'sorted' belongs to the 'every'
+    in_solutions = 0  # while reading 'the solutions of ...', 'for x' says which symbol (not a table's key)
 
     def sorting(self, start: int, value: Expr) -> Expr:
         """'sorted', 'sorted by name', '... from smallest to largest' / 'from largest to smallest'."""
@@ -563,6 +602,7 @@ class _Parser:
 
     def text_tools(self, start: int, value: Expr) -> Expr:
         """Words after a value that change it: in capitals, with 2 decimal places, sorted by name, ..."""
+        from .science import science_after
         while True:
             if self.at("sorted") and not self.in_every_condition:
                 value = self.sorting(start, value)
@@ -597,6 +637,9 @@ class _Parser:
             elif self.at("in", "small", "letters"):
                 self.i += 3
                 value = TextChange(self.line, "lower", value, span=self.span(start))
+            elif (self.at("expanded") or self.at("factored") or self.at("where")) and (
+                    changed := science_after(self, start, value)) is not None:
+                value = changed  # f expanded, f where x is 2
             elif self.at("without", "the", "spaces", "around", "it"):
                 self.i += 5
                 value = TextChange(self.line, "trim", value, span=self.span(start))
@@ -678,7 +721,8 @@ class _Parser:
                 self.i += 1  # player touches coin (a game's sprites)
                 other = self.primary()
                 base = GameValue(self.line, "touches", [base, other], span=self.span(start))
-            elif self.at("for") and not self.at("for", "each") and self.i + 1 < len(self.tokens):
+            elif (self.at("for") and not self.at("for", "each") and self.i + 1 < len(self.tokens)
+                  and not self.in_solutions):
                 self.i += 1  # prices for "pen"
                 base = Lookup(self.line, base, self.unary(), span=None)
                 base.span = self.span(start)
@@ -857,6 +901,9 @@ class _Parser:
             return self.c_call(start)
         if (ai := self.ai_value(start)) is not None:  # the accuracy of reader on testing
             return ai
+        from .science import science_value
+        if (science := science_value(self, start)) is not None:  # the derivative of f, a satellite from tle
+            return science
         from .games import game_value
         if (game := game_value(self, start)) is not None:  # the time since the last frame
             return game
