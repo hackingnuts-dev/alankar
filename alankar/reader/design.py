@@ -18,7 +18,7 @@ from .lexer import TokenKind
 from .tree import BinaryOp, DesignValue, NumberLiteral
 
 # Words after a value that may change it (values.py asks design_after only at these).
-DESIGN_WORDS = frozenset(UNITS) | {"moved", "rotated", "scaled", "repeated"}
+DESIGN_WORDS = frozenset(UNITS) | {"moved", "rotated", "scaled", "repeated", "extruded"}
 
 AXES = {"x": 0, "y": 1, "z": 2}
 # moved up by 5: which way each word goes, along x, y and z (forwards is away from you: y grows)
@@ -95,6 +95,9 @@ def design_change(parser, start: int, value):
             raise _Stuck(parser.i, "around the x, y or z axis")
         parser.i += 1
         return DesignValue(line, "rotate", [value, angle, _axis(parser)], span=parser.span(start))
+    if word == "extruded" and parser.at("by"):
+        [far] = lengths(parser, lambda: parser.expect("by"))
+        return DesignValue(line, "extrude", [value, far], span=parser.span(start))
     if word == "scaled" and parser.at("by"):
         parser.i += 1
         return DesignValue(line, "scale", [value, parser.sum()], span=parser.span(start))
@@ -155,6 +158,7 @@ def lengths(parser, *readers):
 
 def design_value(parser, start: int):
     """One of the pillar's values starting here, or None."""
+    from .values import _Stuck
     line = parser.line
     nothing = lambda: None  # noqa: E731
     if parser.at("a", "box") and parser.i + 2 < len(parser.tokens):
@@ -184,6 +188,19 @@ def design_value(parser, start: int):
             parser.i += 3
             [top] = lengths(parser, nothing)
         return DesignValue(line, "cone", [radius, top, height], span=parser.span(start))
+    if (parser.at("a", "naca") or parser.at("an", "naca")) and parser.i + 2 < len(parser.tokens):
+        parser.i += 2
+        code = parser.unary()  # (2412; 0012 is 12)
+        if not (parser.at("aerofoil") or parser.at("airfoil")):
+            raise _Stuck(parser.i, "aerofoil")
+        parser.i += 1
+        [chord] = lengths(parser, lambda: parser.expect("with", "a", "chord", "of"))
+        return DesignValue(line, "aerofoil", [code, chord], span=parser.span(start))
+    if parser.at("a", "loft", "from"):
+        parser.i += 3
+        root = parser.unary()
+        parser.expect("to")
+        return DesignValue(line, "loft", [root, parser.unary()], span=parser.span(start))
     if parser.at("the", "print", "check", "of", "the", "file"):
         parser.i += 6
         return DesignValue(line, "check file", [parser.unary()], span=parser.span(start))

@@ -11,6 +11,7 @@
     peg repeated 4 times 10 apart along x, spoke repeated 6 times around the z axis
     move part up by 5, move part by 1, 2, 3, rotate part by 90 degrees around the z axis, scale part by 2
     save part as "part.stl" (.3mf, .step)       a shape from "part.step"       show part in a window
+    a NACA 2412 aerofoil with a chord of 150 millimetres          root extruded by 300      a loft from root to tip
     the print check of part, the print check of the file "part.stl"
 
 Lengths are millimetres unless a unit says otherwise ('2 centimetres', '1 inch'). A shape stands on the ground
@@ -69,6 +70,9 @@ OPERATIONS = {
     "load": Operation("alk_dsg_load", (Kind.TEXT,), SHAPE, "a shape from"),
     "check": Operation("alk_dsg_check", (SHAPE,), PRINT_CHECK, "the print check of"),
     "check file": Operation("alk_dsg_check_file", (Kind.TEXT,), PRINT_CHECK, "the print check of the file"),
+    "aerofoil": Operation("alk_dsg_aerofoil", (Kind.WHOLE, NUMBER), SHAPE, "a NACA aerofoil"),
+    "extrude": Operation("alk_dsg_extrude", (SHAPE, NUMBER), SHAPE, "extruded"),
+    "loft": Operation("alk_dsg_loft", (SHAPE, SHAPE), SHAPE, "a loft"),
     "view": Operation("alk_dsg_view", (SHAPE, Kind.TEXT), None, "show ... in a window"),
     "measure": Operation("alk_dsg_measure", (SHAPE, Kind.WHOLE), Kind.DECIMAL, "the volume of"),
 }

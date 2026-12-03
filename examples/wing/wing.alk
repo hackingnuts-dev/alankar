@@ -1,0 +1,21 @@
+note: a section of an aircraft wing, made from the standard NACA 2412 aerofoil (see README.md)
+
+note: the outline where the wing meets the body (its root), and where this section ends (its tip): the tip is
+note: smaller and further back, so the wing tapers and sweeps back
+root is a NACA 2412 aerofoil with a chord of 200 millimetres
+tip is a NACA 2412 aerofoil with a chord of 120 millimetres moved by 40, 600, 0
+wing is a loft from root to tip
+
+show root
+show the surface area of root
+show wing
+show the volume of wing
+show the surface area of wing
+check is the print check of wing
+if check's ready:
+    show "ready to print"
+otherwise:
+    show check's problems
+save wing as "wing.step"
+save wing as "wing.stl"
+show "saved wing.step and wing.stl"

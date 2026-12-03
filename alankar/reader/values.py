@@ -208,6 +208,12 @@ OPERATORS = (
                  "'repeated 4 times 10 apart along x', 'repeated 6 times around the z axis'. As sentences: 'move part "
                  "up by 5', 'rotate part by 90 degrees around the z axis', 'scale part by 2'.",
                  "row is peg repeated 4 times 10 apart along x"),
+    OperatorHelp("a NACA 2412 aerofoil with a chord of 150 millimetres", "A wing's cross-section: the flat outline "
+                 "of a NACA four-digit aerofoil (NACA Report 460): the first digit is its camber (in % of the chord), "
+                 "the second where the camber is highest (in tenths), the last two its thickness (in %). Its nose is "
+                 "at 0, 0, 0, its chord along x, and it faces along y: 'root extruded by 300' is a straight wing "
+                 "300 mm long, and 'a loft from root to tip' goes smoothly from one outline to another (moved out "
+                 "along y).", "root is a NACA 2412 aerofoil with a chord of 200 millimetres"),
     OperatorHelp("the print check of part", "Checks a shape (or 'the file \"part.stl\"') is ready to 3D print: "
                  "a record with watertight and ready (yes or no), problems (text: 'none', or what is wrong: open "
                  "edges, faces the wrong way round, triangles that cross or have no area), triangles, volume, width, "
@@ -357,7 +363,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "channel", "next", "average", "same", "building", "windows", "arduino", "web",
                   "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over",
                   "box", "cube", "cylinder", "sphere", "cone", "radius", "diameter", "volume", "surface", "area",
-                  "overlap", "print", "check", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
+                  "overlap", "print", "check", "naca", "aerofoil", "airfoil", "chord", "extruded", "loft", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
                   "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first

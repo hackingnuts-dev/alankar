@@ -292,6 +292,11 @@ Choosing sentences:
   back. 'the print check of part' (or 'of the file "part.stl"') is a record: watertight and ready (yes or no),
   problems (text, "none" when there are none), triangles, volume, width, depth, height; check it before printing:
   'if not check's ready, show check's problems'.
+  Wings: 'root is a NACA 2412 aerofoil with a chord of 200 millimetres' is a flat outline (NACA four digits:
+  camber %, where it is highest in tenths, thickness %; 0012 is symmetric), nose at 0, 0, 0, chord along x,
+  facing along y. 'root extruded by 300' makes a straight wing along y; 'tip is a NACA 2412 aerofoil with a chord
+  of 120 millimetres moved by 40, 600, 0' then 'wing is a loft from root to tip' makes a tapered, swept one.
+  The volume of a flat outline is 0, and its surface area is its area.
   'show part in a window' shows it in 3D (drag to turn, wheel to zoom, right-drag to slide); the program waits
   until the window is closed. It needs 'alankar install games' too, and can't be used while a game window is open.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the

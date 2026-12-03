@@ -36,6 +36,7 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
+#include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -232,9 +233,32 @@ static int count(const TopoDS_Shape &s, TopAbs_ShapeEnum what) {
     return found.Extent();
 }
 
+/* Volume and area are integrated to a relative error of 1e-10, adaptively: OCCT's default, a fixed number of points
+   on each face, is exact for planes, cylinders, spheres and cones, but not for a spline face such as an aerofoil's
+   (it made a wing's volume 21% too small). */
+static const double INTEGRATED = 1e-10;
+
+/* OCCT integrates a surface of linear extrusion (the side of an extruded aerofoil) wrongly: an extruded NACA 2412
+   came out at twice its volume, though its triangles held the right one. The same shape with its surfaces as
+   B-splines integrates right, so a shape with one is measured that way. */
+static TopoDS_Shape to_measure(const TopoDS_Shape &s) {
+    for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next()) {
+        GeomAbs_SurfaceType type = BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType();
+        if (type == GeomAbs_SurfaceOfExtrusion || type == GeomAbs_SurfaceOfRevolution || type == GeomAbs_OffsetSurface)
+            return BRepBuilderAPI_NurbsConvert(s, Standard_True).Shape();
+    }
+    return s;
+}
+
 static double volume(const TopoDS_Shape &s) {
     GProp_GProps props;
-    BRepGProp::VolumeProperties(s, props);
+    BRepGProp::VolumeProperties(to_measure(s), props, INTEGRATED);
+    return props.Mass();
+}
+
+static double area(const TopoDS_Shape &s) {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(to_measure(s), props, INTEGRATED);
     return props.Mass();
 }
 
@@ -645,20 +669,6 @@ EXPORT int alk_dsg_aerofoil(const int64_t *values, int64_t *answer, char **probl
     END
 }
 
-/* The thickness of an aerofoil at a point along its chord (values: the four digits, the chord, how far back from
-   the nose), from its formula: for tests and for checking a saved shape. */
-EXPORT int alk_dsg_aerofoil_thickness(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
-    BEGIN
-    double chord = size_at(values, 1, "An aerofoil's chord"), x = length_at(values, 2, "How far back");
-    naca(values[0], chord);
-    double t = (double)(values[0] % 100) / 100, xc = x / chord;
-    if (xc < 0 || xc > 1) stop("That point is off the aerofoil's chord.");
-    double yt = 5 * t * (0.2969 * sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc * xc * xc
-                         - 0.1015 * xc * xc * xc * xc);
-    *answer = as_bits(2 * yt * chord);
-    END
-}
-
 /* values: a flat shape, how far: pushed out along the way it faces into a solid */
 EXPORT int alk_dsg_extrude(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     BEGIN
@@ -694,6 +704,9 @@ EXPORT int alk_dsg_loft(const int64_t *values, int64_t *answer, char **problem, 
 
 /* --- measuring --------------------------------------------------------------------------------------------------- */
 
+/* A size less than this (a micrometre) is 0: a flat shape's box is as thick as OpenCASCADE's tolerance. */
+static const double FLAT = 1e-6;
+
 /* values: the shape, which: 0 volume (cubic mm), 1 surface area (square mm), 2 width, 3 depth, 4 height (mm) */
 EXPORT int alk_dsg_measure(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     BEGIN
@@ -701,16 +714,11 @@ EXPORT int alk_dsg_measure(const int64_t *values, int64_t *answer, char **proble
     double v = 0;
     switch (values[1]) {
     case 0: v = volume(s); break;
-    case 1: {
-        GProp_GProps props;
-        BRepGProp::SurfaceProperties(s, props);
-        v = props.Mass();
-        break;
-    }
+    case 1: v = area(s); break;
     default: {
         Box3 b = bounds(s);
         v = values[1] == 2 ? b.x1 - b.x0 : values[1] == 3 ? b.y1 - b.y0 : b.z1 - b.z0;
-        if (fabs(v) < 1e-9) v = 0;
+        if (fabs(v) < FLAT) v = 0;
     }
     }
     *answer = as_bits(v);
@@ -727,8 +735,8 @@ EXPORT char *alk_dsg_text(void *value, Alloc alloc) {
         char text[256];
         int solids = count(s, TopAbs_SOLID);
         const char *what = solids == 1 ? "a solid" : solids > 1 ? "solids" : is_flat(s) ? "a flat shape" : "a shape";
-        snprintf(text, sizeof text, "%s %.6g by %.6g by %.6g millimetres", what, fabs(b.x1 - b.x0) < 1e-9 ? 0 : b.x1 - b.x0,
-                 fabs(b.y1 - b.y0) < 1e-9 ? 0 : b.y1 - b.y0, fabs(b.z1 - b.z0) < 1e-9 ? 0 : b.z1 - b.z0);
+        snprintf(text, sizeof text, "%s %.6g by %.6g by %.6g millimetres", what, fabs(b.x1 - b.x0) < FLAT ? 0 : b.x1 - b.x0,
+                 fabs(b.y1 - b.y0) < FLAT ? 0 : b.y1 - b.y0, fabs(b.z1 - b.z0) < FLAT ? 0 : b.z1 - b.z0);
         return copy_text(text, alloc);
     } catch (...) {
         return copy_text("a shape", alloc);

@@ -531,3 +531,113 @@ def test_the_bracket_is_ready_to_print(tmp_path):
     lines = run('again is a shape from "bracket.step"\nshow the volume of again\n'
                 'check is the print check of the file "bracket.stl"\nshow check\'s ready\n', tmp_path)
     assert close(lines[0], bracket_volume(), 1e-9) and lines[1] == "yes"
+
+
+
+# --- the milestone: a wing from the NACA 2412 aerofoil (examples/wing) --------------------------------------------
+# The bridge's outlines are checked against the NACA four-digit formula as written here, independently of the bridge:
+# NACA Report 460 (Jacobs, Ward and Pinkerton, 1933), with its original, slightly open trailing edge.
+
+WING = Path(__file__).parents[1] / "examples" / "wing"
+
+
+def naca_outline(code: int, chord: float, n: int = 200001):
+    """The outline's points, from the trailing edge over the top to the nose and back under: x and z arrays."""
+    import numpy as np
+    m, p, t = code // 1000 / 100, code // 100 % 10 / 10, code % 100 / 100
+    x = 0.5 * (1 - np.cos(np.linspace(0, np.pi, n)))
+    yt = 5 * t * (0.2969 * np.sqrt(x) - 0.1260 * x - 0.3516 * x ** 2 + 0.2843 * x ** 3 - 0.1015 * x ** 4)
+    if m > 0:
+        yc = np.where(x < p, m / p ** 2 * (2 * p * x - x ** 2), m / (1 - p) ** 2 * ((1 - 2 * p) + 2 * p * x - x ** 2))
+        slope = np.where(x < p, 2 * m / p ** 2 * (p - x), 2 * m / (1 - p) ** 2 * (p - x))
+    else:
+        yc = slope = np.zeros_like(x)
+    theta = np.arctan(slope)
+    xu, zu = chord * (x - yt * np.sin(theta)), chord * (yc + yt * np.cos(theta))
+    xl, zl = chord * (x + yt * np.sin(theta)), chord * (yc - yt * np.cos(theta))
+    return np.concatenate([xu[::-1], xl[1:]]), np.concatenate([zu[::-1], zl[1:]])
+
+
+def outline_area(x, z) -> float:
+    import numpy as np
+    return float(0.5 * abs(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1))))  # (closed by the trailing edge)
+
+
+def test_wings_are_read():
+    analysis = analyse('root is a NACA 2412 aerofoil with a chord of 200 millimetres\n'
+                       'tip is a naca 0012 airfoil with a chord of 12 cm moved by 40, 600, 0\n'
+                       'wing is a loft from root to tip\nstraight is root extruded by 30 cm\n')
+    assert not analysis.problems, analysis.problems
+    values = [s.value for s in analysis.program.sentences]
+    assert [v.op for v in values] == ["aerofoil", "move", "loft", "extrude"]
+    assert [v.value for v in values[0].values] == [2412, 200] and values[3].values[1].value == 300
+    assert "I expected 'aerofoil' before 'wing'" in problem('r is a NACA 2412 wing with a chord of 2\n')
+    assert "'a loft' needs a shape here, but '5' is a whole number" in problem('w is a loft from 5 to 6\n')
+
+
+@needs_occt
+def test_an_aerofoil_is_the_naca_formulas_shape(tmp_path):
+    import numpy as np
+    lines = run('root is a NACA 2412 aerofoil with a chord of 200 millimetres\nshow root\n'
+                'show the surface area of root\nshow the width of root\nshow the height of root\n'
+                'show the volume of root\n'
+                'thin is a NACA 0012 aerofoil with a chord of 1 metre\nshow the surface area of thin\n'
+                'save root extruded by 50 as "straight.stl"\n', tmp_path)
+    x, z = naca_outline(2412, 200)
+    assert lines[0] == "a flat shape 200.032 by 0 by 24.319 millimetres"
+    assert abs(float(lines[1]) - outline_area(x, z)) < 1e-6 * outline_area(x, z)
+    assert abs(float(lines[2]) - (x.max() - x.min())) < 1e-4 and abs(float(lines[3]) - (z.max() - z.min())) < 1e-4
+    assert float(lines[4]) == 0
+    x0, z0 = naca_outline(12, 1000)
+    assert abs(float(lines[5]) - outline_area(x0, z0)) < 1e-6 * outline_area(x0, z0)
+    # Every point of the saved wing's root end (y = 0) lies on the formula's outline: within 0.001 mm of it.
+    points = np.array(sorted({p for t in stl_triangles(tmp_path / "straight.stl") for p in t if abs(p[1]) < 1e-6}))
+    assert len(points) > 100  # (as many as keep it within 0.01 mm of the curve)
+    curve = np.stack([x, z], axis=1)
+    for px, _, pz in points:
+        near = curve[np.abs(curve[:, 0] - px) < 2]
+        assert np.min(np.hypot(near[:, 0] - px, near[:, 1] - pz)) < 1e-3, (px, pz)
+
+
+@needs_occt
+def test_extruding_and_lofting_have_the_volumes_of_their_outlines(tmp_path):
+    lines = run('root is a NACA 2412 aerofoil with a chord of 200 millimetres\n'
+                'show the volume of root extruded by 600\n'
+                'tip is a NACA 2412 aerofoil with a chord of 120 millimetres moved by 40, 600, 0\n'
+                'wing is a loft from root to tip\nshow the volume of wing\nshow wing\n', tmp_path)
+    area = outline_area(*naca_outline(2412, 200))
+    assert abs(float(lines[0]) - area * 600) < 1e-6 * area * 600
+    # Each section of the loft is the root's outline made k times smaller (k from 1 to 0.6) and moved: so its
+    # volume is the length times the root's area times (1 + k + k squared) / 3, at the tip's k.
+    assert abs(float(lines[1]) - 600 * area * (1 + 0.6 + 0.36) / 3) < 1e-6 * 600 * area
+    assert lines[2] == "a solid 200.032 by 600 by 24.319 millimetres"
+
+
+@needs_occt
+def test_a_naca_code_that_cant_be_made_stops_with_a_message(tmp_path):
+    said = stopped('r is a NACA 2400 aerofoil with a chord of 100\nshow r\n', tmp_path)
+    assert "NACA 2400 has no thickness: its last two digits are its thickness." in said
+    said = stopped('r is a NACA 2012 aerofoil with a chord of 100\nshow r\n', tmp_path)
+    assert "its first digit (the camber) and second (where the camber is highest) must both be 0 or neither" in said
+
+
+@needs_occt
+def test_the_wing_example(tmp_path):
+    shutil.copy(WING / "wing.alk", tmp_path)
+    exe = build((tmp_path / "wing.alk").read_text(encoding="utf-8"), tmp_path / "wing.exe",
+                path=tmp_path / "wing.alk").exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=300, cwd=tmp_path)
+    lines = done.stdout.decode().replace("\r\n", "\n").splitlines()
+    assert done.returncode == 0, lines
+    area = outline_area(*naca_outline(2412, 200))
+    wing = 600 * area * (1 + 0.6 + 0.36) / 3
+    assert lines[0] == "a flat shape 200.032 by 0 by 24.319 millimetres"
+    assert abs(float(lines[1]) - area) < 1e-6 * area
+    assert lines[2] == "a solid 200.032 by 600 by 24.319 millimetres"
+    assert abs(float(lines[3]) - wing) < 1e-6 * wing
+    assert lines[5:] == ["ready to print", "saved wing.step and wing.stl"]
+    triangles = stl_triangles(tmp_path / "wing.stl")
+    assert watertight(triangles)
+    assert abs(volume(triangles) - wing) < 0.01 * float(lines[4])  # (within 0.01 mm over its whole surface)
+    lines = run('again is a shape from "wing.step"\nshow the volume of again\n', tmp_path)
+    assert abs(float(lines[0]) - wing) < 1e-6 * wing
