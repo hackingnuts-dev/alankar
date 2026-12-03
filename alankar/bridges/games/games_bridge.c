@@ -53,6 +53,13 @@ static const char *screenshot;
 static Color background = { 0, 0, 0, 255 };
 
 static void read_input(void);  /* (keys, the mouse and controllers: below) */
+
+/* The media pillar's bridge (alankar/bridges/media/media_bridge.c), when a program uses it, shows video and plays
+   sound in this window: it sets these, so each frame its videos move on, and at the end they are put away before
+   the window and the sound card are closed. */
+void (*alkg_media_each_frame)(void);
+void (*alkg_media_finish)(void);
+void (*alkg_media_music_starts)(void);  /* (raylib's music is starting: the media pillar's music stops) */
 static void keep_music_playing(void);
 int alkg_key_pressed(int64_t key);
 
@@ -226,6 +233,7 @@ int alkg_next_frame(void) {
     game_seconds += frame_seconds;
     frames++;
     frame_started = now;
+    if (alkg_media_each_frame) alkg_media_each_frame();
     BeginDrawing();
     ClearBackground(background);
     in_frame = 1;
@@ -236,6 +244,7 @@ void alkg_finish(void) {
     if (!opened) return;
     if (in_frame) end_frame();
     write_stats();
+    if (alkg_media_finish) alkg_media_finish();
     if (audio_ready) CloseAudioDevice();
     CloseWindow();
     opened = 0;
@@ -704,6 +713,7 @@ void alkg_music(const char *name) {
     heard("music", name);
     audio();
     if (music_on && strcmp(music_name, name) == 0) return;  /* (already playing: it carries on) */
+    if (alkg_media_music_starts) alkg_media_music_starts();
     if (music_on) {
         StopMusicStream(music);
         UnloadMusicStream(music);
@@ -719,8 +729,19 @@ void alkg_music(const char *name) {
     music_on = 1;
 }
 
+/* raylib's music stops (the media pillar's music is starting), without a word. */
+void alkg_media_quiet_music(void) {
+    if (music_on) {
+        StopMusicStream(music);
+        UnloadMusicStream(music);
+    }
+    music_on = 0;
+    music_name[0] = 0;
+}
+
 void alkg_stop_music(void) {
     heard("stop", "music");
+    if (alkg_media_music_starts) alkg_media_music_starts();
     if (music_on) {
         StopMusicStream(music);
         UnloadMusicStream(music);
@@ -823,3 +844,15 @@ static void keep_inside(void *given, int64_t is_list, int bounce) {
 
 void alkg_keep_on_screen(void *given, int64_t is_list) { keep_inside(given, is_list, 0); }
 void alkg_bounce_edges(void *given, int64_t is_list) { keep_inside(given, is_list, 1); }
+
+
+/* --- for the media pillar's bridge ------------------------------------------------------------------------- */
+
+void alkg_media_stop(const char *message) { stop(message); }
+const char *alkg_media_find(const char *name, char *found, size_t size) { return find_file(name, found, size); }
+const char *alkg_media_folder(void) { return program_folder; }
+int alkg_media_window(void) { return opened; }
+int alkg_media_in_frame(void) { return in_frame; }
+int alkg_media_stepped(void) { return step_seconds > 0; }
+int alkg_media_audio(void) { audio(); return audio_ready; }
+void alkg_media_heard(const char *what, const char *name) { heard(what, name); }

@@ -139,3 +139,23 @@ What they say:
     item by item, which took time n squared.
   - The file store read each text field a character at a time into a buffer of its own. Now text without
     escapes goes straight into one block reused for every read.
+
+## The media pillar
+
+    alankar bench --media               a video player, against the same player in C++ with FFmpeg, 5 runs each
+
+`video_player.alk` plays a video in a 1280 by 720 window, as big as fits, with its sound, until it ends.
+`video_player.cpp` is the same player written the ordinary way in C++. It calls FFmpeg (the same pinned DLLs)
+and raylib (the same library) directly. It decodes pictures as they fall due, converts only the one shown to RGBA,
+sends it to the graphics card and draws it, and feeds the sound to a raylib audio stream, as the media bridge
+does. Both read the same `ALANKAR_GAME_*` settings, so they are run the same way.
+
+The video is made for the test by the pinned FFmpeg's own `ffmpeg.exe`: 10 seconds of its test picture, 1920 by
+1080, 30 pictures a second, H.264 at 8 Mbit/s (OpenH264), with AAC sound. Uncapped, each frame stands for 1/30 of
+a second, so every frame decodes, converts and shows the next picture: 300 frames. Their last frames must be the
+same picture, pixel for pixel. Then each plays the whole video at 60 frames a second, as it would be watched. The
+latest numbers are in [RESULTS_MEDIA.md](RESULTS_MEDIA.md).
+
+What they say: level with C++ (1.01x). Between 660 and 770 full HD pictures a second (from run to run) are
+decoded, converted and drawn, nearly all of it in FFmpeg and the graphics card, and both call them the same way. At 60 frames a second, 99% of frames
+are within 16.7 ms for both. Each has one slow frame (about 70 ms) at the start, while the sound card starts.

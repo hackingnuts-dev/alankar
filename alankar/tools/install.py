@@ -364,13 +364,102 @@ def install_games(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
+# --- the media pillar: FFmpeg --------------------------------------------------------------------------------
+
+MEDIA_PINNED = Path(__file__).parents[1] / "toolchain" / "media.toml"
+
+
+@cache
+def media_pinned() -> dict:
+    with open(MEDIA_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def ffmpeg_download() -> Download:
+    ffmpeg = media_pinned()["ffmpeg"]
+    return Download(ffmpeg["file"], ffmpeg["url"], ffmpeg["size"], ffmpeg["sha256"], what=ffmpeg["what"])
+
+
+def ffmpeg_folder() -> Path:
+    """Where FFmpeg is unpacked: it has include/, lib/ and bin/ (ALANKAR_FFMPEG chooses another)."""
+    if os.environ.get("ALANKAR_FFMPEG"):
+        return Path(os.environ["ALANKAR_FFMPEG"])
+    return alankar_home() / "ffmpeg" / media_pinned()["ffmpeg"]["version"]
+
+
+def ffmpeg_installed() -> bool:
+    if os.environ.get("ALANKAR_FFMPEG"):
+        return (ffmpeg_folder() / "include" / "libavformat" / "avformat.h").exists()
+    marker = _marker(ffmpeg_folder())
+    return marker.exists() and marker.read_text().strip() == media_pinned()["ffmpeg"]["sha256"]
+
+
+def _unpack_ffmpeg(download: Download, say) -> None:
+    """include/, lib/, bin/ and LICENSE.txt (not its documentation)."""
+    folder = ffmpeg_folder()
+    top = media_pinned()["ffmpeg"]["folder"] + "/"
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    with zipfile.ZipFile(download.cached) as z:
+        for entry in z.infolist():
+            inside = entry.filename[len(top):] if entry.filename.startswith(top) else ""
+            if entry.is_dir() or not (inside.split("/")[0] in ("include", "lib", "bin") or inside == "LICENSE.txt"):
+                continue
+            target = work / inside
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"The FFmpeg zip has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(entry) as source, open(target, "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 22)
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(media_pinned()["ffmpeg"]["sha256"])
+
+
+def install_media(yes: bool = False, say=print, ask=input) -> int:
+    download = ffmpeg_download()
+    version = media_pinned()["ffmpeg"]["version"]
+    if ffmpeg_installed():
+        say(f"FFmpeg {version} is already installed.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"The media pillar needs FFmpeg {version} (LGPL, shared libraries): {download.name} "
+            f"({'already downloaded' if not needed else size_text(download.size)}).")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; it is unpacked into "
+                f"{ffmpeg_folder()} (about {size_text(media_pinned()['ffmpeg']['unpacked_size'])}).")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        say(f"  Unpacking FFmpeg into {ffmpeg_folder()}...")
+        _unpack_ffmpeg(download, say)
+    if not raylib_installed():
+        say("Video is shown, and sound played, through the graphics and games pillar: run 'alankar install games' "
+            "too.")
+        return 0
+    from ..bridges.media import bridge_object
+    bridge_object()
+    say("The media pillar is ready.")
+    return 0
+
+
 def main(what: str, yes: bool = False) -> int:
-    if what not in ("ai", "games"):
-        print(f"I don't know how to install '{what}'. Write 'alankar install ai' or 'alankar install games'.",
-              file=sys.stderr)
+    installers = {"ai": install_ai, "games": install_games, "media": install_media}
+    if what not in installers:
+        print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games' or "
+              f"'alankar install media'.", file=sys.stderr)
         return 1
     try:
-        return install_games(yes) if what == "games" else install_ai(yes)
+        return installers[what](yes)
     except (InstallError, BuildError) as problem:
         print(f"Install problem: {problem}", file=sys.stderr)
         return 2

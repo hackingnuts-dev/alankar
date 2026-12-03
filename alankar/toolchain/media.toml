@@ -1,0 +1,35 @@
+# The exact files the media pillar is built on, pinned so every build, on every computer, uses the same ones.
+#
+# 'alankar install media' downloads FFmpeg, and refuses it unless its size and SHA-256 match the values here
+# exactly. Nothing is unpacked or used until they do. Only include/, lib/, bin/ and LICENSE.txt are unpacked.
+#
+# Which FFmpeg: release 8.1.4, built for 64-bit Windows by the FFmpeg-Builds project (BtbN), the build FFmpeg's own
+# download page links to for Windows. It is the LGPL build, as shared libraries (DLLs): a program that plays video
+# links to them, and they are put next to it when it is built (avcodec, avformat, avutil, swscale and swresample:
+# about 130 MB), which the LGPL allows in any program, including ones that are sold, as long as they can be
+# replaced. The build has MSVC import libraries (lib/*.lib), so the bridge is built with Microsoft's compiler like
+# every other.
+#
+# Where the SHA-256 value comes from: GitHub publishes one for each release file ("digest"), and on 2026-12-02 the
+# file below was downloaded once over HTTPS, and accepted only after:
+#   1. its size and SHA-256 matched what GitHub publishes for it (release autobuild-2026-12-02-15-56);
+#   2. it opened completely (237 entries, all CRC-32 checks good);
+#   3. include/libavutil/ffversion.h says FFMPEG_VERSION "n8.1.4-20261202", and LICENSE.txt is the LGPL, version 3;
+#   4. the media bridge built against it decodes a test video to the frames and sound ffmpeg.exe itself gives.
+# From now on it is the reference. The project replaces its daily "latest" files, but not dated releases like this.
+#
+# To move to a newer FFmpeg, change [ffmpeg] (all of it, after the same checks).
+
+[ffmpeg]
+version = "8.1.4"
+url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-02-15-56/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip"
+file = "ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip"
+size = 81589117
+sha256 = "0bb240b7edbdc115c647ae84164180412c0efa47fadffd2ba4ab70119f7d8bbd"
+folder = "ffmpeg-n8.1.4-win64-lgpl-shared-8.1"
+unpacked_size = 202308792
+entries = 237
+libraries = ["avformat", "avcodec", "avutil", "swscale", "swresample"]
+licence = "LGPL version 3 (LICENSE.txt, unpacked with it): shared libraries, which any program may use"
+downloaded_on = "2026-12-02T20:40:00Z"
+what = "FFmpeg 8.1.4 (LGPL, shared libraries): reading and decoding video and sound in nearly every format"

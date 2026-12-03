@@ -92,3 +92,19 @@ def test_the_web_speed_test_judges_fairly():
     said = report(alankar, cpp, 1, 5, 32)
     assert "| 800 | 1,000 | 700 | 0.80 | 1.14 |" in said
     assert "Against clang C++ (-O3 -march=native -std=c++17), Alankar answers 1.14 times" in said
+
+
+def test_the_media_speed_test_judges_fairly():
+    from alankar.tools.bench_games import Side
+    from alankar.tools.bench_media import report
+    frame = {"fps": 700.0, "frame_mean_ms": 1.5, "frame_p99_ms": 2.0, "frame_max_ms": 3.0, "work_mean_ms": 1.3,
+             "work_p99_ms": 1.9, "work_max_ms": 2.5}
+    steady = {**frame, "fps": 59.7, "frame_p99_ms": 16.8, "frame_max_ms": 70.0}
+    alankar, cpp = Side([frame], steady), Side([{**frame, "frame_mean_ms": 1.2}], steady)
+    said = report(alankar, cpp, True, 1)
+    assert "1.25 times as long" in said and "NOT met" in said and "pixel for pixel" in said
+    assert "PROBLEM" in report(cpp, cpp, False, 1) and "met)" in report(cpp, cpp, False, 1)
+
+
+def test_the_media_speed_test_program_has_no_mistakes():
+    assert not analyse(read_source(BENCH_DIR / "video_player.alk")).problems

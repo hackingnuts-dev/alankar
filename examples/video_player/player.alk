@@ -1,0 +1,69 @@
+note: A simple video player. It plays video.mp4, kept next to it: any video FFmpeg can read (MP4, MKV, WebM, MOV, ...).
+note: Space plays and pauses; the left and right arrows go back and forward 5 seconds; clicking the bar goes to
+note: that time; M turns the sound off and on; Escape closes it.
+
+create a game window showing "Video player", 960 by 600
+clip is a video from "video.mp4"
+play clip
+muted is no
+
+note: The video as big as fits above the bar, in the middle.
+scale is 960 divided by clip's width
+if 540 divided by clip's height is less than scale:
+    scale is 540 divided by clip's height
+across is clip's width times scale
+down is clip's height times scale
+left is (960 minus across) divided by 2
+top is (540 minus down) divided by 2
+
+to clock a number:
+    seconds is the whole part of number
+    minutes is the whole part of seconds divided by 60
+    seconds is the remainder of seconds divided by 60
+    if seconds is less than 10:
+        give back minutes joined with ":0" joined with seconds
+    give back minutes joined with ":" joined with seconds
+
+every frame:
+    fill the screen with black
+    draw clip at left, top, across by down
+    draw a rectangle 960 by 60 in the colour 24, 28, 40 at 0, 540
+    draw a rectangle 920 by 6 in dark grey at 20, 556
+    if clip's length is more than 0:
+        done is 920 times clip's position divided by clip's length
+        draw a rectangle done by 6 in sky blue at 20, 556
+    shown is (clock clip's position) joined with " / " joined with (clock clip's length)
+    draw text shown in white at 20, 570, size 20
+    state is "Paused"
+    if clip's playing:
+        state is "Playing"
+    if clip's ended:
+        state is "Ended: Space plays it again"
+    if muted:
+        state is state joined with " (sound off)"
+    draw text state in light grey at 200, 570, size 20
+
+when the space key is pressed:
+    if clip's playing:
+        pause clip
+    otherwise:
+        play clip
+
+when the right key is pressed:
+    go forward 5 seconds in clip
+
+when the left key is pressed:
+    go back 5 seconds in clip
+
+when the mouse is clicked:
+    if the mouse y is more than 545 and clip's length is more than 0:
+        wanted is (the mouse x minus 20) divided by 920 times clip's length
+        go to wanted seconds in clip
+
+when the m key is pressed:
+    if muted:
+        set the volume to 100 percent
+        muted is no
+    otherwise:
+        set the volume to 0 percent
+        muted is yes

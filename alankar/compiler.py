@@ -131,6 +131,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if _uses_ai(program):
         from .bridges.torch import place_libraries
         place_libraries(exe)  # alankar_torch.dll and only the LibTorch DLLs it needs, next to the program
+    from .bridges.media.pillar import uses_media
+    if uses_media(program.sentences):
+        from .bridges.media import place_libraries as place_ffmpeg
+        place_ffmpeg(exe)  # FFmpeg's DLLs (LGPL, shared), next to the program
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + bridge_notes(program))
 
 
@@ -145,6 +149,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_games(program.sentences):
         from .bridges.games import link_inputs
         found += link_inputs()  # the games bridge and raylib, built in: a game is one .exe
+        from .bridges.media.pillar import uses_media
+        if uses_media(program.sentences):
+            from .bridges.media import link_inputs as media_inputs
+            found += media_inputs()  # the media bridge, and FFmpeg's import libraries
     from .bridges.web.pillar import opens_live_connections, serves_a_website
     if serves_a_website(program.sentences) or opens_live_connections(program.sentences):
         from .bridges.web import link_inputs as web_inputs

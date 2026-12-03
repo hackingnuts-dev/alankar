@@ -87,8 +87,11 @@ def build_draw(line: SourceLine, captured, patterns) -> GameStep:
     from ..bridges.games.pillar import NATURAL, TEXT_SIZE
     words = _words(line)
     last = line.tokens[-1]
-    if len(_slots(captured)) == 1:  # draw player, draw coins
+    if len(_slots(captured)) == 1:  # draw player, draw coins (or a video: the checker knows, by its kind)
         return _step("draw sprite", line, captured)
+    if words[1] != "text" and words[1:3] not in (["the", "picture"], ["a", "rectangle"], ["a", "circle"],
+                                                  ["a", "line"]):  # draw clip at 20, 20 (, 320 by 180)
+        return _step("draw video", line, captured, defaults=[_number(line, NATURAL, last)] * 2)
     if words[1:3] == ["the", "picture"]:
         return _step("picture", line, captured, defaults=[_number(line, NATURAL, last)] * 2)
     if words[1] == "text":
@@ -134,7 +137,36 @@ def build_pressed(line: SourceLine, captured, patterns) -> GameEvent:
 
 
 def build_play(line: SourceLine, captured, patterns) -> GameStep:
-    return _step("music" if "music" in _words(line)[:3] else "sound", line, captured)
+    """'play the sound', 'play the music' (raylib's, or FFmpeg's for other formats: the checker decides), 'play the
+    video "intro.mp4"' (the whole file; or a video made with 'a video from'), 'play clip'."""
+    words = _words(line)[:3]
+    if words[1:3] == ["the", "sound"]:
+        return _step("sound", line, captured)
+    if words[1:3] == ["the", "music"]:
+        return _step("music", line, captured)
+    return _step("play video", line, captured)
+
+
+def build_pausing(line: SourceLine, captured, patterns) -> GameStep:
+    return _step("pause video", line, captured)
+
+
+def build_going(line: SourceLine, captured, patterns) -> GameStep:
+    """'go forward 5 seconds in clip': the video first, then the seconds, then which way."""
+    from ..bridges.media.pillar import BACK, FORWARD, TO
+    from .values import read_value
+    how = {"forward": FORWARD, "back": BACK, "to": TO}[_words(line)[1]]
+    return GameStep(line, "seek video", [read_value(captured["value2"], line), read_value(captured["value"], line),
+                                         _number(line, how, line.tokens[1])])
+
+
+def build_saving(line: SourceLine, captured, patterns) -> GameStep:
+    """'save the frame at 2 seconds of clip to "frame.png"', 'save the sound of clip to "sound.wav"'."""
+    from .values import read_value
+    if _words(line)[2] == "frame":
+        return GameStep(line, "save frame", [read_value(captured["value2"], line), read_value(captured["value"], line),
+                                             read_value(captured["value3"], line)])
+    return _step("save sound", line, captured)
 
 
 def build_sound(line: SourceLine, captured, patterns) -> GameStep:
@@ -172,6 +204,9 @@ BUILDERS = {
     "face": build_face,
     "pressed": build_pressed,
     "play": build_play,
+    "pausing": build_pausing,
+    "going": build_going,
+    "saving": build_saving,
     "sound": build_sound,
     "move": build_move,
     "apply": build_apply,
@@ -202,6 +237,9 @@ def game_value(parser, start: int):
         return _colour_value(parser, start)
     if parser.at("a", "sprite") and parser.i + 2 < len(parser.tokens):
         return _sprite_value(parser, start)
+    if parser.at("a", "video", "from") and parser.i + 3 < len(parser.tokens):
+        parser.i += 3
+        return GameValue(parser.line, "video", [parser.sum()], span=parser.span(start))
     if parser.at("the"):
         return _input_value(parser, start)
     return None

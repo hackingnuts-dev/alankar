@@ -122,6 +122,9 @@ OPERATIONS = {
     "keep on screen": Operation("keep_on_screen", (SPRITES,), None, "keep ... on the screen"),
     "keep out": Operation("keep_out", (SPRITES, SPRITES), None, "keep ... out of"),
 }
+# The media pillar's (alankar/bridges/media/pillar.py): video and sound through FFmpeg, in the same table.
+from ..media.pillar import operations as _media_operations  # noqa: E402
+OPERATIONS.update(_media_operations())
 # The operations that change the sprite (or sprites) they are given first, in place: a sprite given to them is
 # changed, as by 'change player's x to 5' (so a frozen sprite can't be given to them).
 CHANGES_FIRST = {"animate", "hide", "face", "move", "gravity", "bounce edges", "bounce off", "keep on screen",

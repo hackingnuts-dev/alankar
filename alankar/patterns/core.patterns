@@ -125,7 +125,7 @@ fill:
     fill the screen with {value}
 
 draw:
-    means: Draws in the game window, in this frame (so inside "every frame:"); what is drawn later goes on top. Positions are in pixels from the top-left corner of the window, x across and y down: a rectangle, a picture or text is placed by its top-left corner, and a circle by its middle. "draw text" writes any value, 24 pixels high unless ", size ..." says otherwise. "draw the picture" draws a PNG, JPEG, BMP or GIF file (next to the program), as big as it is unless a size is given. A colour is written as words ("in dark green") or is text (see "fill"). "draw" with a sprite draws it where it is, as it is (a hidden one isn't drawn); with a list of sprites, it draws each of them.
+    means: Draws in the game window, in this frame (so inside "every frame:"); what is drawn later goes on top. Positions are in pixels from the top-left corner of the window, x across and y down: a rectangle, a picture or text is placed by its top-left corner, and a circle by its middle. "draw text" writes any value, 24 pixels high unless ", size ..." says otherwise. "draw the picture" draws a PNG, JPEG, BMP or GIF file (next to the program), as big as it is unless a size is given. A colour is written as words ("in dark green") or is text (see "fill"). "draw" with a sprite draws it where it is, as it is (a hidden one isn't drawn); with a list of sprites, it draws each of them. A video made with "a video from" is drawn with "draw clip" (as big as fits in the window, in the middle) or "draw clip at x, y" (as big as it is), or "at x, y, width by height".
     example: draw player
     example: draw a rectangle 200 by 40 in dark green at 0, 500
     example: draw a circle of radius 12 in gold at 300, 200
@@ -134,6 +134,8 @@ draw:
     example: draw text "Game over" in red at 300, 200, size 48
     example: draw the picture "tree.png" at 400, 300
     example: draw the picture "tree.png" at 400, 300, 64 by 64
+    example: draw clip
+    example: draw clip at 20, 20, 320 by 180
     draw a rectangle {value} by {value} in {value} at {value}, {value}
     draw a circle of radius {value} in {value} at {value}, {value}
     draw a line from {value}, {value} to {value}, {value} in {value}
@@ -141,6 +143,8 @@ draw:
     draw text {value} in {value} at {value}, {value}
     draw the picture {value} at {value}, {value}, {value} by {value}
     draw the picture {value} at {value}, {value}
+    draw {value} at {value}, {value}, {value} by {value}
+    draw {value} at {value}, {value}
     draw {value}
 
 animate:
@@ -173,11 +177,15 @@ pressed:
     when the controller's {value} button is pressed:
 
 play:
-    means: Plays a sound effect once ("play the sound"), from the start even if it is still playing, or music ("play the music"), over and over until "stop the music" or other music. Sounds are WAV, OGG or MP3 files, and music OGG, MP3, WAV, XM or MOD, kept with the program. In a program that makes a game window.
+    means: Plays a sound effect once ("play the sound"), from the start even if it is still playing, or music ("play the music"), over and over until "stop the music" or other music. Sounds are WAV, OGG, MP3 or FLAC files, played by raylib; any other kind (M4A, AAC, Opus, WMA, the sound of a video) is played through FFmpeg ("alankar install media"). "play clip" plays a video made with "a video from" (from where it is; from the start once it has ended), shown with "draw clip" under "every frame:"; "play the video" with a file plays all of it, in the game window or a window of its own, before the program goes on (Space pauses, the arrow keys go back or forward 5 seconds, Escape ends it).
     example: play the sound "coin.wav"
     example: play the music "theme.ogg"
+    example: play clip
+    example: play the video "intro.mp4"
     play the sound {value}
     play the music {value}
+    play the video {value}
+    play {value}
 
 sound:
     means: "stop the music" stops it; "set the volume to ... percent" sets how loud every sound and the music are, from 0 (silent) to 100 (as loud as they are).
@@ -185,6 +193,27 @@ sound:
     example: set the volume to 50 percent
     stop the music
     set the volume to {value} percent
+
+pausing:
+    means: Pauses a video made with "a video from": its picture stays, its sound stops, and its position stays where it is until "play" goes on from there.
+    example: pause clip
+    pause {value}
+
+going:
+    means: Moves a video made with "a video from" to another time: forward or back by some seconds from where it is, or to a time from its start. It shows the picture at that time straight away, and goes on playing if it was playing.
+    example: go forward 5 seconds in clip
+    example: go back 10 seconds in clip
+    example: go to 30 seconds in clip
+    go forward {value} seconds in {value}
+    go back {value} seconds in {value}
+    go to {value} seconds in {value}
+
+saving:
+    means: Saves the picture a video shows at a time ("the frame at 2 seconds") as a picture file (PNG, BMP, TGA or JPG, by its name), or all its sound as a WAV file (48,000 samples a second, two channels). The video stays where it was. No game window is needed.
+    example: save the frame at 2 seconds of clip to "frame.png"
+    example: save the sound of clip to "sound.wav"
+    save the frame at {value} seconds of {value} to {value}
+    save the sound of {value} to {value}
 
 move:
     means: Moves a sprite (or each in a list) by its speed: its "x speed" and "y speed" are in pixels a second, so it moves the same however fast frames come. Written under "every frame:", usually after "apply gravity" and before "keep ... out of".

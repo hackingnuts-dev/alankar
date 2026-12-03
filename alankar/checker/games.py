@@ -91,13 +91,16 @@ class GameChecks:
                                    fix="Give it a value of that kind.", span=value.span)
         if op in ("picture", "sprite picture"):
             self._game_file(values[0], "picture", line)
-        if op in ("sound", "music"):
-            self._game_file(values[0], op, line)
+        if op in ("sound", "music", "media sound", "media music"):
+            self._game_file(values[0], op.removeprefix("media "), line)
+        if op in ("video", "play video file"):
+            self._game_file(values[0], "video", line)
 
     def _game_records(self) -> dict:
         """The kinds of record a game has without making them: a sprite."""
         from ..bridges.games.pillar import SPRITE
-        return {"sprite": (SPRITE, 0)} if getattr(self, "makes_game", False) else {}
+        from ..bridges.media.pillar import VIDEO
+        return {"sprite": (SPRITE, 0), "video": (VIDEO, 0)} if getattr(self, "makes_game", False) else {}
 
     def _game_file(self, value, what: str, line) -> None:
         """A picture or sound written in the program is found next to it before it is built, not when it runs."""
@@ -115,11 +118,30 @@ class GameChecks:
         """Check a game sentence; False if it isn't one."""
         match sentence:
             case GameStep(op=op, values=values, line=line):
-                self._game_values(op, values, line)
+                self._media_sentence(sentence)
+                self._game_values(sentence.op, sentence.values, line)
                 return True
             case GameEvent():
                 return True  # (its steps are checked after the program's others: see _check_game_handlers)
         return False
+
+    def _media_sentence(self, sentence: GameStep) -> None:
+        """Sentences the media pillar shares with the games pillar, told apart by what they are given: 'draw clip'
+        and 'play clip' (a video), 'play the video "intro.mp4"' (a file), and a sound or music in a format raylib
+        can't read (through FFmpeg)."""
+        from ..bridges.media.pillar import FIT, RAYLIB_SOUNDS, VIDEO
+        from ..reader.tree import NumberLiteral, TextLiteral
+        if sentence.op == "draw sprite" and self.kind_of(sentence.values[0]) == VIDEO:
+            last = sentence.line.tokens[-1].span
+            sentence.op = "draw video"
+            sentence.values = sentence.values[:1] + [NumberLiteral(sentence.line, n, span=last, written=str(n))
+                                                     for n in (0, 0, FIT, FIT)]
+        elif sentence.op == "play video" and self.kind_of(sentence.values[0]) is Kind.TEXT:
+            sentence.op = "play video file"
+        elif sentence.op in ("sound", "music"):
+            name = sentence.values[0]
+            if isinstance(name, TextLiteral) and not name.value.lower().endswith(RAYLIB_SOUNDS):
+                sentence.op = "media " + sentence.op
 
     def _game_expr(self, expr: GameValue):
         from ..bridges.games.pillar import OPERATIONS

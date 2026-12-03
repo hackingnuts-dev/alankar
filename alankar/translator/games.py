@@ -41,6 +41,10 @@ class GameTranslation:
         """One of the pillar's operations: a call to its helper (see alankar/bridges/games/pillar.py)."""
         from ..bridges.games.pillar import COLOUR, NUMBER, OPERATIONS, SHOWN, SPRITES
         self._for_games(node.line)
+        from ..bridges.media.pillar import MEDIA_OPS
+        if op in MEDIA_OPS and self.target != "windows":
+            raise AlankarError(f"Video and sound through FFmpeg can't be built for {self.target} yet.", at=node.line,
+                               fix="Build it for Windows, or put these steps inside 'if building for windows:'.")
         operation = OPERATIONS[op]
         operands = []
         for value, wanted in zip(values, operation.takes):

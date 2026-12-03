@@ -238,6 +238,15 @@ Choosing sentences:
   it; landing on top makes 'player's standing' yes) or 'bounce ball off paddle' (turns its speed round), and
   'keep player on the screen' or 'bounce ball off the edges'. Jump with 'if player's standing:' then 'change
   player's y speed to minus 600'. Negative numbers are written with 'minus', never '-'.
+- Video and sound through FFmpeg (the media pillar; 'alankar install media'): 'clip is a video from
+  "trailer.mp4"' (any format: MP4, MKV, WebM, MOV, ...), then 'play clip', 'pause clip', 'go forward 5 seconds in
+  clip', 'go back 5 seconds in clip', 'go to 30 seconds in clip', and under 'every frame:' 'draw clip' (as big as
+  fits in the window) or 'draw clip at 0, 0, 640 by 360'. Its fields: width, height (whole numbers), length,
+  frame rate, position (decimals, seconds), has sound, playing, ended (yes or no), kept up to date as it plays.
+  'play the video "intro.mp4"' plays a whole file (Space pauses, the arrows go 5 seconds back or forward) before
+  the program goes on. 'save the frame at 2 seconds of clip to "frame.png"' and 'save the sound of clip to
+  "sound.wav"' need no window. 'play the sound' and 'play the music' take any sound format through FFmpeg (M4A,
+  AAC, Opus, the sound of a video). Not for the web yet.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

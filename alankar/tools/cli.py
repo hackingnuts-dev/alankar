@@ -21,9 +21,11 @@
     alankar bench               time the same programs in Alankar and C++ (the plan's speed test)
     alankar bench --ai          time training the handwritten-digit reader, in Alankar and C++ LibTorch
     alankar bench --web         requests a second to the booking website, in Alankar and in C++
+    alankar bench --media       a video player's frames, in Alankar and in C++ with FFmpeg
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
+    alankar install media       get FFmpeg for the media pillar: video and sound in nearly every format (it asks first)
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
 """
 
@@ -123,10 +125,13 @@ def make_parser() -> argparse.ArgumentParser:
                                                         "game in C++ with raylib")
     p.add_argument("--web", action="store_true", help="the web speed test: requests a second to the booking "
                                                       "website, against the same website in C++")
+    p.add_argument("--media", action="store_true", help="the media speed test: a video player's frames, against "
+                                                        "the same player in C++ with FFmpeg")
 
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
-    p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits; games: raylib")
+    p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits; games: raylib; "
+                                        "media: FFmpeg")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
@@ -164,6 +169,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.media:
+        from .bench_media import main as bench_media
+        return bench_media(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.games:
         from .bench_games import main as bench_games
         return bench_games(max(1, args.runs), args.markdown)

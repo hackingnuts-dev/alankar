@@ -1,0 +1,12 @@
+note: The media speed test's Alankar side: video.mp4 played in a 1280 by 720 window, as big as fits, with its
+note: sound, until it ends (bench/video_player.cpp is the same in C++, with FFmpeg and raylib called directly).
+
+create a game window showing "Video", 1280 by 720
+clip is a video from "video.mp4"
+play clip
+
+every frame:
+    fill the screen with black
+    draw clip
+    if clip's ended:
+        close the game window

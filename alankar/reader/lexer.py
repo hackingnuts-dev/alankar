@@ -257,8 +257,9 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
     return _two_word_fields(tokens, raw)
 
 
-# Fields named by two words: after "'s", these are one word (player's x speed).
-TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed")}
+# Fields named by two words: after "'s", these are one word (player's x speed, a sprite's; clip's frame rate and
+# clip's has sound, a video's).
+TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed"), ("frame", "rate"), ("has", "sound")}
 
 
 def _two_word_fields(tokens: list[Token], raw: str) -> list[Token]:
