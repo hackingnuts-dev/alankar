@@ -793,6 +793,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                                    self.as_text(self.text_or_value(value)))
             case UseSymbols():
                 use_symbols(self, sentence)
+            case DesignStep(op="view", values=values):
+                from .design import call as design_call, given as design_given
+                design_call(self, "view", design_given(self, "view", values))  # show part in a window
             case AiStep(op="shape save", values=values) | DesignStep(op="save", values=values):
                 from .design import call as design_call, given as design_given
                 design_call(self, "save", design_given(self, "save", values))  # save part as "part.stl"

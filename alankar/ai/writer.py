@@ -292,6 +292,8 @@ Choosing sentences:
   back. 'the print check of part' (or 'of the file "part.stl"') is a record: watertight and ready (yes or no),
   problems (text, "none" when there are none), triangles, volume, width, depth, height; check it before printing:
   'if not check's ready, show check's problems'.
+  'show part in a window' shows it in 3D (drag to turn, wheel to zoom, right-drag to slide); the program waits
+  until the window is closed. It needs 'alankar install games' too, and can't be used while a game window is open.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

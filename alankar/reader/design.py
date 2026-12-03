@@ -342,5 +342,12 @@ def build_export(line, captured, patterns):
     return DesignStep(line, "save", [read_value(captured["value"], line), read_file_name(captured["file"], line)])
 
 
-BUILDERS = {"export": build_export, "hole": build_hole, "carve": build_carve, "join": build_join, "round": build_round,
+def build_viewing(line, captured, patterns):
+    from .matcher import read_value
+    from .tree import DesignStep, TextLiteral
+    shown = read_value(captured["value"], line)
+    return DesignStep(line, "view", [shown, TextLiteral(line, line.text_at(shown.span), span=shown.span)])
+
+
+BUILDERS = {"export": build_export, "viewing": build_viewing, "hole": build_hole, "carve": build_carve, "join": build_join, "round": build_round,
             "moving": build_moving, "rotating": build_rotating, "scaling": build_scaling}

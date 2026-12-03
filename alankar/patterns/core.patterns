@@ -141,6 +141,11 @@ pause:
     example: pause here
     pause here
 
+viewing:
+    means: Shows a shape in 3D in its own window (the design and 3D pillar), to look at from every side: drag with the mouse to turn it, use the wheel to come closer, drag with the right button to slide the view, press R to go back to the first view. The program waits until the window is closed (or Escape is pressed), then goes on. The ground has a grid of 10 millimetre squares, and x, y and z are drawn red, green and blue. It needs 'alankar install games' (raylib draws it).
+    example: show bracket in a window
+    show {value} in a window
+
 show:
     means: Writes a value on the screen, then moves to a new line.
     example: show "Hello, world"

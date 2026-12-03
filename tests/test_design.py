@@ -5,7 +5,9 @@ volume is its width times depth times height to the last digit or two, not a mes
 """
 
 import math
+import os
 import struct
+import sys
 import subprocess
 import zipfile
 from collections import Counter
@@ -15,7 +17,10 @@ from pathlib import Path
 import pytest
 
 from alankar.compiler import analyse, build
-from alankar.tools.install import occt_installed
+from alankar.tools.install import occt_installed, raylib_installed
+
+sys.path.insert(0, str(Path(__file__).parent))
+from game_pictures import Picture  # noqa: E402
 
 needs_occt = pytest.mark.skipif(not occt_installed(), reason="OpenCASCADE isn't built (alankar install design)")
 
@@ -402,3 +407,68 @@ def test_the_print_check_finds_a_broken_file(tmp_path):
 def test_a_file_that_cant_be_read_stops_with_a_message(tmp_path):
     said = stopped('p is a shape from "missing.step"\nshow p\n', tmp_path)
     assert 'I can\'t find the file "missing.step".' in said
+
+
+
+# --- the 3D window ---------------------------------------------------------------------------------------------------
+
+needs_a_window = pytest.mark.skipif(not (occt_installed() and raylib_installed()),
+                                    reason="OpenCASCADE and raylib are needed (alankar install design, games)")
+PLATE = 'plate is a box 40 by 30 by 5 millimetres\ncut a hole of radius 6 through the top of plate\n'
+
+
+def look(source, tmp_path, frames=8, mouse="", name="shot") -> tuple[Picture, str]:
+    """Run a program that shows a shape in a window, hidden, for some frames (with the mouse doing what the script
+    says); the last frame, and what the program wrote."""
+    program = tmp_path / "view.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "view.exe", path=program).exe
+    shot = tmp_path / f"{name}.png"
+    settings = {"ALANKAR_GAME_HIDDEN": "1", "ALANKAR_GAME_FRAMES": str(frames), "ALANKAR_GAME_SCREENSHOT": str(shot)}
+    if mouse:
+        settings["ALANKAR_GAME_INPUT"] = mouse
+    done = subprocess.run([str(exe)], capture_output=True, timeout=120, cwd=tmp_path, env={**os.environ, **settings})
+    assert done.returncode == 0, done.stdout.decode() + done.stderr.decode()
+    return Picture(shot), done.stdout.decode().replace("\r\n", "\n")
+
+
+def shape_pixels(picture: Picture) -> set:
+    """Where the shape is: its blue, not the pale background and grid."""
+    return {(x, y) for y in range(0, picture.height, 2) for x in range(0, picture.width, 2)
+            if (lambda r, g, b: b > r + 60 and b > 120)(*picture.at(x, y))}
+
+
+def test_showing_a_shape_in_a_window_is_read():
+    analysis = analyse(PLATE + 'show plate in a window\nshow plate\n')
+    assert not analysis.problems, analysis.problems
+    step = analysis.program.sentences[2]
+    assert step.op == "view" and step.values[1].value == "plate"
+    assert "'show ... in a window' needs a shape here, but '5' is a whole number" in problem('show 5 in a window\n')
+
+
+@needs_a_window
+def test_the_window_shows_the_shape_and_the_program_goes_on(tmp_path):
+    picture, said = look(PLATE + 'show plate in a window\nshow "after"\n', tmp_path)
+    assert said == "after\n"
+    seen = shape_pixels(picture)
+    assert len(seen) > 5000  # (a good part of the window)
+    xs, ys = [x for x, _ in seen], [y for _, y in seen]
+    middle = ((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
+    assert abs(middle[0] - picture.width / 2) < 60 and abs(middle[1] - picture.height / 2) < 60  # (centred)
+    # (the hole: in the middle of the plate, the background or the hole's wall shows, not the top)
+    assert picture.at(*middle) != picture.at(middle[0] + 150, middle[1])
+
+
+@needs_a_window
+def test_dragging_turns_the_shape_and_the_wheel_comes_closer(tmp_path):
+    still, _ = look(PLATE + 'show plate in a window\n', tmp_path, name="still")
+    turned, _ = look(PLATE + 'show plate in a window\n', tmp_path, name="turned",
+                     mouse="1:mouse 480 320; 2:mouse down; 3:mouse 560 300; 4:mouse 640 280; 5:mouse up")
+    closer, _ = look(PLATE + 'show plate in a window\n', tmp_path, name="closer", mouse="2:wheel 4")
+    slid, _ = look(PLATE + 'show plate in a window\n', tmp_path, name="slid",
+                   mouse="1:mouse 480 320; 2:mouse right down; 3:mouse 380 320; 4:mouse 280 320; 5:mouse right up")
+    before, after, near, moved = (shape_pixels(p) for p in (still, turned, closer, slid))
+    assert len(before ^ after) > 0.3 * len(before)        # (turned: much of it is somewhere else)
+    assert len(near) > 1.5 * len(before)                   # (closer: bigger)
+    shift = sum(x for x, _ in moved) / len(moved) - sum(x for x, _ in before) / len(before)
+    assert shift < -100                                    # (slid: dragged left, it goes left)
