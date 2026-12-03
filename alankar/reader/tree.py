@@ -145,10 +145,12 @@ class RecordLiteral(Expr):
 
 @dataclass
 class FieldRef(Expr):
-    """'student's name'."""
+    """'student's name'. shorthand: a field named on its own after 'whose' and 'and'/'or' ('every student whose
+    marks are more than 80 and paid is yes'), which the checker makes sure isn't also another name."""
     record: Expr
     field: str
     field_span: tuple[int, int]
+    shorthand: bool = field(default=False, kw_only=True)
 
 
 @dataclass

@@ -35,6 +35,7 @@ from .tree import (CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading,
 
 # Words that go between two values ('a plus b'), or after one ('items sorted'): after 'a', 'item' or 'items',
 # they show the word is a name, not the start of 'a person with ...' or 'item 2 of ...'.
+_NOT_A_FIELD = {"not", "the", "it", "every", "nothing", "yes", "no", "a", "an"}  # (after 'whose ... and')
 _GOES_BETWEEN = {"plus", "minus", "times", "divided", "joined", "is", "and", "or", "rounded", "sorted", "to",
                  "squared", "cubed", "in", "with", "as", "if", "otherwise", "for", "whose", "mod"}
 
@@ -132,8 +133,8 @@ OPERATORS = (
     OperatorHelp("items 2 to 3 of scores", "A new list of some items of a list, counting from 1 (both ends "
                  "included).", "show items 1 to 3 of scores"),
     OperatorHelp("every score in scores that is more than 50", "A new list of the items for which it is true. "
-                 "For records: 'every student in class whose marks are more than 80'. Without 'in', the records "
-                 "remembered with 'remember'.", "show every score in scores that is more than 50"),
+                 "For records: 'every student in class whose marks are more than 80 and paid is yes' (each field "
+                 "named on its own). Without 'in', the records remembered with 'remember'.", "show every score in scores that is more than 50"),
     OperatorHelp("scores sorted from smallest to largest", "A sorted copy of a list ('from largest to smallest' "
                  "for the other way). Records: 'sorted by name'.", "show every student whose marks are more than 80, sorted by name"),
     OperatorHelp("take the first item from queue", "The first item of a list, which is also taken out of it "
@@ -470,6 +471,24 @@ class _Parser:
             operand = self.negation()
             return Not(self.line, operand, span=self.span(start))
         return self.comparison()
+
+    def whose_part(self, name: str, every_start: int) -> Expr | None:
+        """After 'whose ... and', a comparison whose subject is a field named on its own: 'paid is yes', 'not paid
+        is yes', 'marks are at least 50' (the checker decides it is a field). None if the part doesn't start so."""
+        start, negated = self.i, self.at("not")
+        at = self.i + negated
+        if not (at + 1 < len(self.tokens) and self.tokens[at].kind is TokenKind.WORD
+                and self.tokens[at].value not in _NOT_A_FIELD):
+            return None
+        after = self.tokens[at + 1]
+        if after.kind is not TokenKind.WORD or after.value not in ("is", "are", "ends", "starts", "matches", "does"):
+            return None
+        field = self.tokens[at]
+        self.i = at + 1
+        owner = NameRef(self.line, name, span=self.tokens[every_start + 1].span)
+        left = FieldRef(self.line, owner, field.value, field.span, span=field.span, shorthand=True)
+        found = self.comparison_rest(at, left)
+        return Not(self.line, found, span=self.span(start)) if negated else found
 
     def comparison(self) -> Expr:
         start, left = self.i, self.join()
@@ -1151,7 +1170,8 @@ class _Parser:
                 while condition is not None and (self.at("and") or self.at("or")):
                     op = self.word()
                     self.i += 1
-                    condition = Logic(self.line, op, condition, self.negation(), span=self.span(start))
+                    part = self.whose_part(name, start) if isinstance(left, FieldRef) else None
+                    condition = Logic(self.line, op, condition, part or self.negation(), span=self.span(start))
                 self.in_every_condition -= 1
                 found = Every(self.line, name, source, condition, span=self.span(start))
                 if (self.i + 1 < len(self.tokens) and self.tokens[self.i].kind is TokenKind.COMMA

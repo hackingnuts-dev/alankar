@@ -2142,6 +2142,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self.give(name, item, expr.line, expr.span)
                 self.something.add(name)
                 if condition is not None:
+                    self._whose_fields(condition, name, item)
                     self._yes_no(condition, "that" if not isinstance(item, RecordKind) else "whose")
                 expr.kind = ListKind(item)
             case Sort(items=items, field=field):
@@ -2680,6 +2681,40 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                    else "Use text here.")
             raise AlankarError(f"'{word}' works on text, but '{written}' is {a(kind)}.", at=expr.line,
                                fix=fix, span=expr.span)
+
+    def _whose_fields(self, condition: Expr, name: str, item) -> None:
+        """'every student whose marks are more than 80 and paid is yes': each part after the first names a field on
+        its own. A name that is no field of the record, but is a name in the program, is that name ('... and ready
+        is yes'); one that is both is refused, as nobody could tell which is meant."""
+        match condition:
+            case Logic(left=left, right=right):
+                self._whose_fields(left, name, item)
+                self._whose_fields(right, name, item)
+                return
+            case Not(operand=operand):
+                self._whose_fields(operand, name, item)
+                return
+            case Compare():
+                attribute = "left"
+            case Matches():
+                attribute = "text"
+            case _:
+                return
+        subject = getattr(condition, attribute)
+        if not (isinstance(subject, FieldRef) and subject.shorthand):
+            return
+        field = subject.field
+        is_field = isinstance(item, RecordKind) and item.field(field) is not None
+        if field in self.names and field != name:
+            if is_field:
+                raise AlankarError(
+                    f"'{field}' here could be the {name}'s {field} or the name '{field}'.", at=condition.line,
+                    why=f"After 'whose', a field can be named on its own, but this program also has a name called "
+                        f"'{field}'.",
+                    fix=f"Say which: '{name}'s {field}' for the field, or rename the other '{field}'.",
+                    fixes=[Fix(f"Change to '{name}'s {field}'", f"{name}'s {field}")],
+                    span=subject.span)
+            setattr(condition, attribute, NameRef(subject.line, field, span=subject.span))
 
     def _yes_no(self, expr: Expr, word: str, beside: Expr | None = None) -> None:
         """A value used with and, or, not (or as a condition): it must be yes or no."""

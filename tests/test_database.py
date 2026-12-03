@@ -25,7 +25,7 @@ ASKING = """keep what is remembered
 if no:
     remember a student with name "" and marks 0 and paid no and joined 1 January 2000 and height 0.0
 best is 90
-show "over 80: " joined with (every student whose marks are more than 80 and student's paid is yes, sorted by name)
+show "over 80: " joined with (every student whose marks are more than 80 and paid is yes, sorted by name)
 show "named Ravi: " joined with every student whose name is "Ravi"
 show "at least 90 or short: " joined with every student whose marks are at least best or student's height is less than 1.6
 show "joined after March: " joined with every student whose joined is after 31 March 2025
