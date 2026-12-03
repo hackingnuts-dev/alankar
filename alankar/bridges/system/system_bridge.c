@@ -170,6 +170,9 @@ typedef struct { uintptr_t id; int64_t created, busy; } ProgramTime;
 
 typedef struct {
     Counters processor, disks;
+    /* the thermal zones' counters (opened once: opening them takes several milliseconds) */
+    Counters zones;
+    int zones_tried;
     /* the network: the counts at the last reading */
     double network_at;
     uint64_t network_in, network_out;

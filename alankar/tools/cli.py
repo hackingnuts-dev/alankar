@@ -24,6 +24,7 @@
     alankar bench --media       a video player's frames, in Alankar and in C++ with FFmpeg
     alankar bench --science     satellite passes over a place, in Alankar and in C++ with the same SGP4
     alankar bench --design      a bracket, a wing and a drilled plate, in Alankar and in C++ with OpenCASCADE
+    alankar bench --system      what each reading of the computer costs, in Alankar and in C++
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
@@ -134,6 +135,8 @@ def make_parser() -> argparse.ArgumentParser:
                                                           "against C++ calling the same SGP4")
     p.add_argument("--design", action="store_true", help="the design speed test: a bracket, a wing and a drilled "
                                                          "plate made and saved, against C++ with OpenCASCADE")
+    p.add_argument("--system", action="store_true", help="the system speed test: what each reading of the computer "
+                                                         "costs, against C++ calling the same Windows functions")
 
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
@@ -176,6 +179,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.system:
+        from .bench_system import main as bench_system
+        return bench_system(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.design:
         from .bench_design import main as bench_design
         return bench_design(max(1, args.runs), args.markdown)

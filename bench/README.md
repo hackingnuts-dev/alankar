@@ -219,3 +219,37 @@ How right the shapes are is tested in `tests/test_design.py`:
 - the wing's outline against the NACA formula, point by point;
 - the saved files read back by Python itself, closed and facing outward.
 
+
+## The system and device pillar
+
+    alankar bench --system              what each reading of the computer costs, against C++, 5 runs each
+
+`system.alk` takes each kind of reading 200 times and times each kind separately:
+- the processor;
+- memory;
+- drives;
+- the battery;
+- the network;
+- the graphics card;
+- the running programs;
+- temperatures.
+
+`system.cpp` takes the same readings in C++, written as a C++ programmer would: structs, vectors and strings. It
+calls the same Windows functions (performance counters, device queries, the process list) and NVIDIA's management
+library. Both then print what doesn't change from one moment to the next: threads, memory, and the number of drives,
+graphics cards and temperatures. These must agree, so both read the same computer. C++ is built with cl /O2. The
+latest numbers are in [RESULTS_SYSTEM.md](RESULTS_SYSTEM.md).
+
+What they say: level with C++ (0.99x for one of every reading). Almost all the time is spent waiting for the
+hardware:
+- **Temperatures, about 22 ms.** Nearly all of it is the SSD answering a temperature question (an NVMe health-log
+  query). The battery takes 4 ms to say it has no temperature sensor, so both versions ask it once and remember.
+  The thermal-zone counters are opened once, not on every reading.
+- **The battery, about 4.7 ms.** This is the battery driver's status query.
+- **Running programs, about 3.5 ms.** This is Windows' list of about 400 processes, and the two versions are
+  within 5% of each other.
+- **Every other reading takes well under a tenth of a millisecond.** The memory reading is about 0.3 microseconds
+  in both, so its 1.15x is a tenth of a microsecond.
+
+The first reading of each kind waits a quarter of a second, so that rates such as usage, disk speed and network
+speed have something to measure. That wait isn't timed in either version.

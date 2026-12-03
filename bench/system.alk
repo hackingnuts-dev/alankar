@@ -1,0 +1,53 @@
+note: The system speed test: what each reading of the system and device pillar costs, 200 of each, timed one kind
+note: at a time (bench/system.cpp takes the same readings in C++). It shows each kind's time for one reading, in
+note: milliseconds, then what doesn't change from one moment to the next, as the C++ does, so the two can be seen to
+note: read the same computer.
+
+note: (the first reading of each kind waits a quarter of a second to have something to measure: not timed)
+p is the computer's processor
+m is the computer's memory
+d is the computer's drives
+b is the computer's battery
+n is the computer's network
+cards is the graphics cards
+r is the running programs
+t is the computer's temperatures
+
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change p to the computer's processor
+show "processor " joined with seconds times 5
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change m to the computer's memory
+show "memory " joined with seconds times 5
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change d to the computer's drives
+show "drives " joined with seconds times 5
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change b to the computer's battery
+show "battery " joined with seconds times 5
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change n to the computer's network
+show "network " joined with seconds times 5
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change cards to the graphics cards
+show "graphics_card " joined with seconds times 5
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change r to the running programs
+show "running_programs " joined with seconds times 5
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change t to the computer's temperatures
+show "temperatures " joined with seconds times 5
+
+show p's threads
+show m's total
+show the length of d
+show the length of cards
+show the length of t

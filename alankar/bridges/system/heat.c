@@ -39,13 +39,13 @@ static const char *NO_PROCESSOR =
 
 /* the processor's (ACPI thermal zones: Kelvin in Windows' counters) */
 static void processor_heat(List *found, Alloc alloc) {
-    Counters zones = { 0 };
     static const char *paths[] = { "\\Thermal Zone Information(*)\\High Precision Temperature" };
     DWORD count = 0;
     PDH_FMT_COUNTERVALUE_ITEM_W *items = NULL;
-    if (counters_open_now(&zones, paths, 1)) {
-        items = instances(zones.counter[0], &count);
-        PdhCloseQuery(zones.query);
+    if (!state.zones_tried) state.zones_tried = 1, state.zones.ready = counters_open_now(&state.zones, paths, 1);
+    if (state.zones.ready) {
+        PdhCollectQueryData(state.zones.query);
+        items = instances(state.zones.counter[0], &count);
     }
     for (DWORD i = 0; i < count; i++) {   /* (tenths of a Kelvin) */
         char zone[200], name[260];
@@ -95,8 +95,19 @@ static void drive_heat(List *found, Alloc alloc) {
     }
 }
 
-/* the battery's own sensor, where it has one */
+/* the battery's own sensor, where it has one. (A battery without one takes milliseconds to say so, every time:
+   once it has said so, it isn't asked again.) */
+static volatile LONG battery_has_no_sensor;
+
 static void battery_heat(List *found, Alloc alloc) {
+    static const char *NO_SENSOR = "The battery doesn't give Windows its temperature (many laptop batteries keep it "
+                                   "to the laptop's own controller).";
+    if (battery_has_no_sensor) {
+        SYSTEM_POWER_STATUS power;
+        if (GetSystemPowerStatus(&power) && power.BatteryFlag != 128 && power.BatteryFlag != 255)
+            add(found, heat_record("battery", 0, 0, NO_SENSOR, alloc), alloc);
+        return;
+    }
     HDEVINFO devices = SetupDiGetClassDevsA(&BATTERY_DEVICES, NULL, NULL, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
     if (devices == INVALID_HANDLE_VALUE) return;
     SP_DEVICE_INTERFACE_DATA device = { sizeof device };
@@ -120,10 +131,9 @@ static void battery_heat(List *found, Alloc alloc) {
                 query.InformationLevel = BatteryTemperature;
                 read = DeviceIoControl(h, IOCTL_BATTERY_QUERY_INFORMATION, &query, sizeof query, &tenths,
                                        sizeof tenths, &out, NULL) && tenths > 0;
+                if (!read && GetLastError() == ERROR_INVALID_FUNCTION) battery_has_no_sensor = 1;
             }
-            add(found, heat_record("battery", tenths / 10.0 - 273.15, read, "The battery doesn't give Windows its "
-                                   "temperature (many laptop batteries keep it to the laptop's own controller).",
-                                   alloc), alloc);
+            add(found, heat_record("battery", tenths / 10.0 - 273.15, read, NO_SENSOR, alloc), alloc);
             CloseHandle(h);
         }
     }

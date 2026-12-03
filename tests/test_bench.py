@@ -142,3 +142,21 @@ def test_the_design_speed_test_judges_fairly():
 def test_the_design_speed_test_program_has_no_mistakes():
     assert not analyse(read_source(BENCH_DIR / "design.alk")).problems
 
+
+
+def test_the_system_speed_test_judges_fairly():
+    from alankar.tools.bench_system import KINDS, parse, report, same_computer
+    printed = "".join(f"{kind} 0.5\n" for kind in KINDS) + "24\n63.4577178955078\n1\n1\n4\n"
+    times, facts = parse(printed)
+    assert times == {kind: 0.5 for kind in KINDS} and facts == ["24", "63.4577178955078", "1", "1", "4"]
+    assert same_computer(facts, facts) and not same_computer(facts, ["12", *facts[1:]])
+    assert not same_computer(facts[:4], facts[:4])  # (every fact, or it can't be told it read the same computer)
+    slower = {kind: 0.6 for kind in KINDS}
+    said = report({"system": (slower, facts), "system_cpp": (times, facts)}, 1)
+    assert "1.20 times as long" in said and "NOT met" in said and "the same threads" in said
+    said = report({"system": (times, facts), "system_cpp": (times, ["24", "31.7", "1", "1", "4"])}, 1)
+    assert "PROBLEM" in said and "1.00 times as long" in said and "met)" in said
+
+
+def test_the_system_speed_test_program_has_no_mistakes():
+    assert not analyse(read_source(BENCH_DIR / "system.alk")).problems
