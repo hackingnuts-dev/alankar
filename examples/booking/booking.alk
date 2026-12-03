@@ -1,0 +1,47 @@
+serve a website on port 8000 from the folder booking_page_web
+keep what is remembered
+
+rooms is a list of "Garden", "Harbour", "Loft"
+
+when someone sends a form to /book:
+    guest is the form's guest without the spaces around it
+    problem is ""
+    if guest is "":
+        problem is "Please give the guest's name."
+    otherwise if the form's room is not in rooms:
+        problem is "There is no room called " joined with the form's room joined with "."
+    otherwise if not the form's night matches the pattern "####-##-##":
+        problem is "Give the night as year-month-day, such as 2026-12-24."
+    otherwise if the length of (every booking whose room is the form's room and night is the form's night) is more than 0:
+        problem is "The " joined with the form's room joined with " room is taken that night."
+    if problem is not "":
+        reply with problem, status 400
+    otherwise:
+        code is 1
+        for each booking in every booking:
+            if booking's code is at least code:
+                code is booking's code plus 1
+        remember a booking with code code and guest guest and room the form's room and night the form's night
+        reply with "Booked: " joined with guest joined with ", the " joined with the form's room joined with " room, " joined with the form's night joined with " (booking " joined with code joined with ")."
+
+when someone sends a form to /cancel:
+    wanted is 0
+    try to wanted is the number in the form's code; if that fails:
+        wanted is 0
+    if the length of (every booking whose code is wanted) is 0:
+        reply with "There is no booking " joined with the form's code joined with ".", status 404
+    otherwise:
+        forget every booking whose code is wanted
+        reply with "Booking " joined with wanted joined with " is cancelled."
+
+when someone asks for /list:
+    lines is ""
+    for each booking in every booking, sorted by night:
+        lines is lines joined with booking's code joined with ": " joined with booking's night joined with ", " joined with booking's room joined with ", " joined with booking's guest joined with a new line
+    reply with lines
+
+when someone asks for /bookings:
+    reply with every booking, sorted by night
+
+when someone asks for /all:
+    reply with the page all.html

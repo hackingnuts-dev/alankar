@@ -1,0 +1,47 @@
+create a window called Hotel
+add a heading called title showing "Book a room"
+add a label called guest_label showing "Your name"
+add a text box called guest
+add a label called room_label showing "Room"
+add a list called room
+add a label called night_label showing "Night (year-month-day, such as 2026-12-24)"
+add a text box called night
+add a button called book showing "Book"
+add a label called answer
+add a heading called booked_title showing "Booked so far"
+add a list called bookings
+add a button called cancel showing "Cancel the chosen booking"
+
+to refresh the bookings:
+    clear bookings
+    listing is ""
+    try to get the page at "/list" and call it listing; if that fails:
+        set answer's text to "The bookings can't be shown just now."
+    for each line in split listing by lines:
+        if line is not "":
+            add line to bookings
+
+add "Garden" to room
+add "Harbour" to room
+add "Loft" to room
+refresh the bookings
+
+when book is clicked:
+    booking is a booking with guest guest's text and room room's choice and night night's text
+    said is ""
+    try to send booking to the page at "/book" and call it said; if that fails:
+        said is "That booking didn't go through: check the name, the room and the night, and that the room is free."
+    set answer's text to said
+    refresh the bookings
+
+when cancel is clicked:
+    chosen is bookings's choice
+    if chosen is "":
+        set answer's text to "Choose a booking to cancel first."
+    otherwise:
+        cancelling is a cancelling with code item 1 of split chosen by ":"
+        said is ""
+        try to send cancelling to the page at "/cancel" and call it said; if that fails:
+            said is "That booking couldn't be cancelled."
+        set answer's text to said
+        refresh the bookings

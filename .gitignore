@@ -12,3 +12,4 @@ node_modules/
 *.lib
 *.net
 *_web/
+examples/**/*.data

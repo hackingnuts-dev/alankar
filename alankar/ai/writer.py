@@ -137,7 +137,9 @@ Choosing sentences:
   'the setting HOME from the environment, or "unknown" if nothing'. Ending early with a code:
   'stop the program with code 1'.
 - Other programs and the web: 'run the program "cmd /c dir" and call it listing',
-  'get the page at "https://example.com" and call it page', inside 'try to ...; if that fails:'.
+  'get the page at "https://example.com" and call it page', inside 'try to ...; if that fails:'. To send
+  something there (a POST): 'send booking to the page at "http://localhost:8000/book" and call it answer' (a
+  record, list or table goes as JSON, which a website reads with "the form's guest"; text goes as it is).
 - A record of what happened: 'keep a record of what happens' at the top, then 'record "..."'.
   Timing: 'measure how long this takes:' with the steps below it.
 - Checking the shape of text: 'if code matches the pattern "###-??":' (* any text, ? one letter,
@@ -178,7 +180,8 @@ Choosing sentences:
   is the page. Pages also have 'add a heading called title showing "Fresh bread"' and 'add a picture called
   hills showing "hills.jpg"' (the file next to the program). Parallax: 'when Shop is scrolled:' then 'set hills's
   offset to Shop's scroll times 0.5' (the picture moves at half speed). 'get the page at "/orders" and call it
-  orders' (inside 'try to') asks the website the page came from, for example an Alankar website serving the
+  orders' (inside 'try to') asks the website the page came from, and 'send booking to the page at "/book" and
+  call it answer' sends it a record (as JSON), for example an Alankar website serving the
   page's folder with 'serve a website on port 8000 from the folder shop_web'.
 - A program for a board (an Arduino Uno, an ESP32, a Raspberry Pi Pico): name pins so it runs on any board:
   'turn the built-in light on', 'the temperature from the sensor on analogue input 1', 'the voltage on
@@ -247,7 +250,9 @@ Choosing sentences:
   going to /orders' (after a form is sent), 'reply with the file logo.png', or 'reply with the page rooms.html'.
   Inside, "the form's guest" is the text sent for guest ("" if none; from the form, the address after ?, or
   JSON), turned into a number with 'the number in the form's nights' (inside 'try to'); "request's path" and
-  "request's method" say what was asked. Never build HTML with values joined in: put the page in a file next
+  "request's method" say what was asked. A name given in one address's steps is the program's own, shared by every
+  address: give it the same kind of value everywhere (or use another name). In a website's steps, and in a program
+  that keeps what is remembered, 'every booking' may come before the 'remember' that says what a booking holds. Never build HTML with values joined in: put the page in a file next
   to the program, where {{ guest's name }} fills in a value (made safe), {{ for each room in rooms }} ...
   {{ end }} repeats, and {{ if ... }} ... {{ otherwise }} ... {{ end }} chooses. Requests are answered one at a
   time; a mistake answers that request with an error page and the website carries on.

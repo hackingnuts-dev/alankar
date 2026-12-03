@@ -91,3 +91,26 @@ def _windowed(rt: Runtime, fn: ir.Function) -> None:
 
 
 __all__ = ["I64"]
+
+
+@_helper("alk_send_page", PTR, PTR, PTR, I64)
+def _send_page(rt: Runtime, fn: ir.Function) -> None:
+    """'send booking to the page at "/book"': the answer's text, after sending the body there (as JSON when
+    fn.args[2] is 1). No answer, or an error answer: a failure (see 'try to'), as with 'get the page at'."""
+    e = Emit(rt, fn)
+    null = ir.Constant(PTR, None)
+    if rt.target == "web":  # (the page waits for the browser's fetch)
+        failed = e.var(I32, 0)
+        got = e.b.call(rt.c_function("alkp_send", PTR, [PTR, PTR, I64, PTR]), [*fn.args, failed])
+        with e.when(e.b.icmp_signed("!=", e.get(failed), e.c(0, I32))):
+            e.fail(got)
+            e.ret(e.text(""))
+        e.ret(got)
+        return
+    got = e.b.call(rt.c_function("alkw_send_page", PTR, [PTR, PTR, I64]), list(fn.args))
+    with e.when(e.b.icmp_unsigned("==", got, null)):
+        e.fail(e.b.call(rt.helper("alk_strdup"), [e.b.call(rt.c_function("alkw_send_problem", PTR, []), [])]))
+        e.ret(e.text(""))
+    copied = e.b.call(rt.helper("alk_strdup"), [got])
+    e.b.call(rt.c_function("alkw_free", VOID, [PTR]), [got])
+    e.ret(copied)

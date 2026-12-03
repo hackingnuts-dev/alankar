@@ -5,7 +5,8 @@
 //
 // The program waits for the next click (or choice, or typing, or scrolling) in alkp_next_event: a
 // WebAssembly.Suspending import (JSPI), so the page goes on meanwhile. alkp_fetch ('get the page at ...') waits
-// for the browser's fetch in the same way, so a page can ask the website it came from for anything.
+// for the browser's fetch in the same way, so a page can ask the website it came from for anything (and alkp_send,
+// 'send booking to the page at "/book"', can send it something).
 //
 // page(memoryOf, io) -> { imports, suspending, started(instance) }
 //   io.document          the page's document (a fake one in tests)
@@ -311,13 +312,36 @@
       } catch (e) {
         return fail("I couldn't get the page at '" + asked + "': there was no answer.");
       }
-      if (answer.status >= 400) return fail("The page at '" + asked + "' answered with code " + answer.status + '.');
+      if (answer.status >= 400) {
+        await answer.text().catch(() => '');  // (read, so the connection can be used again)
+        return fail("The page at '" + asked + "' answered with code " + answer.status + '.');
+      }
+      return made(await answer.text());
+    }
+
+    // 'send booking to the page at "/book"': the body POSTed there (as JSON when json is 1), then as fetchText.
+    async function sendText(address, body, json, failed) {
+      const asked = text(address);
+      const fail = (said) => { new DataView(memoryOf().buffer).setInt32(failed, 1, true); return made(said); };
+      const type = Number(json) ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8';
+      let answer;
+      try {
+        answer = await io.fetch(io.base ? new URL(asked, io.base).href : asked,
+                                { method: 'POST', headers: { 'Content-Type': type }, body: text(body) });
+      } catch (e) {
+        return fail("I couldn't send to the page at '" + asked + "': there was no answer.");
+      }
+      if (answer.status >= 400) {
+        await answer.text().catch(() => '');  // (read, so the connection can be used again)
+        return fail("The page at '" + asked + "' answered with code " + answer.status + '.');
+      }
       return made(await answer.text());
     }
 
     return {
       imports,
-      suspending: { alkp_next_event: nextEvent, alkp_fetch: fetchText, alkp_live_open: liveOpen_ },
+      suspending: { alkp_next_event: nextEvent, alkp_fetch: fetchText, alkp_send: sendText,
+                    alkp_live_open: liveOpen_ },
       started(made_) { instance = made_; },
     };
   }
@@ -326,7 +350,7 @@
   const FUNCTIONS = ['alkp_window', 'alkp_add', 'alkp_menu', 'alkp_menu_item', 'alkp_show', 'alkp_next_event',
     'alkp_is_button', 'alkp_text', 'alkp_set_text', 'alkp_list_add', 'alkp_choice', 'alkp_item_count',
     'alkp_item', 'alkp_clear', 'alkp_close', 'alkp_scroll', 'alkp_set_offset', 'alkp_offset', 'alkp_stop_box',
-    'alkp_fetch', 'alkp_live_open', 'alkp_live_next', 'alkp_live_taken', 'alkp_live_send', 'alkp_live_close'];
+    'alkp_fetch', 'alkp_send', 'alkp_live_open', 'alkp_live_next', 'alkp_live_taken', 'alkp_live_send', 'alkp_live_close'];
 
   const api = { page, FUNCTIONS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

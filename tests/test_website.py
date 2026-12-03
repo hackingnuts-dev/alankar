@@ -353,3 +353,33 @@ def test_sharing_a_website_with_the_whole_network_is_said_outright():
                                        ("serve a website on port 8000", False, None)):
         [serve] = [s for s in analyse(sentence + "\n").program.sentences if isinstance(s, ServeWebsite)]
         assert (serve.everyone, serve.folder) == (everyone, folder), sentence
+
+
+def test_a_program_sends_records_and_text_to_a_website(tmp_path):
+    site = """serve a website on port PORT
+when someone sends a form to /book:
+    reply with "Booked " joined with the form's guest joined with " for " joined with the form's nights
+when someone sends a form to /echo:
+    reply with request's body joined with " (" joined with request's method joined with ")"
+"""
+    with website(site, tmp_path) as ask:
+        client = f"""booking is a booking with guest "Bea O'Brien" and nights 3
+send booking to the page at "http://127.0.0.1:{ask.port}/book" and call it answer
+show answer
+send "plain words" to the page at "http://127.0.0.1:{ask.port}/echo"
+show page
+try to send booking to the page at "http://127.0.0.1:{ask.port}/nowhere"; if that fails:
+    show "not there"
+send booking to the page at "http://127.0.0.1:{ask.port}/nowhere"
+"""
+        exe = build(client, tmp_path / "client.exe").exe
+        done = subprocess.run([str(exe)], capture_output=True, timeout=30)
+    assert done.stdout.decode().splitlines() == ["Booked Bea O'Brien for 3", "plain words (POST)", "not there"]
+    assert done.returncode == 1
+    assert f"The page at 'http://127.0.0.1:{ask.port}/nowhere' answered with code 404." in done.stderr.decode()
+
+
+def test_sending_nothing_or_a_sentence_is_explained():
+    assert "Nothing can't be sent to a page" in problem('send nothing to the page at "http://127.0.0.1:1/x"\n')
+    assert "address" in problem('send "hi" to the page at 5\n').lower() or "text" in problem(
+        'send "hi" to the page at 5\n')

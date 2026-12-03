@@ -650,9 +650,12 @@ live:
     when a message arrives at {value}:
 
 get:
-    means: Gets the web page (or anything else) at a web address, and gives its text a name ("and call it ..."; without that, it is called page). If there is no answer, or the answer is an error such as 404 (not found), that is a failure (see "try to").
+    means: Gets the web page (or anything else) at a web address, and gives its text a name ("and call it ..."; without that, it is called page). If there is no answer, or the answer is an error such as 404 (not found), that is a failure (see "try to"). 'send booking to the page at "/book" and call it answer' sends a value there and gets the answer the same way: a record, a list or a table is sent as JSON (a website reads it with "the form's guest"), text as it is. From a page, an address of its own website, such as "/book", is enough.
     example: get the page at "https://example.com" and call it home
     example: get the page at address
+    example: send booking to the page at "http://localhost:8000/book" and call it answer
+    send {value} to the page at {value} and call it {name}
+    send {value} to the page at {value}
     get the page at {value} and call it {name}
     get the page at {value}
 

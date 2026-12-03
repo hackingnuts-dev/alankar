@@ -23,6 +23,9 @@ def serves_a_website(sentences) -> bool:
 
 
 def opens_live_connections(sentences) -> bool:
+    """A program that opens live connections, or sends to pages ('send booking to the page at ...'): both use the
+    web bridge (WinHTTP)."""
     from ...checker.checker import _every_node
-    from ...reader.tree import OpenLive
-    return any(isinstance(node, OpenLive) for node in _every_node(sentences))
+    from ...reader.tree import GetPage, OpenLive
+    return any(isinstance(node, OpenLive) or (isinstance(node, GetPage) and node.sending is not None)
+               for node in _every_node(sentences))

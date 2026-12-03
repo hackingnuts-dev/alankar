@@ -107,6 +107,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
         self.something: set[str] = set()      # names in `maybe` known to hold a value at this point
         self._nothing_lines: dict[str, int] = {}
         self._guessed: set[str] = set()       # names whose kind is still a guess this read
+        self._remembered_kinds, self._remembered_wanted, self._remembered_learned = {}, set(), set()
         self._found: list[AlankarError] = []
         # Taught sentences. Each has its own names, so learned facts are kept per sentence ("" = the program).
         self._facts = {"": (self.decimal_names, self.number_answers, self.maybe, self.nothing_kinds,
@@ -152,7 +153,14 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             CHANGED_BY_SENTENCES.reset(changes)
 
     def _check_program(self, program: Program, problems: list[AlankarError] | None) -> None:
+        # what each kind of remembered record holds, as learned by any read: in a program that keeps its records,
+        # or in a website's steps, 'every booking' may come before the 'remember' that says what a booking is
+        self._remembered_kinds: dict[str, ListKind] = {}
+        rereads = 0  # (reads again for remembered records: a few at most)
         while True:
+            self._remembered_wanted: set[str] = set()   # (asked for this read before they were known)
+            self._remembered_learned: set[str] = set()  # (learned this read)
+            self._remembered_borrowed: set[str] = set()  # (their kind taken from an earlier read, this read)
             self.names, self._asked, self.given, self.loops, self.depth, self.frozen = {}, set(), set(), 0, 0, {}
             self.something, self._guessed = set(), set()
             self._stops: list[tuple[int, list[set[str]]]] = []
@@ -201,12 +209,18 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             except _Learned:
                 continue
             except AlankarError as mistake:
+                if self._remembered_wanted & self._remembered_learned and rereads < 8:
+                    rereads += 1
+                    continue
                 # (a mistake in a taught sentence checked on its own, outside the program's steps: when collecting
                 # mistakes, it is one more of them, not the end of checking)
                 if problems is None:
                     raise
                 if not any(str(m) == str(mistake) for m in found):
                     found.append(mistake)
+            if self._remembered_wanted & self._remembered_learned and rereads < 8:
+                rereads += 1
+                continue  # read again, now knowing what those records hold
             for instance in self.instances.values():  # what editors show about each sentence
                 if instance.primary:
                     instance.teach.param_kind = instance.kinds[0] if instance.teach.param and instance.kinds else None
@@ -804,9 +818,22 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                                        at=line, why=f"'{line.text_at(value.span)}' is {a(kind)}.",
                                        fix="Remember a record.", span=value.span)
                 hidden = remembered_name(kind.type_name)
+                if (hidden in self._remembered_borrowed and self.remembered[hidden] != ListKind(kind)
+                        and self._remembered_kinds.get(hidden) == self.remembered[hidden]):
+                    # (what an earlier read learned, and this read knows better: a name's kind, now known)
+                    self._remembered_kinds[hidden] = self.remembered[hidden] = ListKind(kind)
+                    self._remembered_learned.add(hidden)
+                    self._remembered_wanted.add(hidden)
+                    self._remembered_borrowed.discard(hidden)
                 if hidden in self.remembered and self.remembered[hidden] != ListKind(kind):
+                    before = self.remembered[hidden].item
+                    differs = next((f"Here its {name} is {a(this)}, but elsewhere it is {a(other)}."
+                                    for (name, this), (other_name, other) in zip(kind.fields, before.fields)
+                                    if name == other_name and this != other), "") if isinstance(
+                        before, RecordKind) and [n for n, _ in kind.fields] == [n for n, _ in before.fields] else ""
                     raise AlankarError(f"Every remembered {kind.type_name} must have the same fields.", at=line,
-                                       fix=f"Give this {kind.type_name} the same fields as the others.", span=value.span)
+                                       why=differs, fix=f"Give this {kind.type_name} the same fields as the others.",
+                                       span=value.span)
                 if self.keeps_records:
                     for field_name, field_kind in kind.fields:
                         if field_kind not in KEPT_KINDS:
@@ -818,6 +845,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                                 fix=f"Keep {field_name} as one of those (a list as text: '... as JSON'), or "
                                     f"remember a {field_name} of its own for each.", span=value.span)
                 self.remembered[hidden] = ListKind(kind)
+                if hidden not in self._remembered_kinds:
+                    self._remembered_kinds[hidden] = ListKind(kind)
+                    self._remembered_learned.add(hidden)
                 self.names.setdefault(hidden, NameInfo(hidden, ListKind(kind), line.number))
                 self.given.add(hidden)
                 self.something.add(hidden)
@@ -1006,8 +1036,14 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self.give(name, Kind.TEXT, line, span)
                 self.something.add(name)
                 self._asked.discard(name)
-            case GetPage(address=address, name=name, name_span=span, line=line):
-                self._text(address, "get the page at")
+            case GetPage(address=address, name=name, name_span=span, line=line, sending=sending):
+                self._text(address, "send to the page at" if sending is not None else "get the page at")
+                if sending is not None:
+                    sent = self.kind_of(sending, may_be_nothing=True)
+                    self._not_a_sentence(sending, sent, "sent")
+                    if sent is Kind.NOTHING:
+                        raise AlankarError("Nothing can't be sent to a page.", at=line,
+                                           fix="Send a record, a list, a table or text.", span=sending.span)
                 self.give(name, Kind.TEXT, line, span)
                 self.something.add(name)
                 self._asked.discard(name)
@@ -2127,7 +2163,12 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case Every(name=name, source=source, condition=condition):
                 if source is None:
                     hidden = remembered_name(name)
+                    if hidden not in self.remembered and hidden in self._remembered_kinds and (
+                            self.keeps_records or self.web_handler is not None):
+                        self.remembered[hidden] = self._remembered_kinds[hidden]  # (remembered further on)
+                        self._remembered_borrowed.add(hidden)
                     if hidden not in self.remembered:
+                        self._remembered_wanted.add(hidden)
                         raise AlankarError(f"No {name} is remembered (yet).", at=expr.line,
                                            why=f"'every {name}' without 'in' means every {name} kept with 'remember'.",
                                            fix=f"Remember some first ('remember a {name} with ...'), or say which list: "

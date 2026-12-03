@@ -246,3 +246,34 @@ def test_a_page_cant_keep_records_yet(tmp_path):
     source = 'keep what is remembered\nremember a student with name "Asha" and marks 88\n'
     with pytest.raises(AlankarError, match="A page can't keep what is remembered in a database yet"):
         build_for_web(source, tmp_path / "page.alk", tmp_path / "page_web")
+
+
+def test_every_may_come_before_remember_where_records_are_kept_or_in_a_website():
+    keeping = ('keep what is remembered\nshow the length of (every student)\n'
+               'remember a student with name "Asha" and marks 88\n')
+    assert analyse(keeping).problems == []
+    website = ('serve a website on port 8000\nwhen someone asks for /:\n    reply with every student\n'
+               'when someone sends a form to /add:\n'
+               '    remember a student with name the form\'s name and marks 1\n    reply with "ok"\n')
+    assert analyse(website).problems == []
+    plain = 'show the length of (every student)\nremember a student with name "Asha" and marks 88\n'
+    assert "No student is remembered (yet)" in str(analyse(plain).problems[0])
+
+
+def test_a_record_kind_learned_early_gives_way_to_what_a_later_read_knows():
+    """'every booking' before its 'remember' borrows what a first read learned; when a later read knows a name's
+    kind better (code, made a decimal at /cancel), the records take that kind, rather than being refused."""
+    source = """serve a website on port 8000
+keep what is remembered
+when someone sends a form to /book:
+    taken is the length of (every booking)
+    code is 1
+    remember a booking with code code and guest "a"
+    reply with "ok"
+when someone sends a form to /cancel:
+    code is 0
+    try to code is the number in the form's code; if that fails:
+        code is 0
+    reply with "ok"
+"""
+    assert analyse(source).problems == []

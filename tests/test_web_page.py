@@ -1,10 +1,11 @@
 """Pages written in Alankar ('alankar build for web' of a program with a window): its controls become the page's
 elements, its 'when ... is clicked:' steps run in the browser (WebAssembly, waiting for each click through JSPI),
-scrolling gives parallax, and 'get the page at' uses the browser's fetch.
+scrolling gives parallax, and 'get the page at' and 'send ... to the page at' use the browser's fetch.
 
 The tests run the built page's own scripts in Node, on a small stand-in for the browser's document."""
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -59,16 +60,27 @@ function shown(e) {
   else if (e.own) out.text = e.own;
   return out;
 }
-const settle = () => new Promise((done) => setTimeout(done, 40));
+let inflight = 0;  // (fetches not yet answered: the page is settled once there are none for a while)
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const settle = async () => {
+  for (let quiet = 0; quiet < 2;) { await pause(40); quiet = inflight ? 0 : quiet + 1; }
+};
 const answers = JSON.parse(answersJson || '{}');
 const asked = [];
 const io = {
   write: (text, problem) => process.stdout.write((problem ? 'PROBLEM: ' : 'SHOWN: ') + text),
   ask: () => null,
-  page: { bridge: AlankarPage, document, window, files: JSON.parse(filesJson), base: 'http://127.0.0.1:8000/shop/',
-          fetch: async (address) => { asked.push(address); await new Promise((done) => setTimeout(done, 2));
-                                      if (!(address in answers)) throw new TypeError('Failed to fetch');
-                                      const [status, text] = answers[address]; return { status, text: async () => text }; } },
+  page: { bridge: AlankarPage, document, window, files: JSON.parse(filesJson),
+          base: process.env.PAGE_BASE || 'http://127.0.0.1:8000/shop/',
+          fetch: answers === 'real' ? async (address, options) => {
+            asked.push(address); inflight++;
+            try { return await fetch(address, options); } finally { inflight--; } } :
+          async (address, options) => {
+            const key = options ? options.method + ' ' + address : address;
+            asked.push(options ? [key, options.headers['Content-Type'], options.body] : address);
+            await new Promise((done) => setTimeout(done, 2));
+            if (!(key in answers)) throw new TypeError('Failed to fetch');
+            const [status, text] = answers[key]; return { status, text: async () => text }; } },
 };
 (async () => {
   const running = Alankar.run(fs.readFileSync(wasmFile), io);
@@ -89,12 +101,17 @@ const io = {
 """
 
 
-def run_page(tmp_path: Path, source: str, actions=(), files: dict | None = None, answers: dict | None = None):
-    program = tmp_path / "page.alk"
-    program.write_text(source, encoding="utf-8")
-    for name, data in (files or {}).items():
-        (tmp_path / name).write_bytes(data)
-    made = build_for_web(source, program, tmp_path / "page_web")
+def run_page(tmp_path: Path, source: str, actions=(), files: dict | None = None, answers=None, made=None,
+             base: str | None = None):
+    """Build the page (unless made is given: a WebBuild already made) and run it in Node. answers: what the
+    stand-in fetch answers, by address ("POST address" for what is sent), or "real" for Node's own fetch, with
+    relative addresses from base."""
+    if made is None:
+        program = tmp_path / "page.alk"
+        program.write_text(source, encoding="utf-8")
+        for name, data in (files or {}).items():
+            (tmp_path / name).write_bytes(data)
+        made = build_for_web(source, program, tmp_path / "page_web")
     runner = tmp_path / "run_page.js"
     runner.write_text(RUN_PAGE, encoding="utf-8")
     page_html = made.page.read_text(encoding="utf-8")
@@ -102,7 +119,8 @@ def run_page(tmp_path: Path, source: str, actions=(), files: dict | None = None,
     done = subprocess.run(["node", "--no-warnings", str(runner), str(made.folder / "alankar.js"),
                            str(made.folder / "alankar_page.js"), str(made.wasm), json.dumps(list(actions)),
                            json.dumps(held), json.dumps(answers or {})],
-                          capture_output=True, text=True, encoding="utf-8", timeout=60)
+                          capture_output=True, text=True, encoding="utf-8", timeout=60,
+                          env={**os.environ, **({"PAGE_BASE": base} if base else {})})
     assert "PAGE " in done.stdout, done.stdout + done.stderr
     said, page = done.stdout.rsplit("\nPAGE ", 1)
     return json.loads(page), said, made
@@ -212,6 +230,31 @@ when load is clicked:
                                       "http://127.0.0.1:8000/shop/missing": [404, "no"]})
     assert "PROBLEM: " in said and "The page at 'missing' answered with code 404." in said
     assert page["ended"] == 1
+
+
+def test_a_page_sends_to_its_website(tmp_path):
+    source = """create a window called shop
+add a text box called guest
+add a button called book showing "Book"
+add a label called got
+when book is clicked:
+    booking is a booking with guest guest's text and nights 2
+    answer is "none"
+    try to send booking to the page at "/book" and call it answer; if that fails:
+        show "not booked"
+    set got's text to answer
+    try to send "hello" to the page at "/note"; if that fails:
+        show "no note"
+"""
+    page, said, _ = run_page(tmp_path, source, [["type", "input", 0, "Bea \"B\""], ["click", "button", 0]],
+                             answers={"POST http://127.0.0.1:8000/book": [200, "Booked"],
+                                      "POST http://127.0.0.1:8000/note": [500, "no"]})
+    assert texts(page["body"])[-1] == "Booked"
+    assert page["asked"] == [
+        ["POST http://127.0.0.1:8000/book", "application/json; charset=utf-8",
+         '{"guest": "Bea \\"B\\"", "nights": 2}'],
+        ["POST http://127.0.0.1:8000/note", "text/plain; charset=utf-8", "hello"]]
+    assert said == "SHOWN: no note\n"
 
 
 def test_a_mistake_in_a_page_is_said_on_it(tmp_path):

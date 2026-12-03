@@ -326,7 +326,7 @@ function write(text, problem) {{
 }}
 Alankar.run(program, {{
   write, ask: (question) => prompt(question || 'Type an answer:'),
-  page: {{ bridge: AlankarPage, document, window, files, fetch: (address) => fetch(address), base: location.href,
+  page: {{ bridge: AlankarPage, document, window, files, fetch: (address, options) => fetch(address, options), base: location.href,
           WebSocket }},
 }}).then((code) => {{ if (code !== 0) write('(The page stopped with code ' + code + '.)', true); }},
          (problem) => write(String(problem.message || problem), true));

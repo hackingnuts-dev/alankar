@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Every booking</title>
+<h1>Every booking ({{ the length of (every booking) }})</h1>
+<table>
+<tr><th>Booking</th><th>Night</th><th>Room</th><th>Guest</th></tr>
+{{ for each booking in every booking, sorted by night }}<tr><td>{{ booking's code }}</td><td>{{ booking's night }}</td><td>{{ booking's room }}</td><td>{{ booking's guest }}</td></tr>
+{{ end }}</table>

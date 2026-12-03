@@ -103,6 +103,7 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
         inside.wrapping = t.wrapping
         inside.exact = t.exact
         inside.keeps_records = t.keeps_records
+        inside.controls = t.controls  # (a taught sentence can change what a window's controls show)
         inside.constants = program.constants
         inside.testing = testing
         inside.pretending = pretending
@@ -719,6 +720,19 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 answer = self.text_tool("ask_ai", Kind.TEXT, self.as_text(self.text_or_value(question)))
                 self.after_risky()  # no key, no internet, a refusal
                 self.store(name, answer)
+            case GetPage(address=address, name=name, sending=sending) if sending is not None:
+                kind = sending.kind
+                if isinstance(kind, (ListKind, RecordKind, TableKind, VariantKind, MaybeKind)) or isinstance(
+                        sending, AsJson):
+                    body = self.temporary(Kind.TEXT)
+                    self.out.append(ins.ToJson(body, self.value(sending.operand if isinstance(sending, AsJson)
+                                                                else sending)))
+                    json = 1
+                else:
+                    body, json = self.as_text(self.text_or_value(sending)), 0
+                page = self.text_tool("send_page", Kind.TEXT, self.value(address), body, Constant(Kind.WHOLE, json))
+                self.after_risky()  # there may be no answer
+                self.store(name, page)
             case GetPage(address=address, name=name):
                 page = self.text_tool("get_page", Kind.TEXT, self.value(address))
                 self.after_risky()  # there may be no answer

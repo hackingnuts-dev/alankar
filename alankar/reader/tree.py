@@ -788,11 +788,14 @@ class SetEntry:
 
 @dataclass
 class GetPage:
-    """'get the page at "https://example.com"' (and call it home; otherwise it is called page)."""
+    """'get the page at "https://example.com"' (and call it home; otherwise it is called page). sending: 'send
+    booking to the page at "/book"', which sends a value there (a record, list or table as JSON; text as it is)
+    and names the answer the same way."""
     line: SourceLine
     address: Expr
     name: str
     name_span: tuple[int, int]
+    sending: Expr | None = None
 
 
 @dataclass

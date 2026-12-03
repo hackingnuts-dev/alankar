@@ -1010,6 +1010,75 @@ void *alkw_live_open(const char *address) {
 
 const char *alkw_live_problem(void) { return live_problem; }
 
+/* --- sending to a page ------------------------------------------------------------------------------------- */
+
+static char send_problem[2048];
+
+const char *alkw_send_problem(void) { return send_problem; }
+void alkw_free(void *made) { free(made); }
+
+static char *send_failed(const char *form, const char *address, unsigned long code) {
+    snprintf(send_problem, sizeof send_problem, form, address, code);
+    return NULL;
+}
+
+/* 'send booking to the page at "http://localhost:8000/book"': POST the body (as JSON when json is 1, otherwise
+   as plain text) and give back the answer's text (to be freed with alkw_free), or NULL when there was no answer
+   or the answer was an error (then alkw_send_problem says why). */
+char *alkw_send_page(const char *address, const char *body, int64_t json) {
+    wchar_t wide[2048], host[512], path[1536];
+    if (!MultiByteToWideChar(CP_UTF8, 0, address, -1, wide, 2048))
+        return send_failed("The address '%s' is too long.", address, 0);
+    URL_COMPONENTS parts = {0};
+    parts.dwStructSize = sizeof parts;
+    parts.lpszHostName = host;
+    parts.dwHostNameLength = 512;
+    parts.lpszUrlPath = path;
+    parts.dwUrlPathLength = 1536;
+    parts.dwSchemeLength = (DWORD)-1;
+    parts.dwExtraInfoLength = (DWORD)-1;
+    if (!WinHttpCrackUrl(wide, 0, 0, &parts))
+        return send_failed("'%s' isn't an address I can read: it starts with http:// or https://.", address, 0);
+    if (parts.dwExtraInfoLength) wcsncat(path, parts.lpszExtraInfo, parts.dwExtraInfoLength);
+    HINTERNET session = WinHttpOpen(L"Alankar", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+                                    WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET link = session ? WinHttpConnect(session, host, parts.nPort, 0) : NULL;
+    HINTERNET request = link ? WinHttpOpenRequest(link, L"POST", path[0] ? path : L"/", NULL, NULL, NULL,
+                                                  parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
+                             : NULL;
+    const wchar_t *type = json ? L"Content-Type: application/json; charset=utf-8\r\n"
+                               : L"Content-Type: text/plain; charset=utf-8\r\n";
+    DWORD length = (DWORD)strlen(body), status = 0, size = sizeof status;
+    int sent = request && WinHttpSendRequest(request, type, (DWORD)-1L, (void *)body, length, length, 0)
+               && WinHttpReceiveResponse(request, NULL)
+               && WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                      WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
+    char *answer = NULL;
+    size_t have = 0, room_for = 0;
+    if (sent && status < 400) {
+        for (;;) {
+            DWORD ready = 0, got = 0;
+            if (!WinHttpQueryDataAvailable(request, &ready) || ready == 0) break;
+            if (have + ready + 1 > room_for) {
+                room_for = (have + ready + 1) * 2;
+                char *bigger = realloc(answer, room_for);
+                if (!bigger) stop("There was no memory left for the page's answer.");
+                answer = bigger;
+            }
+            if (!WinHttpReadData(request, answer + have, ready, &got)) break;
+            have += got;
+        }
+        if (!answer) answer = room(1);
+        answer[have] = 0;
+    }
+    if (request) WinHttpCloseHandle(request);
+    if (link) WinHttpCloseHandle(link);
+    if (session) WinHttpCloseHandle(session);
+    if (!sent) return send_failed("I couldn't send to the page at '%s': there was no answer.", address, 0);
+    if (status >= 400) return send_failed("The page at '%s' answered with code %lu.", address, status);
+    return answer;
+}
+
 /* The program's next message ('when a message arrives from chat:'): the number of its connection, or 0 when
    every connection it opened has closed. wait 0: only if one is waiting already (a window's loop). */
 int64_t alkw_live_next(int64_t wait) {

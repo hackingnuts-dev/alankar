@@ -1163,9 +1163,10 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, captured["name"][0].value, captured["name"][0].span, read_value(captured["value"], line), constant=True),
     "remove": _build_remove,
     "get": lambda line, captured, patterns: GetPage(
-        line, read_value(captured["value"], line),
+        line, read_value(captured["value2" if "value2" in captured else "value"], line),
         *((captured["name"][0].value, captured["name"][0].span) if "name" in captured
-          else ("page", line.tokens[0].span))),
+          else ("page", line.tokens[0].span)),
+        sending=read_value(captured["value"], line) if "value2" in captured else None),
     "record": lambda line, captured, patterns: (
         RecordLine(line, read_value(captured["value"], line)) if line.tokens[0].value == "record" else
         KeepRecord(line, read_file_name(captured["file"], line) if "file" in captured else None)),
