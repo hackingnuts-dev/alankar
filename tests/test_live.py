@@ -123,6 +123,17 @@ when someone asks for /said:
 """
 
 
+def said_so_far(port: int) -> list:
+    """The messages the chat website has handled so far, from its /said page."""
+    said = socket.create_connection(("127.0.0.1", port), timeout=10)
+    said.sendall(b"GET /said HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+    answer = b""
+    while chunk := said.recv(65536):
+        answer += chunk
+    said.close()
+    return json.loads(answer.split(b"\r\n\r\n", 1)[1])
+
+
 def test_a_website_answers_live_connections(tmp_path):
     with running(CHAT, tmp_path) as (port, process):
         asha, ravi = Client(port, "/chat"), Client(port, "/chat")
@@ -134,6 +145,12 @@ def test_a_website_answers_live_connections(tmp_path):
         assert asha.receive() == "héllo " * 20000 and ravi.receive() == "héllo " * 20000
         ravi.send("di", last=False)  # (in pieces)
         ravi.send("vide", opcode=0)  # (its steps stop at the mistake, before sending anything; the website goes on)
+        # (each connection's messages are handled as they come, so nothing says ravi's was handled before asha's
+        # next one: wait until the website has it, as /said shows, so the count below is the same every time)
+        deadline = time.monotonic() + 10
+        while "divide" not in said_so_far(port):
+            assert time.monotonic() < deadline, "the website never handled 'divide'"
+            time.sleep(0.01)
         asha.send("ping me", opcode=9)
         assert asha.frame() == (10, b"ping me")
         asha.send("count")
@@ -148,12 +165,7 @@ def test_a_website_answers_live_connections(tmp_path):
         plain = socket.create_connection(("127.0.0.1", port), timeout=10)
         plain.sendall(b"GET /chat HTTP/1.1\r\nHost: x\r\n\r\n")
         assert plain.recv(100).startswith(b"HTTP/1.1 426")
-        said = socket.create_connection(("127.0.0.1", port), timeout=10)
-        said.sendall(b"GET /said HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
-        answer = b""
-        while chunk := said.recv(65536):
-            answer += chunk
-        kept = json.loads(answer.split(b"\r\n\r\n", 1)[1])
+        kept = said_so_far(port)
         assert kept[0] == "hello" and kept[2:] == ["divide", "count", "bye"]  # (kept after the message's steps)
     assert "While handling a message at /chat: Line 8:" in process.said[1]
     assert "I can't divide by zero" in process.said[1]
