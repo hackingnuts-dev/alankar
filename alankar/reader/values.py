@@ -221,6 +221,12 @@ OPERATORS = (
     OperatorHelp("a shape from \"part.step\"", "The exact shape saved in a STEP file (by Alankar or a CAD "
                  "program), in millimetres. Save one with 'save part as \"part.step\"' (or .stl and .3mf, for "
                  "printing).", "part is a shape from \"part.step\""),
+    OperatorHelp("the computer's processor", "Readings of the computer the program runs on: 'the computer's "
+                 "processor' (name, cores, threads, usage %, speed and base speed in GHz, core usage: a list of %), "
+                 "'the computer's memory' (total, used, free in GB, usage %), 'the computer's drives' (a list: "
+                 "name, label, type, model, total and free in GB, usage %, read speed and write speed in MB a "
+                 "second), 'the computer's battery', 'the computer's network' and 'the running programs' (the "
+                 "most memory first). No administrator rights needed.", "show the computer's memory's free"),
     OperatorHelp("the volume of part", "How much space a shape takes, in cubic millimetres. Also 'the surface area "
                  "of part' (square millimetres) and 'the width of part', 'the depth of part', 'the height of part' "
                  "(its size along x, y and z, in millimetres).", "show the volume of part"),
@@ -364,7 +370,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over",
                   "box", "cube", "cylinder", "sphere", "cone", "radius", "diameter", "volume", "surface", "area",
                   "overlap", "print", "check", "naca", "aerofoil", "airfoil", "chord", "extruded", "loft", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
-                  "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches"}
+                  "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches",
+                  "computer", "processor", "drives", "battery", "running", "programs"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -945,6 +952,9 @@ class _Parser:
         from .design import design_value
         if (shape := design_value(self, start)) is not None:  # a box 10 by 20 by 5 millimetres, the volume of part
             return shape
+        from .system import system_value
+        if (reading := system_value(self, start)) is not None:  # the computer's memory, the running programs
+            return reading
         from .science import science_value
         if (science := science_value(self, start)) is not None:  # the derivative of f, a satellite from tle
             return science

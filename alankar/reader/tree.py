@@ -1129,6 +1129,23 @@ class DesignValue(Expr):
 
 
 @dataclass
+class SystemValue(Expr):
+    """A value of the system and device pillar (alankar/bridges/system/pillar.py): 'the computer's processor', 'the
+    computer's memory', 'the running programs'. op names the operation; values are what it is given, in order."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class SystemStep:
+    """A sentence of the system and device pillar: one that changes the computer ('set the power plan to ...'),
+    allowed only in a program that starts with 'allow hardware changes'."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class DesignStep:
     """A sentence of the design and 3D pillar that changes no name: 'save part as "part.stl"', 'show part in a
     window'. (Sentences that change a shape, such as 'cut a hole ... through the top of part', are read as 'part

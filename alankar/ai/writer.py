@@ -298,6 +298,18 @@ Choosing sentences:
   facing along y. 'root extruded by 300' makes a straight wing along y; 'tip is a NACA 2412 aerofoil with a chord
   of 120 millimetres moved by 40, 600, 0' then 'wing is a loft from root to tip' makes a tapered, swept one.
   The volume of a flat outline is 0, and its surface area is its area.
+- The computer (the system and device pillar: readings of the computer the program runs on, Windows only, no
+  administrator rights needed): 'the computer's processor' (a record: name, cores, threads, usage (%), speed (GHz,
+  now), base speed (GHz), core usage (a list of %, one for each thread it runs at once)), 'the computer's memory'
+  (total, used, free in GB, usage %), 'the computer's drives' (a list: name such as "C:", label, type ("SSD", "hard
+  disk", "removable", ...), model, total and free in GB, usage %, read speed and write speed in MB a second),
+  'the computer's battery' (present, plugged in, charging (yes or no), charge %, power in watts (more than 0
+  charging, less than 0 running the computer), minutes left (0 when plugged in or not known), capacity, full
+  capacity, design capacity (watt-hours), health %), 'the computer's network' (the adapter to the internet:
+  connected, name, type ("Wi-Fi", "Ethernet", ...), link speed, download and upload (megabits a second), received
+  and sent (GB)), 'the running programs' (a list, the most memory first: name, id, memory in MB, processor %).
+  Usages and speeds are measured since the last reading of the same kind, so read them again each second (an
+  'every second:' in a window, or a loop with 'wait 1 second'); the first reading takes a quarter of a second.
   'show part in a window' shows it in 3D (drag to turn, wheel to zoom, right-drag to slide); the program waits
   until the window is closed. It needs 'alankar install games' too, and can't be used while a game window is open.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the

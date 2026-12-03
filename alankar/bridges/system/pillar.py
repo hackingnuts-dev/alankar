@@ -1,0 +1,78 @@
+"""The system and device pillar's kinds of value and operations, and the bridge function each becomes.
+
+    the computer's processor      name, cores, threads, usage, speed, base speed, core usage (a list)
+    the computer's memory         total, used, free, usage
+    the computer's drives         a list: name, label, type, model, total, free, usage, read speed, write speed
+    the computer's battery        present, plugged in, charging, charge, power, minutes left, capacity, ...
+    the computer's network        connected, name, type, link speed, download, upload, received, sent
+    the running programs          a list, the largest first: name, id, memory, processor
+
+Sizes are GB (as Windows shows them), speeds GHz, MB a second (drives) and megabits a second (the network), usages
+percentages. Each is one call into the bridge (system_bridge.c, built into the program), with the shape of a bridge
+call, as the science pillar's are, so the checker, the translator and the back end each need one rule for all of
+them. Every reading is one an ordinary program may make: no administrator rights, no drivers.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from ...kinds import Kind, ListKind, RecordKind
+
+PROCESSOR = RecordKind("processor", (("name", Kind.TEXT), ("cores", Kind.WHOLE), ("threads", Kind.WHOLE),
+                                     ("usage", Kind.DECIMAL), ("speed", Kind.DECIMAL), ("base speed", Kind.DECIMAL),
+                                     ("core usage", ListKind(Kind.DECIMAL))))
+MEMORY = RecordKind("memory", (("total", Kind.DECIMAL), ("used", Kind.DECIMAL), ("free", Kind.DECIMAL),
+                               ("usage", Kind.DECIMAL)))
+DRIVE = RecordKind("drive", (("name", Kind.TEXT), ("label", Kind.TEXT), ("type", Kind.TEXT), ("model", Kind.TEXT),
+                             ("total", Kind.DECIMAL), ("free", Kind.DECIMAL), ("usage", Kind.DECIMAL),
+                             ("read speed", Kind.DECIMAL), ("write speed", Kind.DECIMAL)))
+BATTERY = RecordKind("battery", (("present", Kind.YES_NO), ("plugged in", Kind.YES_NO), ("charging", Kind.YES_NO),
+                                 ("charge", Kind.DECIMAL), ("power", Kind.DECIMAL), ("minutes left", Kind.WHOLE),
+                                 ("capacity", Kind.DECIMAL), ("full capacity", Kind.DECIMAL),
+                                 ("design capacity", Kind.DECIMAL), ("health", Kind.DECIMAL)))
+NETWORK = RecordKind("network", (("connected", Kind.YES_NO), ("name", Kind.TEXT), ("type", Kind.TEXT),
+                                 ("link speed", Kind.DECIMAL), ("download", Kind.DECIMAL), ("upload", Kind.DECIMAL),
+                                 ("received", Kind.DECIMAL), ("sent", Kind.DECIMAL)))
+PROGRAM = RecordKind("running program", (("name", Kind.TEXT), ("id", Kind.WHOLE), ("memory", Kind.DECIMAL),
+                                         ("processor", Kind.DECIMAL)))
+RECORDS = (PROCESSOR, MEMORY, DRIVE, BATTERY, NETWORK, PROGRAM)
+
+
+@dataclass(frozen=True)
+class Operation:
+    symbol: str          # the bridge's function
+    takes: tuple         # what each value must be
+    gives: object        # the kind of its answer (None: it gives nothing back)
+    words: str           # how it is written, for messages
+
+
+OPERATIONS = {
+    "processor": Operation("alk_sys_processor", (), PROCESSOR, "the computer's processor"),
+    "memory": Operation("alk_sys_memory", (), MEMORY, "the computer's memory"),
+    "drives": Operation("alk_sys_drives", (), ListKind(DRIVE), "the computer's drives"),
+    "battery": Operation("alk_sys_battery", (), BATTERY, "the computer's battery"),
+    "network": Operation("alk_sys_network", (), NETWORK, "the computer's network"),
+    "programs": Operation("alk_sys_programs", (), ListKind(PROGRAM), "the running programs"),
+}
+
+# 'the computer's ...': the word after it, and the operation it reads
+READINGS = {"processor": "processor", "memory": "memory", "drives": "drives", "battery": "battery",
+            "network": "network"}
+
+
+def first_system_line(sentences):
+    """The first line that uses the pillar (in taught sentences too), or None."""
+    from ...checker.checker import _every_node
+    from ...reader.tree import SystemStep, SystemValue, Teach
+    for node in _every_node(sentences):
+        if isinstance(node, (SystemValue, SystemStep)):
+            return node.line
+    for sentence in sentences:
+        if isinstance(sentence, Teach) and (line := first_system_line(sentence.body)) is not None:
+            return line
+    return None
+
+
+def uses_system(sentences) -> bool:
+    return first_system_line(sentences) is not None

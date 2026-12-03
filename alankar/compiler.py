@@ -165,6 +165,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_science(program.sentences):
         from .bridges.science import link_inputs as science_inputs
         found += science_inputs()  # algebra, calculus and astronomy (with Vallado's SGP4)
+    from .bridges.system.pillar import uses_system
+    if uses_system(program.sentences):
+        from .bridges.system import link_inputs as system_inputs
+        found += system_inputs()  # readings of the computer, through Windows' own functions
     from .bridges.design.pillar import shows_a_window, uses_design
     if uses_design(program.sentences):
         from .bridges.design import link_inputs as design_inputs
