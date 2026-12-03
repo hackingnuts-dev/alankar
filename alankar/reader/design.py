@@ -18,19 +18,108 @@ from .lexer import TokenKind
 from .tree import BinaryOp, DesignValue, NumberLiteral
 
 # Words after a value that may change it (values.py asks design_after only at these).
-DESIGN_WORDS = frozenset(UNITS)
+DESIGN_WORDS = frozenset(UNITS) | {"moved", "rotated", "scaled", "repeated"}
+
+AXES = {"x": 0, "y": 1, "z": 2}
+# moved up by 5: which way each word goes, along x, y and z (forwards is away from you: y grows)
+DIRECTIONS = {"up": (0, 0, 1), "down": (0, 0, -1), "left": (-1, 0, 0), "right": (1, 0, 0),
+              "forwards": (0, 1, 0), "forward": (0, 1, 0), "backwards": (0, -1, 0), "backward": (0, -1, 0)}
 
 
 def in_millimetres(parser, value, unit: float):
     """The value, made millimetres from this unit (as 'value times 10' for centimetres)."""
+    return _scaled(parser.line, value, unit)
+
+
+def _scaled(line, value, unit: float):
     if unit == 1.0:
         return value
     if isinstance(value, NumberLiteral) and isinstance(value.value, (int, float)):
         made = value.value * unit
-        return NumberLiteral(parser.line, int(made) if float(made).is_integer() and isinstance(value.value, int)
+        return NumberLiteral(line, int(made) if float(made).is_integer() and isinstance(value.value, int)
                              else made, span=value.span)
-    return BinaryOp(parser.line, "times", value, NumberLiteral(parser.line, unit, span=value.span), "times",
-                    span=value.span)
+    return BinaryOp(line, "times", value, NumberLiteral(line, unit, span=value.span), "times", span=value.span)
+
+
+def _signed(line, value, sign: int):
+    """0, the value, or minus the value (for 'moved left by 5')."""
+    if sign == 0:
+        return NumberLiteral(line, 0, span=value.span)
+    if sign > 0:
+        return value
+    return BinaryOp(line, "times", value, NumberLiteral(line, -1, span=value.span), "times", span=value.span)
+
+
+def _axis(parser) -> NumberLiteral:
+    """x, y or z (with 'the' before and 'axis' after it, or not): 0, 1 or 2."""
+    from .values import _Stuck
+    if parser.at("the"):
+        parser.i += 1
+    word = parser.word()
+    if word not in AXES:
+        raise _Stuck(parser.i, "x, y or z")
+    token = parser.tokens[parser.i]
+    parser.i += 1
+    if parser.at("axis"):
+        parser.i += 1
+    return NumberLiteral(parser.line, AXES[word], span=token.span)
+
+
+def design_change(parser, start: int, value):
+    """part moved up by 5, moved by 1, 2, 3, rotated by 90 degrees around the z axis, scaled by 2, repeated 4 times
+    10 apart along x, repeated 6 times around the z axis: a changed copy, or None."""
+    from .values import _Stuck
+    line = parser.line
+    word = parser.word()
+    back = parser.i
+    parser.i += 1
+    if word == "moved":
+        if parser.word() in DIRECTIONS:
+            way = DIRECTIONS[parser.word()]
+            parser.i += 1
+            [far] = lengths(parser, lambda: parser.expect("by"))
+            moves = [_signed(line, far, sign) for sign in way]
+        elif parser.at("by"):
+            comma = lambda: _comma(parser)  # noqa: E731
+            moves = lengths(parser, lambda: parser.expect("by"), comma, comma)
+        else:
+            parser.i = back
+            return None
+        return DesignValue(line, "move", [value, *moves], span=parser.span(start))
+    if word == "rotated" and parser.at("by"):
+        parser.i += 1
+        angle = parser.sum()
+        if parser.at("degrees") or parser.at("degree"):
+            parser.i += 1
+        if not (parser.at("around") or parser.at("about")):
+            raise _Stuck(parser.i, "around the x, y or z axis")
+        parser.i += 1
+        return DesignValue(line, "rotate", [value, angle, _axis(parser)], span=parser.span(start))
+    if word == "scaled" and parser.at("by"):
+        parser.i += 1
+        return DesignValue(line, "scale", [value, parser.sum()], span=parser.span(start))
+    if word == "repeated":
+        count = parser.unary()  # (not 'times' as maths: 4 times 10 apart)
+        parser.expect("times")
+        if parser.at("around"):
+            parser.i += 1
+            return DesignValue(line, "repeat around", [value, count, _axis(parser)], span=parser.span(start))
+        [gap] = lengths(parser, lambda: None)
+        parser.expect("apart")
+        parser.expect("along")
+        return DesignValue(line, "repeat", [value, count, gap, _axis(parser)], span=parser.span(start))
+    parser.i = back
+    return None
+
+
+def _comma(parser) -> None:
+    from .values import _Stuck
+    if parser.i < len(parser.tokens) and parser.tokens[parser.i].kind is TokenKind.COMMA:
+        parser.i += 1
+    elif parser.at("and"):
+        parser.i += 1
+    else:
+        raise _Stuck(parser.i, "a comma")
 
 
 def unit_here(parser) -> float | None:
@@ -129,13 +218,14 @@ def _round_part(parser, *then):
 
 
 def design_after(parser, start: int, value):
-    """Words after a value that change it, or None: '2 centimetres' (a length: in millimetres)."""
+    """Words after a value that change it, or None: '2 centimetres' (a length: in millimetres), 'part moved up by
+    5', ..."""
     if parser.in_lengths:
         return None
     unit = unit_here(parser)
     if unit is not None:
         return in_millimetres(parser, value, unit)
-    return None
+    return design_change(parser, start, value)  # part moved up by 5, ...
 
 
 # --- sentences that change a shape: each is read as 'part is part with ...' -----------------------------------------
@@ -158,6 +248,26 @@ def _value(line, captured, slot: str):
     return read_value(captured[slot], line)
 
 
+def _lengths(line, captured, *slots):
+    """Lengths captured by a sentence, made millimetres as 'lengths' does for values: a unit at the end of the last
+    covers the ones before it that have none ('move part by 1, 2, 3 centimetres')."""
+    from .matcher import read_value
+    read = []
+    for slot in slots:
+        tokens = list(captured[slot])
+        unit = None
+        if len(tokens) > 1 and tokens[-1].kind is TokenKind.WORD and tokens[-1].value in UNITS:
+            unit = UNITS[tokens.pop().value]
+        read.append([read_value(tokens, line), unit])
+    later = 1.0
+    for item in reversed(read):
+        if item[1] is None:
+            item[1] = later
+        else:
+            later = item[1]
+    return [_scaled(line, value, unit) for value, unit in read]
+
+
 def _words(line, captured, known: dict, what: str):
     from ..errors import AlankarError
     tokens = captured["words"]
@@ -171,16 +281,16 @@ def _words(line, captured, known: dict, what: str):
 
 def build_hole(line, captured, patterns):
     words = [t.value for t in line.tokens if t.kind is TokenKind.WORD]
-    size = _value(line, captured, "value")
+    deep = "into" in words  # (into ... at a depth; through: all the way)
+    size, depth = _lengths(line, captured, "value", "value2") if deep else [*_lengths(line, captured, "value"), None]
     if words[4] == "diameter":
         size = BinaryOp(line, "divide", size, NumberLiteral(line, 2, span=size.span), "divided", span=size.span)
-    deep = "into" in words  # (into ... at a depth; through: all the way)
-    depth = _value(line, captured, "value2") if deep else NumberLiteral(line, 0.0, span=size.span)
+    if depth is None:
+        depth = NumberLiteral(line, 0.0, span=size.span)
     side = _words(line, captured, SIDES, "side")
-    first = "value3" if deep else "value2"
+    first, second = ("value3", "value4") if deep else ("value2", "value3")
     if first in captured:  # at x, y
-        where = [NumberLiteral(line, 1, span=side.span), _value(line, captured, first),
-                 _value(line, captured, "value4" if deep else "value3")]
+        where = [NumberLiteral(line, 1, span=side.span), *_lengths(line, captured, first, second)]
     else:
         where = [NumberLiteral(line, 0, span=side.span), NumberLiteral(line, 0.0, span=side.span),
                  NumberLiteral(line, 0.0, span=side.span)]
@@ -201,4 +311,21 @@ def build_round(line, captured, patterns):
                                               NumberLiteral(line, 1 if bevel else 0)])
 
 
-BUILDERS = {"hole": build_hole, "carve": build_carve, "join": build_join, "round": build_round}
+def build_moving(line, captured, patterns):
+    if "value3" in captured:
+        return _changes(line, captured, "move", _lengths(line, captured, "value", "value2", "value3"))
+    way = _words(line, captured, {k: k for k in DIRECTIONS}, "way to move")
+    [far] = _lengths(line, captured, "value")
+    return _changes(line, captured, "move", [_signed(line, far, sign) for sign in DIRECTIONS[way.value]])
+
+
+def build_rotating(line, captured, patterns):
+    return _changes(line, captured, "rotate", [_value(line, captured, "value"), _words(line, captured, AXES, "axis")])
+
+
+def build_scaling(line, captured, patterns):
+    return _changes(line, captured, "scale", [_value(line, captured, "value")])
+
+
+BUILDERS = {"hole": build_hole, "carve": build_carve, "join": build_join, "round": build_round,
+            "moving": build_moving, "rotating": build_rotating, "scaling": build_scaling}

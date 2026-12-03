@@ -280,6 +280,13 @@ Choosing sentences:
   you), back, left, right. 'round the edges of plate by 1 millimetre' (or 'the top edges', 'the bottom edges', 'the
   vertical edges'), 'bevel the top edges of plate by 0.5' (cut flat). A hole that misses, a radius too big, or a
   cut that leaves nothing stops the program, saying why.
+  Moving: 'part moved up by 5' (down, left, right, forwards = away from you, backwards), 'part moved by 10, 0,
+  2.5' (x, y, z), 'part rotated by 90 degrees around the z axis' (anticlockwise seen from above; around the line
+  through 0, 0, 0), 'part scaled by 2', 'peg repeated 4 times 10 apart along x' (the gap is from one copy's start
+  to the next), 'spoke repeated 6 times around the z axis'; as sentences, 'move part up by 5', 'move part by 1, 2,
+  3', 'rotate part by 90 degrees around the z axis', 'scale part by 2'. These bind tightly like 'squared': 'the
+  volume of a plus b' is the volume of a, plus b, so name a joined shape first. Copies that don't touch stay
+  separate solids ('solids 42 by 2 by 2 millimetres').
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

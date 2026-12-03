@@ -222,3 +222,77 @@ def test_a_cut_that_cant_be_made_stops_with_a_message(tmp_path):
 def test_a_record_kind_called_box_is_still_a_record():
     analysis = analyse('q is a box with size 3 and label "x"\nshow q\'s size\n')
     assert not analysis.problems, analysis.problems
+
+
+# --- moving, rotating, scaling and repeating -------------------------------------------------------------------------
+
+def test_moving_rotating_and_repeating_are_read():
+    analysis = analyse('p is a box 10 by 10 by 10\na is p moved up by 5\nb is p moved by 1, 2, 3 centimetres\n'
+                       'c is p rotated by 45 degrees around the z axis\nd is p scaled by 2\n'
+                       'e is p repeated 4 times 15 apart along x\nf is p repeated 6 times around the z axis\n'
+                       'move p left by 2 cm\nmove p by 1, 2, 3 centimetres\nrotate p by 90 degrees around the x axis\n'
+                       'scale p by 0.5\n')
+    assert not analysis.problems, analysis.problems
+    values = [s.value for s in analysis.program.sentences[1:]]
+    assert [v.op for v in values] == ["move", "move", "rotate", "scale", "repeat", "repeat around",
+                                      "move", "move", "rotate", "scale"]
+    assert [v.value for v in values[1].values[1:]] == [10, 20, 30]  # (the unit at the end covers all three)
+    assert [v.value for v in values[7].values[1:]] == [10, 20, 30]
+    assert [v.value for v in values[4].values[1:]] == [4, 15, 0]
+
+
+def test_moving_mistakes_are_explained():
+    assert "I don't know the way to move 'sideways'" in problem('p is a box 1 by 1 by 1\nmove p sideways by 2\n')
+    assert "I don't know the axis 'w'. Write 'x', 'y' or 'z'." in problem(
+        'p is a box 1 by 1 by 1\nrotate p by 9 degrees around the w axis\n')
+    assert "'repeated' needs a whole number here" in problem('p is a box 1 by 1 by 1\nq is p repeated 2.5 times '
+                                                             'around the z axis\n')
+
+
+def test_a_sprite_still_moves():
+    analysis = analyse('create a game window showing "G", 800 by 450\n'
+                       'player is a sprite from "hero.png" at 100, 200\nevery frame:\n    move player\n')
+    assert not analysis.problems, analysis.problems
+
+
+@needs_occt
+def test_moving_rotating_scaling_and_repeating(tmp_path):
+    lines = run('p is a box 10 by 20 by 5\n'
+                'a is p moved up by 5\nshow a\nboth is a plus p\nshow the volume of both\n'  # one on the other
+                'b is p rotated by 90 degrees around the z axis\nshow b\n'
+                'c is p rotated by 90 degrees around the x axis\nshow c\n'
+                'd is p scaled by 2\nshow the volume of d\n'
+                'e is a cube of side 2 repeated 5 times 10 apart along x\nshow e\nshow the volume of e\n'
+                'peg is a cylinder of radius 1 and height 3 moved right by 10\n'
+                'f is peg repeated 6 times around the z axis\nshow the volume of f\nshow the height of f\n'
+                'g is a cube of side 2 repeated 3 times 1 apart along z\nshow g\nshow the volume of g\n'
+                'move p by 1, 2, 3 centimetres\nlow is a box 100 by 100 by 32\n'
+                'show the volume of the overlap of p and low\n', tmp_path)
+    assert lines[0] == "a solid 10 by 20 by 5 millimetres"
+    assert close(lines[1], 2000)
+    assert lines[2] == "a solid 20 by 10 by 5 millimetres"
+    assert lines[3] == "a solid 10 by 5 by 20 millimetres"
+    assert close(lines[4], 8000)
+    assert lines[5] == "solids 42 by 2 by 2 millimetres"  # (apart: five, not one) and close(lines[6], 40)
+    assert close(lines[7], 6 * math.pi * 3) and close(lines[8], 3)
+    assert lines[9] == "a solid 2 by 2 by 4 millimetres" and close(lines[10], 16)  # (overlapping copies joined)
+    assert close(lines[11], 10 * 20 * 2)  # (moved 30 up: z 30 to 35, of which 30 to 32 is in low)
+
+
+@needs_occt
+def test_repeating_too_many_times_stops_with_a_message(tmp_path):
+    said = stopped('p is a box 1 by 1 by 1\nn is 0\nq is p repeated n times 2 apart along x\nshow q\n', tmp_path)
+    assert "A shape is repeated at least once, but this asks for 0 times." in said
+
+
+@needs_occt
+def test_the_overlap_of_shapes_that_dont_meet_stops_with_a_message(tmp_path):
+    said = stopped('p is a box 1 by 1 by 1\nq is p moved up by 5\nshow the overlap of p and q\n', tmp_path)
+    assert "These shapes don't overlap at all, so their overlap is nothing." in said
+
+
+def test_a_taught_sentence_can_still_start_with_a_shape_sentences_word():
+    analysis = analyse('to scale a number with factor 2:\n    give back number times factor\nshow scale 5\n'
+                       'to round a number with step 2:\n    give back number\nshow round 7\n'
+                       'p is a box 1 by 2 by 3\nq is p scaled by 2\n')
+    assert not analysis.problems, analysis.problems

@@ -39,7 +39,7 @@ from .tree import (CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading,
 _NOT_A_FIELD = {"not", "the", "it", "every", "nothing", "yes", "no", "a", "an"}  # (after 'whose ... and')
 _GOES_BETWEEN = {"plus", "minus", "times", "divided", "joined", "is", "and", "or", "rounded", "sorted", "to",
                  "squared", "cubed", "in", "with", "as", "if", "otherwise", "for", "whose", "mod", "expanded",
-                 "factored", "where"}
+                 "factored", "where", "moved", "rotated", "scaled", "repeated"}
 
 _TAUGHT_INDEX: dict = {}
 
@@ -203,6 +203,11 @@ OPERATORS = (
                  "one solid, and 'the overlap of a and b' is only the part in both. As sentences: 'cut peg from "
                  "plate', 'join post to plate', 'cut a hole of radius 3 through the top of plate', 'round the edges "
                  "of plate by 1 millimetre'.", "part is plate minus a cylinder of radius 2 and height 10"),
+    OperatorHelp("part moved up by 5", "A moved copy of a shape: 'moved up by 5' (down, left, right, forwards, "
+                 "backwards), 'moved by 10, 0, 2' (x, y, z), 'rotated by 90 degrees around the z axis', 'scaled by 2', "
+                 "'repeated 4 times 10 apart along x', 'repeated 6 times around the z axis'. As sentences: 'move part "
+                 "up by 5', 'rotate part by 90 degrees around the z axis', 'scale part by 2'.",
+                 "row is peg repeated 4 times 10 apart along x"),
     OperatorHelp("the volume of part", "How much space a shape takes, in cubic millimetres. Also 'the surface area "
                  "of part' (square millimetres) and 'the width of part', 'the depth of part', 'the height of part' "
                  "(its size along x, y and z, in millimetres).", "show the volume of part"),
@@ -345,7 +350,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "channel", "next", "average", "same", "building", "windows", "arduino", "web",
                   "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over",
                   "box", "cube", "cylinder", "sphere", "cone", "radius", "diameter", "volume", "surface", "area",
-                  "overlap", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
+                  "overlap", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
                   "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first

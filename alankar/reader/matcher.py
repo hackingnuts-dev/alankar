@@ -137,9 +137,12 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
     # sentence never does, so 'to every square:' can still be taught: the built-in forms are tried first)
     # (a game's sentences, 'draw ...', 'fill ...', start with words other programs may teach: they are Alankar's own
     # only in a program that makes a game window; in any other, a taught sentence keeps its first word)
+    taught_first = {words[0] for words in taught}
     if not _makes_game_window(lines):
-        taught_first = {words[0] for words in taught}
         patterns = tuple(p for p in patterns if p.sentence not in _GAME_BUILDERS or p.first_word not in taught_first)
+    # (the design pillar's sentences, 'scale part by 2', 'cut ... from', 'round the edges of ...', likewise give way to
+    # a taught sentence with the same first word, so 'to scale a list:' still works; then 'part scaled by 2' does it)
+    patterns = tuple(p for p in patterns if p.sentence not in _DESIGN_BUILDERS or p.first_word not in taught_first)
     # (and they are tried after Alankar's others, so 'hide is 3' still names a value)
     patterns = (tuple(p for p in patterns if p.sentence not in _GAME_BUILDERS)
                 + tuple(p for p in patterns if p.sentence in _GAME_BUILDERS))
