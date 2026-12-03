@@ -1028,9 +1028,14 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if key is not None:
                     self._text(key, {"file": "the file", "page": "the page at", "ai": "to"}[what])
                 self._text(value, "says" if what != "ai" else "answers")
+            case AiStep() if _shape_saved(self, sentence):
+                pass  # save part to "part.stl": the design pillar's (alankar/checker/design.py)
             case AiStep():
                 from .ai import check_step
                 check_step(self, sentence)
+            case DesignStep():
+                from .design import check_step as check_design_step
+                check_design_step(self, sentence)
             case UseSymbols():
                 from .science import check_symbols
                 check_symbols(self, sentence)
@@ -3226,3 +3231,8 @@ def _looks_like_number(text: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _shape_saved(checker, step) -> bool:
+    from .design import save_to
+    return save_to(checker, step)

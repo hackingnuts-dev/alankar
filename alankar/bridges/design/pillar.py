@@ -10,6 +10,8 @@
     part rotated by 90 degrees around the z axis, part scaled by 2
     peg repeated 4 times 10 apart along x, spoke repeated 6 times around the z axis
     move part up by 5, move part by 1, 2, 3, rotate part by 90 degrees around the z axis, scale part by 2
+    save part as "part.stl" (.3mf, .step)       a shape from "part.step"
+    the print check of part, the print check of the file "part.stl"
 
 Lengths are millimetres unless a unit says otherwise ('2 centimetres', '1 inch'). A shape stands on the ground
 (z from 0 up), centred on x = 0, y = 0. Each operation is one call into the bridge (design_bridge.cpp, built into
@@ -63,6 +65,10 @@ OPERATIONS = {
     "scale": Operation("alk_dsg_scale", (SHAPE, NUMBER), SHAPE, "scaled"),
     "repeat": Operation("alk_dsg_repeat", (SHAPE, Kind.WHOLE, NUMBER, Kind.WHOLE), SHAPE, "repeated"),
     "repeat around": Operation("alk_dsg_repeat_around", (SHAPE, Kind.WHOLE, Kind.WHOLE), SHAPE, "repeated"),
+    "save": Operation("alk_dsg_save", (SHAPE, Kind.TEXT), None, "save"),
+    "load": Operation("alk_dsg_load", (Kind.TEXT,), SHAPE, "a shape from"),
+    "check": Operation("alk_dsg_check", (SHAPE,), PRINT_CHECK, "the print check of"),
+    "check file": Operation("alk_dsg_check_file", (Kind.TEXT,), PRINT_CHECK, "the print check of the file"),
     "measure": Operation("alk_dsg_measure", (SHAPE, Kind.WHOLE), Kind.DECIMAL, "the volume of"),
 }
 

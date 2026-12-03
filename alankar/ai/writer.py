@@ -287,6 +287,11 @@ Choosing sentences:
   3', 'rotate part by 90 degrees around the z axis', 'scale part by 2'. These bind tightly like 'squared': 'the
   volume of a plus b' is the volume of a, plus b, so name a joined shape first. Copies that don't touch stay
   separate solids ('solids 42 by 2 by 2 millimetres').
+  Files: 'save part as "part.stl"' (for any slicer), '"part.3mf"' (millimetres, the newer printing format) or
+  '"part.step"' (the exact shape, for CAD programs); 'save part to ...' too. 'a shape from "part.step"' reads one
+  back. 'the print check of part' (or 'of the file "part.stl"') is a record: watertight and ready (yes or no),
+  problems (text, "none" when there are none), triangles, volume, width, depth, height; check it before printing:
+  'if not check's ready, show check's problems'.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

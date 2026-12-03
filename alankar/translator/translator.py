@@ -793,6 +793,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                                    self.as_text(self.text_or_value(value)))
             case UseSymbols():
                 use_symbols(self, sentence)
+            case AiStep(op="shape save", values=values) | DesignStep(op="save", values=values):
+                from .design import call as design_call, given as design_given
+                design_call(self, "save", design_given(self, "save", values))  # save part as "part.stl"
             case AiStep(op=op, values=values, name=name):
                 answer = self.ai_call(op, values, sentence)
                 if name is not None and answer is not None:

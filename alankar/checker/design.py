@@ -49,6 +49,37 @@ def kind_of_value(checker, expr):
     return OPERATIONS[expr.op].gives
 
 
+def check_step(checker, step) -> None:
+    """save part as "part.stl": a shape, and a file's name ending as the bridge can write."""
+    check_values(checker, step.op, step.values, step.line, None)
+    if step.op == "save":
+        _file_ending(step.line, step.values[1])
+
+
+_ENDINGS = (".stl", ".3mf", ".step", ".stp")
+
+
+def _file_ending(line, name) -> None:
+    from ..reader.tree import TextLiteral
+    if isinstance(name, TextLiteral) and not name.value.lower().endswith(_ENDINGS):
+        raise AlankarError(f"A shape is saved as an STL, 3MF or STEP file, but \"{name.value}\" ends with none of "
+                           f"those.", at=line,
+                           why="The ending says what is written: \".stl\" and \".3mf\" are triangles for printing, "
+                               "\".step\" is the exact shape for CAD programs.",
+                           fix="End the name with .stl, .3mf or .step.", span=name.span)
+
+
+def save_to(checker, step) -> bool:
+    """'save part to "part.stl"' is read as the AI pillar's 'save reader to digits.net'; with a shape it is this
+    pillar's (and becomes a DesignStep's work). Is it?"""
+    if step.op != "save" or not is_shape(checker, step.values[0]):
+        return False
+    step.op = "shape save"
+    check_values(checker, "save", step.values, step.line, None)
+    _file_ending(step.line, step.values[1])
+    return True
+
+
 def arithmetic(checker, expr) -> None:
     """plate plus post (joined), plate minus peg (cut): a shape on each side."""
     from .checker import a

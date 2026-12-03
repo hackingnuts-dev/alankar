@@ -208,6 +208,13 @@ OPERATORS = (
                  "'repeated 4 times 10 apart along x', 'repeated 6 times around the z axis'. As sentences: 'move part "
                  "up by 5', 'rotate part by 90 degrees around the z axis', 'scale part by 2'.",
                  "row is peg repeated 4 times 10 apart along x"),
+    OperatorHelp("the print check of part", "Checks a shape (or 'the file \"part.stl\"') is ready to 3D print: "
+                 "a record with watertight and ready (yes or no), problems (text: 'none', or what is wrong: open "
+                 "edges, faces the wrong way round, triangles that cross or have no area), triangles, volume, width, "
+                 "depth and height.", "check is the print check of bracket"),
+    OperatorHelp("a shape from \"part.step\"", "The exact shape saved in a STEP file (by Alankar or a CAD "
+                 "program), in millimetres. Save one with 'save part as \"part.step\"' (or .stl and .3mf, for "
+                 "printing).", "part is a shape from \"part.step\""),
     OperatorHelp("the volume of part", "How much space a shape takes, in cubic millimetres. Also 'the surface area "
                  "of part' (square millimetres) and 'the width of part', 'the depth of part', 'the height of part' "
                  "(its size along x, y and z, in millimetres).", "show the volume of part"),
@@ -350,7 +357,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "channel", "next", "average", "same", "building", "windows", "arduino", "web",
                   "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over",
                   "box", "cube", "cylinder", "sphere", "cone", "radius", "diameter", "volume", "surface", "area",
-                  "overlap", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
+                  "overlap", "print", "check", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
                   "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first

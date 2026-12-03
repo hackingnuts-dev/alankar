@@ -5,7 +5,11 @@ volume is its width times depth times height to the last digit or two, not a mes
 """
 
 import math
+import struct
 import subprocess
+import zipfile
+from collections import Counter
+from xml.etree import ElementTree
 from pathlib import Path
 
 import pytest
@@ -296,3 +300,105 @@ def test_a_taught_sentence_can_still_start_with_a_shape_sentences_word():
                        'to round a number with step 2:\n    give back number\nshow round 7\n'
                        'p is a box 1 by 2 by 3\nq is p scaled by 2\n')
     assert not analysis.problems, analysis.problems
+
+
+
+# --- saving and the print check --------------------------------------------------------------------------------------
+# Each file is checked here by Python, independently of the bridge that wrote it.
+
+def stl_triangles(path: Path) -> list:
+    data = path.read_bytes()
+    count = struct.unpack_from("<I", data, 80)[0]
+    assert len(data) == 84 + 50 * count, "a binary STL is 84 bytes and 50 for each triangle"
+    return [[struct.unpack_from("<3f", data, 84 + 50 * i + 12 + 12 * k) for k in range(3)] for i in range(count)]
+
+
+def three_mf_triangles(path: Path) -> list:
+    with zipfile.ZipFile(path) as zipped:
+        names = set(zipped.namelist())
+        assert {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"} <= names
+        assert "3D/3dmodel.model" in zipped.read("_rels/.rels").decode()
+        model = ElementTree.fromstring(zipped.read("3D/3dmodel.model"))
+    core = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+    assert model.tag == core + "model" and model.get("unit") == "millimeter"
+    points = [(float(v.get("x")), float(v.get("y")), float(v.get("z"))) for v in model.iter(core + "vertex")]
+    return [[points[int(t.get(k))] for k in ("v1", "v2", "v3")] for t in model.iter(core + "triangle")]
+
+
+def watertight(triangles) -> bool:
+    """Every edge is two triangles' (closed), once each way round (outward faces agree)."""
+    directed = Counter()
+    for a, b, c in triangles:
+        for edge in ((a, b), (b, c), (c, a)):
+            directed[edge] += 1
+    return all(n == 1 and directed[(b, a)] == 1 for (a, b), n in directed.items())
+
+
+def volume(triangles) -> float:
+    """The divergence theorem: the sum of each triangle's signed tetrahedron with 0, 0, 0."""
+    total = 0.0
+    for (ax, ay, az), (bx, by, bz), (cx, cy, cz) in triangles:
+        total += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)
+    return total / 6
+
+
+DRILLED = ('plate is a box 40 by 30 by 5 millimetres\ncut a hole of radius 3 through the top of plate\n'
+           'round the vertical edges of plate by 2\n')
+DRILLED_VOLUME = 6000 - math.pi * 9 * 5 - 4 * (4 - math.pi) * 5
+# A mesh's triangles are no more than 0.01 mm from the true surface, so its volume is out by at most the curved
+# surfaces' area (the hole's wall, the four rounded corners) times 0.01.
+MESH_SLACK = (2 * math.pi * 3 * 5 + 4 * (math.pi / 2) * 2 * 5) * 0.01
+
+
+def test_saving_is_read_and_checked():
+    analysis = analyse('p is a box 1 by 1 by 1\nsave p as "p.stl"\nsave p to "p.3mf"\nsave p as p.step\n'
+                       'c is the print check of p\nshow c\'s watertight\nd is the print check of the file "p.stl"\n'
+                       'q is a shape from "p.step"\n')
+    assert not analysis.problems, analysis.problems
+    assert "A shape is saved as an STL, 3MF or STEP file, but \"p.obj\" ends with none of those." in problem(
+        'p is a box 1 by 1 by 1\nsave p as "p.obj"\n')
+    assert "'save' needs a shape here, but '5' is a whole number" in problem('save 5 as "p.stl"\n')
+    assert "'the print check of' needs a shape here" in problem('c is the print check of 5\n')
+
+
+@needs_occt
+def test_saved_files_are_watertight_and_hold_the_shape(tmp_path):
+    run(DRILLED + 'save plate as "plate.stl"\nsave plate to "plate.3mf"\nsave plate as "plate.step"\n', tmp_path)
+    for read in (stl_triangles(tmp_path / "plate.stl"), three_mf_triangles(tmp_path / "plate.3mf")):
+        assert watertight(read)
+        assert abs(volume(read) - DRILLED_VOLUME) < MESH_SLACK
+    step = (tmp_path / "plate.step").read_text(errors="replace")
+    assert step.startswith("ISO-10303-21;") and "MANIFOLD_SOLID_BREP" in step and "CYLINDRICAL_SURFACE" in step
+    lines = run('again is a shape from "plate.step"\nshow the volume of again\nshow again\n', tmp_path)
+    assert close(lines[0], DRILLED_VOLUME) and lines[1] == "a solid 40 by 30 by 5 millimetres"  # (exact, as saved)
+
+
+@needs_occt
+def test_the_print_check(tmp_path):
+    lines = run(DRILLED + 'check is the print check of plate\nshow check\'s watertight\nshow check\'s ready\n'
+                'show check\'s problems\nshow check\'s volume\nshow check\'s height\nsave plate as "plate.stl"\n'
+                'again is the print check of the file "plate.stl"\nshow again\'s ready\nshow again\'s triangles is '
+                'check\'s triangles\n', tmp_path)
+    assert lines[:3] == ["yes", "yes", "none"]
+    assert abs(float(lines[3]) - DRILLED_VOLUME) < MESH_SLACK and close(lines[4], 5)
+    assert lines[5:] == ["yes", "yes"]
+    assert len(stl_triangles(tmp_path / "plate.stl")) > 100
+
+
+@needs_occt
+def test_the_print_check_finds_a_broken_file(tmp_path):
+    run('save a box 10 by 10 by 10 as "box.stl"\n', tmp_path)
+    data = bytearray((tmp_path / "box.stl").read_bytes())
+    count = struct.unpack_from("<I", data, 80)[0]
+    broken = data[:80] + struct.pack("<I", count - 1) + data[84 + 50:]  # (one triangle taken away: a hole)
+    (tmp_path / "open.stl").write_bytes(bytes(broken))
+    lines = run('c is the print check of the file "open.stl"\nshow c\'s watertight\nshow c\'s ready\n'
+                'show c\'s problems\n', tmp_path)
+    assert lines[0] == "no" and lines[1] == "no"
+    assert "edge" in lines[2]
+
+
+@needs_occt
+def test_a_file_that_cant_be_read_stops_with_a_message(tmp_path):
+    said = stopped('p is a shape from "missing.step"\nshow p\n', tmp_path)
+    assert 'I can\'t find the file "missing.step".' in said

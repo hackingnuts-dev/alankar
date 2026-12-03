@@ -79,6 +79,12 @@ round:
     round the {words} of {target} by {value}
     bevel the {words} of {target} by {value}
 
+export:
+    means: Saves a shape as a file, of the kind its name ends with: ".stl" (triangles, for any 3D printer's slicer), ".3mf" (triangles in millimetres, the newer printing format) or ".step" (the exact shape, for CAD programs such as FreeCAD, Fusion or SolidWorks). Curved surfaces are made of triangles no more than 0.01 millimetres from the true surface. "save part to ..." does the same.
+    example: save bracket as "bracket.stl"
+    example: save bracket as "bracket.step"
+    save {value} as {file}
+
 moving:
     means: Moves a shape (the design and 3D pillar): "by 10, 0, 5" is how far along x (right), y (away from you) and z (up), in millimetres; or one way: up, down, left, right, forwards (away from you) or backwards. "part moved up by 5" is a moved copy, as a value.
     example: move post up by 5 millimetres

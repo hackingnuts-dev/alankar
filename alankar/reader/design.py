@@ -184,6 +184,15 @@ def design_value(parser, start: int):
             parser.i += 3
             [top] = lengths(parser, nothing)
         return DesignValue(line, "cone", [radius, top, height], span=parser.span(start))
+    if parser.at("the", "print", "check", "of", "the", "file"):
+        parser.i += 6
+        return DesignValue(line, "check file", [parser.unary()], span=parser.span(start))
+    if parser.at("the", "print", "check", "of"):
+        parser.i += 4
+        return DesignValue(line, "check", [parser.unary()], span=parser.span(start))
+    if parser.at("a", "shape", "from") and parser.i + 3 < len(parser.tokens):
+        parser.i += 3
+        return DesignValue(line, "load", [parser.unary()], span=parser.span(start))
     if parser.at("the", "overlap", "of"):
         parser.i += 3
         first = parser.unary()
@@ -327,5 +336,11 @@ def build_scaling(line, captured, patterns):
     return _changes(line, captured, "scale", [_value(line, captured, "value")])
 
 
-BUILDERS = {"hole": build_hole, "carve": build_carve, "join": build_join, "round": build_round,
+def build_export(line, captured, patterns):
+    from .matcher import read_file_name, read_value
+    from .tree import DesignStep
+    return DesignStep(line, "save", [read_value(captured["value"], line), read_file_name(captured["file"], line)])
+
+
+BUILDERS = {"export": build_export, "hole": build_hole, "carve": build_carve, "join": build_join, "round": build_round,
             "moving": build_moving, "rotating": build_rotating, "scaling": build_scaling}
