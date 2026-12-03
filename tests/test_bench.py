@@ -125,3 +125,20 @@ def test_the_science_speed_test_judges_fairly():
 
 def test_the_science_speed_test_program_has_no_mistakes():
     assert not analyse(read_source(BENCH_DIR / "passes.alk")).problems
+
+
+def test_the_design_speed_test_judges_fairly():
+    from alankar.tools.bench_design import report, same_models
+    printed = "22624.5575794782\n1290183.22345277\n46465.7082647117\n"
+    nudged = printed.replace("22624.5575794782", "22624.5575794783")
+    assert same_models(nudged, printed) and not same_models(printed.replace("22624.55", "22624.56"), printed)
+    assert not same_models("1\n2\n", "1\n2\n")  # (all three models, or it isn't the same work)
+    said = report({"design": (6.0, printed), "design_cpp": (5.0, nudged)}, 1)
+    assert "1.20 times as long" in said and "NOT met" in said and "the same models" in said
+    said = report({"design": (5.0, printed.replace("46465", "46466")), "design_cpp": (5.0, printed)}, 1)
+    assert "PROBLEM" in said and "1.00 times as long" in said
+
+
+def test_the_design_speed_test_program_has_no_mistakes():
+    assert not analyse(read_source(BENCH_DIR / "design.alk")).problems
+

@@ -180,3 +180,42 @@ millisecond.
 How right the answers are is tested in `tests/test_science.py`, against published data: all 588 positions and
 velocities in Vallado's verification file (`tcppver.out`) within a centimetre, and the ISS's passes over Greenwich
 and Sydney for a week as Skyfield (an independent library) predicts them, every time within a second.
+
+## The design and 3D pillar
+
+    alankar bench --design              a bracket, a wing and a drilled plate, against C++ with OpenCASCADE, 5 runs each
+
+`design.alk` makes three models, measures each and saves it:
+- the shelf bracket (`examples/bracket`), saved as STL and STEP;
+- the NACA 2412 wing section (`examples/wing`), saved as STL and STEP;
+- a 100 by 100 mm plate with 100 holes, made as one cut, saved as STL.
+
+`design.cpp` makes the same three in C++ with OpenCASCADE directly. It uses the same build of OCCT (`alankar install
+design`), the same operations and the same meshing (0.01 mm, 0.2 radians), and is written as a C++ programmer would
+use OCCT: its own STL writer (binary, as Alankar writes) and its STEP writer, with no checks of its own. The volumes
+both print must agree to a billionth, so they made the same models. C++ is built with cl /O2 only: OCCT's C++
+interface is built with Microsoft's compiler and C++ library, and Zig's clang (with libc++) can't link with it.
+The latest numbers are in [RESULTS_DESIGN.md](RESULTS_DESIGN.md).
+
+What they say: level with C++ (1.02x). Timed one model at a time (5 runs, fastest):
+
+| Model    | Alankar | C++     | Alankar / C++ |
+| ---      | ---:    | ---:    | ---:          |
+| bracket  | 0.126 s | 0.076 s | 1.65          |
+| wing     | 4.870 s | 4.823 s | 1.01          |
+| plate    | 0.308 s | 0.268 s | 1.15          |
+
+- **The wing** is nine tenths of the time: meshing its curved surface to 0.01 mm (189,000 triangles) and writing
+  it. Both spend that time in OCCT.
+- **The bracket's extra 50 ms, and the plate's 40 ms,** are the checks Alankar's bridge makes and the C++ doesn't.
+  Each cut measures the volume before and after, so a cut that misses says so instead of doing nothing. Each hole
+  first finds where its line meets the shape. Each rounding checks it left a valid solid.
+
+The first version of the C++ wrote text STL, OCCT's default, which made it slower than Alankar (0.81x). It now
+writes binary, as Alankar does.
+
+How right the shapes are is tested in `tests/test_design.py`:
+- volumes against their formulas (the bracket's, worked out by hand, to 10 digits);
+- the wing's outline against the NACA formula, point by point;
+- the saved files read back by Python itself, closed and facing outward.
+

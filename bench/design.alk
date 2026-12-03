@@ -1,0 +1,34 @@
+note: the design speed test (alankar bench --design): three models made, measured and saved, as design.cpp makes
+note: them in C++ with OpenCASCADE directly
+
+note: 1. the shelf bracket (examples/bracket)
+base is a box 60 by 40 by 5 millimetres
+wall is a box 60 by 5 by 40 millimetres moved backwards by 17.5
+bracket is base plus wall
+round the vertical edges of bracket by 2
+block is a box 5 by 12 by 12 millimetres moved by 2.5, minus 9, 5
+curve is a cylinder of radius 10 and height 7 rotated by 90 degrees around the y axis
+brace is block minus curve moved by minus 1, minus 3, 17
+join brace moved left by 27.5 repeated 2 times 50 apart along x to bracket
+cut a hole of diameter 5 through the top of bracket at minus 15, 5
+cut a hole of diameter 5 through the top of bracket at 15, 5
+cut a hole of diameter 5 through the front of bracket at minus 15, 28
+cut a hole of diameter 5 through the front of bracket at 15, 28
+show the volume of bracket
+save bracket as "bracket.stl"
+save bracket as "bracket.step"
+
+note: 2. the wing section (examples/wing)
+root is a NACA 2412 aerofoil with a chord of 200 millimetres
+tip is a NACA 2412 aerofoil with a chord of 120 millimetres moved by 40, 600, 0
+wing is a loft from root to tip
+show the volume of wing
+save wing as "wing.stl"
+save wing as "wing.step"
+
+note: 3. a 100 by 100 millimetre plate with 100 holes, cut as one
+pin is a cylinder of radius 1.5 and height 7 moved by minus 40.5, minus 40.5, minus 1
+pins is pin repeated 10 times 9 apart along x repeated 10 times 9 apart along y
+plate is a box 100 by 100 by 5 minus pins
+show the volume of plate
+save plate as "plate.stl"

@@ -23,6 +23,7 @@
     alankar bench --web         requests a second to the booking website, in Alankar and in C++
     alankar bench --media       a video player's frames, in Alankar and in C++ with FFmpeg
     alankar bench --science     satellite passes over a place, in Alankar and in C++ with the same SGP4
+    alankar bench --design      a bracket, a wing and a drilled plate, in Alankar and in C++ with OpenCASCADE
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
@@ -131,6 +132,8 @@ def make_parser() -> argparse.ArgumentParser:
                                                         "the same player in C++ with FFmpeg")
     p.add_argument("--science", action="store_true", help="the science speed test: a week of satellite passes, "
                                                           "against C++ calling the same SGP4")
+    p.add_argument("--design", action="store_true", help="the design speed test: a bracket, a wing and a drilled "
+                                                         "plate made and saved, against C++ with OpenCASCADE")
 
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
@@ -173,6 +176,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.design:
+        from .bench_design import main as bench_design
+        return bench_design(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.science:
         from .bench_science import main as bench_science
         return bench_science(max(1, args.runs), args.markdown)

@@ -141,9 +141,11 @@ def lengths(parser, *readers):
     read = []
     parser.in_lengths += 1
     try:
-        for before in readers:
+        for k, before in enumerate(readers):
             before()
-            value = parser.sum()
+            # (the last length is no sum, so 'a box 100 by 100 by 5 minus pins' cuts pins from the box; a length that
+            # is a sum goes in brackets there: 'a sphere of radius (r plus 1)')
+            value = parser.sum() if k < len(readers) - 1 else parser.product()
             read.append([value, unit_here(parser)])
     finally:
         parser.in_lengths -= 1

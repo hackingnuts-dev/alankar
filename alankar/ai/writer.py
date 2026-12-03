@@ -269,7 +269,8 @@ Choosing sentences:
   cone of radius 5 and height 10 millimetres' ('and top radius 2' for a cut-off cone), 'a cube of side 10
   millimetres'. Lengths are millimetres; a unit after a number changes it ('2 centimetres' is 20, '1 inch' is 25.4),
   and a unit at the end of a shape covers its lengths ('a box 1 by 2 by 3 centimetres'). A shape stands on the
-  ground (z from 0 up) centred on x 0, y 0; x is right, y away from you, z up. 'the volume of part' (cubic mm),
+  ground (z from 0 up) centred on x 0, y 0 (a shape's last length is one number or name, so 'a box 100 by 100 by 5
+  minus pins' cuts pins from the box; a sum there goes in brackets: 'a sphere of radius (r plus 1)'); x is right, y away from you, z up. 'the volume of part' (cubic mm),
   'the surface area of part' (square mm), 'the width of part', 'the depth of part', 'the height of part' (mm, its
   size along x, y and z). 'show part' writes what it is and its size.
   Joining and cutting: 'plate plus post' (joined), 'plate minus peg' (cut away), 'the overlap of a and b'; as

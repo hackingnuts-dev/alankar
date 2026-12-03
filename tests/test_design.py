@@ -641,3 +641,13 @@ def test_the_wing_example(tmp_path):
     assert abs(volume(triangles) - wing) < 0.01 * float(lines[4])  # (within 0.01 mm over its whole surface)
     lines = run('again is a shape from "wing.step"\nshow the volume of again\n', tmp_path)
     assert abs(float(lines[0]) - wing) < 1e-6 * wing
+
+
+def test_a_shapes_last_length_is_one_value_so_minus_cuts():
+    analysis = analyse('pins is a cylinder of radius 1 and height 3\nplate is a box 100 by 100 by 5 minus pins\n'
+                       'r is 2\nball is a sphere of radius (r plus 1)\nwide is a box r plus 1 by 2 by 3\n')
+    assert not analysis.problems, analysis.problems
+    assert analysis.program.sentences[1].value.op == "minus"  # (the box, minus pins)
+    said = problem('r is 2\nball is a sphere of radius r plus 1\n')
+    assert "'plus' joins two shapes, but '1' is a whole number" in said
+    assert "use brackets: 'a sphere of radius (r plus 1)'" in said

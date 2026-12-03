@@ -89,7 +89,10 @@ def arithmetic(checker, expr) -> None:
             what = "joins" if expr.op == "plus" else "cuts"
             raise AlankarError(f"With shapes, '{expr.word}' {what} two shapes, but '{expr.line.text_at(side.span)}' is "
                                f"{a(kind)}.", at=expr.line,
-                               fix="Use a shape on each side; to move a shape, write 'part moved up by 5'.",
+                               why="A shape's last length is a single number or name, so 'a sphere of radius r plus 1' "
+                                   "is a sphere, plus 1.",
+                               fix="Use a shape on each side. For a length that is a sum, use brackets: 'a sphere of "
+                                   "radius (r plus 1)'. To move a shape, write 'part moved up by 5'.",
                                span=side.span)
     not_exact(checker, expr.line, expr.span, expr.word)
     expr.kind = SHAPE
