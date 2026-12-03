@@ -1120,6 +1120,25 @@ class ScienceValue(Expr):
 
 
 @dataclass
+class DesignValue(Expr):
+    """A value of the design and 3D pillar (alankar/bridges/design/pillar.py): 'a box 10 by 20 by 5 millimetres',
+    'the volume of part', 'part moved up by 5'. op names the operation; values are what it is given, in order,
+    lengths already in millimetres."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class DesignStep:
+    """A sentence of the design and 3D pillar that changes no name: 'save part as "part.stl"', 'show part in a
+    window'. (Sentences that change a shape, such as 'cut a hole ... through the top of part', are read as 'part
+    is part with a hole ...': a Set with a DesignValue.)"""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class UseSymbols:
     """'use the symbols x and y': names that stand for themselves in algebra, each an expression."""
     line: SourceLine
@@ -1274,7 +1293,7 @@ Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | Fo
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | Forget | KeepRemembered | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
             | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep
             | GameStep | GameEvent | ServeWebsite | WebEvent | Reply | StopWebsite | PagePart | OpenLive | SendEveryone
-            | LiveEvent | UseSymbols)
+            | LiveEvent | UseSymbols | DesignStep)
 
 
 @dataclass

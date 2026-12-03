@@ -135,6 +135,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if uses_media(program.sentences):
         from .bridges.media import place_libraries as place_ffmpeg
         place_ffmpeg(exe)  # FFmpeg's DLLs (LGPL, shared), next to the program
+    from .bridges.design.pillar import uses_design
+    if uses_design(program.sentences):
+        from .bridges.design import place_libraries as place_occt
+        place_occt(exe)  # alankar_design.dll, the OpenCASCADE DLLs it needs and the C++ runtime, next to the program
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + bridge_notes(program))
 
 
@@ -161,6 +165,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_science(program.sentences):
         from .bridges.science import link_inputs as science_inputs
         found += science_inputs()  # algebra, calculus and astronomy (with Vallado's SGP4)
+    from .bridges.design.pillar import shows_a_window, uses_design
+    if uses_design(program.sentences):
+        from .bridges.design import link_inputs as design_inputs
+        found += design_inputs(shows_a_window(program.sentences), uses_games(program.sentences))
     from .bridges.database import keeps_records
     if keeps_records(program.sentences):
         from .bridges.database import link_inputs as database_inputs

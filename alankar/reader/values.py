@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
+from .design import DESIGN_WORDS, design_after
 from .tree import (CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
@@ -189,6 +190,22 @@ OPERATORS = (
                  "(at its highest), rise azimuth, set azimuth, and visible (in sunlight while the sky there is dark). "
                  "'above 10 degrees' counts it as risen only from 10 degrees up.",
                  'for each pass in the passes of iss over here from "2026-12-02" to "2026-12-09":'),
+    OperatorHelp("a box 10 by 20 by 5 millimetres", "A solid shape (the design and 3D pillar), standing on the ground "
+                 "and centred: width (x), depth (y), height (z). Also 'a cylinder of radius 3 and height 10 "
+                 "millimetres' (or 'of diameter 6'), 'a sphere of radius 5 millimetres', 'a cone of radius 5 and "
+                 "height 10 millimetres' ('and top radius 2'), 'a cube of side 10 millimetres'. Lengths are "
+                 "millimetres; a unit at the end covers them all ('a box 1 by 2 by 3 centimetres').",
+                 "part is a box 10 by 20 by 5 millimetres"),
+    OperatorHelp("2 centimetres", "A length, made millimetres as it is read: 2 centimetres is 20. Also millimetres "
+                 "(mm), centimetres (cm), metres, inches (and the same with -meter).",
+                 "show 2 centimetres plus 5 millimetres"),
+    OperatorHelp("plate minus peg", "With shapes: 'minus' cuts the second away from the first, 'plus' joins them into "
+                 "one solid, and 'the overlap of a and b' is only the part in both. As sentences: 'cut peg from "
+                 "plate', 'join post to plate', 'cut a hole of radius 3 through the top of plate', 'round the edges "
+                 "of plate by 1 millimetre'.", "part is plate minus a cylinder of radius 2 and height 10"),
+    OperatorHelp("the volume of part", "How much space a shape takes, in cubic millimetres. Also 'the surface area "
+                 "of part' (square millimetres) and 'the width of part', 'the depth of part', 'the height of part' "
+                 "(its size along x, y and z, in millimetres).", "show the volume of part"),
     OperatorHelp("x rounded", "The nearest whole number (halves go away from zero). Also 'rounded up', 'rounded "
                  "down', and 'rounded to 2 decimal places' (a number; 'with 2 decimal places' gives text).",
                  "show 2.5 rounded"),
@@ -326,7 +343,10 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
                   "channel", "next", "average", "same", "building", "windows", "arduino", "web",
-                  "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over"}
+                  "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over",
+                  "box", "cube", "cylinder", "sphere", "cone", "radius", "diameter", "volume", "surface", "area",
+                  "overlap", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
+                  "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -581,6 +601,7 @@ class _Parser:
 
     in_every_condition = 0  # while reading the condition of 'every ...', 'sorted' belongs to the 'every'
     in_solutions = 0  # while reading 'the solutions of ...', 'for x' says which symbol (not a table's key)
+    in_lengths = 0  # while reading a shape's lengths, a unit after one is for the shape to share out (design.py)
 
     def sorting(self, start: int, value: Expr) -> Expr:
         """'sorted', 'sorted by name', '... from smallest to largest' / 'from largest to smallest'."""
@@ -739,6 +760,8 @@ class _Parser:
                 self.i += 1
                 number = NumberLiteral(self.line, 2 if word == "squared" else 3, span=self.tokens[self.i - 1].span)
                 base = self.binary(start, "power", base, number, word)
+            elif self.word() in DESIGN_WORDS and (changed := design_after(self, start, base)) is not None:
+                base = changed  # 2 centimetres (a length, in millimetres)
             else:
                 return base
 
@@ -901,6 +924,9 @@ class _Parser:
             return self.c_call(start)
         if (ai := self.ai_value(start)) is not None:  # the accuracy of reader on testing
             return ai
+        from .design import design_value
+        if (shape := design_value(self, start)) is not None:  # a box 10 by 20 by 5 millimetres, the volume of part
+            return shape
         from .science import science_value
         if (science := science_value(self, start)) is not None:  # the derivative of f, a satellite from tle
             return science

@@ -1,6 +1,7 @@
 """alankar install ai: get what the AI pillar is built on, checked against the pinned values, then check the
 graphics card really works. alankar install games: get raylib's source (pinned in toolchain/games.toml) and build
-it once.
+it once. alankar install media: get FFmpeg. alankar install design: get OpenCASCADE's source (pinned in
+toolchain/design.toml) and build it once.
 
 What is downloaded, its size and its fingerprint are pinned in alankar/toolchain/ai.toml, so every computer
 installs exactly the same files. Before downloading, it says what and how big, and asks. A file is used only
@@ -452,11 +453,175 @@ def install_media(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
+# --- the design and 3D pillar: OpenCASCADE --------------------------------------------------------------------
+
+DESIGN_PINNED = Path(__file__).parents[1] / "toolchain" / "design.toml"
+
+
+@cache
+def design_pinned() -> dict:
+    with open(DESIGN_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def occt_download() -> Download:
+    occt = design_pinned()["occt"]
+    return Download(occt["file"], occt["url"], occt["size"], occt["sha256"], what=occt["what"])
+
+
+def occt_folder() -> Path:
+    """Where OCCT is, once built: inc/ (its headers), lib/, bin/ (its DLLs) and its licence (ALANKAR_OCCT chooses
+    another)."""
+    if os.environ.get("ALANKAR_OCCT"):
+        return Path(os.environ["ALANKAR_OCCT"])
+    return alankar_home() / "occt" / design_pinned()["occt"]["version"]
+
+
+def _occt_stamp() -> str:
+    """What the built OCCT came from: the source, and how it was built (so a change to either builds it again)."""
+    occt = design_pinned()["occt"]
+    settings = hashlib.sha256("\0".join([*occt["build"], *occt["cmake"]]).encode()).hexdigest()[:16]
+    return f"{occt['sha256']} {settings}"
+
+
+def occt_installed() -> bool:
+    if os.environ.get("ALANKAR_OCCT"):
+        return (occt_folder() / "inc" / "Standard_Version.hxx").exists()
+    marker = _marker(occt_folder())
+    return marker.exists() and marker.read_text().strip() == _occt_stamp()
+
+
+def build_tools() -> tuple[Path, Path]:
+    """CMake and Ninja, as they come with Visual Studio's Build Tools (its C++ workload installs both)."""
+    from ..backend.msvc_linker import _find_visual_studio
+    root = _find_visual_studio() / "Common7" / "IDE" / "CommonExtensions" / "Microsoft" / "CMake"
+    cmake, ninja = root / "CMake" / "bin" / "cmake.exe", root / "Ninja" / "ninja.exe"
+    for tool in (cmake, ninja):
+        if not tool.exists():
+            raise InstallError(f"Building OpenCASCADE needs CMake and Ninja, which come with Visual Studio's C++ "
+                               f"tools, but {tool} isn't there. Add 'C++ CMake tools for Windows' in the Visual "
+                               f"Studio Installer.")
+    return cmake, ninja
+
+
+def _real_header(path: Path) -> Path:
+    """OCCT's build puts a one-line header in inc/ for each that includes the real one in the source: that one."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if path.stat().st_size < 4096 and (start := text.find('#include "')) >= 0:
+        return Path(text[start + 10:text.index('"', start + 10)])
+    return path
+
+
+def _build_occt(download: Download, say) -> None:
+    """Unpack the source, build the toolkits with CMake and Ninja, keep inc/, lib/, bin/ and the licence, and delete
+    the rest. The folders are short (~/.alankar/occt/s and b): some of OCCT's file names are long, and Windows
+    refuses paths over 260 characters."""
+    import tarfile
+    from ..backend.msvc_linker import msvc_environment
+    occt = design_pinned()["occt"]
+    home, final = alankar_home() / "occt", occt_folder()
+    source, build = home / "s", home / "b"
+    for folder in (source, build):
+        if folder.exists():
+            shutil.rmtree(folder)
+    source.mkdir(parents=True)
+    say("  Unpacking OpenCASCADE's source...")
+    top = occt["folder"] + "/"
+    with tarfile.open(download.cached, "r:gz") as tar:
+        for entry in tar:
+            inside = entry.name[len(top):] if entry.name.startswith(top) else ""
+            if not entry.isfile() or not inside or inside.split("/")[0] in ("dox", "tests", "data", "samples"):
+                continue
+            target = source / inside
+            if not target.resolve().is_relative_to(source.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"The OpenCASCADE tarball has an unsafe name in it: {entry.name}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(entry) as data, open(target, "wb") as out:
+                shutil.copyfileobj(data, out)
+    cmake, ninja = build_tools()
+    cl, env = msvc_environment()
+    log = home / "build.log"
+    with open(log, "w", encoding="utf-8") as out:
+        say("  Setting up the build (CMake)...")
+        done = subprocess.run([str(cmake), "-G", "Ninja", "-S", str(source), "-B", str(build),
+                               f"-DCMAKE_MAKE_PROGRAM={ninja}", f"-DCMAKE_C_COMPILER={cl}",
+                               f"-DCMAKE_CXX_COMPILER={cl}", *occt["cmake"]], stdout=out, stderr=subprocess.STDOUT,
+                              env=env, cwd=home)
+        if done.returncode != 0:
+            raise InstallError(f"CMake couldn't set up OpenCASCADE's build; what it said is in {log}.")
+        say(f"  Building OpenCASCADE with Microsoft's compiler, on {os.cpu_count()} processors (a few minutes "
+            f"with many processors, longer with few)...")
+        started = time.monotonic()
+        running = subprocess.Popen([str(ninja), "-C", str(build), *occt["build"]], stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, env=env, cwd=home, text=True, errors="replace")
+        said = 0
+        for line in running.stdout:
+            out.write(line)
+            if line.startswith("[") and "/" in line[:16]:
+                done_count, total = (int(n) for n in line[1:line.index("]")].split("/"))
+                if done_count * 10 // total > said:
+                    said = done_count * 10 // total
+                    say(f"    {said * 10}% ({done_count} of {total} files, {time.monotonic() - started:.0f} s)")
+        if running.wait() != 0:
+            raise InstallError(f"OpenCASCADE didn't build; what the compiler said is in {log}.")
+    say("  Keeping its headers, libraries and DLLs...")
+    work = final.with_name(final.name + ".assembling")
+    if work.exists():
+        shutil.rmtree(work)
+    for part in ("inc", "lib", "bin"):
+        (work / part).mkdir(parents=True)
+    for header in (build / "inc").iterdir():
+        shutil.copyfile(_real_header(header), work / "inc" / header.name)
+    built = build / "win64" / "vc14"
+    for dll in (built / "bin").glob("*.dll"):
+        shutil.copy2(dll, work / "bin" / dll.name)
+        if (built / "lib" / (dll.stem + ".lib")).exists():
+            shutil.copy2(built / "lib" / (dll.stem + ".lib"), work / "lib" / (dll.stem + ".lib"))
+    for name in ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt"):
+        shutil.copy2(source / name, work / name)
+    if final.exists():
+        shutil.rmtree(final)
+    os.replace(work, final)
+    for folder in (source, build):
+        shutil.rmtree(folder, ignore_errors=True)
+    _marker(final).write_text(_occt_stamp())
+
+
+def install_design(yes: bool = False, say=print, ask=input) -> int:
+    download = occt_download()
+    version = design_pinned()["occt"]["version"]
+    if occt_installed():
+        say(f"OpenCASCADE {version} is already installed.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"The design and 3D pillar is built on OpenCASCADE {version} (LGPL, shared libraries): its source, "
+            f"{download.name} ({'already downloaded' if not needed else size_text(download.size)}), is built once "
+            f"on this computer.")
+        say(f"Building it takes a few minutes and about 2 GB of space while it runs; afterwards about 120 MB is "
+            f"kept, in {occt_folder()}.")
+        if not yes:
+            try:
+                answer = ask(("Download and build it?" if needed else "Build it?") + " (yes or no) ").strip().lower()
+            except EOFError:
+                answer = ""
+            if answer not in ("y", "yes"):
+                say("Nothing was downloaded or built.")
+                return 1
+        build_tools()  # (before downloading: without them nothing can be built)
+        _get(download, say)
+        _build_occt(download, say)
+    from ..bridges.design import bridge_library
+    bridge_library()
+    say("The design and 3D pillar is ready." + ("" if raylib_installed() else
+        " To look at shapes in a window ('show bracket in a window'), run 'alankar install games' too."))
+    return 0
+
+
 def main(what: str, yes: bool = False) -> int:
-    installers = {"ai": install_ai, "games": install_games, "media": install_media}
+    installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design}
     if what not in installers:
-        print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games' or "
-              f"'alankar install media'.", file=sys.stderr)
+        print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games', "
+              f"'alankar install media' or 'alankar install design'.", file=sys.stderr)
         return 1
     try:
         return installers[what](yes)
@@ -465,5 +630,5 @@ def main(what: str, yes: bool = False) -> int:
         return 2
     except OSError as problem:  # no internet, no room on the disk, ...
         print(f"Install problem: {problem}. Nothing that was already checked has been lost; run 'alankar install "
-              f"ai' again to carry on.", file=sys.stderr)
+              f"{what}' again to carry on.", file=sys.stderr)
         return 2

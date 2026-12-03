@@ -6,6 +6,8 @@
     Other computers    Zig (building for the web), arduino-cli and each board's tools, wokwi-cli and its token
     AI                 LibTorch and the handwritten digits (alankar install ai), and the graphics card
     Games              raylib (alankar install games)
+    Design and 3D      OpenCASCADE, built here (alankar install design), and what building it and running a design
+                       program need
     Editor             VS Code and the Alankar extension
 
 Each check uses the same code as the build that needs it, so a check that passes means that build will find what it
@@ -34,13 +36,13 @@ PACKAGE = Path(__file__).parents[1]                   # where the alankar packag
 # ships each one; tests/test_packaging.py keeps the two lists in step.
 OWN_FILES = [
     "patterns/core.patterns", "boards/uno.toml", "boards/esp32.toml", "boards/pico.toml", "toolchain/ai.toml",
-    "toolchain/games.toml", "toolchain/media.toml", "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
+    "toolchain/games.toml", "toolchain/media.toml", "toolchain/design.toml", "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
     "bridges/torch/gpu_check.cpp", "bridges/torch/card.h", "bridges/games/games_bridge.c",
     "bridges/games/games_web.js", "bridges/media/media_bridge.c", "bridges/page/page_web.js",
     "bridges/web/web_bridge.c", "bridges/database/database_bridge.c", "bridges/science/science_bridge.c",
     "bridges/science/algebra.h", "bridges/science/algebra.c", "bridges/science/calculus.c",
     "bridges/science/solving.c", "bridges/science/astronomy.cpp", "bridges/science/sgp4/SGP4.cpp",
-    "bridges/science/sgp4/SGP4.h", "bridges/science/sgp4/LICENSE",
+    "bridges/science/sgp4/SGP4.h", "bridges/science/sgp4/LICENSE", "bridges/design/design_bridge.cpp",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -388,6 +390,30 @@ def check_games() -> list[Finding]:
                     "alankar install games")]
 
 
+def check_design() -> list[Finding]:
+    from ..bridges.design import runtime_folder
+    from .install import build_tools, design_pinned, occt_folder, occt_installed, InstallError
+    version = design_pinned()["occt"]["version"]
+    installed = occt_installed()
+    found = [Finding(f"OpenCASCADE {version}", installed,
+                     f"for shapes; {'built, in' if installed else 'not yet built into'} {occt_folder()}",
+                     "alankar install design")]
+    if not installed:
+        try:
+            build_tools()
+            found.append(Finding("CMake and Ninja", True, "to build OpenCASCADE (they come with the Build Tools)"))
+        except InstallError as problem:
+            found.append(Finding("CMake and Ninja", False, str(problem),
+                                 "Visual Studio Installer: Modify the Build Tools, and tick 'C++ CMake tools for "
+                                 "Windows'"))
+    runtime = runtime_folder()
+    found.append(Finding("Microsoft's C++ runtime, to copy", runtime is not None,
+                         f"put next to a design program, so it runs where Visual Studio isn't; "
+                         + (f"in {runtime}" if runtime else "the Build Tools have no VC/Redist folder"),
+                         BUILD_TOOLS))
+    return found
+
+
 # --- the editor -------------------------------------------------------------------------------------
 
 def vscode() -> str | None:
@@ -458,6 +484,7 @@ SECTIONS = [
     ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi()]),
     ("The AI pillar", check_ai),
     ("The games pillar", check_games),
+    ("The design and 3D pillar", check_design),
     ("The editor", check_editor),
 ]
 

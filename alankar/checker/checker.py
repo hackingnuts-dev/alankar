@@ -34,7 +34,7 @@ from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, r
 from ..bridges.games.pillar import uses_games
 from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -2083,6 +2083,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case ScienceValue():
                 from .science import kind_of_value as science_kind
                 expr.kind = science_kind(self, expr)
+            case DesignValue():
+                from .design import kind_of_value as design_kind
+                expr.kind = design_kind(self, expr)
             case InBase(number=number, base=base):
                 if self._number(number, "in hexadecimal") is not Kind.WHOLE:
                     raise AlankarError("Only a whole number can be written in another base.", at=expr.line,
@@ -2114,6 +2117,10 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self._date(first, "the number of days from")
                 self._date(last, "the number of days from")
                 expr.kind = Kind.WHOLE
+            case BinaryOp(op=op) if op in ("plus", "minus") and (self._is_shape(expr.left) or
+                                                                 self._is_shape(expr.right)):
+                from .design import arithmetic as shape_arithmetic
+                shape_arithmetic(self, expr)  # plate plus post, plate minus peg
             case BinaryOp(op=op) if op in ("plus", "minus", "times", "divide", "power") and (
                     self._is_algebra(expr.left) or self._is_algebra(expr.right)):
                 from .science import arithmetic
@@ -2489,6 +2496,10 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
         if isinstance(right, NumberLiteral) and right.value == 0:
             raise AlankarError("I can't divide by zero.", at=expr.line, why="Nothing can be shared out into 0 parts.",
                                fix="Divide by a number other than 0.", span=right.span)
+
+    def _is_shape(self, expr: Expr) -> bool:
+        from .design import is_shape
+        return is_shape(self, expr)
 
     def _is_algebra(self, expr: Expr) -> bool:
         from .science import is_algebra

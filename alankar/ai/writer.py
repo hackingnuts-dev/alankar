@@ -264,6 +264,22 @@ Choosing sentences:
   sky from here at T' (azimuth, elevation, distance, sunlit), 'the passes of iss over here from T1 to T2 above 10
   degrees' (a list of passes: rises, highest, sets as times; elevation, azimuth, rise azimuth, set azimuth;
   visible).
+- Shapes (the design and 3D pillar, for 3D printing and CAD): 'part is a box 10 by 20 by 5 millimetres', 'a
+  cylinder of radius 3 and height 10 millimetres' (or 'of diameter 6'), 'a sphere of radius 5 millimetres', 'a
+  cone of radius 5 and height 10 millimetres' ('and top radius 2' for a cut-off cone), 'a cube of side 10
+  millimetres'. Lengths are millimetres; a unit after a number changes it ('2 centimetres' is 20, '1 inch' is 25.4),
+  and a unit at the end of a shape covers its lengths ('a box 1 by 2 by 3 centimetres'). A shape stands on the
+  ground (z from 0 up) centred on x 0, y 0; x is right, y away from you, z up. 'the volume of part' (cubic mm),
+  'the surface area of part' (square mm), 'the width of part', 'the depth of part', 'the height of part' (mm, its
+  size along x, y and z). 'show part' writes what it is and its size.
+  Joining and cutting: 'plate plus post' (joined), 'plate minus peg' (cut away), 'the overlap of a and b'; as
+  sentences that change a shape, 'join post to plate', 'cut peg from plate'. 'cut a hole of radius 3 through the
+  top of plate' (all the way through, in the middle of that side; 'of diameter 6'; 'at 10, 5' says where: x and y
+  for the top and bottom, x and z for the front and back, y and z for the left and right); 'cut a hole of radius 2
+  and depth 4 into the top of plate' (from where it meets the shape). The sides are top, bottom, front (nearest
+  you), back, left, right. 'round the edges of plate by 1 millimetre' (or 'the top edges', 'the bottom edges', 'the
+  vertical edges'), 'bevel the top edges of plate by 0.5' (cut flat). A hole that misses, a radius too big, or a
+  cut that leaves nothing stops the program, saying why.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

@@ -27,6 +27,7 @@
                                 and asks first), check them, then check the graphics card works
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
     alankar install media       get FFmpeg for the media pillar: video and sound in nearly every format (it asks first)
+    alankar install design      get OpenCASCADE for the design and 3D pillar, and build it once (it asks first)
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
 """
 
@@ -134,7 +135,7 @@ def make_parser() -> argparse.ArgumentParser:
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
     p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits; games: raylib; "
-                                        "media: FFmpeg")
+                                        "media: FFmpeg; design: OpenCASCADE")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "

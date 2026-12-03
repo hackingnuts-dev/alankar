@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -54,6 +54,12 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
                                at=line, why="They run through LibTorch, which runs on Windows computers.",
                                fix="Build it for Windows; a network trained there can be saved and its answers "
                                    "used elsewhere.") from None
+        from ..bridges.design.pillar import first_design_line
+        if (line := first_design_line(program.sentences)) is not None:
+            raise AlankarError(f"Shapes can only be made in a program built for Windows, not for {target}, for now.",
+                               at=line, why="They are made by OpenCASCADE, through a bridge built for Windows.",
+                               fix="Build it for Windows, and save the shape as a file (STL, 3MF or STEP) to use "
+                                   "elsewhere.") from None
         from ..bridges.science.pillar import first_science_line
         if (line := first_science_line(program.sentences)) is not None:
             raise AlankarError(f"Algebra and astronomy can only be used in a program built for Windows, not for "
@@ -952,6 +958,12 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             return self.game_value(expr)
         if isinstance(expr, ColourWords):  # the colour sky blue: its name, as text
             return Constant(Kind.TEXT, expr.name)
+        if isinstance(expr, DesignValue):
+            from .design import value as design_value
+            return design_value(self, expr)  # a box 10 by 20 by 5 millimetres, the volume of part
+        if isinstance(expr, BinaryOp) and str(expr.kind) == "shape":
+            from .design import combine
+            return combine(self, expr)  # plate plus post, plate minus peg
         if isinstance(expr, _SCIENCE_FORMS) and (made := science_value(self, expr)) is not None:
             return made  # the derivative of f, x squared plus 1 (algebra), a satellite from tle
         if self.controls and isinstance(expr, FieldRef) and (shown := self.control_value(expr)) is not None:

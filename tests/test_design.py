@@ -1,0 +1,224 @@
+"""The design and 3D pillar: exact solid shapes through OpenCASCADE.
+
+Volumes are checked against their formulas: OCCT's shapes are exact (a cylinder is a true cylinder), so a box's
+volume is its width times depth times height to the last digit or two, not a mesh's approximation of it.
+"""
+
+import math
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from alankar.compiler import analyse, build
+from alankar.tools.install import occt_installed
+
+needs_occt = pytest.mark.skipif(not occt_installed(), reason="OpenCASCADE isn't built (alankar install design)")
+
+
+def problem(source) -> str:
+    analysis = analyse(source)
+    assert analysis.problems, "expected a mistake"
+    return str(analysis.problems[0])
+
+
+def run(source, tmp_path) -> list[str]:
+    program = tmp_path / "program.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "program.exe", path=program).exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=300, cwd=tmp_path)
+    output = done.stdout.decode().replace("\r\n", "\n")
+    assert done.returncode == 0, output + done.stderr.decode()
+    return output.splitlines()
+
+
+def stopped(source, tmp_path) -> str:
+    program = tmp_path / "program.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "program.exe", path=program).exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=60, cwd=tmp_path)
+    assert done.returncode != 0
+    return (done.stdout + done.stderr).decode().replace("\r\n", "\n")
+
+
+def close(shown: str, expected: float, digits: float = 1e-9) -> bool:
+    return abs(float(shown) - expected) <= digits * max(1.0, abs(expected))
+
+
+# --- reading and checking ----------------------------------------------------------------------------------------
+
+def test_shapes_and_measures_are_read_and_have_kinds():
+    analysis = analyse('part is a box 10 by 20 by 5 millimetres\ntube is a cylinder of radius 3 and height 1 centimetre\n'
+                       'ball is a sphere of diameter 1 inch\ntip is a cone of radius 5 and height 10 and top radius 2\n'
+                       'block is a cube of side 4 centimetres\nw is 3\nother is a box w by w plus 1 by 2\n'
+                       'v is the volume of part\na is the surface area of tube\nh is the height of ball\n')
+    assert not analysis.problems, analysis.problems
+    kinds = {s.name: str(s.value.kind) for s in analysis.program.sentences if hasattr(s, "name")}
+    assert kinds["part"] == kinds["tube"] == kinds["ball"] == kinds["tip"] == kinds["block"] == "shape"
+    assert kinds["v"] == kinds["a"] == kinds["h"] == "decimal number"
+
+
+def test_units_are_millimetres_as_they_are_read(tmp_path):
+    lines = run('show 2 centimetres\nshow 1 inch\nshow 1.5 metres\nshow 3 mm plus 1 cm\nshow 4 centimetres times 2\n',
+                tmp_path)
+    assert lines == ["20", "25.4", "1500", "13", "80"]
+
+
+def test_a_unit_at_the_end_covers_the_lengths_of_a_shape():
+    analysis = analyse('part is a box 1 by 2 by 3 centimetres\ntube is a cylinder of radius 3 mm and height 2 cm\n')
+    assert not analysis.problems
+    box, tube = (s.value for s in analysis.program.sentences)
+    assert [v.value for v in box.values] == [10, 20, 30]
+    assert [v.value for v in tube.values] == [3, 20]
+
+
+def test_mistakes_are_explained():
+    assert "'a box' needs a number" in problem('part is a box "big" by 2 by 3\n')
+    assert "'the volume of' needs a shape here, but '5' is a whole number" in problem('show the volume of 5\n')
+    assert "exact decimals" in problem('use exact decimals\npart is a box 1 by 2 by 3\n')
+    assert "for web" in str(build_for_web('part is a box 1 by 2 by 3\nshow part\n'))
+
+
+def build_for_web(source):
+    from alankar.compiler import translate, check_source
+    try:
+        translate(check_source(source), target="web")
+    except Exception as e:  # noqa: BLE001
+        return e
+    return "no problem"
+
+
+# --- making and measuring (needs OpenCASCADE) ----------------------------------------------------------------------
+
+@needs_occt
+def test_shapes_are_exact(tmp_path):
+    lines = run('part is a box 10 by 20 by 5 millimetres\nshow part\nshow the volume of part\n'
+                'show the surface area of part\n'
+                'tube is a cylinder of radius 3 and height 10 millimetres\nshow the volume of tube\nshow tube\n'
+                'ball is a sphere of diameter 1 centimetre\nshow the volume of ball\nshow the height of ball\n'
+                'tip is a cone of radius 5 and height 12 and top radius 2\nshow the volume of tip\n'
+                'point is a cone of radius 3 and height 4\nshow the surface area of point\n'
+                'block is a cube of side 1 inch\nshow the volume of block\nshow the width of block\n'
+                'show the depth of part\n', tmp_path)
+    assert lines[0] == "a solid 10 by 20 by 5 millimetres"
+    assert close(lines[1], 1000) and close(lines[2], 700)
+    assert close(lines[3], math.pi * 9 * 10) and lines[4] == "a solid 6 by 6 by 10 millimetres"
+    assert close(lines[5], 4 / 3 * math.pi * 5 ** 3) and close(lines[6], 10)
+    assert close(lines[7], math.pi * 12 / 3 * (25 + 10 + 4))            # a cut-off cone (frustum)
+    assert close(lines[8], math.pi * 3 * (3 + 5))                        # base and slant: pi r (r + l)
+    assert close(lines[9], 25.4 ** 3) and close(lines[10], 25.4)
+    assert close(lines[11], 20)
+
+
+@needs_occt
+def test_a_size_that_cant_be_made_stops_with_a_message(tmp_path):
+    said = stopped('w is 0\npart is a box w by 2 by 3\nshow part\n', tmp_path)
+    assert "A box's width must be more than 0 millimetres, but it is 0." in said
+    said = stopped('part is a cone of radius 2 and height 3 and top radius 2\nshow part\n', tmp_path)
+    assert "A cone whose top is as wide as its bottom is a cylinder: make a cylinder instead." in said
+
+
+@needs_occt
+def test_only_the_libraries_a_program_needs_are_put_next_to_it(tmp_path):
+    run('show the volume of a box 1 by 2 by 3\n', tmp_path)
+    placed = sorted(p.name.lower() for p in tmp_path.glob("*.dll"))
+    assert "alankar_design.dll" in placed and "tkernel.dll" in placed and "tkdestep.dll" in placed
+    assert "vcruntime140.dll" in placed and "msvcp140.dll" in placed  # (so it runs where Visual Studio isn't)
+    others = [p for p in placed if not (p.startswith("tk") or p.startswith("vcruntime") or p.startswith("msvcp")
+                                        or p == "alankar_design.dll")]
+    assert others == []  # (no TBB, jemalloc, FreeType, FreeImage, FFmpeg or OpenVR)
+
+
+# --- joining, cutting, holes and rounding ----------------------------------------------------------------------------
+
+def test_joining_and_cutting_are_read():
+    analysis = analyse('plate is a box 40 by 30 by 5\npost is a cylinder of radius 4 and height 20\n'
+                       'cut a hole of radius 3 through the top of plate\n'
+                       'cut a hole of diameter 4 through the front of plate at 15, 2\n'
+                       'cut a hole of radius 2 and depth 3 millimetres into the top of plate at minus 15, 10\n'
+                       'join post to plate\ncut a sphere of radius 3 from plate\ncut post out of plate\n'
+                       'round the vertical edges of plate by 2\nbevel the top edges of plate by 0.5\n'
+                       'a is plate plus post\nb is plate minus post\nc is the overlap of plate and post\n')
+    assert not analysis.problems, analysis.problems
+    ops = [s.value.op for s in analysis.program.sentences[2:10]]
+    assert ops == ["hole", "hole", "hole", "combine", "combine", "combine", "round", "round"]
+    assert [str(s.value.kind) for s in analysis.program.sentences[10:]] == ["shape"] * 3
+
+
+def test_joining_and_cutting_mistakes_are_explained():
+    assert "'cut a hole' needs a shape here, but 'n' is a whole number" in problem(
+        'n is 5\ncut a hole of radius 3 through the top of n\n')
+    assert "I don't know the side 'middle'. Write 'top', 'bottom', 'front', 'back', 'left' or 'right'." in problem(
+        'p is a box 1 by 1 by 1\ncut a hole of radius 3 through the middle of p\n')
+    assert "I don't know the edges 'side edges'" in problem('p is a box 1 by 1 by 1\nround the side edges of p by 1\n')
+    assert "With shapes, 'plus' joins two shapes, but '2' is a whole number" in problem(
+        'p is a box 1 by 1 by 1\nq is p plus 2\n')
+    assert "always" in problem('p is always a box 1 by 1 by 1\ncut a hole of radius 0.1 through the top of p\n')
+
+
+@needs_occt
+def test_holes_take_away_exactly_their_volume(tmp_path):
+    lines = run('plate is a box 40 by 30 by 5 millimetres\n'
+                'cut a hole of radius 3 through the top of plate\nshow the volume of plate\n'
+                'cut a hole of diameter 4 through the top of plate at 15, 10\nshow the volume of plate\n'
+                'cut a hole of radius 2 and depth 3 millimetres into the top of plate at minus 15, 10\n'
+                'show the volume of plate\n'
+                'block is a box 20 by 20 by 20\ncut a hole of radius 1 through the front of block at 5, 15\n'
+                'cut a hole of radius 1 through the left of block\ncut a hole of radius 1 and depth 4 into the '
+                'bottom of block at minus 5, minus 5\nshow the volume of block\n', tmp_path)
+    plate = 6000 - math.pi * 9 * 5
+    assert close(lines[0], plate)
+    assert close(lines[1], plate - math.pi * 4 * 5)
+    assert close(lines[2], plate - math.pi * 4 * 5 - math.pi * 4 * 3)
+    # two holes through the block cross each other? (one along y at x 5, z 15; one along x at y 0, z 10: no)
+    assert close(lines[3], 8000 - math.pi * 20 - math.pi * 20 - math.pi * 4)
+
+
+@needs_occt
+def test_joining_cutting_and_overlap(tmp_path):
+    lines = run('a is a box 10 by 10 by 10\nb is a cylinder of radius 2 and height 30\n'
+                'u is a plus b\nshow the volume of u\nm is a minus b\nshow the volume of m\n'
+                'show the volume of the overlap of a and b\n'
+                'join b to a\nshow the volume of a\nshow the height of a\n'
+                'c is a box 10 by 10 by 10\ncut a box 4 by 4 by 4 from c\nshow the volume of c\n', tmp_path)
+    tube = math.pi * 4
+    assert close(lines[0], 1000 + tube * 20)
+    assert close(lines[1], 1000 - tube * 10)
+    assert close(lines[2], tube * 10)
+    assert close(lines[3], 1000 + tube * 20) and close(lines[4], 30)
+    assert close(lines[5], 1000 - 64)
+
+
+@needs_occt
+def test_rounding_and_bevelling_edges(tmp_path):
+    lines = run('a is a box 40 by 30 by 5\nround the vertical edges of a by 2\nshow the volume of a\n'
+                'b is a box 10 by 20 by 5\nbevel the top edges of b by 1\nshow the volume of b\n'
+                'c is a box 10 by 10 by 10\nround the edges of c by 1\nshow the volume of c\n'
+                'd is a box 10 by 10 by 10\nround the bottom edges of d by 1\nshow the height of d\n', tmp_path)
+    # a vertical edge rounded by r takes away (r squared minus a quarter circle) along its height
+    assert close(lines[0], 6000 - 4 * (4 - math.pi) * 5)
+    # bevelled top edges: a triangle of half d squared along each edge, less where two meet at a corner (d cubed
+    # over 3 each, counted twice)
+    assert close(lines[1], 1000 - (0.5 * 60 - 4 / 3))
+    # every edge of a cube rounded: the cube less its edges' and corners' rounding (a sphere's worth of corners)
+    r = 1
+    edges = 12 * (r * r - math.pi * r * r / 4) * (10 - 2 * r)
+    corners = 8 * r ** 3 - 4 / 3 * math.pi * r ** 3  # each corner: a cube of side r, less an eighth of a sphere
+    assert close(lines[2], 1000 - edges - corners, 1e-7)
+    assert close(lines[3], 10)
+
+
+@needs_occt
+def test_a_cut_that_cant_be_made_stops_with_a_message(tmp_path):
+    said = stopped('p is a box 10 by 10 by 5\ncut a hole of radius 1 through the top of p at 50, 50\nshow p\n',
+                   tmp_path)
+    assert "A hole into the top at that place would miss the shape: nothing of it is there." in said
+    said = stopped('p is a box 10 by 10 by 5\nround the edges of p by 3\nshow p\n', tmp_path)
+    assert "the edges by 3 millimetres" in said and "try a smaller radius" in said
+    said = stopped('p is a box 10 by 10 by 5\ncut a box 20 by 20 by 20 from p\nshow p\n', tmp_path)
+    assert "Cutting this away leaves nothing of the shape." in said
+
+
+def test_a_record_kind_called_box_is_still_a_record():
+    analysis = analyse('q is a box with size 3 and label "x"\nshow q\'s size\n')
+    assert not analysis.problems, analysis.problems

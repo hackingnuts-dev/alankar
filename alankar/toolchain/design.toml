@@ -1,0 +1,56 @@
+# The exact files the design and 3D pillar is built on, pinned so every build, on every computer, uses the same
+# ones.
+#
+# 'alankar install design' downloads OpenCASCADE Technology's source, and refuses it unless its size and SHA-256
+# match the values here exactly. Nothing is unpacked or used until they do. It is then built, once, with the
+# Microsoft compiler, CMake and Ninja that come with the Build Tools (a few minutes; about 3.5 on 24 cores), into
+# shared libraries (DLLs) holding only the toolkits listed below. A program that makes shapes is linked to
+# Alankar's bridge (alankar_design.dll), and the bridge, the OCCT DLLs it needs and Microsoft's C++ runtime are put
+# next to the program, so it runs on a computer with nothing installed.
+#
+# Why built from source, not OCCT's own Windows release: that release is built with TBB and jemalloc (TKernel needs
+# both) and with the viewer's FreeType, FreeImage, an old FFmpeg (3.x) and OpenVR, which writing a STEP file pulls
+# in (TKDESTEP -> TKXCAF -> TKService). Built here with none of them, the 27 DLLs need only Windows and Microsoft's
+# C++ runtime: 42 MB, against 195 MB for the release (and its 189 MB of other libraries).
+#
+# Licence: the LGPL, version 2.1, with Open CASCADE's exception (LICENSE_LGPL_21.txt and OCCT_LGPL_EXCEPTION.txt,
+# kept with the libraries). A program that links to OCCT's DLLs may be of any kind, including sold, as long as the
+# DLLs can be replaced; they are separate files next to the program, as the LGPL asks.
+#
+# Where the SHA-256 value comes from: GitHub makes source tarballs when asked for them and publishes no checksum for
+# them. On 2026-12-03 the tarball below was downloaded once over HTTPS (the source of tag V8_0_2, commit
+# 83f9abe9477af36e4ca218e1468068aed052779f, OCCT 8.0.2 of 22 November 2026), and accepted only after:
+#   1. it opened completely, and its CMake build configured with the settings below and built the toolkits below;
+#   2. of the 6,194 headers it has in common with OCCT's own release for Windows, built and published separately
+#      (opencascade-release-no-pch.zip, 54,233,050 bytes; SHA-256 1c9ea17bc464b7041db483d4ddec4bd7618d0058381e4d54
+#      083b1a9d383d1fd4, as GitHub publishes it), all are identical apart from line endings, except
+#      Standard_Version.hxx (made by CMake: only its date differs) and TObj_Partition.hxx (a toolkit Alankar
+#      doesn't use);
+#   3. a plate with 400 holes built with it has the exact volume to 14 significant figures, and a drilled box with
+#      rounded edges saved from it as STL passes the print check (watertight, closed, no triangles crossing).
+# From now on it is the reference. To move to a newer OCCT, change [occt] (all of it, after the same checks).
+
+[occt]
+version = "8.0.2"
+url = "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V8_0_2.tar.gz"
+file = "OCCT-8_0_2.tar.gz"
+size = 45193681
+sha256 = "4b3ecaa559cd4f772a8a763668ca692bf79a36b05c41e8871139eb8d4625de9c"
+commit = "83f9abe9477af36e4ca218e1468068aed052779f"
+folder = "OCCT-8_0_2"
+licence = "LGPL 2.1 with Open CASCADE's exception (kept with the libraries): shared libraries, which any program may use"
+downloaded_on = "2026-12-03T17:40:00Z"
+what = "OpenCASCADE Technology 8.0.2's source: exact solid shapes, joining and cutting, rounding, and STEP files"
+# What is built: these toolkits and what they need (27 DLLs in all).
+build = ["TKDESTEP", "TKDESTL", "TKFillet", "TKOffset", "TKMesh", "TKBool", "TKPrim", "TKXSBase"]
+# What the bridge links to (its .lib files).
+link = ["TKernel", "TKMath", "TKG2d", "TKG3d", "TKGeomBase", "TKBRep", "TKGeomAlgo", "TKTopAlgo", "TKPrim", "TKBO",
+        "TKBool", "TKFillet", "TKShHealing", "TKMesh", "TKOffset", "TKDESTEP", "TKXSBase", "TKDE"]
+# CMake's settings: shared libraries, and none of OCCT's optional other libraries.
+cmake = ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_LIBRARY_TYPE=Shared", "-DBUILD_MODULE_Draw=OFF",
+         "-DBUILD_MODULE_Visualization=ON", "-DBUILD_MODULE_ApplicationFramework=ON",
+         "-DBUILD_MODULE_DataExchange=ON", "-DBUILD_MODULE_ModelingAlgorithms=ON", "-DBUILD_MODULE_ModelingData=ON",
+         "-DBUILD_MODULE_FoundationClasses=ON", "-DUSE_FREETYPE=OFF", "-DUSE_FREEIMAGE=OFF", "-DUSE_FFMPEG=OFF",
+         "-DUSE_OPENVR=OFF", "-DUSE_TBB=OFF", "-DUSE_OPENGL=OFF", "-DUSE_GLES2=OFF", "-DUSE_VTK=OFF",
+         "-DUSE_RAPIDJSON=OFF", "-DUSE_DRACO=OFF", "-DUSE_TK=OFF", "-DUSE_TCL=OFF", "-DUSE_D3D=OFF",
+         "-DBUILD_DOC_Overview=OFF", "-DBUILD_GTEST=OFF"]
