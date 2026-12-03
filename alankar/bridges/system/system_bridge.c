@@ -591,3 +591,7 @@ __declspec(dllexport) int alk_sys_programs(const int64_t *values, int64_t *answe
     *answer = (int64_t)(intptr_t)found;
     return 0;
 }
+
+/* --- the graphics card (NVIDIA's management library) ----------------------------------------------------------- */
+
+#include "graphics_card.c"

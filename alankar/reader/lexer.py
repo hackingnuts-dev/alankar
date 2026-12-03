@@ -263,7 +263,11 @@ TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed"), ("frame", "rate"), ("has", "s
                    ("set", "azimuth"),
                    # (the system and device pillar's: the computer's processor, drives, battery and network)
                    ("base", "speed"), ("core", "usage"), ("read", "speed"), ("write", "speed"), ("plugged", "in"),
-                   ("minutes", "left"), ("full", "capacity"), ("design", "capacity"), ("link", "speed")}
+                   ("minutes", "left"), ("full", "capacity"), ("design", "capacity"), ("link", "speed"),
+                   # (and a graphics card's)
+                   ("memory", "activity"), ("memory", "total"), ("memory", "used"), ("memory", "free"),
+                   ("power", "limit"), ("clock", "speed"), ("memory", "clock"), ("highest", "clock"),
+                   ("performance", "state"), ("limited", "by")}
 
 
 def _two_word_fields(tokens: list[Token], raw: str) -> list[Token]:

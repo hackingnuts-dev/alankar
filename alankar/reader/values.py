@@ -227,6 +227,11 @@ OPERATORS = (
                  "name, label, type, model, total and free in GB, usage %, read speed and write speed in MB a "
                  "second), 'the computer's battery', 'the computer's network' and 'the running programs' (the "
                  "most memory first). No administrator rights needed.", "show the computer's memory's free"),
+    OperatorHelp("the graphics card", "The first NVIDIA graphics card, read through NVIDIA's driver: name, "
+                 "driver, usage %, memory activity %, temperature (degrees Celsius), memory total, used and free "
+                 "(GB), power and power limit (watts), clock speed, memory clock and highest clock (MHz), "
+                 "performance state (0 is the fastest) and limited by (what holds it back now). 'the graphics "
+                 "cards' is a list of them all.", "show the graphics card's temperature"),
     OperatorHelp("the volume of part", "How much space a shape takes, in cubic millimetres. Also 'the surface area "
                  "of part' (square millimetres) and 'the width of part', 'the depth of part', 'the height of part' "
                  "(its size along x, y and z, in millimetres).", "show the volume of part"),
@@ -371,7 +376,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "box", "cube", "cylinder", "sphere", "cone", "radius", "diameter", "volume", "surface", "area",
                   "overlap", "print", "check", "naca", "aerofoil", "airfoil", "chord", "extruded", "loft", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
                   "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches",
-                  "computer", "processor", "drives", "battery", "running", "programs"}
+                  "computer", "processor", "drives", "battery", "running", "programs", "graphics", "card",
+                  "cards"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),

@@ -225,3 +225,83 @@ def test_readings_after_the_first_are_quick(tmp_path):
                 "        d is the computer's drives\n        b is the computer's battery\n"
                 "        n is the computer's network\nshow seconds\n", tmp_path)
     assert float(lines[-1]) < 2.0, lines  # (20 rounds of all five; the running programs are read only once)
+
+
+# --- the graphics card (NVIDIA's management library) ------------------------------------------------------------------
+
+def nvml():
+    """NVIDIA's management library, called directly (None where there is no NVIDIA driver)."""
+    try:
+        library = ctypes.WinDLL("nvml.dll")
+    except OSError:
+        return None
+    return library if library.nvmlInit_v2() == 0 else None
+
+
+needs_nvidia = pytest.mark.skipif(nvml() is None, reason="no NVIDIA graphics card driver here")
+
+
+def test_the_graphics_card_is_read_and_has_a_kind():
+    analysis = analyse("card is the graphics card\ncards is the graphics cards\nalso is the computer's graphics card\n"
+                       "show card's temperature plus card's memory free plus card's highest clock\n"
+                       "show card's limited by joined with card's performance state\n")
+    assert not analysis.problems, analysis.problems
+    kinds = {name: str(info.kind) for name, info in analysis.names.items()}
+    assert (kinds["card"], kinds["cards"], kinds["also"]) == ("graphics card", "list of graphics cards",
+                                                             "graphics card")
+
+
+@needs_nvidia
+def test_the_graphics_card(tmp_path):
+    lines = run("card is the graphics card\nshow card's name\nshow card's driver\nshow card's usage\n"
+                "show card's memory activity\nshow card's temperature\nshow card's memory total\n"
+                "show card's memory used\nshow card's memory free\nshow card's power\nshow card's power limit\n"
+                "show card's clock speed\nshow card's memory clock\nshow card's highest clock\n"
+                "show card's performance state\nshow card's limited by\nshow the length of the graphics cards\n",
+                tmp_path)
+    (name, driver, usage, activity, temperature, total, used, free, power, limit, clock, memory_clock, highest, state,
+     limited, count) = lines
+    nv = nvml()
+    card = ctypes.c_void_p()
+    assert nv.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(card)) == 0
+    buffer = ctypes.create_string_buffer(96)
+    nv.nvmlDeviceGetName(card, buffer, 96)
+    assert name == buffer.value.decode()
+    nv.nvmlSystemGetDriverVersion(buffer, 96)
+    assert driver == buffer.value.decode()
+    memory = (ctypes.c_ulonglong * 3)()
+    nv.nvmlDeviceGetMemoryInfo(card, memory)
+    assert abs(float(total) - memory[0] / GB) < 1e-6
+    assert abs(float(used) + float(free) - float(total)) < 0.01
+    highest_now = ctypes.c_uint()
+    nv.nvmlDeviceGetMaxClockInfo(card, 0, ctypes.byref(highest_now))
+    assert float(highest) == highest_now.value
+    count_now = ctypes.c_uint()
+    nv.nvmlDeviceGetCount_v2(ctypes.byref(count_now))
+    assert int(count) == count_now.value
+    assert 0 <= float(usage) <= 100 and 0 <= float(activity) <= 100
+    assert 10 <= float(temperature) <= 110
+    assert 0 < float(power) <= float(limit) * 1.5 and float(limit) > 0
+    assert 0 < float(clock) <= float(highest) * 1.2 and float(memory_clock) > 0
+    assert 0 <= int(state) <= 15
+    assert limited in ("nothing", "nothing to do", "power limit", "temperature", "power supply",
+                       "temperature or power supply", "clock setting", "sync boost", "a reason NVIDIA doesn't name",
+                       "not known")
+
+
+@needs_nvidia
+def test_reading_the_graphics_card_is_quick(tmp_path):
+    lines = run("card is the graphics card\nmeasure how long this takes and call it seconds:\n"
+                "    repeat 100 times:\n        card is the graphics card\nshow seconds\n", tmp_path)
+    assert float(lines[-1]) < 1.0, lines  # (NVIDIA's library is started once; each reading after is quick)
+
+
+def test_no_graphics_card_is_said_plainly(tmp_path):
+    """Without NVIDIA's driver (as here, with the library hidden), the program says so in plain words."""
+    exe = built("show the length of the graphics cards\ncard is the graphics card\n", tmp_path)
+    done = subprocess.run([str(exe)], capture_output=True, timeout=60, cwd=tmp_path,
+                          env={**os.environ, "ALANKAR_NO_NVML": "1"})
+    said = (done.stdout + done.stderr).decode("utf-8", "replace")
+    assert done.returncode != 0
+    assert said.startswith("0"), said
+    assert "There is no NVIDIA graphics card to read here" in said, said

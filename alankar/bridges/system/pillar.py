@@ -6,9 +6,13 @@
     the computer's battery        present, plugged in, charging, charge, power, minutes left, capacity, ...
     the computer's network        connected, name, type, link speed, download, upload, received, sent
     the running programs          a list, the largest first: name, id, memory, processor
+    the graphics card             name, driver, usage, memory activity, temperature, memory total, memory used,
+                                  memory free, power, power limit, clock speed, memory clock, highest clock,
+                                  performance state, limited by (the first NVIDIA card; 'the graphics cards': each)
 
 Sizes are GB (as Windows shows them), speeds GHz, MB a second (drives) and megabits a second (the network), usages
-percentages. Each is one call into the bridge (system_bridge.c, built into the program), with the shape of a bridge
+percentages; a graphics card's clocks are MHz, its power watts, its temperature degrees Celsius (through
+NVIDIA's management library, which NVIDIA's driver installs). Each is one call into the bridge (system_bridge.c, built into the program), with the shape of a bridge
 call, as the science pillar's are, so the checker, the translator and the back end each need one rule for all of
 them. Every reading is one an ordinary program may make: no administrator rights, no drivers.
 """
@@ -36,7 +40,13 @@ NETWORK = RecordKind("network", (("connected", Kind.YES_NO), ("name", Kind.TEXT)
                                  ("received", Kind.DECIMAL), ("sent", Kind.DECIMAL)))
 PROGRAM = RecordKind("running program", (("name", Kind.TEXT), ("id", Kind.WHOLE), ("memory", Kind.DECIMAL),
                                          ("processor", Kind.DECIMAL)))
-RECORDS = (PROCESSOR, MEMORY, DRIVE, BATTERY, NETWORK, PROGRAM)
+GRAPHICS_CARD = RecordKind("graphics card", (
+    ("name", Kind.TEXT), ("driver", Kind.TEXT), ("usage", Kind.DECIMAL), ("memory activity", Kind.DECIMAL),
+    ("temperature", Kind.DECIMAL), ("memory total", Kind.DECIMAL), ("memory used", Kind.DECIMAL),
+    ("memory free", Kind.DECIMAL), ("power", Kind.DECIMAL), ("power limit", Kind.DECIMAL),
+    ("clock speed", Kind.DECIMAL), ("memory clock", Kind.DECIMAL), ("highest clock", Kind.DECIMAL),
+    ("performance state", Kind.WHOLE), ("limited by", Kind.TEXT)))
+RECORDS = (PROCESSOR, MEMORY, DRIVE, BATTERY, NETWORK, PROGRAM, GRAPHICS_CARD)
 
 
 @dataclass(frozen=True)
@@ -54,11 +64,16 @@ OPERATIONS = {
     "battery": Operation("alk_sys_battery", (), BATTERY, "the computer's battery"),
     "network": Operation("alk_sys_network", (), NETWORK, "the computer's network"),
     "programs": Operation("alk_sys_programs", (), ListKind(PROGRAM), "the running programs"),
+    "graphics card": Operation("alk_sys_graphics_card", (), GRAPHICS_CARD, "the graphics card"),
+    "graphics cards": Operation("alk_sys_graphics_cards", (), ListKind(GRAPHICS_CARD), "the graphics cards"),
 }
 
-# 'the computer's ...': the word after it, and the operation it reads
-READINGS = {"processor": "processor", "memory": "memory", "drives": "drives", "battery": "battery",
-            "network": "network"}
+# 'the computer's ...': the words after it, and the operation they read
+READINGS = {("processor",): "processor", ("memory",): "memory", ("drives",): "drives", ("battery",): "battery",
+            ("network",): "network", ("graphics", "cards"): "graphics cards", ("graphics", "card"): "graphics card"}
+# and the readings written without 'the computer's': 'the running programs', 'the graphics card'
+OWN_READINGS = {("running", "programs"): "programs", ("graphics", "cards"): "graphics cards",
+                ("graphics", "card"): "graphics card"}
 
 
 def first_system_line(sentences):

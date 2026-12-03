@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 BRIDGE = HERE / "system_bridge.c"
-PARTS: list[str] = []   # the files system_bridge.c includes
+PARTS = ["graphics_card.c"]   # the files system_bridge.c includes
 FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-"]
 SYSTEM_LIBRARIES = ["pdh.lib", "iphlpapi.lib", "setupapi.lib", "advapi32.lib", "ntdll.lib", "ws2_32.lib"]
 

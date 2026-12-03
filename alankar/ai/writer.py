@@ -310,6 +310,13 @@ Choosing sentences:
   and sent (GB)), 'the running programs' (a list, the most memory first: name, id, memory in MB, processor %).
   Usages and speeds are measured since the last reading of the same kind, so read them again each second (an
   'every second:' in a window, or a loop with 'wait 1 second'); the first reading takes a quarter of a second.
+  'the graphics card' (the first NVIDIA one, through NVIDIA's driver; a program stops with a message where there
+  is none, so check 'the length of the graphics cards' first if it may run elsewhere; 'the graphics cards' is a
+  list of them all): name, driver, usage (%), memory activity (% of the time its memory is busy), temperature
+  (degrees Celsius), memory total, memory used, memory free (GB), power, power limit (watts), clock speed, memory
+  clock, highest clock (MHz), performance state (0 is the fastest, up to 15), limited by (text: what holds its
+  speed back now: "nothing", "nothing to do" (idle), "power limit", "temperature", "power supply", "clock
+  setting", "a reason NVIDIA doesn't name", ...).
   'show part in a window' shows it in 3D (drag to turn, wheel to zoom, right-drag to slide); the program waits
   until the window is closed. It needs 'alankar install games' too, and can't be used while a game window is open.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
