@@ -11,6 +11,13 @@
                                   performance state, limited by (the first NVIDIA card; 'the graphics cards': each)
     the computer's temperatures   a list: name, degrees, readable, why (why it can't be read, in plain words)
     the computer's fans           a list: name, speed (% of its highest), readable, why
+    the computer's power plan, the computer's power plans, the computer's power mode, the priority of this program
+
+and, in a program that starts with 'allow hardware changes', the safe changes, each put back when the program ends:
+
+    set the power plan to "Balanced"            set the power mode to best performance
+    set the priority of this program to high    set the priority of p to low (a running program, or its id)
+    undo the hardware changes
 
 Sizes are GB (as Windows shows them), speeds GHz, MB a second (drives) and megabits a second (the network), usages
 percentages; a graphics card's clocks are MHz, its power watts, its temperature degrees Celsius (through
@@ -54,6 +61,9 @@ FAN = RecordKind("fan", (("name", Kind.TEXT), ("speed", Kind.DECIMAL), ("readabl
 RECORDS = (PROCESSOR, MEMORY, DRIVE, BATTERY, NETWORK, PROGRAM, GRAPHICS_CARD, TEMPERATURE, FAN)
 
 
+PROGRAM_OR_ID = "a running program or its id"  # takes: a running program (its id is given), or a whole number
+
+
 @dataclass(frozen=True)
 class Operation:
     symbol: str          # the bridge's function
@@ -73,12 +83,22 @@ OPERATIONS = {
     "graphics cards": Operation("alk_sys_graphics_cards", (), ListKind(GRAPHICS_CARD), "the graphics cards"),
     "temperatures": Operation("alk_sys_temperatures", (), ListKind(TEMPERATURE), "the computer's temperatures"),
     "fans": Operation("alk_sys_fans", (), ListKind(FAN), "the computer's fans"),
+    "power plan": Operation("alk_sys_power_plan", (), Kind.TEXT, "the computer's power plan"),
+    "power plans": Operation("alk_sys_power_plans", (), ListKind(Kind.TEXT), "the computer's power plans"),
+    "power mode": Operation("alk_sys_power_mode", (), Kind.TEXT, "the computer's power mode"),
+    "priority": Operation("alk_sys_priority", (PROGRAM_OR_ID,), Kind.TEXT, "the priority of"),
+    # (the changes)
+    "set power plan": Operation("alk_sys_set_power_plan", (Kind.TEXT,), None, "set the power plan to"),
+    "set power mode": Operation("alk_sys_set_power_mode", (Kind.TEXT,), None, "set the power mode to"),
+    "set priority": Operation("alk_sys_set_priority", (PROGRAM_OR_ID, Kind.TEXT), None, "set the priority of"),
+    "undo changes": Operation("alk_sys_undo_changes", (), None, "undo the hardware changes"),
 }
 
 # 'the computer's ...': the words after it, and the operation they read
 READINGS = {("processor",): "processor", ("memory",): "memory", ("drives",): "drives", ("battery",): "battery",
             ("network",): "network", ("graphics", "cards"): "graphics cards", ("graphics", "card"): "graphics card",
-            ("temperatures",): "temperatures", ("fans",): "fans"}
+            ("temperatures",): "temperatures", ("fans",): "fans", ("power", "plans"): "power plans",
+            ("power", "plan"): "power plan", ("power", "mode"): "power mode"}
 # and the readings written without 'the computer's': 'the running programs', 'the graphics card'
 OWN_READINGS = {("running", "programs"): "programs", ("graphics", "cards"): "graphics cards",
                 ("graphics", "card"): "graphics card"}
@@ -89,7 +109,7 @@ def first_system_line(sentences):
     from ...checker.checker import _every_node
     from ...reader.tree import SystemStep, SystemValue, Teach
     for node in _every_node(sentences):
-        if isinstance(node, (SystemValue, SystemStep)):
+        if isinstance(node, (SystemValue, SystemStep)):  # (not 'allow hardware changes' on its own: it reads nothing)
             return node.line
     for sentence in sentences:
         if isinstance(sentence, Teach) and (line := first_system_line(sentence.body)) is not None:

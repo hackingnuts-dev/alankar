@@ -322,6 +322,13 @@ Choosing sentences:
   its highest), readable (yes or no) and why (plain words saying why it can't be read, "" when it can). Many
   laptops give no processor temperature or fan speed to ordinary programs (only to the maker's own software or a
   kernel driver, which Alankar doesn't install), so check 'readable' and show 'why'. Nothing changes fans.
+  'the computer's power plan' (text, "Balanced"), 'the computer's power plans' (a list of text), 'the computer's
+  power mode' (Windows 11's: "best power efficiency", "balanced" or "best performance"), 'the priority of this
+  program' (or 'of p', a running program, or of an id: "low", "below normal", "normal", "above normal", "high").
+- Changing the computer: only in a program whose first line is 'allow hardware changes'. 'set the power plan to
+  "Balanced"', 'set the power mode to best performance' (bare words), 'set the priority of this program to high'
+  (or 'of p', a running program or its id; never realtime). Every change is put back when the program ends,
+  however it ends, or at once with 'undo the hardware changes'. Nothing changes voltages, firmware or fans.
   'show part in a window' shows it in 3D (drag to turn, wheel to zoom, right-drag to slide); the program waits
   until the window is closed. It needs 'alankar install games' too, and can't be used while a game window is open.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the

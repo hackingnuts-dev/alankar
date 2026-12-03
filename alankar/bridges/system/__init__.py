@@ -4,6 +4,8 @@
                       functions (performance counters, device queries), as an ordinary program may make them
     graphics_card.c   NVIDIA graphics cards, through NVIDIA's management library (loaded when first read)
     heat.c            temperatures and fans: each one Windows lets a program read, and why not for the others
+    changes.c         the power plan, the power mode and a program's priority (in a program that starts with
+                      'allow hardware changes'), each put back by a guard when the program ends
 
 It is built once into an .obj (kept in Alankar's cache) and linked into a program that uses the pillar, with the
 Windows libraries it calls; nothing needs installing.
@@ -16,9 +18,9 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 BRIDGE = HERE / "system_bridge.c"
-PARTS = ["graphics_card.c", "heat.c"]   # the files system_bridge.c includes
+PARTS = ["graphics_card.c", "heat.c", "changes.c"]   # the files system_bridge.c includes
 FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-"]
-SYSTEM_LIBRARIES = ["pdh.lib", "iphlpapi.lib", "setupapi.lib", "advapi32.lib", "ntdll.lib", "ws2_32.lib"]
+SYSTEM_LIBRARIES = ["pdh.lib", "iphlpapi.lib", "setupapi.lib", "advapi32.lib", "ntdll.lib", "ws2_32.lib", "powrprof.lib"]
 
 
 def _parts() -> str:

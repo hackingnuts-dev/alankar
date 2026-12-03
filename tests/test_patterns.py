@@ -39,6 +39,8 @@ def test_every_example_in_the_table_is_valid_alankar():
             if sentence.name in ("event", "windows"):  # and these need the window and controls they name
                 program = ("create a window called Calculator\nadd a button called equals\n"
                            "add a list called basket\nadd a text box called display\n" + program)
+            if sentence.name == "hardware":  # a change to the computer: only after 'allow hardware changes'
+                program = "allow hardware changes\n" + program
             if sentence.name in GAME_SENTENCES:  # a game's sentences need its window
                 program = 'create a game window showing "Game"\n' + program
             if sentence.name == "request":  # a website's address: on a website, answered with a reply

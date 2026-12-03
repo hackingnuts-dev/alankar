@@ -361,3 +361,163 @@ def test_temperatures_are_left_out_of_nothing_on_this_laptop(tmp_path):
     assert found["graphics card (NVIDIA GeForce RTX 5090 Laptop GPU)"] == "yes"
     assert found["drive C: (3500 SED Micron 2048GB)"] == "yes"
     assert found["processor"] == "no" and found["battery"] == "no"
+
+
+# --- safe changes: the power plan and mode, and priorities, always put back -------------------------------------------
+
+def power_mode() -> str:
+    """Windows 11's power mode now, as the pillar names it."""
+    import uuid
+    guid = (ctypes.c_byte * 16)()
+    assert ctypes.windll.powrprof.PowerGetEffectiveOverlayScheme(ctypes.byref(guid)) == 0
+    return {"00000000-0000-0000-0000-000000000000": "balanced",
+            "961cc777-2547-4f9d-8174-7d86181b8a7a": "best power efficiency",
+            "ded574b5-45a0-4f42-8737-46345c09c238": "best performance"}.get(str(uuid.UUID(bytes_le=bytes(guid))),
+                                                                          "other")
+
+
+@pytest.fixture
+def mode_kept():
+    """The power mode as it was before the test, put back after it whatever happens (as the guard should)."""
+    import uuid
+    before = (ctypes.c_byte * 16)()
+    ctypes.windll.powrprof.PowerGetEffectiveOverlayScheme(ctypes.byref(before))
+    started = power_mode()
+    yield started
+    if power_mode() != started:
+        ctypes.windll.powrprof.PowerSetActiveOverlayScheme(ctypes.byref(before))
+        pytest.fail(f"the power mode was left changed (put back to {started} by the test)")
+
+
+def other_mode(mode: str) -> str:
+    return "best performance" if mode != "best performance" else "balanced"
+
+
+def put_back_soon(started: str) -> bool:
+    """The guard puts the changes back just after the program ends."""
+    deadline = time.monotonic() + 10
+    while power_mode() != started:
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def test_changes_need_allow_hardware_changes_first():
+    said = problem("set the power mode to best performance\n")
+    assert "'set the power mode to' changes the computer, so a program does it only when it starts with 'allow " \
+           "hardware changes'" in said
+    assert "must be the program's first line" in problem("show 1\nallow hardware changes\n")
+    assert "doesn't give a program realtime priority" in problem(
+        "allow hardware changes\nset the priority of this program to realtime\n")
+    assert "There is no power mode called 'fastest'" in problem("allow hardware changes\nset the power mode to fastest\n")
+    assert "There is no priority called 'very high'" in problem(
+        "allow hardware changes\nset the priority of this program to very high\n")
+    assert "needs text here" in problem("allow hardware changes\nset the power plan to 5\n")
+    assert "needs a running program or its id here" in problem(
+        "allow hardware changes\nset the priority of \"chrome\" to low\n")
+    analysis = analyse("allow hardware changes\nset the power plan to \"Balanced\"\nset the power mode to balanced\n"
+                       "p is item 1 of the running programs\nset the priority of p to below normal\n"
+                       "set the priority of 1234 to normal\nset the priority of this program to high\n"
+                       "undo the hardware changes\nshow the priority of p joined with the priority of this program\n"
+                       "show the computer's power plans\n")
+    assert not analysis.problems, analysis.problems
+
+
+def test_set_still_gives_names_values(tmp_path):
+    assert run("set total to 5\nset total to total plus 1\nshow total\n", tmp_path) == ["6"]
+    # (and a mistake with 'set' still shows the ordinary forms first)
+    assert "'set a name to ...'" in problem("set the total to 6\n")
+
+
+def test_the_power_plan(tmp_path):
+    plan, *plans = run("allow hardware changes\nshow the computer's power plan\nfor each plan in the computer's "
+                       "power plans:\n    show plan\nset the power plan to the computer's power plan\n", tmp_path)
+    assert plan in plans
+    said = str(problem_running("allow hardware changes\nset the power plan to \"No such plan\"\n", tmp_path))
+    assert "There is no power plan called \"No such plan\" on this computer. Its plans are: " in said
+    assert f'"{plan}"' in said
+
+
+def problem_running(source, tmp_path) -> str:
+    exe = built(source, tmp_path, "stops")
+    done = subprocess.run([str(exe)], capture_output=True, timeout=60, cwd=tmp_path)
+    assert done.returncode != 0
+    return (done.stdout + done.stderr).decode("utf-8", "replace")
+
+
+def test_the_power_mode_is_put_back_when_the_program_ends(tmp_path, mode_kept):
+    wanted = other_mode(mode_kept)
+    assert run(f"allow hardware changes\nset the power mode to {wanted}\nshow the computer's power mode\n",
+               tmp_path) == [wanted]
+    assert put_back_soon(mode_kept)
+
+
+def test_the_power_mode_is_put_back_when_the_program_stops_at_a_mistake(tmp_path, mode_kept):
+    said = problem_running(f"allow hardware changes\nset the power mode to {other_mode(mode_kept)}\n"
+                           "show 1 divided by (2 minus 2)\n", tmp_path)
+    assert "divide by zero" in said
+    assert put_back_soon(mode_kept)
+
+
+def test_the_power_mode_is_put_back_when_the_program_is_closed_from_outside(tmp_path, mode_kept):
+    """As Task Manager closes a program: at once, with nothing of it run after."""
+    wanted = other_mode(mode_kept)
+    exe = built(f"allow hardware changes\nset the power mode to {wanted}\nshow \"changed\"\nwait 60 seconds\n",
+                tmp_path)
+    process = subprocess.Popen([str(exe)], stdout=subprocess.PIPE, cwd=tmp_path)
+    try:
+        assert process.stdout.readline().strip() == b"changed"
+        assert power_mode() == wanted
+    finally:
+        process.kill()  # (TerminateProcess)
+        process.wait()
+    assert put_back_soon(mode_kept)
+
+
+def test_undo_puts_changes_back_at_once(tmp_path, mode_kept):
+    wanted = other_mode(mode_kept)
+    assert run(f"allow hardware changes\nset the power mode to {wanted}\nshow the computer's power mode\n"
+               "set the priority of this program to high\nshow the priority of this program\n"
+               "undo the hardware changes\nshow the computer's power mode\nshow the priority of this program\n",
+               tmp_path) == [wanted, "high", mode_kept, "normal"]
+
+
+def priority_of(pid: int) -> int:
+    handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # (PROCESS_QUERY_LIMITED_INFORMATION)
+    assert handle
+    try:
+        return ctypes.windll.kernel32.GetPriorityClass(handle)
+    finally:
+        ctypes.windll.kernel32.CloseHandle(handle)
+
+
+def test_another_programs_priority_is_put_back(tmp_path):
+    import sys
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        assert priority_of(other.pid) == 0x20  # (NORMAL_PRIORITY_CLASS)
+        exe = built(f"allow hardware changes\nfor each p in the running programs:\n    if p's id is {other.pid}:\n"
+                    f"        set the priority of p to below normal\n        show the priority of p\n"
+                    f"show \"changed\"\nwait 60 seconds\n", tmp_path)
+        program = subprocess.Popen([str(exe)], stdout=subprocess.PIPE, cwd=tmp_path)
+        try:
+            assert program.stdout.readline().strip() == b"below normal"
+            assert program.stdout.readline().strip() == b"changed"
+            assert priority_of(other.pid) == 0x4000  # (BELOW_NORMAL_PRIORITY_CLASS)
+        finally:
+            program.kill()
+            program.wait()
+        deadline = time.monotonic() + 10
+        while priority_of(other.pid) != 0x20:
+            assert time.monotonic() < deadline, "the priority wasn't put back"
+            time.sleep(0.05)
+    finally:
+        other.kill()
+        other.wait()
+
+
+def test_a_program_that_isnt_running_is_said_plainly(tmp_path):
+    said = problem_running("allow hardware changes\nset the priority of 4 to low\n", tmp_path)
+    assert "Windows didn't let this program change program 4" in said or "There is no running program with id" \
+        in said, said

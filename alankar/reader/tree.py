@@ -1137,6 +1137,13 @@ class SystemValue(Expr):
 
 
 @dataclass
+class AllowHardware:
+    """'allow hardware changes': the program's first line, letting it make the system and device pillar's safe
+    changes."""
+    line: SourceLine
+
+
+@dataclass
 class SystemStep:
     """A sentence of the system and device pillar: one that changes the computer ('set the power plan to ...'),
     allowed only in a program that starts with 'allow hardware changes'."""

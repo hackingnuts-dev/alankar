@@ -1122,12 +1122,14 @@ from .games import BUILDERS as _GAME_BUILDERS  # (the graphics and games pillar'
 from .web import BUILDERS as _WEB_BUILDERS  # (the web pillar's)
 from .science import BUILDERS as _SCIENCE_BUILDERS  # (the science and mathematics pillar's)
 from .design import BUILDERS as _DESIGN_BUILDERS  # (the design and 3D pillar's)
+from .system import BUILDERS as _SYSTEM_BUILDERS  # (the system and device pillar's)
 
 _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sentence]] = {
     **_GAME_BUILDERS,
     **_WEB_BUILDERS,
     **_SCIENCE_BUILDERS,
     **_DESIGN_BUILDERS,
+    **_SYSTEM_BUILDERS,
     "network": _build_network,
     "train": _build_train,
     "save": lambda line, captured, patterns: AiStep(

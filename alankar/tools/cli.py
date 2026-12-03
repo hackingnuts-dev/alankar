@@ -313,11 +313,30 @@ def _every_sentence(sentences):
 
 def _run(source: str, program: Path, testing: bool = False, words: list[str] | None = None) -> int:
     """Build into a temporary folder and run it here, so the person can answer its questions."""
-    with tempfile.TemporaryDirectory(prefix="alankar-run-") as work:
+    work = tempfile.mkdtemp(prefix="alankar-run-")
+    try:
         result = build(source, Path(work) / program.with_suffix(".exe").name, testing=testing, path=program)
         _warn(result.warnings)
         sys.stdout.flush()
         return subprocess.run([str(result.exe), *(words or [])]).returncode
+    finally:
+        _remove_when_free(Path(work))
+
+
+def _remove_when_free(folder: Path) -> None:
+    """Remove a folder, waiting (a few seconds at most) for a program in it to end: a program that changed the
+    computer leaves a copy of itself running for a moment, putting the changes back (bridges/system/changes.c)."""
+    import shutil
+    import time
+    for _ in range(50):
+        try:
+            shutil.rmtree(folder)
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            time.sleep(0.1)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _update(source: str, program: Path) -> int:

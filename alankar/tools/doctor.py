@@ -44,7 +44,7 @@ OWN_FILES = [
     "bridges/science/solving.c", "bridges/science/astronomy.cpp", "bridges/science/sgp4/SGP4.cpp",
     "bridges/science/sgp4/SGP4.h", "bridges/science/sgp4/LICENSE", "bridges/design/design_bridge.cpp",
     "bridges/design/design_view.c", "bridges/system/system_bridge.c", "bridges/system/graphics_card.c",
-    "bridges/system/heat.c",
+    "bridges/system/heat.c", "bridges/system/changes.c",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"

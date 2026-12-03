@@ -614,3 +614,7 @@ __declspec(dllexport) int alk_sys_programs(const int64_t *values, int64_t *answe
 /* --- temperatures and fans ------------------------------------------------------------------------------------- */
 
 #include "heat.c"
+
+/* --- safe changes: the power plan, the power mode and a program's priority, always put back -------------------- */
+
+#include "changes.c"

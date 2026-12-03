@@ -442,6 +442,22 @@ set:
     change {target} for {value} to {value}
     {target} for {value} is {value}
 
+allow:
+    means: Lets the program make safe changes to the computer it runs on: the power plan, the power mode and a program's priority ("set the power plan to ...", "set the power mode to best performance", "set the priority of this program to high"). It must be the program's first line, so whoever runs a program can see at the top that it changes the computer. Every change is put back when the program ends, however it ends (even if it is stopped from Task Manager), or at once with "undo the hardware changes". Nothing changes voltages, firmware or fans.
+    example: allow hardware changes
+    allow hardware changes
+
+hardware:
+    means: Changes the computer, in a program that starts with "allow hardware changes": "set the power plan to "Balanced"" (a plan "the computer's power plans" lists), "set the power mode to best performance" (Windows 11's: best power efficiency, balanced or best performance), "set the priority of this program to high" (or of a running program, or a program's id: low, below normal, normal, above normal or high; never realtime, which can keep the mouse and keyboard waiting). Each is put back when the program ends; "undo the hardware changes" puts them all back at once.
+    example: set the power mode to best performance
+    example: set the priority of this program to high
+    example: undo the hardware changes
+    set the power plan to {value}
+    set the power mode to {words}
+    set the priority of this program to {words}
+    set the priority of {value} to {words}
+    undo the hardware changes
+
 unpack:
     means: Gives several names a value at once, from the parts of a list or a record. With "parts", each name but the last takes one item and the last takes the rest of the list; a record's fields go to the names that match them. With "items", each name takes exactly one item (the list must have that many).
     example: first and rest are the parts of numbers

@@ -236,6 +236,11 @@ OPERATORS = (
                  "cards, drives, the battery), each with name, degrees (Celsius), readable (yes or no) and why "
                  "(in words, when Windows doesn't give it). Also 'the computer's fans' (speed: % of its highest).",
                  "show the length of the computer's temperatures"),
+    OperatorHelp("the computer's power plan", "The power plan in use, as text (\"Balanced\"). Also 'the "
+                 "computer's power plans' (a list), 'the computer's power mode' (Windows 11's: best power "
+                 "efficiency, balanced or best performance) and 'the priority of this program' (or of a running "
+                 "program). A program that starts with 'allow hardware changes' can set them, and each is put back "
+                 "when it ends.", "show the computer's power plan"),
     OperatorHelp("the volume of part", "How much space a shape takes, in cubic millimetres. Also 'the surface area "
                  "of part' (square millimetres) and 'the width of part', 'the depth of part', 'the height of part' "
                  "(its size along x, y and z, in millimetres).", "show the volume of part"),
@@ -381,7 +386,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "overlap", "print", "check", "naca", "aerofoil", "airfoil", "chord", "extruded", "loft", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
                   "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches",
                   "computer", "processor", "drives", "battery", "running", "programs", "graphics", "card",
-                  "cards", "temperatures", "fans"}
+                  "cards", "temperatures", "fans", "plan", "plans", "mode", "priority"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
