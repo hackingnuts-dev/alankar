@@ -58,6 +58,7 @@
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Version.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -400,15 +401,26 @@ EXPORT int alk_dsg_hole(const int64_t *values, int64_t *answer, char **problem, 
 
 enum Edges { ALL_EDGES, TOP_EDGES, BOTTOM_EDGES, VERTICAL_EDGES };
 
+/* Is this edge a corner: two different faces meeting at an angle? Not a seam (where a cylinder's face meets itself,
+   as the line down a hole's wall) or where faces meet smoothly (as a rounded edge's sides): neither can be rounded. */
+static bool is_corner(const TopoDS_Edge &e, const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>,
+                                                                       TopTools_ShapeMapHasher> &faces_of) {
+    const NCollection_List<TopoDS_Shape> &faces = faces_of.FindFromKey(e);
+    if (faces.Extent() != 2) return false;
+    TopoDS_Face f1 = TopoDS::Face(faces.First()), f2 = TopoDS::Face(faces.Last());
+    if (f1.IsSame(f2)) return false;
+    return BRep_Tool::Continuity(e, f1, f2) < GeomAbs_G1;
+}
+
 static std::vector<TopoDS_Edge> chosen_edges(const TopoDS_Shape &s, int which) {
     Box3 b = bounds(s);
     double tolerance = 1e-6 * (1 + std::max({ b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0 }));
-    ShapeMap edges;
-    TopExp::MapShapes(s, TopAbs_EDGE, edges);
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+    TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, faces_of);
     std::vector<TopoDS_Edge> found;
-    for (int i = 1; i <= edges.Extent(); i++) {
-        TopoDS_Edge e = TopoDS::Edge(edges(i));
-        if (BRep_Tool::Degenerated(e)) continue;
+    for (int i = 1; i <= faces_of.Extent(); i++) {
+        TopoDS_Edge e = TopoDS::Edge(faces_of.FindKey(i));
+        if (BRep_Tool::Degenerated(e) || !is_corner(e, faces_of)) continue;
         Box3 eb = bounds(e);
         bool take = which == ALL_EDGES;
         if (which == TOP_EDGES) take = eb.z0 >= b.z1 - tolerance;

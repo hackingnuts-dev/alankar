@@ -1,0 +1,34 @@
+note: an L-shaped shelf bracket, made to be 3D printed (see README.md)
+
+note: the base, which the shelf rests on, and the wall plate, screwed to the wall behind it
+base is a box 60 by 40 by 5 millimetres
+wall is a box 60 by 5 by 40 millimetres moved backwards by 17.5
+bracket is base plus wall
+
+note: no sharp upright corners (2 millimetres: the plates are 5 thick, and each is rounded on both sides)
+round the vertical edges of bracket by 2
+
+note: a brace in each corner: a block with a curve cut out of it, so the angle holds without a sharp inside corner
+note: (the curve stops 2 millimetres short of the base and the wall plate: a brace has no edges thinner than that)
+block is a box 5 by 12 by 12 millimetres moved by 2.5, minus 9, 5
+curve is a cylinder of radius 10 and height 7 rotated by 90 degrees around the y axis
+brace is block minus curve moved by minus 1, minus 3, 17
+join brace moved left by 27.5 repeated 2 times 50 apart along x to bracket
+
+note: two screw holes through the base, and two through the wall plate
+cut a hole of diameter 5 through the top of bracket at minus 15, 5
+cut a hole of diameter 5 through the top of bracket at 15, 5
+cut a hole of diameter 5 through the front of bracket at minus 15, 28
+cut a hole of diameter 5 through the front of bracket at 15, 28
+
+show bracket
+show the volume of bracket
+check is the print check of bracket
+if check's ready:
+    show "ready to print"
+otherwise:
+    show check's problems
+save bracket as "bracket.stl"
+save bracket as "bracket.3mf"
+save bracket as "bracket.step"
+show "saved bracket.stl, bracket.3mf and bracket.step"

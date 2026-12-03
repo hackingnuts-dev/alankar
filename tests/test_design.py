@@ -6,6 +6,7 @@ volume is its width times depth times height to the last digit or two, not a mes
 
 import math
 import os
+import shutil
 import struct
 import sys
 import subprocess
@@ -472,3 +473,61 @@ def test_dragging_turns_the_shape_and_the_wheel_comes_closer(tmp_path):
     assert len(near) > 1.5 * len(before)                   # (closer: bigger)
     shift = sum(x for x, _ in moved) / len(moved) - sum(x for x, _ in before) / len(before)
     assert shift < -100                                    # (slid: dragged left, it goes left)
+
+
+
+@needs_occt
+def test_only_corners_are_rounded_not_a_holes_seam(tmp_path):
+    # (a hole's wall has a straight upright seam, where its face meets itself: it isn't a corner)
+    lines = run('b is a box 60 by 40 by 5\ncut a hole of diameter 5 through the top of b at 15, 5\n'
+                'round the vertical edges of b by 3\nshow the volume of b\n', tmp_path)
+    assert close(lines[0], 12000 - math.pi * 6.25 * 5 - 4 * (9 - math.pi * 9 / 4) * 5)
+
+
+# --- the milestone: a printable bracket (examples/bracket) -------------------------------------------------------
+
+BRACKET = Path(__file__).parents[1] / "examples" / "bracket"
+
+
+def bracket_volume() -> float:
+    """Worked out by hand: the two plates (60 by 40 by 5, overlapping in 60 by 5 by 5), less their rounded upright
+    corners (2 mm, along 160 mm of edges: 2 by 5 at the front, 2 by 40 at the back, 2 by 35 where the wall plate
+    stands up from the base), plus two braces (a 12 by 12 block, 5 thick, less a quarter circle of radius 10), less
+    four holes of diameter 5 through 5 mm."""
+    plates = 60 * 40 * 5 + 60 * 5 * 40 - 60 * 5 * 5
+    corners = (2 * 2 - math.pi * 2 * 2 / 4) * (2 * 5 + 2 * 40 + 2 * 35)
+    braces = 2 * (12 * 12 - math.pi * 10 * 10 / 4) * 5
+    holes = 4 * math.pi * 2.5 ** 2 * 5
+    return plates - corners + braces - holes
+
+
+@needs_occt
+def test_the_bracket_is_ready_to_print(tmp_path):
+    shutil.copy(BRACKET / "bracket.alk", tmp_path)
+    exe = build((tmp_path / "bracket.alk").read_text(encoding="utf-8"), tmp_path / "bracket.exe",
+                path=tmp_path / "bracket.alk").exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=300, cwd=tmp_path)
+    lines = done.stdout.decode().replace("\r\n", "\n").splitlines()
+    assert done.returncode == 0, lines
+    assert lines[0] == "a solid 60 by 40 by 40 millimetres"
+    assert close(lines[1], bracket_volume(), 1e-10)
+    assert lines[2:] == ["ready to print", "saved bracket.stl, bracket.3mf and bracket.step"]
+
+    # Each file checked here, by Python, not by the bridge that wrote it
+    slack = 0.01 * 2 * (2 * math.pi * 2.5 * 5 * 4 + (math.pi / 2) * 2 * 160 + (math.pi / 2) * 10 * 5 * 2)
+    for triangles in (stl_triangles(tmp_path / "bracket.stl"), three_mf_triangles(tmp_path / "bracket.3mf")):
+        assert len(triangles) > 1000
+        assert watertight(triangles)                                  # closed, and every face agrees which way is out
+        assert abs(volume(triangles) - bracket_volume()) < slack      # (positive: the faces point outward)
+        for a, b, c in triangles:                                     # no triangle without area
+            ab = [b[k] - a[k] for k in range(3)]
+            ac = [c[k] - a[k] for k in range(3)]
+            cross = (ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0])
+            assert math.sqrt(sum(v * v for v in cross)) / 2 > 1e-9
+        corners = [p for t in triangles for p in t]
+        size = [max(p[k] for p in corners) - min(p[k] for p in corners) for k in range(3)]
+        assert all(abs(got - wanted) < 1e-4 for got, wanted in zip(size, (60, 40, 40)))
+        assert abs(min(p[2] for p in corners)) < 1e-6                 # (standing on the ground)
+    lines = run('again is a shape from "bracket.step"\nshow the volume of again\n'
+                'check is the print check of the file "bracket.stl"\nshow check\'s ready\n', tmp_path)
+    assert close(lines[0], bracket_volume(), 1e-9) and lines[1] == "yes"
