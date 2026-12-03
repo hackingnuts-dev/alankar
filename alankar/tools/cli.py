@@ -20,6 +20,7 @@
     alankar update hello.alk    choose the newest versions of the packages it uses, and lock them
     alankar bench               time the same programs in Alankar and C++ (the plan's speed test)
     alankar bench --ai          time training the handwritten-digit reader, in Alankar and C++ LibTorch
+    alankar bench --web         requests a second to the booking website, in Alankar and in C++
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
@@ -120,6 +121,8 @@ def make_parser() -> argparse.ArgumentParser:
                                                      "on the graphics card, against C++ LibTorch")
     p.add_argument("--games", action="store_true", help="the games speed test: Coin Run's frames, against the same "
                                                         "game in C++ with raylib")
+    p.add_argument("--web", action="store_true", help="the web speed test: requests a second to the booking "
+                                                      "website, against the same website in C++")
 
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
@@ -164,6 +167,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "bench" and args.games:
         from .bench_games import main as bench_games
         return bench_games(max(1, args.runs), args.markdown)
+    if args.command == "bench" and args.web:
+        from .bench_web import main as bench_web
+        return bench_web(max(1, args.runs) if args.runs != 5 else 3, args.markdown)
     if args.command == "bench" and args.ai:
         from .bench_ai import main as bench_ai
         return bench_ai(max(1, args.runs), args.markdown)

@@ -106,3 +106,31 @@ What they say:
   in the frame times.
 - **At 60 a second:** 99% of frames are within 16.8 ms for both. Each also has one slow frame (70 to 100 ms)
   in the 10 seconds, in C++ as well as Alankar.
+
+## The web pillar
+
+    alankar bench --web                 the booking website against the same website in C++, 3 runs each
+
+`examples/booking/booking.alk` is the milestone web app. `booking.cpp` is the same website in C++, built with
+`cl /O2` (as Alankar's web bridge is), and built the same way. It listens on 127.0.0.1. Each connection gets a
+thread of its own, which reads requests with the connection kept open and answers requests for the folder's
+files itself. Every other request goes to one program thread, which answers them one at a time. The bookings are
+kept in the same file, in the same format, and read again for each question. Before anything is timed, the two
+get the same requests (bookings made, refused and cancelled) and must answer byte for byte the same. Then each
+gets the same 200 bookings. `load.c` asks one address again and again over 32 connections at once for 5
+seconds, and counts the answers. The C++ is ordinary C++: a `std::string` for each field, with `+=`. The latest
+numbers are in [RESULTS_WEB.md](RESULTS_WEB.md).
+
+What they say:
+
+- **Files from the folder (`/`):** level (1.00x). Both use the same sockets and threads, and Windows does the work.
+- **Addresses that read the bookings:** at first Alankar answered 0.20x to 0.69x as many requests as C++.
+  Three things made the difference, and now it answers 1.17x to 1.37x as many:
+  - `lines is lines joined with a joined with b ...` copied all of `lines` once for every `joined with`. Now
+    the pieces are worked out first and joined from the right, so the long text is copied once.
+  - In a loop that changes the text only that way, nothing else in the loop reads it, and no taught sentence is
+    used, the text is now built in a text builder that keeps spare room (`alk_build_...`). The name still has
+    the whole text after every step. Lists written as text or JSON are built this way too, rather than joined
+    item by item, which took time n squared.
+  - The file store read each text field a character at a time into a buffer of its own. Now text without
+    escapes goes straight into one block reused for every read.

@@ -193,15 +193,19 @@ static Value value_from_text(char type, const char *text) {
     return v;
 }
 
-/* The rows the last select found. */
+/* The rows the last select found. Text read from the local file is kept in one block, cells (a value's whole
+   is then where its text starts, plus 1, and its text NULL), so a select of many rows needs no memory of its own
+   for each value. */
 static Value *rows;
 static int64_t row_count, row_size, column_count;
+static Grown cells;
 
 static void forget_rows(void) {
     for (int64_t i = 0; i < row_count * column_count; i++) free(rows[i].text);
     free(rows);
     rows = NULL;
     row_count = row_size = 0;
+    cells.length = 0;
 }
 
 static Value *new_row(int columns) {
@@ -229,6 +233,7 @@ int alkd_yes_no(int64_t row, int64_t column) { return cell(row, column)->whole !
 int64_t alkd_date(int64_t row, int64_t column) { return cell(row, column)->whole; }
 const char *alkd_text(int64_t row, int64_t column) {
     Value *v = cell(row, column);
+    if (!v->text && v->type == 't' && v->whole > 0) return cells.text + (v->whole - 1);
     return v->text ? v->text : "";
 }
 
@@ -634,9 +639,20 @@ static void file_append(const Grown *lines) {
     fclose(f);
 }
 
-/* A JSON string (at the quote), as UTF-8 text. */
+/* A JSON string (at the quote), as UTF-8 text. Most have no escapes: they are copied as they are. */
 static char *json_string(const char **at) {
-    const char *c = *at + 1;
+    const char *start = *at + 1, *c = start;
+    while (*c && *c != '"' && *c != '\\') c++;
+    if (*c != '\\') {
+        size_t n = (size_t)(c - start);
+        char *made = malloc(n + 1);
+        if (!made) stop("The program ran out of memory.");
+        memcpy(made, start, n);
+        made[n] = 0;
+        *at = *c ? c + 1 : c;
+        return made;
+    }
+    c = start;
     Grown out = {0};
     grow(&out, "", 0);
     while (*c && *c != '"') {
@@ -682,35 +698,62 @@ static char *json_string(const char **at) {
 /* A line's record, as the schema's fields (a field the line doesn't have is 0, no or empty). */
 static void file_row(const char *object, const Schema *schema) {
     Value *row = new_row(schema->count);
-    for (int c = 0; c < schema->count; c++) {
-        row[c].type = schema->types[c];
-        if (schema->types[c] == 't') row[c].text = copy_text("");
-    }
+    for (int c = 0; c < schema->count; c++) row[c].type = schema->types[c];  /* (text: "", see alkd_text) */
     const char *c = strchr(object, '{');
     if (!c) return;
     c++;
     for (;;) {
         while (*c == ' ' || *c == ',') c++;
         if (*c != '"') return;
-        char *name = json_string(&c);
-        while (*c == ' ' || *c == ':') c++;
         int field = -1;
-        for (int f = 0; f < schema->count; f++) if (strcmp(schema->names[f], name) == 0) field = f;
-        free(name);
-        char *text = NULL;
+        const char *name_end = c + 1;
+        while (*name_end && *name_end != '"' && *name_end != '\\') name_end++;
+        if (*name_end == '"') {  /* (a name without escapes: compared where it is) */
+            size_t n = (size_t)(name_end - c - 1);
+            for (int f = 0; f < schema->count; f++)
+                if (strncmp(schema->names[f], c + 1, n) == 0 && schema->names[f][n] == 0) field = f;
+            c = name_end + 1;
+        } else {
+            char *name = json_string(&c);
+            for (int f = 0; f < schema->count; f++) if (strcmp(schema->names[f], name) == 0) field = f;
+            free(name);
+        }
+        while (*c == ' ' || *c == ':') c++;
+        if (*c == '"' && field >= 0 && schema->types[field] == 't') {  /* (text without escapes: straight to cells) */
+            const char *end = c + 1;
+            while (*end && *end != '"' && *end != '\\') end++;
+            if (*end == '"') {
+                free(row[field].text);
+                row[field] = (Value){'t'};
+                row[field].whole = (int64_t)cells.length + 1;
+                grow(&cells, c + 1, (size_t)(end - c - 1));
+                cells.length++;  /* (past the 0 grow ends it with) */
+                c = end + 1;
+                continue;
+            }
+        }
+        char *text = NULL, small[64];
         if (*c == '"') {
             text = json_string(&c);
         } else {
             const char *start = c;
             while (*c && *c != ',' && *c != '}') c++;
-            text = room((size_t)(c - start) + 1);
-            memcpy(text, start, (size_t)(c - start));
+            size_t n = (size_t)(c - start);
+            text = n < sizeof small ? small : room(n + 1);
+            memcpy(text, start, n);
+            text[n] = 0;
         }
         if (field >= 0) {
             free(row[field].text);
-            row[field] = value_from_text(schema->types[field], text);
+            if (schema->types[field] == 't') {  /* (kept in cells: see forget_rows) */
+                row[field] = (Value){'t'};
+                row[field].whole = (int64_t)cells.length + 1;
+                grow(&cells, text, strlen(text) + 1);
+            } else {
+                row[field] = value_from_text(schema->types[field], text);
+            }
         }
-        free(text);
+        if (text != small) free(text);
     }
 }
 

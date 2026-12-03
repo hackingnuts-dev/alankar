@@ -56,3 +56,30 @@ def test_the_games_speed_test_presses_keys_and_judges_fairly():
     said = report(alankar, cpp, "a card", True, 1)
     assert "1.17 times as long" in said and "NOT met" in said and "pixel for pixel" in said
     assert "PROBLEM" in report(cpp, cpp, "a card", False, 1)
+
+
+@pytest.mark.skipif(not _have_cl(), reason="Microsoft's C++ compiler isn't installed")
+def test_the_web_speed_test_compares_the_same_website(monkeypatch):
+    """The C++ booking website gives byte for byte the same answers as the Alankar one, and both are timed."""
+    from alankar.tools import bench_web
+    monkeypatch.setattr(bench_web, "BOOKINGS", 20)
+    monkeypatch.setattr(bench_web, "ADDRESSES", bench_web.ADDRESSES[:2])
+    alankar, cpp, differ = bench_web.run(1, seconds=1, connections=4)
+    assert differ == []
+    for server in (alankar, cpp):
+        for address, _ in bench_web.ADDRESSES:
+            assert server.best(address)["per_second"] > 0 and server.best(address)["wrong"] == 0
+    said = bench_web.report(alankar, cpp, 1, 1, 4)
+    assert "byte for byte" in said and "`/list`" in said
+
+
+def test_the_web_speed_test_judges_fairly():
+    from alankar.tools.bench_web import ADDRESSES, Server, report
+    alankar, cpp = (Server(name, [], 0, {}, BENCH_DIR) for name in ("Alankar", "C++"))
+    for address, _ in ADDRESSES:
+        alankar.runs[address] = [{"per_second": 800.0, "wrong": 0, "p99_ms": 2.0}]
+        cpp.runs[address] = [{"per_second": 1000.0, "wrong": 0, "p99_ms": 1.0}]
+    said = report(alankar, cpp, 1, 5, 32)
+    assert "| 800 | 1,000 | 0.80 |" in said and "0.80 times as many" in said and "NOT met" in said
+    alankar.runs["/"] = [{"per_second": 1000.0, "wrong": 3, "p99_ms": 1.0}]
+    assert "PROBLEM: 3 requests went wrong" in report(alankar, cpp, 1, 5, 32)

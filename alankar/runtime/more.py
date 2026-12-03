@@ -719,3 +719,62 @@ def _trig_degrees(rt: Runtime, fn: ir.Function) -> None:
     answer = e.b.select(e.b.icmp_signed("==", which, e.c(0)), sin,
                         e.b.select(e.b.icmp_signed("==", which, e.c(1)), cos, e.b.fdiv(sin, cos)))
     e.ret(e.b.fadd(answer, ir.Constant(F64, 0.0)))  # (minus zero is zero)
+
+
+# --- building text a piece at a time --------------------------------------------------------------------------------
+# A list written as text or JSON is built a piece at a time. Joining each piece to all that went before copies it
+# again each time (so a list of n items takes time n squared); a builder keeps room to spare instead, and doubles
+# it when it runs out. It is three words: where the text is, how long it is, and how much room it has.
+
+@_helper("alk_build_new", PTR)
+def _build_new(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    builder, text = e.malloc(24), e.malloc(256)
+    e.store(e.c(0, I8), text, 0, I8)
+    e.b.store(text, builder)
+    e.store(0, builder, 1)
+    e.store(256, builder, 2)
+    e.ret(builder)
+
+
+@_helper("alk_build_add", BOOL, PTR, PTR)
+def _build_add(rt: Runtime, fn: ir.Function) -> None:
+    e = Emit(rt, fn)
+    builder, piece = fn.args
+    adding = e.outside("strlen", I64, [PTR], piece)
+    length, room = e.load(builder, 1), e.load(builder, 2)
+    needed = e.b.add(e.b.add(length, adding), e.c(1))
+    with e.when(e.b.icmp_unsigned(">", needed, room)):
+        doubled = e.b.mul(room, e.c(2))
+        bigger = e.b.select(e.b.icmp_unsigned(">", needed, doubled), needed, doubled)
+        moved = e.malloc(bigger)
+        e.outside("memcpy", PTR, [PTR, PTR, I64], moved, e.b.load(builder, typ=PTR), length)
+        e.b.store(moved, builder)
+        e.store(bigger, builder, 2)
+    text = e.b.load(builder, typ=PTR)
+    e.outside("memcpy", PTR, [PTR, PTR, I64], e.b.gep(text, [length], source_etype=I8), piece,
+              e.b.add(adding, e.c(1)))
+    e.store(e.b.add(length, adding), builder, 1)
+    e.ret(e.c(1, BOOL))
+
+
+@_helper("alk_build_text", PTR, PTR)
+def _build_text(rt: Runtime, fn: ir.Function) -> None:
+    """The text built (the builder isn't used after)."""
+    b = ir.IRBuilder(fn.append_basic_block())
+    b.ret(b.load(fn.args[0], typ=PTR))
+
+
+@_helper("alk_build_from", PTR, PTR)
+def _build_from(rt: Runtime, fn: ir.Function) -> None:
+    """A builder that starts with a copy of this text (which may be shared: it is never changed)."""
+    e = Emit(rt, fn)
+    length = e.outside("strlen", I64, [PTR], fn.args[0])
+    doubled = e.b.add(e.b.mul(length, e.c(2)), e.c(1))
+    room = e.b.select(e.b.icmp_unsigned(">", doubled, e.c(256)), doubled, e.c(256))
+    builder, text = e.malloc(24), e.malloc(room)
+    e.outside("memcpy", PTR, [PTR, PTR, I64], text, fn.args[0], e.b.add(length, e.c(1)))
+    e.b.store(text, builder)
+    e.store(length, builder, 1)
+    e.store(room, builder, 2)
+    e.ret(builder)

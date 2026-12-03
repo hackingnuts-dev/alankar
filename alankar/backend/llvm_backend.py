@@ -1205,6 +1205,12 @@ def value_text(rt: Runtime, b: ir.IRBuilder, value: ir.Value, kind) -> ir.Value:
     raise TypeError(f"no text for {kind}")
 
 
+def _build(rt: Runtime, b: ir.IRBuilder, builder: ir.Value, *pieces: ir.Value) -> None:
+    """Add pieces of text to a text builder (alk_build_new): no copying of what is there already."""
+    for piece in pieces:
+        b.call(rt.helper("alk_build_add"), [builder, piece])
+
+
 def _table_part(b: ir.IRBuilder, table: ir.Value, which: int) -> ir.Value:
     return b.load(b.gep(table, [ir.Constant(I64, which)], source_etype=PTR), typ=PTR)
 
@@ -1213,22 +1219,19 @@ def _make_table_text(rt: Runtime, fn: ir.Function, kind: TableKind) -> None:
     """'pen: 15, book: 120', or 'an empty table'."""
     start = fn.append_basic_block("start")
     b = ir.IRBuilder(start)
-    written = b.alloca(PTR)
-    b.store(rt.text(""), written)
+    written = b.call(rt.helper("alk_build_new"), [])
     values = _table_part(b, fn.args[0], 1)
-    join = rt.helper("alk_join")
 
     def step(b, bits, at):
         key = value_text(rt, b, _decode(b, bits, kind.key), kind.key)
         value_bits = b.call(rt.helper("alk_list_get"), [values, b.add(at, ir.Constant(I64, 1)), rt.text("")])
         value = value_text(rt, b, _decode(b, value_bits, kind.value), kind.value)
-        so_far = b.load(written, typ=PTR)
-        so_far = b.select(b.icmp_signed("==", at, ir.Constant(I64, 0)), so_far, b.call(join, [so_far, rt.text(", ")]))
-        b.store(b.call(join, [b.call(join, [b.call(join, [so_far, key]), rt.text(": ")]), value]), written)
+        first = b.icmp_signed("==", at, ir.Constant(I64, 0))
+        _build(rt, b, written, b.select(first, rt.text(""), rt.text(", ")), key, rt.text(": "), value)
 
     def finish(b, length):
         b.ret(b.select(b.icmp_signed("==", length, ir.Constant(I64, 0)), rt.text("an empty table"),
-                       b.load(written, typ=PTR)))
+                       b.call(rt.helper("alk_build_text"), [written])))
 
     _each_item(rt, fn, _table_part(b, fn.args[0], 0), step, finish)
     b.branch(fn.blocks[1])
@@ -1269,17 +1272,19 @@ def _json_pieces(rt: Runtime, fn: ir.Function, items: ir.Value, open_: str, clos
     """open_ + piece(item) for each item, separated by ', ' + close."""
     start = fn.append_basic_block("start")
     b = ir.IRBuilder(start)
-    written = b.alloca(PTR)
-    b.store(rt.text(open_), written)
-    join = rt.helper("alk_join")
+    written = b.call(rt.helper("alk_build_new"), [])
+    _build(rt, b, written, rt.text(open_))
 
     def step(b, bits, at):
-        so_far = b.load(written, typ=PTR)
-        so_far = b.select(b.icmp_signed("==", at, ir.Constant(I64, 0)), so_far, b.call(join, [so_far, rt.text(", ")]))
-        b.store(b.call(join, [so_far, piece(b, bits, at)]), written)
+        first = b.icmp_signed("==", at, ir.Constant(I64, 0))
+        _build(rt, b, written, b.select(first, rt.text(""), rt.text(", ")), piece(b, bits, at))
+
+    def finish(b, length):
+        _build(rt, b, written, rt.text(close))
+        b.ret(b.call(rt.helper("alk_build_text"), [written]))
 
     loop_starts = len(fn.blocks)  # the first block _each_item makes (a caller may have made blocks before ours)
-    _each_item(rt, fn, items, step, lambda b, length: b.ret(b.call(join, [b.load(written, typ=PTR), rt.text(close)])))
+    _each_item(rt, fn, items, step, finish)
     b.branch(fn.blocks[loop_starts])
 
 
@@ -1290,15 +1295,17 @@ def _make_list_json(rt: Runtime, fn: ir.Function, kind: ListKind) -> None:
 
 def _make_record_json(rt: Runtime, fn: ir.Function, kind: RecordKind) -> None:
     b = ir.IRBuilder(fn.append_basic_block())
-    join = rt.helper("alk_join")
-    text = rt.text("{")
+    written = b.call(rt.helper("alk_build_new"), [])
+    start = "{"
     if kind.tag is not None:  # one kind of a variant says which: {"kind": "circle", "radius": 2}
-        text = rt.text('{"kind": "' + kind.type_name + '"' + (", " if kind.fields else ""))
+        start = '{"kind": "' + kind.type_name + '"' + (", " if kind.fields else "")
+    _build(rt, b, written, rt.text(start))
     for index, (field, field_kind) in enumerate(kind.fields):
         bits = b.load(_record_slot(b, fn.args[0], index), typ=I64)
         part = value_json(rt, b, _decode(b, bits, field_kind), field_kind)
-        text = b.call(join, [b.call(join, [text, rt.text((", " if index else "") + f'"{field}": ')]), part])
-    b.ret(b.call(join, [text, rt.text("}")]))
+        _build(rt, b, written, rt.text((", " if index else "") + f'"{field}": '), part)
+    _build(rt, b, written, rt.text("}"))
+    b.ret(b.call(rt.helper("alk_build_text"), [written]))
 
 
 def _make_table_json(rt: Runtime, fn: ir.Function, kind: TableKind) -> None:
@@ -1325,21 +1332,20 @@ def _make_list_text(rt: Runtime, fn: ir.Function, kind: ListKind) -> None:
     gap = "\n" if isinstance(item, (RecordKind, VariantKind)) else ", "
     start = fn.append_basic_block("start")
     b = ir.IRBuilder(start)
-    written = b.alloca(PTR)
-    b.store(rt.text(""), written)
-    join = rt.helper("alk_join")
+    written = b.call(rt.helper("alk_build_new"), [])
 
     def step(b, bits, at):
         text = value_text(rt, b, _decode(b, bits, item), item)
+        first = b.icmp_signed("==", at, ir.Constant(I64, 0))
+        before = b.select(first, rt.text(""), rt.text(gap))
         if isinstance(item, ListKind):
-            text = b.call(join, [b.call(join, [rt.text("("), text]), rt.text(")")])
-        so_far = b.load(written, typ=PTR)
-        so_far = b.select(b.icmp_signed("==", at, ir.Constant(I64, 0)), so_far, b.call(join, [so_far, rt.text(gap)]))
-        b.store(b.call(join, [so_far, text]), written)
+            _build(rt, b, written, before, rt.text("("), text, rt.text(")"))
+        else:
+            _build(rt, b, written, before, text)
 
     def finish(b, length):
         b.ret(b.select(b.icmp_signed("==", length, ir.Constant(I64, 0)), rt.text("an empty set" if kind.unique else "an empty list"),
-                       b.load(written, typ=PTR)))
+                       b.call(rt.helper("alk_build_text"), [written])))
 
     _each_item(rt, fn, fn.args[0], step, finish)
     b.branch(fn.blocks[1])

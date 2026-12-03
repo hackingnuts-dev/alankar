@@ -254,6 +254,7 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         self.count = 0
         self.labels = 0
         self.loops: list[tuple[int, int]] = []  # for each loop we are inside: (where skip goes, where stop goes)
+        self.building: dict[int, str] = {}  # Set sentences whose text is built in a builder: its hidden name
 
     def label(self) -> int:
         self.labels += 1
@@ -269,6 +270,67 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         return Temporary(self.count, kind)
 
     def sentence(self, sentence) -> None:
+        if isinstance(sentence, (Repeat, While, ForRange, ForEach)) and not getattr(sentence, "together", False):
+            built = self._built_in_loop(sentence)
+            try:
+                self._sentence(sentence)
+            finally:
+                for set_sentence in built:
+                    del self.building[id(set_sentence)]
+            return
+        if id(sentence) in self.building:
+            self._add_to_built(sentence)
+            return
+        self._sentence(sentence)
+
+    def _built_in_loop(self, loop) -> list:
+        """Text built up in a loop, 'lines is lines joined with ...': joining copies all of lines each time round
+        (so n times round takes time n squared). Where nothing else in the loop uses that name (or could: a taught
+        sentence it uses), it is built in a text builder instead (alk_build_...), which keeps spare room: the name
+        is given the builder's text after each change, so it always has its value. The Set sentences done so."""
+        from ..checker.checker import _every_node
+        nodes = list(_every_node(loop))
+        if any(isinstance(node, (Call, CallSentence, Together, Meanwhile, GiveEach)) for node in nodes):
+            return []
+        built = []
+        candidates = {}
+        for node in nodes:
+            if (isinstance(node, Set) and not node.path and node.kind is Kind.TEXT and not node.constant
+                    and not node.into_set and not node.into_list_box and id(node) not in self.building
+                    and _first_joined(node.value) == node.name):
+                candidates.setdefault(node.name, []).append(node)
+        for name, sets in candidates.items():
+            if (name in self.maybe or name in self.inputs or name in self.loop_items
+                    or (self.web_outer is not None and name in self.web_outer)
+                    or (self.controls and name in self._controls_named())):
+                continue
+            mentions = sum(1 for node in nodes if isinstance(node, NameRef) and node.name == name)
+            named = sum(1 for node in nodes if getattr(node, "name", None) == name and not isinstance(node, NameRef))
+            if mentions != len(sets) or named != len(sets):
+                continue  # (read, or changed another way, somewhere else in the loop)
+            builder = self.hidden_name("builder")
+            made = self.text_tool("build_from", Kind.TEXT, NamedValue(name, Kind.TEXT))
+            self.out.append(ins.StoreName(builder, made))
+            for set_sentence in sets:
+                self.building[id(set_sentence)] = builder
+                built.append(set_sentence)
+        return built
+
+    def _add_to_built(self, sentence: Set) -> None:
+        """'lines is lines joined with a joined with b', with lines in a builder: a and b are worked out first (one
+        may fail, and then lines is as it was), then added to it."""
+        pieces = []
+        value = sentence.value
+        while isinstance(value, BinaryOp) and value.op == "join":
+            pieces.append(value.right)
+            value = value.left
+        texts = [self.as_text(self.text_or_value(piece)) for piece in reversed(pieces)]
+        builder = NamedValue(self.building[id(sentence)], Kind.TEXT)
+        for text in texts:
+            self.text_tool("build_add", Kind.YES_NO, builder, text)
+        self.out.append(ins.StoreName(sentence.name, self.text_tool("build_text", Kind.TEXT, builder)))
+
+    def _sentence(self, sentence) -> None:
         if self.live_sentence(sentence):  # (live connections: before windows, as 'close chat' is one too)
             return
         if self.database_sentence(sentence):  # (keep what is remembered, forget ...; remember, when it is kept)
@@ -1547,8 +1609,19 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 self.out.append(ins.Label(done))
                 return NamedValue(answer, Kind.YES_NO)
             case BinaryOp(op="join", left=left, right=right):
-                left_text = self.as_text(self.text_or_value(left))
-                return self.calculate("join", left_text, self.as_text(self.text_or_value(right)), kind)
+                # 'lines joined with code joined with ": " joined with ...': every piece is worked out first, in
+                # order, then they are joined from the right, so the first (often long: text being built up) is
+                # copied once, not once for each 'joined with'
+                pieces = [right]
+                while isinstance(left, BinaryOp) and left.op == "join":
+                    pieces.append(left.right)
+                    left = left.left
+                pieces.append(left)
+                texts = [self.as_text(self.text_or_value(piece)) for piece in reversed(pieces)]
+                joined = texts[-1]
+                for text in reversed(texts[:-1]):
+                    joined = self.calculate("join", text, joined, kind)
+                return joined
             case BinaryOp(op=op, left=left, right=right):
                 left_value = self.as_kind(self.value(left), kind)
                 right_value = self.as_kind(self.value(right), kind)
@@ -2361,3 +2434,12 @@ def _checked(kind: Kind | None) -> Kind:
     if kind is None:
         raise ValueError("Translator was given a value the Checker has not checked")
     return kind
+
+
+def _first_joined(value) -> str | None:
+    """The name 'lines' in 'lines joined with a joined with b' (None if it doesn't start with a name)."""
+    if not (isinstance(value, BinaryOp) and value.op == "join"):
+        return None
+    while isinstance(value, BinaryOp) and value.op == "join":
+        value = value.left
+    return value.name if isinstance(value, NameRef) else None
