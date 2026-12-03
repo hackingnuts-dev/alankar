@@ -1,0 +1,99 @@
+note: A live dashboard of this computer: the processor (each core too), memory, the graphics card, drives, network,
+note: battery, temperatures and the programs using the most memory, read again every second.
+note: Nothing here needs administrator rights; a temperature Windows won't give says so.
+
+create a game window showing "This computer", 1000 by 680
+
+processor is the computer's processor
+memory is the computer's memory
+drives is the computer's drives
+network is the computer's network
+battery is the computer's battery
+temperatures is the computer's temperatures
+programs is the running programs
+cards is the graphics cards
+next_reading is 1
+
+every frame:
+    if the time since the game started is at least next_reading:
+        change next_reading to next_reading plus 1
+        change processor to the computer's processor
+        change memory to the computer's memory
+        change drives to the computer's drives
+        change network to the computer's network
+        change battery to the computer's battery
+        change temperatures to the computer's temperatures
+        change programs to the running programs
+        change cards to the graphics cards
+
+    fill the screen with dark grey
+    draw text "This computer" in white at 30, 20, size 30
+    draw text "read every second" in light grey at 250, 30, size 18
+
+    note: the processor, and each of its cores
+    draw text processor's name in white at 30, 70, size 20
+    draw text "Processor " joined with processor's usage with 0 decimal places joined with "% at " joined with processor's speed with 2 decimal places joined with " GHz (" joined with processor's cores joined with " cores)" in light grey at 30, 96, size 18
+    draw a rectangle 400 by 16 in grey at 30, 120
+    draw a rectangle processor's usage times 4 by 16 in green at 30, 120
+    column is 0
+    for each usage in processor's core usage:
+        draw a rectangle 14 by 50 in grey at 30 plus column times 17, 145
+        draw a rectangle 14 by usage divided by 2 in lime at 30 plus column times 17, 195 minus usage divided by 2
+        change column to column plus 1
+
+    note: memory
+    draw text "Memory " joined with memory's used with 1 decimal place joined with " of " joined with memory's total with 1 decimal place joined with " GB" in light grey at 30, 215, size 18
+    draw a rectangle 400 by 16 in grey at 30, 239
+    draw a rectangle memory's usage times 4 by 16 in sky blue at 30, 239
+
+    note: the graphics card
+    for each card in cards:
+        draw text card's name in white at 520, 70, size 20
+        draw text "Graphics card " joined with card's usage with 0 decimal places joined with "%, " joined with card's temperature with 0 decimal places joined with " C, " joined with card's power with 0 decimal places joined with " of " joined with card's power limit with 0 decimal places joined with " W" in light grey at 520, 96, size 18
+        draw a rectangle 400 by 16 in grey at 520, 120
+        draw a rectangle card's usage times 4 by 16 in green at 520, 120
+        draw text "Its memory " joined with card's memory used with 1 decimal place joined with " of " joined with card's memory total with 1 decimal place joined with " GB, clock " joined with card's clock speed with 0 decimal places joined with " MHz" in light grey at 520, 146, size 18
+        draw a rectangle 400 by 16 in grey at 520, 170
+        filled is card's memory used divided by card's memory total times 400
+        draw a rectangle filled by 16 in sky blue at 520, 170
+        draw text "Limited by: " joined with card's limited by in light grey at 520, 196, size 18
+    if the length of cards is 0:
+        draw text "No NVIDIA graphics card here" in light grey at 520, 70, size 20
+
+    note: drives, network and battery
+    row is 285
+    for each drive in drives:
+        draw text "Drive " joined with drive's name joined with " " joined with drive's type joined with ": " joined with drive's free with 0 decimal places joined with " GB free of " joined with drive's total with 0 decimal places joined with ", reading " joined with drive's read speed with 1 decimal place joined with " MB/s, writing " joined with drive's write speed with 1 decimal place joined with " MB/s" in light grey at 30, row, size 18
+        change row to row plus 24
+    if network's connected:
+        draw text "Network (" joined with network's type joined with "): down " joined with network's download with 2 decimal places joined with ", up " joined with network's upload with 2 decimal places joined with " Mbit/s" in light grey at 30, row, size 18
+    otherwise:
+        draw text "Network: not connected" in light grey at 30, row, size 18
+    change row to row plus 24
+    if battery's present:
+        state is "on battery"
+        if battery's plugged in:
+            state is "plugged in"
+        draw text "Battery " joined with battery's charge with 0 decimal places joined with "%, " joined with state joined with ", health " joined with battery's health with 0 decimal places joined with "%" in light grey at 30, row, size 18
+    otherwise:
+        draw text "No battery" in light grey at 30, row, size 18
+
+    note: temperatures, and why where there is none
+    draw text "Temperatures" in white at 30, 400, size 20
+    row is 428
+    for each t in temperatures:
+        if t's readable:
+            draw text t's name joined with ": " joined with t's degrees with 0 decimal places joined with " C" in light grey at 30, row, size 18
+        otherwise:
+            draw text t's name joined with ": Windows doesn't give it" in grey at 30, row, size 18
+        change row to row plus 24
+
+    note: the programs using the most memory
+    draw text "Most memory" in white at 520, 400, size 20
+    row is 428
+    shown is 0
+    for each p in programs:
+        if shown is less than 8:
+            draw text p's name joined with "  " joined with p's memory with 0 decimal places joined with " MB" in light grey at 520, row, size 18
+            change row to row plus 24
+            change shown to shown plus 1

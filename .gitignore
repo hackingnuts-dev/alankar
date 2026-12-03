@@ -11,6 +11,7 @@ node_modules/
 *.dll
 *.lib
 *.net
+bottleneck.log
 *_web/
 examples/**/*.data
 test-output/

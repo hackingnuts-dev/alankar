@@ -521,3 +521,34 @@ def test_a_program_that_isnt_running_is_said_plainly(tmp_path):
     said = problem_running("allow hardware changes\nset the priority of 4 to low\n", tmp_path)
     assert "Windows didn't let this program change program 4" in said or "There is no running program with id" \
         in said, said
+
+
+# --- the examples ---------------------------------------------------------------------------------------------
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples" / "system"
+
+
+def test_the_bottleneck_log_has_no_mistakes():
+    source = (EXAMPLES / "bottleneck.alk").read_text(encoding="utf-8")
+    assert not analyse(source, EXAMPLES / "bottleneck.alk").problems
+
+
+@pytest.mark.skipif(not __import__("alankar.tools.install", fromlist=["x"]).raylib_installed(),
+                    reason="raylib isn't installed (alankar install games)")
+def test_the_dashboard_draws_the_computer(tmp_path):
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from game_pictures import Picture, near
+    source = (EXAMPLES / "dashboard.alk").read_text(encoding="utf-8")
+    exe = build(source, tmp_path / "dashboard.exe", path=EXAMPLES / "dashboard.alk").exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=120, cwd=tmp_path,
+                          env={**os.environ, "ALANKAR_GAME_HIDDEN": "1", "ALANKAR_GAME_FRAMES": "80",
+                               "ALANKAR_GAME_STEP": "0.02", "ALANKAR_GAME_SCREENSHOT": "shot.png"})
+    assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
+    shot = Picture(tmp_path / "shot.png")
+    assert (shot.width, shot.height) == (1000, 680)
+    assert near(shot.at(990, 670), (80, 80, 80))                 # the background
+    assert near(shot.at(31, 247), (102, 191, 255))               # the start of the memory bar: some is used
+    assert near(shot.at(429, 127), (130, 130, 130), by=60) or near(shot.at(429, 127), (0, 228, 48), by=60)
+    white = sum(near(shot.at(x, y), (255, 255, 255), by=40) for x in range(30, 200) for y in range(25, 50))
+    assert white > 50                                            # the title

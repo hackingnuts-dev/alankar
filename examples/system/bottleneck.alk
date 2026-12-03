@@ -1,0 +1,105 @@
+note: A bottleneck log: runs the handwritten-digits example (examples/handwritten_digits.alk) and, every second while
+note: it trains, reads the computer and writes down which part held it back: the graphics card, the processor (all
+note: of it, or one thread of the program's own steps), the drive, or memory. At the end it says which part limited
+note: it most of the time. Run it from Alankar's own folder, with its .venv activated (it runs "alankar run"):
+note:     alankar run examples/system/bottleneck.alk
+note: The log is also kept in bottleneck.log.
+
+keep a record of what happens in the file bottleneck.log
+threads is the computer's processor's threads
+started is no
+finished is no
+seconds is 0
+waited is 0
+
+card_seconds is 0
+all_cores_seconds is 0
+one_thread_seconds is 0
+some_threads_seconds is 0
+drive_seconds is 0
+memory_seconds is 0
+nothing_seconds is 0
+
+start running the program "alankar run examples/handwritten_digits.alk", and meanwhile:
+    while not finished:
+        wait 1 second
+        training is no
+        program_use is 0
+        for each p in the running programs:
+            if p's name is "handwritten_digits.exe":
+                change training to yes
+                change program_use to p's processor
+        if training:
+            change started to yes
+        if started and not training:
+            change finished to yes
+        change waited to waited plus 1
+        if not started and waited is more than 600:
+            change finished to yes
+        if training:
+            change seconds to seconds plus 1
+            processor is the computer's processor
+            memory is the computer's memory
+            reading is 0
+            for each drive in the computer's drives:
+                change reading to reading plus drive's read speed plus drive's write speed
+            card_use is 0
+            card_limit is "no graphics card"
+            for each card in the graphics cards:
+                change card_use to card's usage
+                change card_limit to card's limited by
+            note: how many threads' worth of the processor the training program used (100% of one thread is 1)
+            busy_threads is program_use times threads divided by 100
+            part is "nothing busy (starting, loading the digits, or waiting between steps)"
+            if card_use is at least 80:
+                change part to "the graphics card (held back by: " joined with card_limit joined with ")"
+                change card_seconds to card_seconds plus 1
+            otherwise if busy_threads is at least threads times 0.85:
+                change part to "the processor (all of it)"
+                change all_cores_seconds to all_cores_seconds plus 1
+            otherwise if busy_threads is at least 0.8 and busy_threads is less than 1.5:
+                change part to "the processor (one thread: the program's own steps, feeding the graphics card one batch at a time)"
+                change one_thread_seconds to one_thread_seconds plus 1
+            otherwise if busy_threads is at least 1.5:
+                change part to "the processor (several threads)"
+                change some_threads_seconds to some_threads_seconds plus 1
+            otherwise if reading is at least 100:
+                change part to "the drive"
+                change drive_seconds to drive_seconds plus 1
+            otherwise if memory's usage is at least 95:
+                change part to "memory"
+                change memory_seconds to memory_seconds plus 1
+            otherwise:
+                change nothing_seconds to nothing_seconds plus 1
+            line is "second " joined with seconds joined with ": graphics card " joined with card_use with 0 decimal places joined with "%, training program " joined with busy_threads with 2 decimal places joined with " threads (processor " joined with processor's usage with 0 decimal places joined with "% in all), drives " joined with reading with 1 decimal place joined with " MB/s, memory " joined with memory's usage with 0 decimal places joined with "% -> limited by " joined with part
+            show line
+            record line
+
+show ""
+if seconds is 0:
+    show "The training program never ran (is the AI pillar installed? alankar install ai)."
+otherwise:
+    most is "the graphics card"
+    most_seconds is card_seconds
+    if all_cores_seconds is more than most_seconds:
+        change most to "the processor (all of it)"
+        change most_seconds to all_cores_seconds
+    if one_thread_seconds is more than most_seconds:
+        change most to "the processor: one thread, the program's own steps between the graphics card's work"
+        change most_seconds to one_thread_seconds
+    if some_threads_seconds is more than most_seconds:
+        change most to "the processor (several threads)"
+        change most_seconds to some_threads_seconds
+    if drive_seconds is more than most_seconds:
+        change most to "the drive"
+        change most_seconds to drive_seconds
+    if memory_seconds is more than most_seconds:
+        change most to "memory"
+        change most_seconds to memory_seconds
+    if nothing_seconds is more than most_seconds:
+        change most to "nothing busy (starting, loading, or waiting)"
+        change most_seconds to nothing_seconds
+    summary is "Trained for about " joined with seconds joined with " seconds. Limited most of the time (" joined with most_seconds joined with " of them) by " joined with most joined with "."
+    show summary
+    record summary
+    show "Seconds limited by each: graphics card " joined with card_seconds joined with ", processor (all) " joined with all_cores_seconds joined with ", one thread " joined with one_thread_seconds joined with ", several threads " joined with some_threads_seconds joined with ", drive " joined with drive_seconds joined with ", memory " joined with memory_seconds joined with ", nothing busy " joined with nothing_seconds
