@@ -13,3 +13,4 @@ node_modules/
 *.net
 *_web/
 examples/**/*.data
+test-output/
