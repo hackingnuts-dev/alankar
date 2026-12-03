@@ -1,7 +1,8 @@
 """The `alankar` command.
 
     alankar check hello.alk     report mistakes, build nothing
-    alankar build hello.alk     make hello.exe next to hello.alk (or -o somewhere.exe)
+    alankar build hello.alk     make hello.exe next to hello.alk (or -o somewhere.exe); --name, --company,
+                                --version and --description set what Windows shows in its Properties
     alankar build for web hello.alk       make hello_web/: the program as WebAssembly, and a page that runs it
     alankar build for esp32 blink.alk     make blink_esp32/: the board's program (also for uno or pico; 'for
                                           arduino' is an Uno, or --board arduino:avr:nano), with wokwi.toml and
@@ -39,7 +40,6 @@ import argparse
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from .. import __version__
@@ -69,6 +69,11 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--board", default=None, help="for arduino: the board (uno, esp32, pico, or arduino-cli's "
                                                  "name for another, such as arduino:avr:nano)")
     p.add_argument("--port", default=None, help="for arduino: put the program on the board on this port (COM3)")
+    p.add_argument("--name", default=None, help="the program's name, as Windows shows it (default: the file's name)")
+    p.add_argument("--company", default=None, help="who made it, as Windows shows it (default: none)")
+    p.add_argument("--version", dest="program_version", default=None, metavar="VERSION",
+                   help="its version, such as 1.2 or 2.0.1 (default: 1.0.0.0)")
+    p.add_argument("--description", default=None, help="what it is, as Windows shows it (default: its name)")
 
     p = commands.add_parser("simulate", help="run a board's program on a simulated board (Wokwi), with no board "
                                              "at all, and show what it sends over serial")
@@ -271,8 +276,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "build":
+            from ..backend.version_info import About
+            about = About(args.name, args.company, args.program_version, args.description)
             result = build(source, args.output or args.program.with_suffix(".exe"), path=args.program,
-                           for_this_computer=args.for_this_computer)
+                           for_this_computer=args.for_this_computer, about=about)
             _warn(result.warnings)
             if args.show_ir:
                 print(result.llvm_ir)
@@ -318,31 +325,13 @@ def _every_sentence(sentences):
 
 
 def _run(source: str, program: Path, testing: bool = False, words: list[str] | None = None) -> int:
-    """Build into a temporary folder and run it here, so the person can answer its questions."""
-    work = tempfile.mkdtemp(prefix="alankar-run-")
-    try:
-        result = build(source, Path(work) / program.with_suffix(".exe").name, testing=testing, path=program)
+    """Build into a work folder (see workfolders.py) and run it here, so the person can answer its questions."""
+    from ..workfolders import work_folder
+    with work_folder("alankar-run-") as work:
+        result = build(source, work / program.with_suffix(".exe").name, testing=testing, path=program)
         _warn(result.warnings)
         sys.stdout.flush()
         return subprocess.run([str(result.exe), *(words or [])]).returncode
-    finally:
-        _remove_when_free(Path(work))
-
-
-def _remove_when_free(folder: Path) -> None:
-    """Remove a folder, waiting (a few seconds at most) for a program in it to end: a program that changed the
-    computer leaves a copy of itself running for a moment, putting the changes back (bridges/system/changes.c)."""
-    import shutil
-    import time
-    for _ in range(50):
-        try:
-            shutil.rmtree(folder)
-            return
-        except FileNotFoundError:
-            return
-        except PermissionError:
-            time.sleep(0.1)
-    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _update(source: str, program: Path) -> int:
@@ -369,8 +358,9 @@ def _update(source: str, program: Path) -> int:
 def _debug(source: str, program: Path, stop_at: list[int], step: bool) -> int:
     """Build for debugging and run it here: it pauses, and the person types commands (see runtime/debug.py)."""
     import os
-    with tempfile.TemporaryDirectory(prefix="alankar-debug-") as work:
-        result = build(source, Path(work) / program.with_suffix(".exe").name, path=program, debugging=True)
+    from ..workfolders import work_folder
+    with work_folder("alankar-debug-") as work:
+        result = build(source, work / program.with_suffix(".exe").name, path=program, debugging=True)
         _warn(result.warnings)
         where = f"line {', '.join(map(str, stop_at))}" if stop_at else "'pause here' lines"
         print(f"Debugging {program.name}. It pauses at {'its first line and ' if step else ''}{where}; "

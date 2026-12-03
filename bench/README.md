@@ -240,8 +240,8 @@ library. Both then print what doesn't change from one moment to the next: thread
 graphics cards and temperatures. These must agree, so both read the same computer. C++ is built with cl /O2. The
 latest numbers are in [RESULTS_SYSTEM.md](RESULTS_SYSTEM.md).
 
-What they say: level with C++ (0.99x for one of every reading). Almost all the time is spent waiting for the
-hardware:
+What they say: level with C++ (0.98x for one of every reading on battery, 0.99x plugged in). Almost all the time is
+spent waiting for the hardware:
 - **Temperatures, about 22 ms.** Nearly all of it is the SSD answering a temperature question (an NVMe health-log
   query). The battery takes 4 ms to say it has no temperature sensor, so both versions ask it once and remember.
   The thermal-zone counters are opened once, not on every reading.

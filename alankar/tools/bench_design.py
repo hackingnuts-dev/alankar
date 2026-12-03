@@ -13,11 +13,10 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, build_alankar, machine
+from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 from .bench_science import time_it
 
 MODELS = ("the bracket", "the wing", "the plate with 100 holes")
@@ -59,7 +58,7 @@ def same_models(ours: str, theirs: str) -> bool:
 def run(runs: int, progress=lambda message: None) -> dict:
     from ..bridges.design import occt
     occt()  # (with a message to install it, if it isn't)
-    with tempfile.TemporaryDirectory(prefix="alankar-bench-design-") as work:
+    with bench_folder("design") as work:
         work = Path(work)
         progress("Building the C++ version (cl /O2, with OpenCASCADE)...")
         build_cpp(BENCH_DIR / "design.cpp", work / "design_cpp.exe")

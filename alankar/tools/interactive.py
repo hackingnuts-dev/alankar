@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from ..compiler import analyse, build
@@ -160,8 +159,9 @@ def _read_entry(read) -> list[str] | None:
 
 def main(read=input, say=print) -> int:
     say(WELCOME)
-    with tempfile.TemporaryDirectory(prefix="alankar-interactive-") as work:
-        session = Session(Path(work), ask=read, say=say)
+    from ..workfolders import work_folder
+    with work_folder("alankar-interactive-") as work:
+        session = Session(work, ask=read, say=say)
         while True:
             entry = _read_entry(read)
             if entry is None:

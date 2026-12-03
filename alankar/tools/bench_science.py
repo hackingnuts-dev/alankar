@@ -13,13 +13,12 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, build_alankar, build_clang, build_cpp, clang, machine
+from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, build_clang, build_cpp, clang, machine
 
 
 def time_it(exe: Path, runs: int, work: Path) -> tuple[float, str]:
@@ -53,7 +52,7 @@ def close_enough(ours: str, theirs: str) -> bool:
 
 
 def run(runs: int, progress=lambda message: None) -> dict:
-    with tempfile.TemporaryDirectory(prefix="alankar-bench-science-") as work:
+    with bench_folder("science") as work:
         work = Path(work)
         shutil.copy(BENCH_DIR / "visual.tle", work / "visual.tle")
         progress("Building the C++ version (cl /O2)...")

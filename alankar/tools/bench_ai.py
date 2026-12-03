@@ -12,12 +12,11 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .bench import BENCH_DIR, TARGET, machine
+from .bench import BENCH_DIR, TARGET, bench_folder, machine, speed_test_about
 
 ROUNDS = 5
 
@@ -49,10 +48,11 @@ def run(runs: int, progress=lambda message: None) -> tuple[Side, Side, str]:
     device = run_tool(build_tool(Path(__file__).resolve().parents[1] / "bridges" / "torch" / "gpu_check.cpp"))
     card = dict(line.split("=", 1) for line in device.splitlines() if "=" in line).get("device", "the processor")
     alankar, cpp = Side(), Side()
-    with tempfile.TemporaryDirectory(prefix="alankar-bench-ai-") as work:
+    with bench_folder("ai") as work:
         progress("Building the Alankar version...")
         source = BENCH_DIR / "train_digits.alk"
-        alk_exe = build(read_source(source), Path(work) / "train_digits.exe", optimise=3, path=source).exe
+        alk_exe = build(read_source(source), Path(work) / "train_digits.exe", optimise=3,
+                        about=speed_test_about(), path=source).exe
         env = dict(os.environ)
         env["PATH"] = os.pathsep.join([str(libtorch() / "lib"), env.get("PATH", "")])  # (for the C++ one)
         for i in range(runs):

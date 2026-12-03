@@ -20,12 +20,11 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, machine
+from .bench import BENCH_DIR, TARGET, bench_folder, machine, speed_test_about
 
 GAME = BENCH_DIR.parent / "examples" / "coin_run" / "coin_run.alk"
 FRAMES = 3000      # uncapped
@@ -87,13 +86,13 @@ def graphics_card(exe: Path) -> str:
 def run(runs: int, progress=lambda message: None) -> tuple[Side, Side, str, bool]:
     from ..compiler import build, read_source
     alankar, cpp = Side(), Side()
-    with tempfile.TemporaryDirectory(prefix="alankar-bench-games-") as work:
+    with bench_folder("games") as work:
         work = Path(work)
         progress("Building the C++ version against raylib...")
         cpp_exe = work / "coin_run_cpp.exe"
         build_cpp(cpp_exe)
         progress("Building the Alankar version...")
-        alk_exe = build(read_source(GAME), work / "coin_run.exe", optimise=3, path=GAME).exe
+        alk_exe = build(read_source(GAME), work / "coin_run.exe", optimise=3, about=speed_test_about(), path=GAME).exe
         card = graphics_card(alk_exe)
         uncapped = {"ALANKAR_GAME_FRAMES": FRAMES, "ALANKAR_GAME_STEP": 1 / 60, "ALANKAR_GAME_STATS": 1,
                     "ALANKAR_GAME_INPUT": keys(FRAMES)}

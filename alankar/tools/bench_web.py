@@ -19,14 +19,14 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, CLANG_FLAGS, TARGET, _msvc_environment, build_clang, build_cpp, clang, machine
+from .bench import (BENCH_DIR, CLANG_FLAGS, TARGET, bench_folder, build_clang, build_cpp, clang, machine,
+                    _msvc_environment, speed_test_about)
 
 EXAMPLE = BENCH_DIR.parent / "examples" / "booking"
 SECONDS = 5
@@ -159,7 +159,7 @@ def run(runs: int, seconds: int = SECONDS, connections: int = CONNECTIONS, progr
     """(alankar, msvc, differences), and clang's server as alankar.clang (None without clang)."""
     from ..backend.web import build_for_web
     from ..compiler import build
-    with tempfile.TemporaryDirectory(prefix="alankar-bench-web-") as work:
+    with bench_folder("web") as work:
         work = Path(work)
         for name in ("booking.alk", "booking_page.alk", "all.html"):
             shutil.copy(EXAMPLE / name, work / name)
@@ -177,7 +177,7 @@ def run(runs: int, seconds: int = SECONDS, connections: int = CONNECTIONS, progr
         alankar_port, cpp_port, clang_port = free_port(), free_port(), free_port()
         source = site.read_text(encoding="utf-8").replace("port 8000", f"port {alankar_port}")
         site.write_text(source, encoding="utf-8")
-        build(source, work / "booking.exe", optimise=3, path=site, for_this_computer=True)
+        build(source, work / "booking.exe", optimise=3, about=speed_test_about(), path=site, for_this_computer=True)
         env = {k: v for k, v in os.environ.items() if k != "ALANKAR_DATABASE"}
         alankar = Server("Alankar", [str(work / "booking.exe")], alankar_port,
                          {**env, "ALANKAR_WEB_QUIET": "1", "ALANKAR_DATABASE": f"file:{work / 'alankar.data'}"}, work)

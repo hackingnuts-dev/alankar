@@ -21,11 +21,10 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, machine
+from .bench import BENCH_DIR, TARGET, bench_folder, machine, speed_test_about
 from .bench_games import Side
 
 SECONDS = 10
@@ -77,7 +76,7 @@ def play(exe: Path, settings: dict) -> dict:
 def run(runs: int, progress=lambda message: None) -> tuple[Side, Side, bool]:
     from ..compiler import build
     alankar, cpp = Side(), Side()
-    with tempfile.TemporaryDirectory(prefix="alankar-bench-media-") as work:
+    with bench_folder("media") as work:
         work = Path(work)
         progress(f"Making the test video ({SECONDS} seconds, 1920 by 1080, H.264, with sound)...")
         make_video(work / "video.mp4")
@@ -87,7 +86,8 @@ def run(runs: int, progress=lambda message: None) -> tuple[Side, Side, bool]:
         progress("Building the Alankar version...")
         program = work / "video_player.alk"
         shutil.copy(BENCH_DIR / "video_player.alk", program)
-        alk_exe = build(program.read_text(encoding="utf-8"), work / "video_player.exe", optimise=3, path=program,
+        alk_exe = build(program.read_text(encoding="utf-8"), work / "video_player.exe", optimise=3,
+                        about=speed_test_about(), path=program,
                         for_this_computer=True).exe
         uncapped = {"ALANKAR_GAME_FRAMES": FRAMES, "ALANKAR_GAME_STEP": 1 / RATE, "ALANKAR_GAME_STATS": 1}
         play(alk_exe, {**uncapped, "ALANKAR_GAME_FRAMES": 30})  # (warmed up: files and the driver)

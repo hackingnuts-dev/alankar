@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -158,8 +157,9 @@ def try_concept(concept: Concept, work: Path, commands: set[str]) -> Concept:
 def survey(directory: Path = PARITY_DIR) -> list[Concept]:
     concepts = load_concepts(directory)
     commands = known_commands()
-    with tempfile.TemporaryDirectory(prefix="alankar-parity-") as work:
-        return [try_concept(c, Path(work), commands) for c in concepts]
+    from ..workfolders import work_folder
+    with work_folder("alankar-parity-") as work:
+        return [try_concept(c, work, commands) for c in concepts]
 
 
 def totals(concepts: list[Concept]) -> str:

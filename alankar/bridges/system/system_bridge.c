@@ -24,6 +24,7 @@
 #include <batclass.h>
 #include <devguid.h>
 #include <ntddstor.h>
+#include <powrprof.h>
 
 #include <math.h>
 #include <stdarg.h>
@@ -218,6 +219,26 @@ static int by_core(const void *a, const void *b) {
     return x->group != y->group ? x->group - y->group : x->number - y->number;
 }
 
+/* The processor's base speed in MHz: the average of each thread's, as Windows' power manager gives them (it is
+   the same on battery as plugged in, where the "Processor Frequency" counter isn't). Worked out once. */
+typedef struct { ULONG number, max_mhz, current_mhz, limit_mhz, max_idle_state, current_idle_state; } PowerOfCore;
+
+static double base_mhz(void) {
+    static volatile LONG done;
+    static double found;
+    if (!done) {
+        DWORD threads = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+        PowerOfCore *each = (PowerOfCore *)calloc(threads ? threads : 1, sizeof(PowerOfCore));
+        double sum = 0;
+        if (each && CallNtPowerInformation(ProcessorInformation, NULL, 0, each, threads * sizeof(PowerOfCore)) == 0)
+            for (DWORD i = 0; i < threads; i++) sum += each[i].max_mhz;
+        free(each);
+        found = threads ? sum / threads : 0;
+        done = 1;
+    }
+    return found;
+}
+
 /* record: name, cores, threads, usage (%), speed (GHz, now), base speed (GHz), core usage (list of %, one for each
    thread the processor runs at once). As Task Manager shows them: the speeds are the average of the cores' (on a
    processor with fast and efficient cores, such as 2.7 and 2.1 GHz, the base speed is between them). */
@@ -248,7 +269,11 @@ __declspec(dllexport) int alk_sys_processor(const int64_t *values, int64_t *answ
     }
     free(items);
     qsort(cores, n, sizeof(Core), by_core);
-    double performance = single(state.processor.counter[1]), base = single(state.processor.counter[2]);
+    /* the speed now, as Task Manager works it out: the "Processor Frequency" counter (lower on battery) times
+       "% Processor Performance" */
+    double performance = single(state.processor.counter[1]), frequency = single(state.processor.counter[2]);
+    double base = base_mhz();
+    if (base <= 0) base = frequency;
     List *each = list(n, alloc);
     for (int i = 0; i < n; i++) each->items[each->length++] = bits(cores[i].usage);
     free(cores);
@@ -259,7 +284,7 @@ __declspec(dllexport) int alk_sys_processor(const int64_t *values, int64_t *answ
     r[1] = physical_cores();
     r[2] = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
     r[3] = bits(total);
-    r[4] = bits(base * performance / 100 / 1000);
+    r[4] = bits(frequency * performance / 100 / 1000);
     r[5] = bits(base / 1000);
     r[6] = (int64_t)(intptr_t)each;
     *answer = (int64_t)(intptr_t)r;

@@ -17,7 +17,6 @@ import os
 import queue
 import subprocess
 import sys
-import tempfile
 import threading
 from pathlib import Path
 
@@ -32,7 +31,11 @@ class Adapter:
         self.writing = threading.Lock()
         self.program: Path | None = None
         self.exe: Path | None = None
-        self.work = tempfile.TemporaryDirectory(prefix="alankar-debug-")
+        import shutil
+        import weakref
+        from ..workfolders import new_work_folder
+        self.work = new_work_folder("alankar-debug-")
+        weakref.finalize(self, shutil.rmtree, self.work, True)  # (removed with the adapter)
         self.breakpoints: dict[str, list[int]] = {}  # file (lower case) -> lines
         self.sent_breakpoints: list[int] | None = None
         self.process: subprocess.Popen | None = None
@@ -204,7 +207,7 @@ class Adapter:
             self.event("terminated")
             return
         try:
-            self.exe = build(source, Path(self.work.name) / (program.stem + ".exe"), path=program,
+            self.exe = build(source, self.work / (program.stem + ".exe"), path=program,
                              debugging=True).exe
         except (AlankarError, BuildError) as problem:
             self.respond(request, error=f"Build problem: {problem}")

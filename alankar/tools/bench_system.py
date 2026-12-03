@@ -11,11 +11,10 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, build_alankar, machine
+from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("processor", "memory", "drives", "battery", "network", "graphics_card", "running_programs", "temperatures")
 NAMES = {"graphics_card": "graphics card", "running_programs": "running programs"}
@@ -67,7 +66,7 @@ def time_kinds(exe: Path, runs: int, work: Path) -> tuple[dict[str, float], list
 
 
 def run(runs: int, progress=lambda message: None) -> dict:
-    with tempfile.TemporaryDirectory(prefix="alankar-bench-system-") as work:
+    with bench_folder("system") as work:
         work = Path(work)
         progress("Building the C++ version (cl /O2)...")
         build_cpp(BENCH_DIR / "system.cpp", work / "system_cpp.exe")

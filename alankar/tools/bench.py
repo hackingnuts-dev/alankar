@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import os
 import platform
+import shutil
 import subprocess
-import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -94,9 +96,28 @@ def build_clang(source: Path, exe: Path, libraries: tuple[str, ...] = ()) -> Non
         raise BuildError(f"clang++ couldn't build {source.name}:\n{done.stdout}{done.stderr}".strip())
 
 
+BUILD_DIR = BENCH_DIR / "build"   # (git-ignored)
+
+
+@contextmanager
+def bench_folder(name: str) -> Iterator[Path]:
+    """Where a speed test builds and runs its programs: bench/build/<name>, inside the project (never the
+    temporary folder), emptied first and kept afterwards, so the programs it timed can be looked at."""
+    folder = BUILD_DIR / name
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    yield folder
+
+
+def speed_test_about():
+    """What the speed tests' Alankar programs say about themselves (see backend/version_info.py)."""
+    from ..backend.version_info import About
+    return About(company="Alankar", description="An Alankar speed test")
+
+
 def build_alankar(source: Path, exe: Path) -> None:
     from ..compiler import build, read_source
-    build(read_source(source), exe, optimise=3, path=source, for_this_computer=True)
+    build(read_source(source), exe, optimise=3, path=source, for_this_computer=True, about=speed_test_about())
 
 
 def time_program(exe: Path, runs: int, work: Path) -> tuple[float, str]:
@@ -115,8 +136,7 @@ def time_program(exe: Path, runs: int, work: Path) -> tuple[float, str]:
 
 def run(runs: int = 5, only: str | None = None, progress=print) -> list[Timing]:
     results = []
-    with tempfile.TemporaryDirectory(prefix="alankar-bench-") as folder:
-        work = Path(folder)
+    with bench_folder("tasks") as work:
         for name, task in TASKS:
             if only and only not in name:
                 continue

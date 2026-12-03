@@ -19,7 +19,6 @@ import argparse
 import random
 import subprocess
 import sys
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -490,7 +489,8 @@ def run(programs: int, seed: int, per_build: int = 25) -> tuple[int, list[Mismat
     made = [make(seed, i) for i in range(programs)]
     found = []
     checked = 0
-    with tempfile.TemporaryDirectory(prefix="alankar-differential-") as folder:
+    from alankar.workfolders import work_folder
+    with work_folder("alankar-differential-") as folder:
         for start in range(0, len(made), per_build):
             group = made[start:start + per_build]
             checked += sum(1 for p in group if python_output(p) is not None)

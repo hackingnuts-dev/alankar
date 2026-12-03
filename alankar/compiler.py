@@ -111,10 +111,15 @@ class BuildResult:
 
 @_guarded
 def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path: Path | None = None,
-          debugging: bool = False, target: str = "windows", for_this_computer: bool = False) -> BuildResult:
+          debugging: bool = False, target: str = "windows", for_this_computer: bool = False,
+          about: "About | None" = None) -> BuildResult:
     """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe
     testing: for 'alankar test', where the 'test that' sentences run. path: where the program is.
-    debugging: for 'alankar debug', where each line may pause (see alankar/runtime/debug.py)."""
+    debugging: for 'alankar debug', where each line may pause (see alankar/runtime/debug.py).
+    about: the program's name, company, version and description (see backend/version_info.py)."""
+    from .backend.version_info import About, version_numbers
+    about = about or About()
+    version_numbers(about.version)  # (a version Windows can't keep is a mistake before anything is built)
     program = check_source(source, path)
     if program.packages is not None:
         program.packages.write_lock()  # the exact package versions it was built with
@@ -127,7 +132,9 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     with tempfile.TemporaryDirectory(prefix="alankar-") as work:
         obj = Path(work) / (exe.stem + ".obj")
         obj.write_bytes(object_code)
-        link(obj, exe, [*program.c_files, *bridge_objects(program)], windowed=instructions.windowed)
+        from .backend.version_info import version_resource
+        version = version_resource(exe, about, Path(work))
+        link(obj, exe, [*program.c_files, *bridge_objects(program), version], windowed=instructions.windowed)
     if _uses_ai(program):
         from .bridges.torch import place_libraries
         place_libraries(exe)  # alankar_torch.dll and only the LibTorch DLLs it needs, next to the program

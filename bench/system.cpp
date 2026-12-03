@@ -19,6 +19,7 @@
 #include <setupapi.h>
 #include <batclass.h>
 #include <ntddstor.h>
+#include <powrprof.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -32,6 +33,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ntdll.lib")
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "powrprof.lib")
 
 static const double GB = 1024.0 * 1024.0 * 1024.0, MB = 1024.0 * 1024.0;
 static const GUID BATTERIES = { 0x72631e54, 0x78a4, 0x11d0, { 0xbc, 0xf7, 0x00, 0xaa, 0x00, 0xb7, 0xb3, 0x2a } };
@@ -103,8 +105,16 @@ static Processor processor() {
     }
     std::sort(cores.begin(), cores.end());
     for (auto &core : cores) p.each.push_back(core.second);
-    p.base = q.one(2) / 1000;
-    p.speed = p.base * q.one(1) / 100;
+    static double base = [] {   // (each thread's base speed, from the power manager: worked out once)
+        struct Power { ULONG number, max, current, limit, idle_max, idle_now; };
+        std::vector<Power> each(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+        double sum = 0;
+        if (CallNtPowerInformation(ProcessorInformation, nullptr, 0, each.data(), ULONG(each.size() * sizeof(Power))) == 0)
+            for (auto &core : each) sum += core.max;
+        return sum / each.size() / 1000;
+    }();
+    p.base = base;
+    p.speed = q.one(2) / 1000 * q.one(1) / 100;
     char name[256] = "";
     DWORD size = sizeof name;
     RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString",
