@@ -111,8 +111,9 @@ What they say:
 
     alankar bench --web                 the booking website against the same website in C++, 3 runs each
 
-`examples/booking/booking.alk` is the milestone web app. `booking.cpp` is the same website in C++, built with
-`cl /O2` (as Alankar's web bridge is), and built the same way. It listens on 127.0.0.1. Each connection gets a
+`examples/booking/booking.alk` is the milestone web app. `booking.cpp` is the same website in C++. As in the main
+speed test, it is built twice: with `cl /O2` (as Alankar's web bridge is), and with Zig's `clang++ -O3
+-march=native` (linked with `-lws2_32`; skipped if the ziglang package isn't there). Both are built the same way. It listens on 127.0.0.1. Each connection gets a
 thread of its own, which reads requests with the connection kept open and answers requests for the folder's
 files itself. Every other request goes to one program thread, which answers them one at a time. The bookings are
 kept in the same file, in the same format, and read again for each question. Before anything is timed, the two
@@ -123,6 +124,10 @@ numbers are in [RESULTS_WEB.md](RESULTS_WEB.md).
 
 What they say:
 
+- **Against clang:** clang's build answers a little fewer requests than Microsoft's (about 0.93x on the
+  addresses that read bookings). The time goes to the C++ library's strings, files and memory, and Zig's clang
+  uses libc++ and MinGW's C library rather than Microsoft's. So Alankar is 1.27x to 1.44x clang there, and level
+  on files.
 - **Files from the folder (`/`):** level (1.00x). Both use the same sockets and threads, and Windows does the work.
 - **Addresses that read the bookings:** at first Alankar answered 0.20x to 0.69x as many requests as C++.
   Three things made the difference, and now it answers 1.17x to 1.37x as many:

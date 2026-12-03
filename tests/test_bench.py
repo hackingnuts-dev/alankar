@@ -66,11 +66,13 @@ def test_the_web_speed_test_compares_the_same_website(monkeypatch):
     monkeypatch.setattr(bench_web, "ADDRESSES", bench_web.ADDRESSES[:2])
     alankar, cpp, differ = bench_web.run(1, seconds=1, connections=4)
     assert differ == []
-    for server in (alankar, cpp):
+    for server in [alankar, cpp] + ([alankar.clang] if alankar.clang else []):
         for address, _ in bench_web.ADDRESSES:
             assert server.best(address)["per_second"] > 0 and server.best(address)["wrong"] == 0
     said = bench_web.report(alankar, cpp, 1, 1, 4)
     assert "byte for byte" in said and "`/list`" in said
+    if alankar.clang:
+        assert "Alankar / clang" in said and "Against clang C++" in said
 
 
 def test_the_web_speed_test_judges_fairly():
@@ -83,3 +85,10 @@ def test_the_web_speed_test_judges_fairly():
     assert "| 800 | 1,000 | 0.80 |" in said and "0.80 times as many" in said and "NOT met" in said
     alankar.runs["/"] = [{"per_second": 1000.0, "wrong": 3, "p99_ms": 1.0}]
     assert "PROBLEM: 3 requests went wrong" in report(alankar, cpp, 1, 5, 32)
+    alankar.runs["/"] = [{"per_second": 800.0, "wrong": 0, "p99_ms": 2.0}]
+    alankar.clang = Server("clang C++", [], 0, {}, BENCH_DIR)
+    for address, _ in ADDRESSES:
+        alankar.clang.runs[address] = [{"per_second": 700.0, "wrong": 0, "p99_ms": 1.5}]
+    said = report(alankar, cpp, 1, 5, 32)
+    assert "| 800 | 1,000 | 700 | 0.80 | 1.14 |" in said
+    assert "Against clang C++ (-O3 -march=native -std=c++17), Alankar answers 1.14 times" in said

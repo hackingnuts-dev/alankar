@@ -1,6 +1,7 @@
 """`alankar bench --web`: the web speed test. The booking website written in Alankar (examples/booking/booking.alk,
-serving the page booking_page.alk built for the web) against the same website written in C++ (bench/booking.cpp,
-built with cl /O2, as the web bridge is), both on 127.0.0.1.
+serving the page booking_page.alk built for the web) against the same website written in C++ (bench/booking.cpp),
+built twice, as in the main speed test: with cl /O2 (as the web bridge is), and with clang++ -O3 -march=native
+(Zig's clang, when the ziglang package is installed). All on 127.0.0.1.
 
 Before anything is timed, the two are given the same requests (bookings made, refused and cancelled) and must give
 the same answers, byte for byte; then each is given the same 200 bookings. The load generator (bench/load.c) then
@@ -25,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, _msvc_environment, build_cpp, machine
+from .bench import BENCH_DIR, CLANG_FLAGS, TARGET, _msvc_environment, build_clang, build_cpp, clang, machine
 
 EXAMPLE = BENCH_DIR.parent / "examples" / "booking"
 SECONDS = 5
@@ -62,6 +63,7 @@ class Server:
     env: dict
     cwd: Path
     process: subprocess.Popen | None = None
+    clang: "Server | None" = None  # (on Alankar's: the clang C++ server, when there is one)
     runs: dict = field(default_factory=dict)  # address -> [load.exe's results]
 
     def start(self) -> None:
@@ -127,14 +129,18 @@ def filling() -> list[tuple[str, dict]]:
     return made
 
 
-def check_the_same(alankar: Server, cpp: Server, requests) -> list[str]:
-    """The differences between the two servers' answers (none, if they are the same server)."""
+def check_the_same(alankar: Server, others, requests) -> list[str]:
+    """The differences between Alankar's answers and each other server's (none, if they are the same server)."""
+    if isinstance(others, Server):
+        others = [others]
     differ = []
     for path, form in requests:
-        a, c = alankar.ask(path, form), cpp.ask(path, form)
-        if a != c:
-            differ.append(f"{'POST' if form else 'GET'} {path} {form or ''}: Alankar answered {a[0]} {a[2][:200]!r}, "
-                          f"C++ {c[0]} {c[2][:200]!r}")
+        a = alankar.ask(path, form)
+        for other in others:
+            c = other.ask(path, form)
+            if a != c:
+                differ.append(f"{'POST' if form else 'GET'} {path} {form or ''}: Alankar answered {a[0]} "
+                              f"{a[2][:200]!r}, {other.name} {c[0]} {c[2][:200]!r}")
     return differ
 
 
@@ -148,7 +154,9 @@ def load(exe: Path, server: Server, address: str, seconds: int, connections: int
     return result
 
 
-def run(runs: int, seconds: int = SECONDS, connections: int = CONNECTIONS, progress=lambda message: None):
+def run(runs: int, seconds: int = SECONDS, connections: int = CONNECTIONS, progress=lambda message: None,
+        with_clang: bool = True):
+    """(alankar, msvc, differences), and clang's server as alankar.clang (None without clang)."""
     from ..backend.web import build_for_web
     from ..compiler import build
     with tempfile.TemporaryDirectory(prefix="alankar-bench-web-") as work:
@@ -158,11 +166,15 @@ def run(runs: int, seconds: int = SECONDS, connections: int = CONNECTIONS, progr
         progress("Building the load generator, and the C++ website (cl /O2)...")
         build_load(work / "load.exe")
         build_cpp(BENCH_DIR / "booking.cpp", work / "booking_cpp.exe")
+        use_clang = with_clang and clang() is not None
+        if use_clang:
+            progress("Building the C++ website again with clang++ " + " ".join(CLANG_FLAGS) + "...")
+            build_clang(BENCH_DIR / "booking.cpp", work / "booking_clang.exe", libraries=("ws2_32",))
         progress("Building the Alankar page (for the web) and website (LLVM level 3)...")
         page = work / "booking_page.alk"
         build_for_web(page.read_text(encoding="utf-8"), page, work / "booking_page_web")
         site = work / "booking.alk"
-        alankar_port, cpp_port = free_port(), free_port()
+        alankar_port, cpp_port, clang_port = free_port(), free_port(), free_port()
         source = site.read_text(encoding="utf-8").replace("port 8000", f"port {alankar_port}")
         site.write_text(source, encoding="utf-8")
         build(source, work / "booking.exe", optimise=3, path=site, for_this_computer=True)
@@ -171,60 +183,98 @@ def run(runs: int, seconds: int = SECONDS, connections: int = CONNECTIONS, progr
                          {**env, "ALANKAR_WEB_QUIET": "1", "ALANKAR_DATABASE": f"file:{work / 'alankar.data'}"}, work)
         cpp = Server("C++", [str(work / "booking_cpp.exe"), str(cpp_port), str(work / "booking_page_web"),
                              str(work / "cpp.data")], cpp_port, env, work)
+        clang_server = (Server("clang C++", [str(work / "booking_clang.exe"), str(clang_port),
+                                             str(work / "booking_page_web"), str(work / "clang.data")],
+                               clang_port, env, work) if use_clang else None)
+        alankar.clang = clang_server
+        others = [cpp] + ([clang_server] if clang_server else [])
+        servers = [alankar] + others
         try:
-            for server in (alankar, cpp):
+            for server in servers:
                 server.start()
-            progress("Checking both give the same answers...")
-            differ = check_the_same(alankar, cpp, SCRIPT)
+            progress("Checking they all give the same answers...")
+            differ = check_the_same(alankar, others, SCRIPT)
             if not differ:
-                differ = check_the_same(alankar, cpp, filling() + [(a, None) for a, _ in ADDRESSES])
+                differ = check_the_same(alankar, others, filling() + [(a, None) for a, _ in ADDRESSES])
             if differ:
                 return alankar, cpp, differ
-            for address, _ in ADDRESSES:  # (a short run each, so both are warmed up)
-                for server in (alankar, cpp):
+            for address, _ in ADDRESSES:  # (a short run each, so all are warmed up)
+                for server in servers:
                     load(work / "load.exe", server, address, 1, connections)
             for i in range(runs):
                 for address, _ in ADDRESSES:
-                    for server in (alankar, cpp):
+                    for server in servers:
                         result = load(work / "load.exe", server, address, seconds, connections)
                         server.runs.setdefault(address, []).append(result)
-                    progress(f"Run {i + 1} of {runs}, {address}: Alankar "
-                             f"{alankar.runs[address][-1]['per_second']:,.0f} a second, C++ "
-                             f"{cpp.runs[address][-1]['per_second']:,.0f}")
+                    progress(f"Run {i + 1} of {runs}, {address}: " + ", ".join(
+                        f"{server.name} {server.runs[address][-1]['per_second']:,.0f}" for server in servers)
+                             + " a second")
         finally:
-            for server in (alankar, cpp):
+            for server in servers:
                 server.stop()
     return alankar, cpp, []
 
 
 def report(alankar: Server, cpp: Server, runs: int, seconds: int, connections: int) -> str:
+    clang_server = alankar.clang
+    servers = [alankar, cpp] + ([clang_server] if clang_server else [])
+    built = "cl /O2" + (f", and clang++ {' '.join(CLANG_FLAGS)}" if clang_server else "")
     lines = [
         f"Web speed test on {machine()}: the booking website (examples/booking) in Alankar and in C++ "
-        f"(bench/booking.cpp, cl /O2), on 127.0.0.1, with {BOOKINGS} bookings kept; bench/load.c asks one address "
+        f"(bench/booking.cpp, {built}), on 127.0.0.1, with {BOOKINGS} bookings kept; bench/load.c asks one address "
         f"over {connections} connections at once (each kept open) for {seconds} seconds; the best of {runs} runs each.",
         "",
-        "| Address | What answering it takes | Alankar, a second | C++, a second | Alankar / C++ | Alankar 99% within | C++ 99% within |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
     ]
-    ratios = []
+    if clang_server:
+        lines += [
+            "| Address | What answering it takes | Alankar, a second | MSVC C++, a second | clang C++, a second "
+            "| Alankar / MSVC | Alankar / clang | Alankar 99% within | MSVC 99% within | clang 99% within |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    else:
+        lines += [
+            "| Address | What answering it takes | Alankar, a second | C++, a second | Alankar / C++ "
+            "| Alankar 99% within | C++ 99% within |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    ratios, clang_ratios = [], []
     for address, what in ADDRESSES:
         a, c = alankar.best(address), cpp.best(address)
         ratio = a["per_second"] / c["per_second"]
         ratios.append(ratio)
-        lines.append(f"| `{address}` | {what} | {a['per_second']:,.0f} | {c['per_second']:,.0f} | {ratio:.2f} | "
-                     f"{a['p99_ms']:.2f} ms | {c['p99_ms']:.2f} ms |")
-    wrong = sum(run["wrong"] for server in (alankar, cpp) for each in server.runs.values() for run in each)
-    lowest = min(ratios)
+        if clang_server:
+            k = clang_server.best(address)
+            clang_ratio = a["per_second"] / k["per_second"]
+            clang_ratios.append(clang_ratio)
+            lines.append(f"| `{address}` | {what} | {a['per_second']:,.0f} | {c['per_second']:,.0f} | "
+                         f"{k['per_second']:,.0f} | {ratio:.2f} | {clang_ratio:.2f} | {a['p99_ms']:.2f} ms | "
+                         f"{c['p99_ms']:.2f} ms | {k['p99_ms']:.2f} ms |")
+        else:
+            lines.append(f"| `{address}` | {what} | {a['per_second']:,.0f} | {c['per_second']:,.0f} | {ratio:.2f} | "
+                         f"{a['p99_ms']:.2f} ms | {c['p99_ms']:.2f} ms |")
+    wrong = sum(run["wrong"] for server in servers for each in server.runs.values() for run in each)
+    target = 1 / TARGET
+
+    def verdict(against: str, values: list[float]) -> str:
+        lowest = min(values)
+        return (f"Against {against}, Alankar answers {lowest:.2f} times as many requests a second at its lowest "
+                + (f"(the target is at least {target:.2f}: met)." if lowest >= target
+                   else f"(the target is at least {target:.2f}: NOT met)."))
+
     lines += [
         "",
-        f"Both gave the same answers, byte for byte, to the same {len(SCRIPT)} requests (bookings made, refused and "
+        f"All gave the same answers, byte for byte, to the same {len(SCRIPT)} requests (bookings made, refused and "
         f"cancelled) and to every address above, before they were timed.",
-        f"Alankar answers {lowest:.2f} times as many requests a second as C++ at its lowest "
-        + (f"(the target is at least {1 / TARGET:.2f}: met)." if lowest >= 1 / TARGET
-           else f"(the target is at least {1 / TARGET:.2f}: NOT met)."),
-        "No request went wrong." if wrong == 0 else f"PROBLEM: {wrong} requests went wrong.",
+        verdict("Microsoft C++ (cl /O2)", ratios),
     ]
+    if clang_server:
+        lines.append(verdict(f"clang C++ ({' '.join(CLANG_FLAGS)})", clang_ratios))
+    lines.append("No request went wrong." if wrong == 0 else f"PROBLEM: {wrong} requests went wrong.")
     return "\n".join(lines)
+
+
+def _lowest(alankar: Server, other: Server) -> float:
+    return min(alankar.best(a)["per_second"] / other.best(a)["per_second"] for a, _ in ADDRESSES)
 
 
 def main(runs: int = 3, markdown: Path | None = None, seconds: int = SECONDS, connections: int = CONNECTIONS) -> int:
@@ -237,6 +287,7 @@ def main(runs: int = 3, markdown: Path | None = None, seconds: int = SECONDS, co
     print(text)
     if markdown:
         markdown.write_text("# Web speed test: Alankar and C++\n\n" + text + "\n", encoding="utf-8", newline="\n")
-    lowest = min(alankar.best(a)["per_second"] / cpp.best(a)["per_second"] for a, _ in ADDRESSES)
-    wrong = sum(run["wrong"] for server in (alankar, cpp) for each in server.runs.values() for run in each)
+    lowest = min([_lowest(alankar, cpp)] + ([_lowest(alankar, alankar.clang)] if alankar.clang else []))
+    servers = [alankar, cpp] + ([alankar.clang] if alankar.clang else [])
+    wrong = sum(run["wrong"] for server in servers for each in server.runs.values() for run in each)
     return 0 if lowest >= 1 / TARGET and wrong == 0 else 1

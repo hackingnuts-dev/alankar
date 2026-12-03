@@ -86,8 +86,9 @@ def clang() -> list[str] | None:
     return [sys.executable, "-m", "ziglang", "c++"]
 
 
-def build_clang(source: Path, exe: Path) -> None:
-    done = subprocess.run([*clang(), *CLANG_FLAGS, "-o", str(exe), str(source)], capture_output=True, text=True,
+def build_clang(source: Path, exe: Path, libraries: tuple[str, ...] = ()) -> None:
+    done = subprocess.run([*clang(), *CLANG_FLAGS, "-o", str(exe), str(source), *(f"-l{l}" for l in libraries)],
+                          capture_output=True, text=True,
                           cwd=exe.parent)
     if done.returncode != 0:
         raise BuildError(f"clang++ couldn't build {source.name}:\n{done.stdout}{done.stderr}".strip())
