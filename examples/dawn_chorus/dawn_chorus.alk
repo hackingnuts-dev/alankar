@@ -1,0 +1,74 @@
+note: Dawn Chorus: which birds are singing? A bird-call identifier, written in Alankar. Powered by BirdNET.
+note:
+note: It names the birds it hears with BirdNET+ V3.0, a trained model made by The BirdNET Team (Cornell Lab of
+note: Ornithology and Chemnitz University of Technology), under the Apache License 2.0. 'alankar install signals'
+note: gets it. Dawn Chorus is not made or endorsed by the BirdNET team.
+note:
+note:   dawn_chorus                 listens to the microphone for a minute, 3 seconds at a time, then stops
+note:   dawn_chorus garden.wav      names the birds in a recording (a WAV file) instead
+note:   dawn_chorus garden.wav 20   also names those it is only 20% sure of (the usual is 50%)
+note:
+note: Its names are likelihoods, not facts: check a rare bird before you report it. Listen only where people know
+note: you are listening.
+
+show "Dawn Chorus: which birds are singing?"
+show "Powered by BirdNET (BirdNET+ V3.0, by The BirdNET Team, Apache License 2.0)"
+show ""
+
+to clock a number:
+    minutes is the whole part of (number divided by 60)
+    seconds is the whole part of number minus minutes times 60
+    if seconds is less than 10:
+        give back minutes joined with ":0" joined with seconds
+    give back minutes joined with ":" joined with seconds
+
+heard is an empty list
+something is 0
+words is the words typed after the program's name
+least is 50
+if the length of words is more than 1:
+    try to least is the number in item 2 of words; if that fails:
+        show "The second word should be the least confidence, as a percentage (like 20); using 50."
+
+if the length of words is more than 0:
+    file is item 1 of words
+    show "The birds in " joined with file joined with ":"
+    clip is a sound from file
+    for each bird in the birds in clip with at least least percent confidence:
+        when is clock bird's start
+        likely is bird's confidence with 0 decimal places
+        show "  " joined with when joined with "  " joined with bird's name joined with " (" joined with bird's scientific name joined with "), " joined with likely joined with "% likely"
+        add bird's name to the end of heard
+    something is the length of the events in clip
+otherwise:
+    show "Listening to the microphone for a minute..."
+    for each piece from 0 to 19:
+        clip is a recording of 3 seconds from the microphone
+        birds is the birds in clip with at least least percent confidence
+        for each bird in birds:
+            when is clock (bird's start plus piece times 3)
+            likely is bird's confidence with 0 decimal places
+            show "  " joined with when joined with "  " joined with bird's name joined with " (" joined with bird's scientific name joined with "), " joined with likely joined with "% likely"
+            add bird's name to the end of heard
+        if the length of birds is 0 and the length of the events in clip is more than 0:
+            something is something plus 1
+    stop listening
+
+show ""
+if the length of heard is 0:
+    if something is more than 0:
+        show "Something was heard, but no bird I could name with at least " joined with least joined with "% confidence."
+    otherwise:
+        show "No birds heard."
+otherwise:
+    counts is count each name in heard
+    if the length of counts is 1:
+        show "Heard 1 kind of bird:"
+    otherwise:
+        show "Heard " joined with the length of counts joined with " kinds of bird:"
+    for each name in counts:
+        times is counts for name
+        if times is 1:
+            show "  " joined with name joined with ", once"
+        otherwise:
+            show "  " joined with name joined with ", " joined with times joined with " times"
