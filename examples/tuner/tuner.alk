@@ -1,7 +1,8 @@
 note: Tuner: the sound and music pillar's second milestone. Sing or play a note, and it shows which note it is and
 note: how far off (in cents: a hundredth of the step from one note to the next), twice a second, for 30 seconds.
 note: It asks before it listens, keeps what it hears only while working it out (nothing is saved to a file), and
-note: turns the microphone off at the end.
+note: turns the microphone off at the end. It records raw (the microphone's own sound): Windows' clean-up for voices
+note: would take a held note for noise and fade it out.
 note:
 note:   tuner                 listens through the microphone
 note:   tuner "song.wav"      listens to a WAV file instead (to try it without a microphone)
@@ -58,6 +59,6 @@ for each count from 3 down to 1:
     wait 1 second
 show "Sing or play a note now."
 repeat 60 times:
-    report a recording of 0.5 seconds from the microphone
+    report a raw recording of 0.5 seconds from the microphone
 stop listening
 show "Done: the microphone is off."

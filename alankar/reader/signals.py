@@ -2,6 +2,7 @@
 
 Values:
     a recording of S seconds from the microphone       a sound from F
+    a raw recording of S seconds from the microphone
     a tone of H hertz for S seconds                     a sweep from H to H hertz for S seconds
     a noise for S seconds                               a silence for S seconds
         (a tone, a sweep and a noise may end 'at D decibels')
@@ -76,15 +77,17 @@ def signal_value(parser, start: int):
     line = parser.line
     word = parser.word()
     if word == "a":
-        if parser.at("a", "recording", "of"):
+        if parser.at("a", "recording", "of") or parser.at("a", "raw", "recording", "of"):
             saved = parser.i
-            parser.i += 3
+            raw = parser.at("a", "raw")
+            parser.i += 4 if raw else 3
             seconds = _seconds(parser)
             if not parser.at("from", "the", "microphone"):
                 parser.i = saved
                 return None
             parser.i += 3
-            return SignalValue(line, "record", [seconds], span=parser.span(start))
+            how = NumberLiteral(line, 1 if raw else 0, span=parser.span(start), written="1" if raw else "0")
+            return SignalValue(line, "record", [seconds, how], span=parser.span(start))
         if parser.at("a", "sound", "from"):
             parser.i += 3
             return SignalValue(line, "load", [parser.file_name()], span=parser.span(start))

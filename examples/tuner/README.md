@@ -17,5 +17,9 @@ Listening to song.wav, half a second at a time:
    C5   535.1 hertz   .....|...o.   sharp: a little lower
 ```
 
+It records with `a raw recording`, the microphone's own sound: Windows' clean-up for voices takes a long, steady
+note for noise and fades it out. A microphone that can't give its raw sound says so in a note, and the tuner still
+listens.
+
 It asks before using the microphone and does nothing unless the answer is yes. What it hears is kept only in memory,
 long enough to work out the pitch, and is never saved to a file. The microphone is turned off at the end.

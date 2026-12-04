@@ -208,22 +208,66 @@ def test_only_for_windows_for_now():
         translate(check_source("show a tone of 440 hertz for 1 second's length\n"), target="web")
 
 
-@pytest.mark.parametrize("together", [1, 3])
-def test_every_recording_from_a_fake_microphone_has_its_sound_in_order(together):
-    """The bridge's microphone code against a fake waveIn device (tests/fake_microphone.c; no real microphone):
-    ten half seconds one after another, as the tuner records them, with work in between, each checked sample for
-    sample against what the device heard, so a recording that is silent, short, late or out of order is caught,
-    not only the first. together: buffers the device hands back at once (some drivers give several)."""
+FAKE_MODES = {
+    # mode: (opened through waveIn, through WASAPI, what was asked of WASAPI, the note shown)
+    "wavein 1": (1, 0, None, False),
+    "wavein 3": (1, 0, None, False),
+    "raw": (0, 1, "asked for raw: yes; as: media", False),
+    "raw-unsupported": (0, 1, "asked for raw: no; as: media", True),
+    "raw-refused": (0, 1, "asked for raw: no; as: media", True),
+    "switch": (2, 1, "asked for raw: yes; as: media", False),
+}
+
+
+@pytest.mark.parametrize("mode", list(FAKE_MODES))
+def test_every_recording_from_a_fake_microphone_has_its_sound_in_order(mode):
+    """The bridge's microphone code against a fake microphone (tests/fake_microphone.c; no real one): half seconds
+    one after another, as the tuner records them, with work in between, each checked sample for sample against
+    what the microphone heard, so a recording that is silent, short, late or out of order is caught, not only the
+    first. Through waveIn ('a recording', cleaned up for a voice) with one buffer handed back at a time and with
+    three (some drivers give several); through WASAPI ('a raw recording'), asking for the raw sound as music,
+    from a microphone that gives it, one that can't (a note says so) and one that refuses when asked; and
+    switching from one to the other and back."""
     from alankar.bridges.build import compile_once
     here = Path(__file__).resolve().parent
     bridge = here.parent / "alankar" / "bridges" / "signals" / "signals_bridge.c"
     exe = compile_once(here / "fake_microphone.c", ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/fp:precise"],
-                       output_suffix=".exe", link_flags=["winmm.lib"],
+                       output_suffix=".exe", link_flags=["winmm.lib", "ole32.lib"],
                        fingerprint_extra=bridge.read_text(encoding="utf-8"), named="fake_microphone.exe")
-    done = subprocess.run([str(exe), str(together)], capture_output=True, text=True, timeout=60)
+    done = subprocess.run([str(exe), *mode.split()], capture_output=True, text=True, timeout=60)
     lines = done.stdout.splitlines()
     assert done.returncode == 0 and lines[-1] == "ok", done.stdout + done.stderr
-    assert len([line for line in lines if line.startswith("recording ")]) == 10, lines
+    wave_in, wasapi, asked, noted = FAKE_MODES[mode]
+    assert len([line for line in lines if line.startswith("recording ")]) in (9, 10), lines
+    assert f"waveIn opened: {wave_in}" in lines and f"WASAPI opened: {wasapi}" in lines, lines
+    if asked:
+        said = next(line for line in lines if line.startswith("asked for raw"))
+        assert said.startswith(asked) and "format and flags: right" in said, said
+        assert said.endswith("COM: 1 started, 1 ended"), said
+    notes = [line for line in lines if line.startswith("Note: this microphone can't give its raw sound")]
+    assert len(notes) == (1 if noted else 0), lines
+
+
+def test_a_raw_recording_is_read_and_checked():
+    """'a raw recording of ... from the microphone' is the pillar's recording, asked for raw; seconds must be a
+    number; the tuner records raw."""
+    from alankar.reader.tree import SignalValue
+    analysis = analyse("clip is a raw recording of 0.5 seconds from the microphone\nshow clip's length\n")
+    assert not analysis.problems, analysis.problems
+    found = [node for node in signal_nodes_of("clip is a raw recording of 0.5 seconds from the microphone\n")
+             if isinstance(node, SignalValue)]
+    assert [(node.op, node.values[1].value) for node in found] == [("record", 1)]
+    found = [node for node in signal_nodes_of("clip is a recording of 0.5 seconds from the microphone\n")
+             if isinstance(node, SignalValue)]
+    assert [(node.op, node.values[1].value) for node in found] == [("record", 0)]
+    assert "needs a number" in problem('clip is a raw recording of "x" seconds from the microphone\n')
+    tuner = (Path(__file__).resolve().parent.parent / "examples" / "tuner" / "tuner.alk").read_text(encoding="utf-8")
+    assert "report a raw recording of 0.5 seconds from the microphone" in tuner
+
+
+def signal_nodes_of(source):
+    from alankar.bridges.signals.pillar import signal_nodes
+    return list(signal_nodes(check_source(source).sentences))
 
 
 @pytest.mark.skipif(os.environ.get("ALANKAR_TEST_MICROPHONE") != "1",

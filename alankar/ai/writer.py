@@ -504,9 +504,10 @@ Choosing sentences:
   faded in over 1 second' / 'faded out over 2 seconds', 'play clip', 'save clip to "tune.wav"'. Hearing: 'the pitch
   of clip' (hertz, note, cents; note "" if none), 'the notes in clip' (a melody's: note, hertz, start, length; a
   chord has no single note), 'the tempo of clip' (beats a minute, 0 if no steady beat), 'the note of 440 hertz',
-  'the frequency of the note "A4"'. Put "'s" only after a name: 'p is the pitch of clip' then 'p's note'. The
-  microphone ('a recording of 0.5 seconds from the microphone') must be used only after asking the person, and
-  nothing heard should be saved unless they want it.
+  'the frequency of the note "A4"'. Put "'s" only after a name: 'p is the pitch of clip' then 'p's note'. To hear
+  singing or an instrument, record with 'a raw recording of 0.5 seconds from the microphone' (Windows' clean-up
+  for voices fades a held note out; plain 'a recording' is for speech). The microphone must be used only after
+  asking the person, and nothing heard should be saved unless they want it.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

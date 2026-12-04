@@ -10,14 +10,18 @@
    Samples are mono, as floats from -1 to 1. Loudness is the root mean square of the samples, in decibels below
    full scale (dBFS): 0 is the loudest a WAV file can hold, a tone at its loudest is -3, silence is -120.
 
-   The microphone is read through Windows' waveIn functions (winmm.dll) at 32,000 samples a second, mono, 16 bits:
-   the rate the bird-sound model takes. Once it is on, it stays on (each recording carries on where the last one
-   stopped, so nothing is missed between them) until 'stop listening' or the end of the program. Nothing it hears
-   is kept anywhere but in the program's own memory. */
+   The microphone is read at 32,000 samples a second, mono, 16 bits (the rate the bird-sound model takes): through
+   Windows' waveIn functions (winmm.dll), cleaned up for a voice, or for a raw recording through WASAPI, as it
+   comes from the microphone (see the microphone's section). Once it is on, it stays on (each recording carries on
+   where the last one stopped, so nothing is missed between them) until 'stop listening' or the end of the program.
+   Nothing it hears is kept anywhere but in the program's own memory. */
 
 #define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
 #include <windows.h>
 #include <mmsystem.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
 
 #include <errno.h>
 #include <math.h>
@@ -636,6 +640,15 @@ __declspec(dllexport) int alk_sig_events(const int64_t *values, int64_t *answer,
 
 /* --- the microphone ------------------------------------------------------------------------------------------- */
 
+/* Two ways in, both feeding one ring of samples:
+     'a recording of ...'      waveIn, with whatever cleanup Windows does to a voice (noise suppression, echo
+                               cancelling, Voice Clarity): what speech needs
+     'a raw recording of ...'  WASAPI, asking for the microphone's raw sound (AUDCLNT_STREAMOPTIONS_RAW) as music
+                               (AudioCategory_Media), so a long steady note isn't taken for noise and faded out: what
+                               the tuner and the pitch sentences need. A microphone that can't give raw sound still
+                               records this way, as music, and the program is told once in a note.
+   Switching from one to the other turns the microphone off and on again. */
+
 #define PIECES 8                                    /* waveIn buffers, each a tenth of a second */
 #define PIECE (MICROPHONE_RATE / 10)
 #define RING (MICROPHONE_RATE * 120)                /* two minutes kept, for a program slow to ask for more */
@@ -650,10 +663,21 @@ static struct {
     int64_t taken;                                   /* samples handed to the program */
     volatile LONG stopping;
     int next;                                        /* the buffer the device fills next */
-    int on;
+    int on, raw;                                     /* raw: on through WASAPI (a raw recording) */
     CRITICAL_SECTION lock;
     int lock_made;
+    /* (WASAPI: opened and read on its own thread, which tells start_listening how it went) */
+    HANDLE opened;
+    int raw_given;                                   /* the microphone gives raw sound */
+    char why[300];                                   /* what went wrong opening it, or "" */
 } mic;
+
+static void hear(const int16_t *samples, int n) {
+    EnterCriticalSection(&mic.lock);
+    for (int j = 0; j < n; j++) mic.ring[(mic.written + j) % RING] = samples ? samples[j] / 32768.0f : 0.0f;
+    mic.written += n;
+    LeaveCriticalSection(&mic.lock);
+}
 
 /* The device fills the buffers in the order they were given to it, and each is given back to it as soon as it is
    read, so they stay in turn: 0, 1, ... 7, 0, ... They are read in that turn too, not by number: a driver may hand
@@ -667,11 +691,7 @@ static DWORD WINAPI listening(LPVOID unused) {
             int i = mic.next;
             WAVEHDR *h = &mic.header[i];
             if (!(h->dwFlags & WHDR_DONE)) break;
-            int n = (int)(h->dwBytesRecorded / 2);
-            EnterCriticalSection(&mic.lock);
-            for (int j = 0; j < n; j++) mic.ring[(mic.written + j) % RING] = mic.buffer[i][j] / 32768.0f;
-            mic.written += n;
-            LeaveCriticalSection(&mic.lock);
+            hear(mic.buffer[i], (int)(h->dwBytesRecorded / 2));
             h->dwFlags &= ~WHDR_DONE;
             mic.next = (i + 1) % PIECES;
             if (mic.stopping) break;
@@ -681,15 +701,105 @@ static DWORD WINAPI listening(LPVOID unused) {
     return 0;
 }
 
+/* (WASAPI's names, given here so nothing else is needed to build the bridge) */
+static const CLSID THE_DEVICE_ENUMERATOR = {0xBCDE0395, 0xE52F, 0x467C,
+                                           {0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E}};
+static const IID THE_ENUMERATOR = {0xA95664D2, 0x9614, 0x4F35, {0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6}};
+static const IID THE_CLIENT = {0x726778CD, 0xF60A, 0x4EDA, {0x82, 0xDE, 0xE4, 0x76, 0x10, 0xCD, 0x78, 0xAA}};
+static const IID THE_CAPTURER = {0xC8ADBD64, 0xE71E, 0x48A0, {0xA4, 0xDE, 0x18, 0x5C, 0x39, 0x5C, 0xD3, 0x17}};
+/* (PKEY_Devices_AudioDevice_RawProcessingSupported) */
+static const PROPERTYKEY RAW_SUPPORTED = {{0x8943B373, 0x388C, 0x4395,
+                                          {0xB5, 0x57, 0xBC, 0x6D, 0xBA, 0xFF, 0xAF, 0xDB}}, 2};
+
+static void opening_failed(const char *what, HRESULT hr) {
+    snprintf(mic.why, sizeof mic.why, "%s (error 0x%08lX)", what, (unsigned long)hr);
+}
+
+/* does this microphone say it can give raw sound? */
+static int gives_raw(IMMDevice *device) {
+    IPropertyStore *store = NULL;
+    if (FAILED(IMMDevice_OpenPropertyStore(device, STGM_READ, &store))) return 0;
+    PROPVARIANT value;
+    PropVariantInit(&value);
+    int yes = 0;
+    if (SUCCEEDED(IPropertyStore_GetValue(store, &RAW_SUPPORTED, &value)))
+        yes = (value.vt == VT_BOOL && value.boolVal) || (value.vt == VT_UI4 && value.ulVal);
+    PropVariantClear(&value);
+    IPropertyStore_Release(store);
+    return yes;
+}
+
+static DWORD WINAPI raw_listening(LPVOID unused) {
+    (void)unused;
+    HRESULT com = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    IMMDeviceEnumerator *devices = NULL;
+    IMMDevice *device = NULL;
+    IAudioClient2 *client = NULL;
+    IAudioCaptureClient *capture = NULL;
+    HRESULT hr = CoCreateInstance(&THE_DEVICE_ENUMERATOR, NULL, CLSCTX_ALL, &THE_ENUMERATOR, (void **)&devices);
+    if (FAILED(hr)) { opening_failed("Windows' sound devices couldn't be reached", hr); goto done; }
+    hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(devices, eCapture, eConsole, &device);
+    if (FAILED(hr)) { opening_failed("there is no microphone to record from", hr); goto done; }
+    hr = IMMDevice_Activate(device, &THE_CLIENT, CLSCTX_ALL, NULL, (void **)&client);
+    if (FAILED(hr)) { opening_failed("the microphone couldn't be opened", hr); goto done; }
+    AudioClientProperties properties = {sizeof properties, FALSE, AudioCategory_Media, AUDCLNT_STREAMOPTIONS_NONE};
+    mic.raw_given = 0;
+    if (gives_raw(device)) {
+        properties.Options = AUDCLNT_STREAMOPTIONS_RAW;
+        mic.raw_given = SUCCEEDED(IAudioClient2_SetClientProperties(client, &properties));
+    }
+    if (!mic.raw_given) {
+        properties.Options = AUDCLNT_STREAMOPTIONS_NONE;
+        IAudioClient2_SetClientProperties(client, &properties);  /* (as music, at least; if not, as it comes) */
+    }
+    WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, MICROPHONE_RATE, MICROPHONE_RATE * 2, 2, 16, 0};
+    hr = IAudioClient2_Initialize(client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
+                                  AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+                                  2000000 /* (a fifth of a second, in tenths of a microsecond) */, 0, &format, NULL);
+    if (FAILED(hr)) { opening_failed("the microphone wouldn't record at 32,000 samples a second", hr); goto done; }
+    hr = IAudioClient2_SetEventHandle(client, mic.ready);
+    if (SUCCEEDED(hr)) hr = IAudioClient2_GetService(client, &THE_CAPTURER, (void **)&capture);
+    if (SUCCEEDED(hr)) hr = IAudioClient2_Start(client);
+    if (FAILED(hr)) { opening_failed("the microphone couldn't be started", hr); goto done; }
+    SetEvent(mic.opened);
+    while (!mic.stopping) {
+        WaitForSingleObject(mic.ready, 200);
+        UINT32 waiting = 0;
+        while (!mic.stopping && SUCCEEDED(IAudioCaptureClient_GetNextPacketSize(capture, &waiting)) && waiting) {
+            BYTE *data = NULL;
+            UINT32 frames = 0;
+            DWORD flags = 0;
+            if (FAILED(IAudioCaptureClient_GetBuffer(capture, &data, &frames, &flags, NULL, NULL))) break;
+            hear(flags & AUDCLNT_BUFFERFLAGS_SILENT ? NULL : (const int16_t *)data, (int)frames);
+            IAudioCaptureClient_ReleaseBuffer(capture, frames);
+        }
+    }
+    IAudioClient2_Stop(client);
+done:
+    if (capture) IAudioCaptureClient_Release(capture);
+    if (client) IAudioClient2_Release(client);
+    if (device) IMMDevice_Release(device);
+    if (devices) IMMDeviceEnumerator_Release(devices);
+    if (SUCCEEDED(com)) CoUninitialize();
+    SetEvent(mic.opened);  /* (if it never opened: start_listening finds mic.why) */
+    return 0;
+}
+
 static void stop_listening(void) {
     if (!mic.on) return;
     mic.stopping = 1;
     SetEvent(mic.ready);
-    waveInReset(mic.device);
-    WaitForSingleObject(mic.thread, 2000);
-    CloseHandle(mic.thread);
-    for (int i = 0; i < PIECES; i++) waveInUnprepareHeader(mic.device, &mic.header[i], sizeof(WAVEHDR));
-    waveInClose(mic.device);
+    if (mic.raw) {
+        WaitForSingleObject(mic.thread, 2000);
+        CloseHandle(mic.thread);
+        CloseHandle(mic.opened);
+    } else {
+        waveInReset(mic.device);
+        WaitForSingleObject(mic.thread, 2000);
+        CloseHandle(mic.thread);
+        for (int i = 0; i < PIECES; i++) waveInUnprepareHeader(mic.device, &mic.header[i], sizeof(WAVEHDR));
+        waveInClose(mic.device);
+    }
     CloseHandle(mic.ready);
     free(mic.ring);
     mic.ring = NULL;
@@ -699,31 +809,48 @@ static void stop_listening(void) {
 static const char PRIVACY[] = "If Windows is blocking it, turn on Settings > Privacy & security > Microphone > "
                               "'Microphone access' and 'Let desktop apps access your microphone'.";
 
-static int start_listening(char **problem, Alloc alloc) {
-    if (mic.on) return 0;
-    if (!mic.lock_made) {
-        InitializeCriticalSection(&mic.lock);
-        mic.lock_made = 1;
-        atexit(stop_listening);
+static const char NOT_RAW[] = "Note: this microphone can't give its raw sound, so Windows' clean-up for voices "
+                              "may still be on: a long, steady note can fade to silence.\r\n";
+
+/* (the program's own output is written out before each bridge call, so this comes after it) */
+static void tell(const char *said) {
+    DWORD wrote;
+    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), said, (DWORD)strlen(said), &wrote, NULL);
+}
+
+static int start_raw(void) {
+    mic.opened = CreateEventW(NULL, FALSE, FALSE, NULL);
+    mic.why[0] = 0;
+    mic.raw_given = 0;
+    mic.thread = CreateThread(NULL, 0, raw_listening, NULL, 0, NULL);
+    if (WaitForSingleObject(mic.opened, 10000) != WAIT_OBJECT_0 && !mic.why[0]) {
+        snprintf(mic.why, sizeof mic.why, "Windows didn't answer within 10 seconds");
+        mic.stopping = 1;
+        SetEvent(mic.ready);
     }
-    if (waveInGetNumDevs() == 0)
+    if (mic.why[0]) {
+        WaitForSingleObject(mic.thread, 2000);
+        CloseHandle(mic.thread);
+        CloseHandle(mic.opened);
+        return 1;
+    }
+    if (!mic.raw_given) tell(NOT_RAW);
+    return 0;
+}
+
+static int start_wave_in(char **problem, Alloc alloc) {
+    if (waveInGetNumDevs() == 0) {
         return fail(problem, alloc, "This computer has no microphone that Windows can record from. %s", PRIVACY);
+    }
     WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, MICROPHONE_RATE, MICROPHONE_RATE * 2, 2, 16, 0};
-    mic.ready = CreateEventW(NULL, FALSE, FALSE, NULL);
     MMRESULT done = waveInOpen(&mic.device, WAVE_MAPPER, &format, (DWORD_PTR)mic.ready, 0, CALLBACK_EVENT);
     if (done != MMSYSERR_NOERROR) {
-        CloseHandle(mic.ready);
         wchar_t said[200];
         char why[400] = "";
         if (waveInGetErrorTextW(done, said, 200) == MMSYSERR_NOERROR)
             WideCharToMultiByte(CP_UTF8, 0, said, -1, why, sizeof why, NULL, NULL);
         return fail(problem, alloc, "The microphone couldn't be turned on (%s). %s", why, PRIVACY);
     }
-    mic.ring = (float *)calloc(RING, sizeof(float));
-    mic.written = 0;
-    mic.taken = 0;
-    mic.stopping = 0;
-    mic.next = 0;
     for (int i = 0; i < PIECES; i++) {
         WAVEHDR *h = &mic.header[i];
         memset(h, 0, sizeof *h);
@@ -733,8 +860,34 @@ static int start_listening(char **problem, Alloc alloc) {
         waveInAddBuffer(mic.device, h, sizeof(WAVEHDR));
     }
     mic.thread = CreateThread(NULL, 0, listening, NULL, 0, NULL);
+    return 0;
+}
+
+static int start_listening(int raw, char **problem, Alloc alloc) {
+    if (mic.on && mic.raw == raw) return 0;
+    stop_listening();  /* (on the other way: off first) */
+    if (!mic.lock_made) {
+        InitializeCriticalSection(&mic.lock);
+        mic.lock_made = 1;
+        atexit(stop_listening);
+    }
+    mic.ready = CreateEventW(NULL, FALSE, FALSE, NULL);
+    mic.ring = (float *)calloc(RING, sizeof(float));
+    mic.written = 0;
+    mic.taken = 0;
+    mic.stopping = 0;
+    mic.next = 0;
+    mic.why[0] = 0;
+    if (raw ? start_raw() : start_wave_in(problem, alloc)) {
+        CloseHandle(mic.ready);
+        free(mic.ring);
+        mic.ring = NULL;
+        if (raw) return fail(problem, alloc, "The microphone couldn't be turned on: %s. %s", mic.why, PRIVACY);
+        return 1;
+    }
+    mic.raw = raw;
     mic.on = 1;
-    if (waveInStart(mic.device) != MMSYSERR_NOERROR) {
+    if (!raw && waveInStart(mic.device) != MMSYSERR_NOERROR) {
         stop_listening();
         return fail(problem, alloc, "The microphone couldn't be started. %s", PRIVACY);
     }
@@ -742,14 +895,16 @@ static int start_listening(char **problem, Alloc alloc) {
 }
 
 /* a recording of some seconds from the microphone: the next that many seconds it hears (from when it is turned on,
-   or from the end of the last recording) */
+   or from the end of the last recording); values: seconds, and 1 for a raw recording (0 for one cleaned up for a
+   voice) */
 __declspec(dllexport) int alk_sig_record(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     double seconds = decimal(values[0]);
+    int raw = decimal(values[1]) != 0;
     int64_t count;
     if (samples_for(seconds, MICROPHONE_RATE, &count, "A recording", problem, alloc)) return 1;
     if (count > RING) return fail(problem, alloc, "A recording can be at most %d seconds; record several and join "
                                   "them ('a joined with b').", RING / MICROPHONE_RATE);
-    if (start_listening(problem, alloc)) return 1;
+    if (start_listening(raw, problem, alloc)) return 1;
     DWORD began = GetTickCount();
     DWORD allowed = (DWORD)(seconds * 1000) + 5000;
     for (;;) {

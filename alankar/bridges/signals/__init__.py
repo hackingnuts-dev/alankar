@@ -1,8 +1,8 @@
 """The signals pillar's bridge: sounds from the microphone and from WAV files, sounds made up for tests, their
 frequencies and their events, and what is heard in them.
 
-    signals_bridge.c     the bridge itself, built once into signals_bridge.obj; it needs only Windows (winmm.dll,
-                         for the microphone), so it is ready without installing anything
+    signals_bridge.c     the bridge itself, built once into signals_bridge.obj; it needs only Windows (winmm.dll
+                         and WASAPI, for the microphone), so it is ready without installing anything
     signals_classify.c   naming what is heard, through ONNX Runtime and the BirdNET+ V3.0 model ('alankar install
                          signals' gets both; pinned in alankar/toolchain/signals.toml)
 
@@ -24,7 +24,7 @@ HERE = Path(__file__).parent
 BRIDGE = HERE / "signals_bridge.c"
 CLASSIFY = HERE / "signals_classify.c"
 FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-", "/fp:precise"]
-SYSTEM_LIBRARIES = ["winmm.lib"]
+SYSTEM_LIBRARIES = ["winmm.lib", "ole32.lib"]
 MODEL_FOLDER = "sound-model"
 
 

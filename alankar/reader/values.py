@@ -271,8 +271,11 @@ OPERATORS = (
                  "32,000 samples a second (the signals pillar). The microphone stays on until 'stop listening' or the "
                  "end of the program, so each recording carries on where the last stopped. A sound has length "
                  "(seconds), rate (samples a second) and loudness (decibels below full scale: 0 is the loudest, "
-                 "silence is -120). A missing or blocked microphone is a failure; the message says which Windows "
-                 "setting to turn on.", "clip is a recording of 3 seconds from the microphone"),
+                 "silence is -120). Windows cleans the sound up for a voice; for music, 'a raw recording of 3 "
+                 "seconds from the microphone' asks for the microphone's own sound, so a long, steady note isn't "
+                 "taken for noise and faded out (a microphone that can't give it says so in a note). A missing or "
+                 "blocked microphone is a failure; the message says which Windows setting to turn on.",
+                 "clip is a recording of 3 seconds from the microphone"),
     OperatorHelp("a sound from \"call.wav\"", "The sound in a WAV file (any number of channels, averaged into one; "
                  "8 to 32 bits, or decimals). 'save clip to \"clip.wav\"' writes one. For other formats, the media "
                  "pillar's 'save the sound of ... to' makes a WAV file.", "clip is a sound from \"call.wav\""),
@@ -528,7 +531,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "cards", "temperatures", "fans", "plan", "plans", "mode", "priority",
                   "encrypt", "decrypt", "signature", "protect", "storing", "sha-256", "sha-512", "sha-1", "md5",
                   "public", "private", "pair",
-                  "recording", "microphone", "tone", "hertz", "sweep", "noise", "silence", "decibels",
+                  "recording", "raw", "microphone", "tone", "hertz", "sweep", "noise", "silence", "decibels",
                   "strongest", "frequency", "frequencies", "events", "birds", "sounds", "confidence",
                   "heart", "signal", "beats", "irregular", "marked", "made", "scan", "slice", "slices", "contrast",
                   "sample", "marks", "lung", "bone", "tissue", "brain",

@@ -1,6 +1,9 @@
 """The signals pillar's kinds of value and operations, and the bridge function each becomes.
 
-    a recording of 3 seconds from the microphone       the next 3 seconds it hears (32,000 samples a second)
+    a recording of 3 seconds from the microphone       the next 3 seconds it hears (32,000 samples a second),
+                                                        cleaned up by Windows for a voice
+    a raw recording of 3 seconds from the microphone   the same, as the microphone gives it (for music: a held
+                                                        note isn't taken for noise and faded out)
     a sound from "call.wav"                             a WAV file's sound (its channels averaged)
     a tone of 440 hertz for 2 seconds                   (and 'at -20 decibels'; the usual is -12)
     a sweep from 500 to 4000 hertz for 2 seconds        a tone that rises (or falls) evenly
@@ -62,7 +65,7 @@ class Operation:
 
 
 OPERATIONS = {
-    "record": Operation("alk_sig_record", (NUMBER,), SOUND, "a recording of ... seconds from the microphone"),
+    "record": Operation("alk_sig_record", (NUMBER, NUMBER), SOUND, "a recording of ... seconds from the microphone"),
     "load": Operation("alk_sig_load", (Kind.TEXT,), SOUND, "a sound from"),
     "tone": Operation("alk_sig_tone", (NUMBER, NUMBER, NUMBER), SOUND, "a tone of ... hertz for ... seconds"),
     "sweep": Operation("alk_sig_sweep", (NUMBER, NUMBER, NUMBER, NUMBER), SOUND,

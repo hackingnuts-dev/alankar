@@ -39,7 +39,15 @@ notes always make the same samples, on every computer.
 
 ## The microphone
 
-Recording is the signals pillar's: `a recording of 0.5 seconds from the microphone`. The tuner example asks the
+Recording is the signals pillar's. For music, record with `a raw recording of 0.5 seconds from the microphone`:
+Windows cleans up what a microphone hears for voices (noise suppression, Voice Clarity, a microphone array's own
+effects), and that clean-up takes a long, steady note for noise and fades it to silence. A raw recording asks
+Windows for the microphone's own sound, as music. A microphone that can't give its raw sound still records (as
+music) and the program shows a note saying so once. Plain `a recording of 0.5 seconds from the microphone` keeps
+the clean-up, which helps speech. Switching from one to the other in a program turns the microphone off and on
+again, so a little is missed in between.
+
+The tuner example asks the
 person before it listens, keeps what it hears only in memory while working out its pitch, saves nothing, and turns
 the microphone off at the end (`stop listening`). Programs that record should do the same: ask first, and keep a
 recording only if the person wants it.
