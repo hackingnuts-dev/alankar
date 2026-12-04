@@ -175,6 +175,8 @@ def make_parser() -> argparse.ArgumentParser:
                                                          "and saved, faces, things and text, against C++")
     p.add_argument("--scheduling", action="store_true", help="the time and scheduling speed test: calendars made, "
                                                              "read and worked out, and dates found, against C++")
+    p.add_argument("--automation", action="store_true", help="the automation speed test: planned file changes "
+                                                             "and other programs' windows, against C++")
     p.add_argument("--documents", action="store_true", help="the documents speed test: PDFs made, saved and "
                                                             "read, against C++")
     p.add_argument("--speech", action="store_true", help="the speech speed test: hearing on the graphics card and "
@@ -275,6 +277,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.automation:
+        from .bench_automation import main as bench_automation
+        return bench_automation(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.scheduling:
         from .bench_scheduling import main as bench_scheduling
         return bench_scheduling(max(1, args.runs), args.markdown)

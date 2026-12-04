@@ -210,6 +210,42 @@ viewing:
     example: show bracket in a window
     show {value} in a window
 
+planning:
+    means: Changes to files, planned first (the automation pillar). The file sentences in its steps (move, rename, copy, delete, make the folder) change nothing at first: each is added to a plan. At the end the whole plan is shown, and the person is asked; only if they type yes is it carried out. Nothing is ever overwritten: a file going where one is already gets a name of its own, "photo (2).jpg", and the plan says so. What was done is kept in an undo file ("changes.undo", or ", keeping the undo in ..."), and "undo the changes in" it puts everything back. Deleted files go to the Recycle Bin. Writing files isn't done inside a plan.
+    example: plan these changes:
+    example: plan these changes, keeping the undo in "tidy.undo":
+    plan these changes, keeping the undo in {file}:
+    plan these changes:
+
+relocating:
+    means: Inside "plan these changes:" only: moves a file into another folder (one whose name ends with /, or that is or will be a folder: it keeps its name; a folder that isn't there is made first), or to a new path; or gives it a new name in the same folder.
+    example: move the file "holiday.jpg" to "Pictures/"
+    example: rename the file "IMG_0001.jpg" to "Holiday 1.jpg"
+    move the file {file} to {file}
+    rename the file {file} to {value}
+
+undoing:
+    means: Puts back the changes a plan made: shows what undoing would do, asks, and does it only if the person types yes. A file deleted by the plan is in the Recycle Bin: it is restored from there by the person.
+    example: undo the changes in "changes.undo"
+    undo the changes in {file}
+
+programs:
+    means: Uses another program through Windows' UI Automation, as a screen reader does. "open the program" starts one and waits for its window; "the window titled" finds one already open. "type" types into its main text, or into a box by its name (what its label says); "fill in" fills boxes from a table of their names to text; "click" clicks a button, menu item, tab or tick box by its name; "press" presses keys ("ctrl+s", "enter", "tab", "alt+f4"). Every click, and every key that could change or send something, is shown and asked about first ("all" agrees to the rest that run). Never on websites (a browser's windows, web pages inside programs and links are refused), and never passwords (a box for a password or other secret is refused): the person does those. "the controls in" a window lists what can be clicked and typed into.
+    example: open the program "notepad" and call it editor
+    example: type "Hello" into editor
+    example: type "Asha" into the box "Name" of form
+    example: fill in form with details
+    example: click "Save" in editor
+    example: press "ctrl+s" in editor
+    example: close the program window editor
+    open the program {value} and call it {name}
+    type {value} into the box {value} of {value}
+    type {value} into {value}
+    fill in {value} with {value}
+    click {value} in {value}
+    press {value} in {value}
+    close the program window {value}
+
 scheduling:
     means: Steps that run at set times (the time and scheduling pillar), after the program's other steps, for as long as it runs: every day, on days of the week ("every Monday", "every weekday", "every Saturday and Sunday"), on a weekday of each month ("on the third Monday of each month", first to fourth, or last), on a day of each month ("on the 15th of each month"), once on a date, or once after a while ("in 10 minutes", seconds, hours). A time of day is written 9am, 9:30pm, 21:30, noon or midnight, or is a value holding text like that. They follow this computer's clock: one missed while it was asleep happens when it wakes. ", even after a restart" keeps the schedule in Windows Task Scheduler, so it happens even when the program isn't running, until it is removed ("alankar schedules" lists them, "alankar schedules remove" removes them): those steps run on their own, with no window, so they use only names they give a value themselves, and show a notification rather than text. Written at the left edge.
     example: every day at 9am:

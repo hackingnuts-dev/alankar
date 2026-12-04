@@ -71,6 +71,8 @@ OWN_FILES = [
     "bridges/scheduling/scheduling.h", "bridges/scheduling/scheduling_common.c", "bridges/scheduling/scheduling_clock.c",
     "bridges/scheduling/scheduling_tasks.c", "bridges/scheduling/scheduling_calendar.c",
     "bridges/scheduling/scheduling_launcher.c",
+    "bridges/automation/automation.h", "bridges/automation/automation_common.c",
+    "bridges/automation/automation_files.c", "bridges/automation/automation_ui.c",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -569,6 +571,18 @@ def check_scheduling() -> list[Finding]:
     return findings
 
 
+def check_automation() -> list[Finding]:
+    """The automation pillar: its C, with Windows' own UI Automation (nothing to install)."""
+    try:
+        from ..bridges.automation import common_object, files_object, ui_object
+        common_object(), files_object(), ui_object()
+        return [Finding("Planned file changes and UI Automation", True,
+                        "Alankar's own C, with Windows' UI Automation and Recycle Bin")]
+    except Exception as problem:  # (the C compiler's own message)
+        return [Finding("Planned file changes and UI Automation", False, str(problem).splitlines()[0][:200],
+                        "check the C compiler above")]
+
+
 def check_documents() -> list[Finding]:
     """The documents and print pillar: making PDFs (Alankar's own C, with Windows' fonts), the fonts it may put in
     them, and reading and printing them (PDFium)."""
@@ -809,6 +823,7 @@ SECTIONS = [
     ("The speech and language pillar", check_speech),
     ("The documents and print pillar", check_documents),
     ("The time and scheduling pillar", check_scheduling),
+    ("The automation pillar", check_automation),
     ("The editor", check_editor),
 ]
 

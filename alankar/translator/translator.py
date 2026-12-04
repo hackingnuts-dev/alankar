@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (AutoStep, AutoValue, FileMove, Plan, Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -933,6 +933,18 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 self.after_risky()  # it may not start, or may finish with a code other than 0
                 if name is not None:
                     self.store(name, printed)
+            case FileAction(planned=True):
+                from .automation import planned as planned_change
+                planned_change(self, sentence)  # copy, delete, make the folder, inside 'plan these changes:'
+            case Plan():
+                from .automation import plan as plan_changes
+                plan_changes(self, sentence)  # plan these changes: (shown, asked about, then carried out)
+            case FileMove():
+                from .automation import file_move
+                file_move(self, sentence)  # move the file "a.jpg" to "Pictures/"
+            case AutoStep():
+                from .automation import step as auto_step
+                auto_step(self, sentence)  # click "Save" in editor (asking first)
             case FileAction(action=action, path=path, target=target):
                 self.text_tool(action, Kind.YES_NO, self.value(path),
                                *([] if target is None else [self.value(target)]))
@@ -1076,6 +1088,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, RobotValue):
             from .robotics import value as robot_value
             return robot_value(self, expr)  # the robot's heading, the red ball was found
+        if isinstance(expr, AutoValue):
+            from .automation import value as auto_value
+            return auto_value(self, expr)  # the window titled "Order form", the text showing in editor
         if isinstance(expr, TimeValue):
             from .scheduling import value as time_value
             return time_value(self, expr)  # the third Monday of the month of d, the appointments in the calendar

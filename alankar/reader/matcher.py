@@ -147,6 +147,9 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
     # (the robotics pillar's, 'find the red ball in the camera', 'follow the line', give way in the same way, so 'to
     # find in a list:' still works)
     patterns = tuple(p for p in patterns if p.sentence not in _ROBOTICS_BUILDERS or p.first_word not in taught_first)
+    # (and the automation pillar's, 'type ... into', 'click ... in', 'press ... in', 'plan these changes:', so 'to
+    # press a flower:' still works)
+    patterns = tuple(p for p in patterns if p.sentence not in _AUTOMATION_BUILDERS or p.first_word not in taught_first)
     # (and they are tried after Alankar's others, so 'hide is 3' still names a value)
     patterns = (tuple(p for p in patterns if p.sentence not in _GAME_BUILDERS)
                 + tuple(p for p in patterns if p.sentence in _GAME_BUILDERS))
@@ -1150,6 +1153,7 @@ from .signals import BUILDERS as _SIGNALS_BUILDERS  # (the signals pillar's)
 from .speech import BUILDERS as _SPEECH_BUILDERS  # (the speech and language pillar's)
 from .documents import BUILDERS as _DOCUMENTS_BUILDERS  # (the documents and print pillar's)
 from .scheduling import BUILDERS as _SCHEDULING_BUILDERS  # (the time and scheduling pillar's)
+from .automation import BUILDERS as _AUTOMATION_BUILDERS  # (the automation pillar's)
 from .robotics import BUILDERS as _ROBOTICS_BUILDERS  # (the robotics pillar's)
 from .healthcare import BUILDERS as _HEALTH_BUILDERS  # (the healthcare pillar's)
 
@@ -1164,6 +1168,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     **_SPEECH_BUILDERS,
     **_DOCUMENTS_BUILDERS,
     **_SCHEDULING_BUILDERS,
+    **_AUTOMATION_BUILDERS,
     **_HEALTH_BUILDERS,
     **_ROBOTICS_BUILDERS,
     "network": _build_network,

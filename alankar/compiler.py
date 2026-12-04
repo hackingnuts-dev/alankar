@@ -220,6 +220,10 @@ def bridge_objects(program: Program) -> list[Path]:
         from .bridges.vision import link_inputs as vision_inputs
         found += vision_inputs(uses_models(program.sentences))  # pictures (stb_image), and the models that find
         #                                                         faces, things and text (ONNX Runtime)
+    from .bridges.automation.pillar import uses_automation
+    if uses_automation(program.sentences):
+        from .bridges.automation import link_inputs as automation_inputs
+        found += automation_inputs()  # planned changes to files, and other programs (Windows' UI Automation)
     from .bridges.scheduling.pillar import uses_scheduling
     if uses_scheduling(program.sentences):
         from .bridges.scheduling import link_inputs as scheduling_inputs

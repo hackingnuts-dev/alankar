@@ -474,6 +474,21 @@ Choosing sentences:
   on the third Monday' / 'every month on the 15th' / 'every year', with ', 10 times' or ', until 1 June 2027').
   An appointment's fields: name, day, starts, ends (text "09:30", "" for all day), last day, place, notes, repeats.
   Make a list with 'diary is a list of a' and 'add ... to the end of diary'; 'save diary to "diary.ics"'.
+- Automation (Windows only; nothing to install). Changing files: 'plan these changes:' (or ', keeping the undo in
+  "tidy.undo":', else "changes.undo") is a block whose file sentences only add to a plan: 'move the file F to
+  "Pictures/"' (ending with / or an existing or planned folder: into it, keeping its name), 'rename the file F to
+  "new name"', 'copy the file F to G', 'delete the file F' (to the Recycle Bin), 'make the folder F'. Move and
+  rename are only allowed inside a plan; 'write ... to the file' isn't allowed inside one. At the end the whole plan
+  is shown, the person is asked, and only yes carries it out; nothing is ever overwritten (a clash becomes
+  "a (2).jpg"). 'undo the changes in "tidy.undo"' shows, asks, and puts it all back. Taught sentences can't see the
+  program's names, so work out what each file needs inside the plan's loop. Other programs, through Windows' UI
+  Automation: 'open the program "notepad" and call it editor' or 'w is the window titled "Order form"'; 'type
+  "Hello" into editor', 'type "Asha" into the box "Name" of form' (a box by its label), 'fill in form with details'
+  (a table of box names to text), 'click "Save" in editor', 'press "ctrl+s" in editor', 'close the program window
+  editor'; values 'the text showing in editor', 'the text in the box "Total" of form', 'the controls in form' (to
+  find names). Every click, and every key that could change or send something, asks the person first ('all'
+  agrees for the rest of the run). These are refused, and must never be worked round: web browsers, web pages and
+  links (never act on websites), password and other secret boxes (the person types those), and the Windows key.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

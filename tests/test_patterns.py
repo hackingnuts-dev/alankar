@@ -68,6 +68,8 @@ def test_every_example_in_the_table_is_valid_alankar():
                     program = program.replace(example, "find the red ball in the camera\n" + example)
                 if example.endswith(":"):
                     program += "\n    stop the motors"
+            if sentence.name == "relocating":  # moving and renaming: only inside a plan of changes
+                program = "plan these changes:\n    " + example
             if sentence.name == "when":  # and this inside 'depending on'
                 program = "depending on 3:\n" + "\n".join("    " + l for l in program.splitlines())
             problems = [p for p in analyse(program).problems

@@ -1,0 +1,48 @@
+note: The automation speed test: what each kind of work with files and other programs' windows costs, timed one kind
+note: at a time (bench/automation.cpp does the same work in C++, calling the same C functions). It plans moving 1,000
+note: files into folders by type and shows the plan (answered no: nothing changes); plans, carries out (yes) and undoes
+note: (yes) the same; reads a box in the test form 200 times; and fills in two of its boxes 100 times. It shows each
+note: kind's time for one, in milliseconds, then what the work made, as the C++ does. The answers come from what is
+note: typed in: 5 noes, then 10 yeses.
+
+types is a list of "Pictures", "Documents", "Music", "Archives"
+endings is a list of ".jpg", ".pdf", ".mp3", ".zip"
+make the folder "files"
+for each n from 1 to 1000:
+    which is (the remainder of n divided by 4) plus 1
+    write "file " joined with n to the file "files/f" joined with n joined with item which of endings
+
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        plan these changes, keeping the undo in "bench.undo":
+            for each n from 1 to 1000:
+                which is (the remainder of n divided by 4) plus 1
+                move the file "files/f" joined with n joined with item which of endings to "files/" joined with item which of types joined with "/"
+show "time plan " joined with seconds times 1000 divided by 5
+
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        plan these changes, keeping the undo in "bench.undo":
+            for each n from 1 to 1000:
+                which is (the remainder of n divided by 4) plus 1
+                move the file "files/f" joined with n joined with item which of endings to "files/" joined with item which of types joined with "/"
+        undo the changes in "bench.undo"
+show "time tidy " joined with seconds times 1000 divided by 5
+
+open the program "form.exe" and call it form
+total is ""
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        change total to the text in the box "Total" of form
+show "time read " joined with seconds times 1000 divided by 200
+
+details is a table of "Name" to "Asha Rao", "City" to "Pune"
+measure how long this takes and call it seconds:
+    repeat 100 times:
+        fill in form with details
+show "time fill " joined with seconds times 1000 divided by 100
+
+show "fact " joined with the length of the folder "files" joined with " files back where they were"
+show "fact total " joined with total
+show "fact city " joined with the text in the box "City" of form
+close the program window form

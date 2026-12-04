@@ -444,3 +444,21 @@ the same 1,197 in the year, and the same sum of days. Nothing is put in Task Sch
 What they say: level with C++ (1.00x for one of each kind). Making the calendar is mostly writing the file. Reading
 it and working out repeats is the C's own parsing and date arithmetic. Finding days of months is 4,800 small calls,
 where what the language adds around a call would show, and it doesn't.
+
+## The automation pillar
+
+    alankar bench --automation          planning, carrying out and undoing moves of 1,000 files, and reading and
+                                        filling in a window's boxes, against C++ calling the same C functions
+
+`automation.alk` makes 1,000 files of four types. It plans moving them into folders by type, shows the plan and
+is answered no, 5 times. Then it plans the same, carries it out (yes) and undoes it (yes), 5 times. It reads a box
+in the tests' own small window (`tests/automation_form.c`) 200 times and fills in two of its boxes 100 times. The
+work is done by Alankar's own C with Windows' UI Automation, so `automation.cpp` calls the very same C functions
+with the same values, shows the same plans and reads the same typed answers. Both must end with all 1,000 files
+back where they were, and must read and fill in the same boxes. Each program runs in a folder of its own inside
+`bench/build/automation`, and opens and closes only the test window. The latest numbers are in
+[RESULTS_AUTOMATION.md](RESULTS_AUTOMATION.md).
+
+What they say: level with C++ (0.98x for one of each kind). Planning is checking each move against the files
+there and the moves before it. Tidying is mostly Windows moving 2,000 files and making folders. Reading and filling
+in is UI Automation finding the box in the window, which takes about 20 ms a box whoever asks.

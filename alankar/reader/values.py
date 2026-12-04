@@ -489,6 +489,13 @@ OPERATORS = (
                  "'on' a date, 'at' a time ('for 1 hour'; no time: all day, 'for 3 days'), then ', at the place ...', "
                  "', with the notes ...', ', every week' (and other repeats). 'save diary to \"diary.ics\"' saves a "
                  "list of them.", "a is an appointment \"Dentist\" on 15 March 2027 at 9:30am for 1 hour"),
+    OperatorHelp("the window titled", "A program window already open whose title has these words in it (for "
+                 "'type', 'click' and the others). Never a web browser's.", 'form is the window titled "Order form"'),
+    OperatorHelp("the text in the box", "What a box in a program window holds, found by its name (its label): "
+                 "'the text in the box \"Total\" of form'. 'the text showing in w' is its main text. A password "
+                 "box is never read.", 'show the text in the box "Total" of form'),
+    OperatorHelp("the controls in", "A list of what a program window has to click and type into, each like "
+                 "'button \"Save\"' or 'box \"Name\"', to find the names to use.", "show the controls in form"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -1097,6 +1104,10 @@ class _Parser:
             return self.c_call(start)
         if (ai := self.ai_value(start)) is not None:  # the accuracy of reader on testing
             return ai
+        from .automation import automation_value
+        if (automated := automation_value(self, start)) is not None:  # the window titled "Order form" (before vision's
+            #                                                             'the text in photo')
+            return automated
         from .design import design_value
         if (shape := design_value(self, start)) is not None:  # a box 10 by 20 by 5 millimetres, the volume of part
             return shape

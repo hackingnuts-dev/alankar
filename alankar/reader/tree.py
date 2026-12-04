@@ -835,6 +835,7 @@ class FileAction:
     action: str
     path: Expr
     target: Expr | None = None
+    planned: bool = field(default=False, kw_only=True)  # inside 'plan these changes:' (from the Checker)
 
 
 @dataclass
@@ -1215,6 +1216,45 @@ class SpeechStep:
 
 
 @dataclass
+class AutoValue(Expr):
+    """A value of the automation pillar (alankar/bridges/automation/pillar.py): 'the window titled "Order form"',
+    'the text showing in editor', 'the text in the box "Total" of form', 'the controls in form'; and what 'open the
+    program "notepad" and call it editor' gives editor."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class AutoStep:
+    """A sentence of the automation pillar: 'type "Hi" into editor', 'fill in form with details', 'click "Save" in
+    editor', 'press "ctrl+s" in editor', 'close the program window editor', 'undo the changes in "changes.undo"'.
+    op names it; values are what it is given."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class FileMove:
+    """'move the file "a.jpg" to "Pictures/"' (op move), 'rename the file "b.txt" to "c.txt"' (op rename): only inside
+    'plan these changes:'."""
+    line: SourceLine
+    op: str
+    path: Expr
+    target: Expr
+
+
+@dataclass
+class Plan:
+    """'plan these changes:': the file sentences in its steps are planned, not done; then the plan is shown, the
+    person asked, and it is carried out only if they agree, with what was done written to an undo file (undo: ',
+    keeping the undo in "tidy.undo"', or None for "changes.undo")."""
+    line: SourceLine
+    undo: Expr | None = None
+    body: list = field(default_factory=list)
+
+
+@dataclass
 class TimeValue(Expr):
     """A value of the time and scheduling pillar (alankar/bridges/scheduling/pillar.py): 'the third Monday of the
     month of d', 'the appointments in the calendar "work.ics"', 'an appointment "Dentist" on d at 9:30am'; and a time
@@ -1482,7 +1522,7 @@ Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | Fo
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | Forget | KeepRemembered | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
             | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep
             | GameStep | GameEvent | ServeWebsite | WebEvent | Reply | StopWebsite | PagePart | OpenLive | SendEveryone
-            | LiveEvent | UseSymbols | DesignStep | Schedule | TimeStep)
+            | LiveEvent | UseSymbols | DesignStep | Schedule | TimeStep | AutoStep | FileMove | Plan)
 
 
 @dataclass

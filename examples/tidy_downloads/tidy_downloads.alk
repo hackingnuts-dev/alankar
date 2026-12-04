@@ -1,0 +1,66 @@
+note: Tidy Downloads: the automation pillar's milestone. Sorts a folder's files into folders by their type
+note: (Pictures, Documents, Music, Videos, Archives, Programs, Other), showing every move first and making none
+note: unless the person types yes. Everything it did can be put back.
+note:
+note:   tidy_downloads                        tidies the folder "Downloads test" (make_test_folder makes one)
+note:   tidy_downloads "C:\Users\me\Downloads"    tidies another folder
+note:   tidy_downloads undo                   puts back what the last tidy of "Downloads test" did
+note:   tidy_downloads undo "C:\...\Downloads"    ... of another folder
+note:
+note: The undo is kept next to the folder, as "<folder>.undo". Files still downloading (.crdownload, .part, .tmp)
+note: are left where they are, and so are folders. A file going where one of the same name is already gets a name
+note: of its own ("photo (2).jpg"): nothing is ever overwritten.
+
+show "Tidy Downloads"
+show ""
+
+types is a table of ".jpg" to "Pictures", ".jpeg" to "Pictures", ".png" to "Pictures", ".gif" to "Pictures", ".bmp" to "Pictures", ".webp" to "Pictures", ".heic" to "Pictures", ".svg" to "Pictures"
+for each ending in split ".pdf,.doc,.docx,.txt,.rtf,.odt,.xls,.xlsx,.csv,.ppt,.pptx,.md,.epub" by commas:
+    change types for ending to "Documents"
+for each ending in split ".mp3,.wav,.flac,.m4a,.ogg,.aac,.wma" by commas:
+    change types for ending to "Music"
+for each ending in split ".mp4,.mkv,.mov,.avi,.webm,.wmv" by commas:
+    change types for ending to "Videos"
+for each ending in split ".zip,.rar,.7z,.tar,.gz,.iso" by commas:
+    change types for ending to "Archives"
+for each ending in split ".exe,.msi,.bat,.cmd,.ps1,.msix,.appx" by commas:
+    change types for ending to "Programs"
+unfinished is split ".crdownload,.part,.tmp,.partial" by commas
+
+words is the words typed after the program's name
+undoing is no
+if the length of words is more than 0:
+    if item 1 of words is "undo":
+        undoing is yes
+        words is items 2 to the length of words of words
+folder is "Downloads test"
+if the length of words is more than 0:
+    folder is item 1 of words
+undo is folder joined with ".undo"
+
+if undoing:
+    undo the changes in undo
+    stop the program
+
+if not (the folder folder exists):
+    show "There is no folder called '" joined with folder joined with "'. Run make_test_folder to make one to try."
+    stop the program with code 1
+
+left is 0
+plan these changes, keeping the undo in undo:
+    for each name in the folder folder:
+        small is name in small letters
+        kind is "Other"
+        for each ending in the keys of types:
+            if small ends with ending:
+                kind is types for ending
+        for each ending in unfinished:
+            if small ends with ending:
+                kind is ""
+        if kind is "":
+            left is left plus 1
+        otherwise:
+            move the file folder joined with "/" joined with name to folder joined with "/" joined with kind joined with "/"
+
+if left is more than 0:
+    show left joined with " file(s) still downloading were left where they are."

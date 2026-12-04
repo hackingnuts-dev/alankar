@@ -1,0 +1,22 @@
+note: Makes the folder "Downloads test", full of files like a real Downloads folder's (each holds a line of
+note: text, not a real picture or song), for Tidy Downloads to try on. Run it again for a fresh one: files already
+note: there are left as they are.
+
+folder is "Downloads test"
+make the folder folder
+names is split "holiday photo.jpg,IMG_2041.JPG,screenshot 2026-11-30.png,cat.gif,logo.svg" by commas
+for each name in split "invoice-1042.pdf,CV Asha Rao.docx,notes.txt,budget 2027.xlsx,contacts.csv,slides.pptx" by commas:
+    add name to the end of names
+for each name in split "song.mp3,voice memo.m4a,podcast episode 12.mp3,birthday video.mp4,clip.mov" by commas:
+    add name to the end of names
+for each name in split "photos backup.zip,source code.7z,setup.exe,installer.msi,README,data.json" by commas:
+    add name to the end of names
+add "big film.mp4.crdownload" to the end of names
+made is 0
+for each name in names:
+    path is folder joined with "/" joined with name
+    if not (the file path exists):
+        write "A pretend " joined with name joined with ", made by make_test_folder." to the file path
+        made is made plus 1
+show "Made " joined with made joined with " files in '" joined with folder joined with "' (" joined with the length of names joined with " in all)."
+show "Now run tidy_downloads to sort them, and tidy_downloads undo to put them back."
