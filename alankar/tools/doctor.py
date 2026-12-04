@@ -73,6 +73,7 @@ OWN_FILES = [
     "bridges/scheduling/scheduling_launcher.c",
     "bridges/automation/automation.h", "bridges/automation/automation_common.c",
     "bridges/automation/automation_files.c", "bridges/automation/automation_ui.c",
+    "bridges/music/music.c",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -583,6 +584,17 @@ def check_automation() -> list[Finding]:
                         "check the C compiler above")]
 
 
+def check_music() -> list[Finding]:
+    """The sound and music pillar: its C (nothing else; sounds are recorded, saved and played by other pillars)."""
+    try:
+        from ..bridges.music import bridge_object
+        bridge_object()
+        return [Finding("Notes, tunes, pitch and tempo", True, "Alankar's own C (nothing to install)")]
+    except Exception as problem:  # (the C compiler's own message)
+        return [Finding("Notes, tunes, pitch and tempo", False, str(problem).splitlines()[0][:200],
+                        "check the C compiler above")]
+
+
 def check_documents() -> list[Finding]:
     """The documents and print pillar: making PDFs (Alankar's own C, with Windows' fonts), the fonts it may put in
     them, and reading and printing them (PDFium)."""
@@ -824,6 +836,7 @@ SECTIONS = [
     ("The documents and print pillar", check_documents),
     ("The time and scheduling pillar", check_scheduling),
     ("The automation pillar", check_automation),
+    ("The sound and music pillar", check_music),
     ("The editor", check_editor),
 ]
 

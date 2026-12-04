@@ -489,6 +489,19 @@ Choosing sentences:
   find names). Every click, and every key that could change or send something, asks the person first ('all'
   agrees for the rest of the run). These are refused, and must never be worked round: web browsers, web pages and
   links (never act on websites), password and other secret boxes (the person types those), and the Windows key.
+- Sound and music (Windows only; nothing to install). Sounds are the signals pillar's: 'a note "A4" for 2 beats'
+  (or 'for 0.5 seconds'; "C4" is middle C, "C#5", "Bb3"), 'a chord "C major" for 1 beat' ("Am", "G7", "Fmaj7",
+  "Dm7", "Bdim", "Esus4", "C5"), 'a tune "E4 G4 C5:2 | - A4:1/2 [C major]:4"' (notes with spaces; ':' and beats,
+  usually 1; - a rest; notes or a chord's name in [ ] together; | changes nothing), 'a rhythm "k.h.s.h."' (each
+  letter or dot half a beat: k kick, s snare, h hi-hat, c clap, x the drum named, a capital harder, . rest). Each
+  may end 'on the piano' (organ, flute, guitar, bell, plain; a rhythm's drum, snare, hihat, clap) and 'at 100 beats
+  a minute' (usually 120). Mix with 'plus', one after another with 'joined with', quieter with 'times 0.5', 'clip
+  faded in over 1 second' / 'faded out over 2 seconds', 'play clip', 'save clip to "tune.wav"'. Hearing: 'the pitch
+  of clip' (hertz, note, cents; note "" if none), 'the notes in clip' (a melody's: note, hertz, start, length; a
+  chord has no single note), 'the tempo of clip' (beats a minute, 0 if no steady beat), 'the note of 440 hertz',
+  'the frequency of the note "A4"'. Put "'s" only after a name: 'p is the pitch of clip' then 'p's note'. The
+  microphone ('a recording of 0.5 seconds from the microphone') must be used only after asking the person, and
+  nothing heard should be saved unless they want it.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

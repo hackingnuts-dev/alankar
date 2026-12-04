@@ -489,6 +489,19 @@ OPERATORS = (
                  "'on' a date, 'at' a time ('for 1 hour'; no time: all day, 'for 3 days'), then ', at the place ...', "
                  "', with the notes ...', ', every week' (and other repeats). 'save diary to \"diary.ics\"' saves a "
                  "list of them.", "a is an appointment \"Dentist\" on 15 March 2027 at 9:30am for 1 hour"),
+    OperatorHelp("a note \"A4\" for 1 beat", "A sound (the sound and music pillar): a note (a letter, # or b, an "
+                 "octave: \"C4\" is middle C) for some beats or seconds. Also 'a chord \"C major\" for 2 beats' "
+                 "(\"Am\", \"G7\", \"Fmaj7\", \"Dm7\", ...), 'a tune \"C4 D4 E4:2 - [C major]:4\"' (':' beats, - a "
+                 "rest, [ ] together) and 'a rhythm \"k.h.s.h.\"' (half a beat each: k kick, s snare, h hi-hat, c "
+                 "clap, . rest). Each may end 'on the piano' (organ, flute, guitar, bell, plain) and 'at 100 beats "
+                 "a minute' (the usual is 120).", 'tune is a tune "E4 G4 C5:2" on the flute'),
+    OperatorHelp("clip faded out over 2 seconds", "The sound with its end (or, 'faded in over', its start) "
+                 "faded smoothly to silence.", "song is song faded out over 2 seconds"),
+    OperatorHelp("the pitch of clip", "The note heard in a sound most of the time: hertz, note (\"A4\"; \"\" "
+                 "if there is none) and cents (how far off, a hundredth of a step: minus is flat). 'the notes in "
+                 "clip' lists a melody's notes (note, hertz, start, length); 'the tempo of clip' is its beats a "
+                 "minute (0 for no steady beat). 'the note of 440 hertz' is \"A4\"; 'the frequency of the note "
+                 "\"A4\"' is 440.", "p is the pitch of clip"),
     OperatorHelp("the window titled", "A program window already open whose title has these words in it (for "
                  "'type', 'click' and the others). Never a web browser's.", 'form is the window titled "Order form"'),
     OperatorHelp("the text in the box", "What a box in a program window holds, found by its name (its label): "
@@ -914,6 +927,12 @@ class _Parser:
                 field = self.tokens[self.i]
                 self.i += 1
                 base = FieldRef(self.line, base, field.value, field.span, span=self.span(start))
+            elif self.at("faded") and self.i + 3 < len(self.tokens):
+                from .music import faded
+                made = faded(self, base, start)  # clip faded out over 2 seconds
+                if made is None:
+                    break
+                base = made
             elif self.at("touches") and self.i + 1 < len(self.tokens):
                 self.i += 1  # player touches coin (a game's sprites)
                 other = self.primary()
@@ -1108,6 +1127,9 @@ class _Parser:
         if (automated := automation_value(self, start)) is not None:  # the window titled "Order form" (before vision's
             #                                                             'the text in photo')
             return automated
+        from .music import music_value
+        if (music := music_value(self, start)) is not None:  # a note "A4" for 2 beats, the pitch of clip
+            return music
         from .design import design_value
         if (shape := design_value(self, start)) is not None:  # a box 10 by 20 by 5 millimetres, the volume of part
             return shape

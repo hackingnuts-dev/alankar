@@ -1,0 +1,53 @@
+note: The sound and music speed test: what each kind of work with music costs, timed one kind at a time
+note: (bench/music.cpp does the same work in C++, calling the same C functions). It makes 200 short notes, makes a
+note: tune of 64 notes and fades it out, finds the pitch of a 2-second note, and the notes and tempo of the tune and
+note: a rhythm. It shows each kind's time for one, in milliseconds, then what the work made, as the C++ does.
+
+names is a list of "C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"
+written is ""
+for each k from 1 to 64:
+    which is (the remainder of (k times 5) divided by 8) plus 1
+    written is written joined with item which of names joined with " "
+
+total is 0
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change total to 0
+        for each k from 1 to 200:
+            which is (the remainder of k divided by 8) plus 1
+            name is item which of names
+            n is a note name for 0.25 seconds on the piano
+            change total to total plus n's length
+show "time notes " joined with seconds times 1000 divided by 5
+
+tune is a silence for 1 second
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change tune to a tune written on the flute at 120 beats a minute faded out over 2 seconds
+show "time tune " joined with seconds times 1000 divided by 5
+
+held is a note "A4" for 2 seconds on the flute
+pitch is the pitch of held
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change pitch to the pitch of held
+show "time pitch " joined with seconds times 1000 divided by 10
+
+heard is the notes in tune
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change heard to the notes in tune
+show "time heard " joined with seconds times 1000 divided by 5
+
+bar is a rhythm "k.h.s.h.k.h.s.h." at 100 beats a minute
+drums is bar joined with bar
+tempo is 0.0
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change tempo to the tempo of drums
+show "time tempo " joined with seconds times 1000 divided by 10
+
+show "fact " joined with total
+show "fact " joined with pitch's note joined with " " joined with pitch's hertz
+show "fact " joined with the length of heard
+show "fact " joined with tempo

@@ -462,3 +462,19 @@ back where they were, and must read and fill in the same boxes. Each program run
 What they say: level with C++ (0.98x for one of each kind). Planning is checking each move against the files
 there and the moves before it. Tidying is mostly Windows moving 2,000 files and making folders. Reading and filling
 in is UI Automation finding the box in the window, which takes about 20 ms a box whoever asks.
+
+## The sound and music pillar
+
+    alankar bench --music               making notes and tunes, and hearing pitch, notes and tempo, against C++
+                                        calling the same C functions
+
+`music.alk` makes 200 quarter-second piano notes 5 times. It makes a 64-note flute tune and fades it out 5 times,
+finds the pitch of a 2-second note 10 times, hears the tune's notes 5 times, and finds the tempo of a 9.6-second
+rhythm 10 times. Music is made and heard by Alankar's own C, so `music.cpp` calls the very same C functions with
+the same values. Both must make 50 seconds of notes, hear A4 at the same hertz, hear all 64 notes of the tune, and
+find 100 beats a minute. Nothing is played and the microphone isn't used. The latest numbers are in
+[RESULTS_MUSIC.md](RESULTS_MUSIC.md).
+
+What they say: level with C++ (1.00x for one of each kind). Making notes is adding up sine waves for every sample.
+Hearing pitch is YIN's comparison of the sound with itself at every delay, the costliest step. Tempo is a short
+search over an onset curve, where what the language adds around a call would show, and it doesn't.

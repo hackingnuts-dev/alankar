@@ -1,0 +1,22 @@
+note: A Little Tune: the sound and music pillar's first milestone. An eight-bar tune written here, in Alankar: a
+note: melody on the flute, chords on the piano and a drum rhythm, mixed together, faded out at the end, played
+note: through the speakers and saved as "a little tune.wav". Everything is made by the program: nothing is
+note: downloaded, and no sound file is read.
+
+speed is 100
+melody is a tune "E4 G4 C5:2 | B4 A4 G4:2 | A4 B4 C5 E5 | D5:4 | E5 D5 C5 A4 | G4 E4 G4:2 | A4 G4 F4 D4 | C4:4" on the flute at speed beats a minute
+chords is a tune "[C major]:4 [G major]:4 [A minor]:4 [G major]:4 [C major]:4 [E minor]:4 [F major]:4 [C major]:4" on the piano at speed beats a minute
+bar is a rhythm "k.h.s.h.k.h.s.h." at speed beats a minute
+drums is bar joined with bar joined with bar joined with bar
+song is (melody plus chords times 0.6 plus drums times 0.5) faded out over 2 seconds
+
+show "A Little Tune: " joined with (song's length with 1 decimal places) joined with " seconds, at " joined with speed joined with " beats a minute."
+show "The melody's notes, as heard:"
+heard is ""
+for each n in the notes in melody:
+    heard is heard joined with n's note joined with " "
+show "  " joined with heard
+save song to "a little tune.wav"
+show "Saved as 'a little tune.wav'. Playing it now..."
+play song
+show "Done."

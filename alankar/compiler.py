@@ -205,7 +205,11 @@ def bridge_objects(program: Program) -> list[Path]:
         from .bridges.security import link_inputs as security_inputs
         found += security_inputs()  # encryption, signatures and stored passwords, through libsodium
     from .bridges.signals.pillar import uses_signals
-    if uses_signals(program.sentences):
+    from .bridges.music.pillar import uses_music
+    if uses_music(program.sentences):
+        from .bridges.music import link_inputs as music_inputs
+        found += music_inputs()  # notes, chords, tunes, rhythms, fades, and pitch and tempo heard (Alankar's own C)
+    if uses_signals(program.sentences) or uses_music(program.sentences):  # (music's sounds are the signals pillar's)
         from .bridges.signals import link_inputs as signals_inputs
         from .bridges.signals.pillar import identifies
         found += signals_inputs(identifies(program.sentences))  # sounds: the microphone, WAV files, frequencies,

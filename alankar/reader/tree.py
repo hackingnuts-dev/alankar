@@ -1172,6 +1172,15 @@ class SignalValue(Expr):
 
 
 @dataclass
+class MusicValue(Expr):
+    """A value of the sound and music pillar (alankar/bridges/music/pillar.py): 'a note "A4" for 2 beats', 'a tune
+    "C4 D4 E4:2"', 'clip faded out over 2 seconds', 'the pitch of clip'. op names the operation; values are what it
+    is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class SignalStep:
     """A sentence of the signals pillar: 'stop listening' ('save clip to "clip.wav"' is read as the AI pillar's
     'save', and becomes the signals pillar's when clip is a sound)."""
