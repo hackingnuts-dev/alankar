@@ -478,3 +478,21 @@ find 100 beats a minute. Nothing is played and the microphone isn't used. The la
 What they say: level with C++ (1.00x for one of each kind). Making notes is adding up sine waves for every sample.
 Hearing pitch is YIN's comparison of the sound with itself at every delay, the costliest step. Tempo is a short
 search over an onset curve, where what the language adds around a call would show, and it doesn't.
+
+## The maps and location pillar
+
+    alankar bench --maps                towns found by name, distances, routes by road, GPX files and pictures of
+                                        maps, against C++ calling the same C functions
+
+`maps.alk` finds 10 towns by name 20 times, works out the distance between every two of 10 cities 1,000 times
+(100,000 distances, by Vincenty's formula on WGS-84), finds five routes by road (Delhi to Mumbai, Paris to Berlin,
+Madrid to Warsaw, Rome to Vienna, Chicago to Houston) 3 times, saves the route from Paris to Berlin as GPX and reads
+it back 20 times, and draws a map of it as a 1200 by 800 PNG 3 times. Places, routes and maps are Alankar's own C,
+so `maps.cpp` calls the very same C functions with the same values and the same map data. Both must find the same
+latitudes, distances and route lengths, and read back the same 438 points. It needs `alankar install maps`; nothing
+is sent over the network. The latest numbers are in [RESULTS_MAPS.md](RESULTS_MAPS.md).
+
+What they say: level with C++ (1.00x for one of each kind). Drawing the map (land, lakes, borders, the route, twice
+as big and then made smaller and smooth) is the costliest step; a route is an A* search over about 65,000 road
+points. Finding a town is a search of 7,342 names, and a distance is a few iterations of Vincenty's formula: there,
+what the language adds around a call would show, and it doesn't.

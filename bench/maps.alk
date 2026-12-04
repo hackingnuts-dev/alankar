@@ -1,0 +1,57 @@
+note: The maps and location speed test: what each kind of work with places and routes costs, timed one kind at a
+note: time (bench/maps.cpp does the same work in C++, calling the same C functions). It finds 10 towns by name,
+note: works out 100,000 distances over the globe, finds five routes by road across three continents, saves a route
+note: as GPX and reads it back, and draws a map of it as a picture. It needs the map data ('alankar install maps').
+note: It shows each kind's time for one, in milliseconds, then what the work found, as the C++ does.
+
+names is a list of "Delhi", "Mumbai", "Paris", "Berlin", "Madrid", "Warsaw", "Rome", "Vienna", "Chicago", "Houston"
+
+total is 0
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        for each name in names:
+            p is the place name
+            change total to total plus p's latitude
+show "time find " joined with seconds times 1000 divided by 20
+
+places is a list of the place "Delhi", the place "Mumbai", the place "Paris", the place "Berlin", the place "Madrid", the place "Warsaw", the place "Rome", the place "Vienna", the place "Chicago", the place "Houston"
+far is 0
+measure how long this takes and call it seconds:
+    repeat 1000 times:
+        change far to 0
+        for each a in places:
+            for each b in places:
+                change far to far plus the distance from a to b
+show "time distance " joined with seconds times 1000
+
+trip is the route from item 1 of places to item 2 of places
+driven is 0
+measure how long this takes and call it seconds:
+    repeat 3 times:
+        change driven to 0
+        for each k from 1 to 5:
+            start is item (k times 2 minus 1) of places
+            end is item (k times 2) of places
+            change trip to the route from start to end
+            change driven to driven plus trip's kilometres
+show "time route " joined with seconds times 1000 divided by 3
+
+paris is item 3 of places
+berlin is item 4 of places
+long is the route from paris to berlin
+back is long
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        save long to "bench.gpx"
+        change back to the route in "bench.gpx"
+show "time gpx " joined with seconds times 1000 divided by 20
+
+measure how long this takes and call it seconds:
+    repeat 3 times:
+        save long to "bench.png"
+show "time picture " joined with seconds times 1000 divided by 3
+
+show "fact " joined with (total rounded to 4 decimal places)
+show "fact " joined with ((far divided by 90) rounded to 3 decimal places)
+show "fact " joined with (driven rounded)
+show "fact " joined with the length of back's points joined with " " joined with (back's kilometres rounded to 3 decimal places)
