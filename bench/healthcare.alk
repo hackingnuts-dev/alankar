@@ -1,0 +1,39 @@
+note: The healthcare speed test: what each kind of work with heart signals costs, timed one kind at a time
+note: (bench/healthcare.cpp does the same work in C++, with the same methods). It reads record 119 of the MIT-BIH
+note: Arrhythmia Database (half an hour, PhysioNet, ODC-By 1.0: examples/heart/mitdb/NOTICE.txt), makes up half an
+note: hour of heart signal, and finds the beats in the record. It shows each kind's time for one, in milliseconds,
+note: then what the work found, as the C++ does, so the two can be seen to do the same work.
+note: An educational tool, not a medical device.
+
+ecg is a heart signal from "119.hea"
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change ecg to a heart signal from "119.hea"
+show "load " joined with seconds times 100
+fake is a made up heart signal of 72 beats a minute for 1 second
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change fake to a made up heart signal of 72 beats a minute for 1800 seconds with an early beat every 6 beats
+show "made " joined with seconds times 200
+length is ecg's length
+copy is the part of ecg from 0 to 1 seconds
+beats is the beats in fake
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change copy to the part of ecg from 0 to length seconds
+        change beats to the beats in copy
+show "beats " joined with seconds times 200
+
+odd is the irregular beats in copy
+show the length of beats
+show the length of odd
+show the heart rate of copy
+if the length of odd is 0:
+    show minus 1
+    show "none"
+otherwise:
+    first is item 1 of odd
+    show first's time
+    show first's why
+show the length of the marked beats in ecg
+show the length of the irregular beats in fake

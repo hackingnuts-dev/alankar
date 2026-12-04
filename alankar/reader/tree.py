@@ -1172,6 +1172,14 @@ class SignalStep:
 
 
 @dataclass
+class HealthValue(Expr):
+    """A value of the healthcare pillar (alankar/bridges/healthcare/pillar.py): 'a heart signal from "100.hea"',
+    'the beats in ecg', 'the heart rate of ecg'. op names the operation; values are what it is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class RobotValue(Expr):
     """A value of the robotics pillar (alankar/bridges/robotics/pillar.py): 'the distance sensor's reading', 'the
     robot's heading', 'the red ball was found', 'the hand's z'. op names the operation; values are what it is

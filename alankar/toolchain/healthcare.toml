@@ -1,0 +1,32 @@
+# The sample scan the healthcare pillar can use, pinned so every computer gets exactly the same files.
+#
+# 'alankar install --sample' downloads it (it says what, how big and under which licence, and asks first), and so
+# does a program that says 'the sample scan' the first time it runs (it asks the person running it). Either way it
+# is used only if its size, its MD5 (the one Zenodo publishes) and its SHA-256 (pinned here, and in
+# alankar/bridges/healthcare/healthcare_sample.c: a test checks they agree) match exactly; otherwise it is deleted,
+# unused. It is kept in ALANKAR_HOME/cache (~/.alankar/cache), never in a program's folder or in Alankar's
+# repository, and the tests never download it: they write their own DICOM files.
+#
+# What it is: the supine CT of the TAM-ARa dynamic anthropomorphic phantom, a model of a body made for testing
+# scanners (not a person), from Zenodo record 18927128 (DOI 10.5281/zenodo.18927128), under the Creative Commons
+# Attribution 4.0 licence. Chosen because it is a phantom (the first choice for a learning viewer), small, with a
+# clear licence that allows redistribution, and downloadable on its own over HTTPS without a special tool. The
+# archive holds 193 uncompressed DICOM slices of 512 by 512 pixels (TAM-ARa-CT-Supine/DICOM/IMG0001.dcm ...),
+# 101,459,512 bytes unpacked, with no file names that could climb out of its folder.
+#
+# Where the values come from: on 2026-12-03 the archive was downloaded once over HTTPS; its size and MD5 matched
+# Zenodo's record exactly, and its SHA-256 was worked out from it.
+
+[sample]
+name = "TAM-ARa-CT-Supine"
+file = "TAM-ARa-CT-Supine.zip"
+url = "https://zenodo.org/api/records/18927128/files/TAM-ARa-CT-Supine.zip/content"
+size = 42462485
+md5 = "f35aa1b22fbe8bf6601f79a416079ba0"
+sha256 = "c3716effb84b619c68c4ef75f935c02887dbb726ee07c1755712aa7483173d54"
+slices = 193
+licence = "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+doi = "10.5281/zenodo.18927128"
+citation = "Bakhtiari Moghaddam. (2026). DICOM Dataset of the TAM-ARa Dynamic Anthropomorphic Phantom: CT and CBCT Acquisitions in Supine and Upright Positions [Dataset]. Zenodo. https://doi.org/10.5281/zenodo.18927128"
+what = "a CT scan of a test object (the TAM-ARa phantom, a model of a body, not a person), for the healthcare pillar"

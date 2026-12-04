@@ -373,6 +373,22 @@ Choosing sentences:
   confidence' (the usual is 50). Its answers are likelihoods, not facts: say so to the person. A program that
   names sounds should show "Powered by BirdNET" (the model's makers ask for the credit) and must not be called
   BirdNET; never use it to listen to people secretly, or to find wildlife to harm.
+- Heart signals (the healthcare pillar; Windows only; nothing to install, but a window or picture needs 'alankar
+  install games'). EDUCATIONAL ONLY: it is not a medical device. Every program that uses it shows "Educational
+  tool, not a medical device" by itself when it starts, and in every window and picture: never remove or hide that,
+  never call a result a diagnosis, never tell the person they have (or haven't) a condition, and never write a
+  program meant to decide anyone's care. Say "looks irregular", "an estimate", and suggest a doctor for real
+  concerns. 'ecg is a heart signal from "100.hea"' (a WFDB record: .hea with its .dat, and the .atr marks if
+  there; or an .edf file; the first lead is read; build the name first, 'file is "mitdb/" joined with record
+  joined with ".hea"', then 'a heart signal from file'); 'a made up heart signal of 72 beats a minute for 30
+  seconds' (add 'with an early beat every 6 beats'), for learning without real data. Fields: length (seconds),
+  rate (samples a second), leads, lead (its name). 'the heart rate of ecg' (beats a minute, a decimal), 'the beats
+  in ecg' (a list of beats: time, interval (seconds since the last), rate, width (milliseconds), irregular (yes or
+  no), why ("early", "after a long pause", "an unusual shape", "wide", joined)), 'the irregular beats in ecg' (only
+  those), 'the marked beats in ecg' (the recording's own marks: time, label such as "N" or "V", meaning), 'the part
+  of ecg from 10 to 20 seconds', 'show ecg in a window' (the trace, live), 'save ecg to "trace.png"' (a picture of
+  the trace, up to its first minute; only .png). Use only public sample data, with its licence and citation kept
+  beside the program; never a real patient's records without their consent.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

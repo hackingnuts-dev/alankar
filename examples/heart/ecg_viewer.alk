@@ -1,0 +1,43 @@
+note: Healthcare milestone 1: an ECG viewer. It reads a recorded heart signal, measures its heart rate, finds the
+note: beats that look irregular, compares them with the beats the recording's cardiologists marked, saves a picture
+note: of the first minute and plays the trace live in a window.
+note:     cd examples/heart
+note:     alankar run ecg_viewer.alk            (record 119: frequent early beats)
+note:     alankar run ecg_viewer.alk 100        (record 100: a mostly regular rhythm)
+note: The records are from the MIT-BIH Arrhythmia Database (PhysioNet, ODC-By 1.0: see mitdb/NOTICE.txt).
+note: An educational tool, not a medical device: what it finds is an estimate for learning, never a diagnosis.
+
+record is "119"
+if building for windows:
+    words is the words typed after the program's name
+    if the length of words is 1:
+        record is item 1 of words
+
+file is "mitdb/" joined with record joined with ".hea"
+ecg is a heart signal from file
+minutes is ecg's length divided by 60
+show "Record " joined with record joined with " of the MIT-BIH Arrhythmia Database: " joined with (minutes rounded to 1 decimal place) joined with " minutes of lead " joined with ecg's lead joined with "."
+
+beats is the beats in ecg
+show "Heart rate: " joined with the heart rate of ecg joined with " beats a minute, from " joined with the length of beats joined with " beats."
+
+odd is the irregular beats in ecg
+show the length of odd joined with " beats look irregular. The first five:"
+shown is 0
+for each beat in odd:
+    if shown is less than 5:
+        show "  at " joined with beat's time joined with " seconds: " joined with beat's why joined with " (" joined with beat's width joined with " ms wide)"
+        add 1 to shown
+
+note: The cardiologists' marks (the .atr file): how many beats weren't marked normal, against how many look irregular.
+marked is the marked beats in ecg
+unusual is 0
+for each mark in marked:
+    if mark's label is not "N":
+        add 1 to unusual
+show "The recording's cardiologists marked " joined with the length of marked joined with " beats, " joined with unusual joined with " of them not normal."
+
+first_minute is the part of ecg from 0 to 60 seconds
+save first_minute to "ecg_first_minute.png"
+show "Saved a picture of the first minute to ecg_first_minute.png."
+show ecg in a window

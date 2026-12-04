@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -71,6 +71,12 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
             raise AlankarError(f"A robot can be driven by a program built for Windows (in the simulator) or for a "
                                f"board, not for {target}, for now.", at=line,
                                fix="Build it for Windows, or for a board: alankar build for esp32 program.alk")
+        from ..bridges.healthcare.pillar import first_health_line
+        if (line := first_health_line(program.sentences)) is not None:
+            raise AlankarError(f"Heart signals and scans can only be read in a program built for Windows, not for "
+                               f"{target}, for now.", at=line,
+                               why="They are read and worked out by a bridge built for Windows.",
+                               fix="Build it for Windows.") from None
         from ..bridges.signals.pillar import first_signals_line
         if (line := first_signals_line(program.sentences)) is not None:
             raise AlankarError(f"Sounds can only be recorded and examined in a program built for Windows, not for "
@@ -122,6 +128,10 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
     t.keeps_records = program.keeps_records
     if t.keeps_records:  # (the database's bridge is given the program's own stop)
         t.database_begin(next(s.line for s in program.sentences if isinstance(s, KeepRemembered)))
+    from ..bridges.healthcare.pillar import uses_healthcare
+    if uses_healthcare(program.sentences):  # ("Educational tool, not a medical device", before anything else)
+        from .healthcare import notice
+        notice(t)
     t.steps(program.sentences)
     t.event_loop()  # (a program with a window: the steps for each click, until the last window is closed)
     t.live_loop()  # (live connections, without a window: the steps for each message, until they close)
@@ -834,6 +844,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case DesignStep(op="view", values=values):
                 from .design import call as design_call, given as design_given
                 design_call(self, "view", design_given(self, "view", values))  # show part in a window
+            case AiStep(op="health save") | DesignStep(op="health view"):
+                from .healthcare import step as health_step
+                health_step(self, sentence)  # save ecg to "trace.png", show ecg in a window
             case AiStep(op="sound save", values=values):
                 from .signals import save as sound_save
                 sound_save(self, values)  # save clip to "clip.wav"
@@ -1024,6 +1037,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, RobotValue):
             from .robotics import value as robot_value
             return robot_value(self, expr)  # the robot's heading, the red ball was found
+        if isinstance(expr, HealthValue) or (isinstance(expr, SignalValue) and expr.op == "health part"):
+            from .healthcare import value as health_value
+            return health_value(self, expr)  # a heart signal from "100.hea", the beats in ecg
         if isinstance(expr, SignalValue):
             from .signals import value as signal_value
             return signal_value(self, expr)  # a tone of 440 hertz for 2 seconds, the events in clip

@@ -144,6 +144,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if uses_media(program.sentences):
         from .bridges.media import place_libraries as place_ffmpeg
         place_ffmpeg(exe)  # FFmpeg's DLLs (LGPL, shared), next to the program
+    from .bridges.healthcare.pillar import uses_healthcare as _uses_healthcare
+    if _uses_healthcare(program.sentences):
+        from .bridges.healthcare import place_notices
+        place_notices(program, exe)  # the licences of the data it reads (examples/heart/mitdb: ODC-By), beside it
     from .bridges.design.pillar import uses_design
     from .bridges.signals.pillar import identifies
     if identifies(program.sentences):
@@ -189,6 +193,11 @@ def bridge_objects(program: Program) -> list[Path]:
         from .bridges.signals.pillar import identifies
         found += signals_inputs(identifies(program.sentences))  # sounds: the microphone, WAV files, frequencies,
         #                                                         events, and naming what is heard (ONNX Runtime)
+    from .bridges.healthcare.pillar import draws as health_draws, uses_healthcare
+    if uses_healthcare(program.sentences):
+        from .bridges.healthcare import link_inputs as health_inputs
+        found += health_inputs(health_draws(program.sentences))  # heart signals and their beats (and raylib, to
+        #                                                           show them or save pictures)
     from .bridges.robotics.pillar import shows_simulation, uses_robotics
     if uses_robotics(program.sentences):
         from .bridges.robotics import link_inputs as robotics_inputs

@@ -226,3 +226,26 @@ def test_the_robotics_speed_test_judges_fairly():
 def test_the_robotics_speed_test_program_has_no_mistakes():
     source = BENCH_DIR / "robotics.alk"
     assert not analyse(read_source(source), path=source).problems  # (its world is the file beside it)
+
+
+def test_the_healthcare_speed_test_judges_fairly():
+    from alankar.tools.bench_healthcare import KINDS, parse, report, same_work
+    printed = ("Educational tool, not a medical device.\n" + "".join(f"{kind} 0.5\n" for kind in KINDS)
+               + "1988\n451\n66.5\n1.4\nearly, an unusual shape and wide\n1987\n360\n")
+    times, facts = parse(printed)
+    assert times == {kind: 0.5 for kind in KINDS}
+    assert facts == ["1988", "451", "66.5", "1.4", "early, an unusual shape and wide", "1987", "360"]
+    assert same_work(facts, ["1988", "451", "66.50", "1.400", "early, an unusual shape and wide", "1987", "360"])
+    assert not same_work(facts, ["1989", *facts[1:]])
+    assert not same_work(facts, [*facts[:4], "early", *facts[5:]])
+    assert not same_work(["0", "0", "0", "-1", "none", "0", "0"], ["0", "0", "0", "-1", "none", "0", "0"])
+    assert not same_work(facts[:4], facts[:4])
+    slower = {kind: 0.6 for kind in KINDS}
+    said = report({"healthcare": (slower, facts), "healthcare_cpp": (times, facts)}, 1)
+    assert "1.20 times as long" in said and "NOT met" in said and "Both found the same" in said
+    said = report({"healthcare": (times, facts), "healthcare_cpp": (times, ["1989", *facts[1:]])}, 1)
+    assert "PROBLEM" in said and "1.00 times as long" in said and "met)" in said
+
+
+def test_the_healthcare_speed_test_program_has_no_mistakes():
+    assert not analyse(read_source(BENCH_DIR / "healthcare.alk")).problems

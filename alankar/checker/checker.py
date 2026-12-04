@@ -34,7 +34,7 @@ from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, r
 from ..bridges.games.pillar import uses_games
 from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -1037,6 +1037,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if key is not None:
                     self._text(key, {"file": "the file", "page": "the page at", "ai": "to"}[what])
                 self._text(value, "says" if what != "ai" else "answers")
+            case AiStep() if _health_saved(self, sentence):
+                pass  # save ecg to "trace.png": the healthcare pillar's (alankar/checker/healthcare.py)
             case AiStep() if _shape_saved(self, sentence):
                 pass  # save part to "part.stl": the design pillar's (alankar/checker/design.py)
             case AiStep() if _sound_saved(self, sentence):
@@ -1044,6 +1046,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case AiStep():
                 from .ai import check_step
                 check_step(self, sentence)
+            case DesignStep(op="view" | "health view") if _health_viewed(self, sentence):
+                pass  # show ecg in a window: the healthcare pillar's
             case DesignStep():
                 from .design import check_step as check_design_step
                 check_design_step(self, sentence)
@@ -2129,6 +2133,11 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case RobotValue():
                 from .robotics import kind_of_value as robot_kind
                 expr.kind = robot_kind(self, expr)
+            case SignalValue(op="part" | "health part") if _health_part(self, expr):
+                pass  # the part of ecg from 10 to 20 seconds: the healthcare pillar's
+            case HealthValue():
+                from .healthcare import kind_of_value as health_kind
+                expr.kind = health_kind(self, expr)  # a heart signal from "100.hea", the beats in ecg
             case SignalValue():
                 from .signals import kind_of_value as signal_kind
                 expr.kind = signal_kind(self, expr)
@@ -3280,6 +3289,21 @@ def _looks_like_number(text: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _health_saved(checker, step) -> bool:
+    from .healthcare import saved
+    return saved(checker, step)
+
+
+def _health_viewed(checker, step) -> bool:
+    from .healthcare import viewed
+    return viewed(checker, step)
+
+
+def _health_part(checker, expr) -> bool:
+    from .healthcare import part
+    return part(checker, expr)
 
 
 def _sound_saved(checker, step) -> bool:

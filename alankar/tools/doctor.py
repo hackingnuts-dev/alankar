@@ -56,6 +56,8 @@ OWN_FILES = [
     "bridges/robotics/robot_esp32.cpp", "robots/rover.toml", "robots/camera_rover.toml", "robots/arm.toml",
     "robots/balancer.toml", "robots/worlds/empty.toml", "robots/worlds/wall.toml", "robots/worlds/oval_track.toml",
     "robots/worlds/red_ball.toml", "robots/worlds/flat.toml",
+    "bridges/healthcare/healthcare.h", "bridges/healthcare/healthcare_bridge.c",
+    "bridges/healthcare/healthcare_view.c",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -479,6 +481,28 @@ def check_robotics() -> list[Finding]:
     return findings
 
 
+def check_healthcare() -> list[Finding]:
+    """The healthcare pillar (educational, not a medical device): its bridge builds, and what showing a heart
+    signal needs (raylib, from the games pillar)."""
+    findings = []
+    try:
+        from ..bridges.healthcare import bridge_object
+        bridge_object()
+        findings.append(Finding("Reading heart signals", True, "WFDB and EDF files, beats and the heart rate; "
+                                "an educational tool, not a medical device"))
+    except Exception as problem:  # (the C compiler's own message)
+        findings.append(Finding("Reading heart signals", False, str(problem).splitlines()[0][:200],
+                                "check the C compiler above"))
+    from ..bridges.games import RaylibMissing, raylib_source
+    try:
+        raylib_source()
+        findings.append(Finding("Showing a heart signal", True, "raylib, from the games pillar"))
+    except RaylibMissing:
+        findings.append(Finding("Showing a heart signal", False, "'show ecg in a window' and saving its picture "
+                                "need raylib; reading and measuring work without it", "alankar install games"))
+    return findings
+
+
 # --- the editor -------------------------------------------------------------------------------------
 
 def vscode() -> str | None:
@@ -553,6 +577,7 @@ SECTIONS = [
     ("The security pillar", check_security),
     ("The signals pillar", check_signals),
     ("The robotics pillar", check_robotics),
+    ("The healthcare pillar", check_healthcare),
     ("The editor", check_editor),
 ]
 

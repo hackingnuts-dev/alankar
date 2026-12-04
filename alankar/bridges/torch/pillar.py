@@ -50,12 +50,16 @@ OPERATIONS = {
 }
 
 
+OTHER_PILLARS_SAVES = ("sound save", "shape save", "health save")  # 'save ... to': a sound's, a shape's, a heart
+#                                                                    signal's (they need no network)
+
+
 def first_ai_line(sentences):
     """The first line that uses a network or a data set (in taught sentences too), or None."""
     from ...checker.checker import _every_node
     from ...reader.tree import AiStep, AiValue, Teach
     for node in _every_node(sentences):
-        if isinstance(node, (AiStep, AiValue)):
+        if isinstance(node, AiValue) or (isinstance(node, AiStep) and node.op not in OTHER_PILLARS_SAVES):
             return node.line
     for sentence in sentences:
         if isinstance(sentence, Teach) and (line := first_ai_line(sentence.body)) is not None:

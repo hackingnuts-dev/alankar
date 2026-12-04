@@ -448,7 +448,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "encrypt", "decrypt", "signature", "protect", "storing", "sha-256", "sha-512", "sha-1", "md5",
                   "public", "private", "pair",
                   "recording", "microphone", "tone", "hertz", "sweep", "noise", "silence", "decibels",
-                  "strongest", "frequency", "frequencies", "events", "birds", "sounds", "confidence"}
+                  "strongest", "frequency", "frequencies", "events", "birds", "sounds", "confidence",
+                  "heart", "signal", "beats", "irregular", "marked", "made"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -1038,6 +1039,9 @@ class _Parser:
         from .robotics import robot_value
         if (robot := robot_value(self, start)) is not None:  # the robot's heading, the red ball was found
             return robot
+        from .healthcare import health_value
+        if (health := health_value(self, start)) is not None:  # a heart signal from "100.hea", the beats in ecg
+            return health
         from .signals import signal_value
         if (heard := signal_value(self, start)) is not None:  # a tone of 440 hertz for 2 seconds, the events in clip
             return heard

@@ -29,6 +29,7 @@
     alankar bench --security    what encrypting, signing, fingerprints and stored passwords cost, against C++
     alankar bench --signals     what reading, examining and naming sounds cost, against C++ with the same model
     alankar bench --robotics    what a robot program's work costs in the simulator, against C++ on the same core
+    alankar bench --healthcare  what reading heart signals and finding their beats cost, against C++ (educational)
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
@@ -155,6 +156,8 @@ def make_parser() -> argparse.ArgumentParser:
                                                           "naming sounds, against C++ with the same ONNX Runtime")
     p.add_argument("--robotics", action="store_true", help="the robotics speed test: a camera, following a line "
                                                            "and driving, against C++ on the same robot core")
+    p.add_argument("--healthcare", action="store_true", help="the healthcare speed test: reading a heart signal, "
+                                                             "making one up and finding its beats, against C++")
     p.add_argument("--security", action="store_true", help="the security speed test: fingerprints, encrypting, "
                                                            "signing and stored passwords, against C++ with libsodium")
 
@@ -235,6 +238,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.healthcare:
+        from .bench_healthcare import main as bench_healthcare
+        return bench_healthcare(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.robotics:
         from .bench_robotics import main as bench_robotics
         return bench_robotics(max(1, args.runs), args.markdown)

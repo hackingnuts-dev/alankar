@@ -90,8 +90,8 @@ def first_design_line(sentences):
     from ...checker.checker import _every_node
     from ...reader.tree import DesignStep, DesignValue, Teach
     for node in _every_node(sentences):
-        if isinstance(node, (DesignValue, DesignStep)):
-            return node.line
+        if isinstance(node, DesignValue) or (isinstance(node, DesignStep) and node.op != "health view"):
+            return node.line  # ('show ecg in a window' is the healthcare pillar's)
     for sentence in sentences:
         if isinstance(sentence, Teach) and (line := first_design_line(sentence.body)) is not None:
             return line

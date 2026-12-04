@@ -1,0 +1,25 @@
+Contains information from the MIT-BIH Arrhythmia Database, which is made available under the ODC Attribution
+License (Open Data Commons Attribution License v1.0: LICENSE-ODC-By-1.0.txt, beside this file, and
+https://physionet.org/content/mitdb/view-license/1.0.0/).
+
+The files 100.hea, 100.dat, 100.atr, 119.hea, 119.dat and 119.atr are records 100 and 119 of the MIT-BIH
+Arrhythmia Database, version 1.0.0, from https://physionet.org/files/mitdb/1.0.0/, unchanged. Their SHA-256 values
+are in SHA256SUMS (they match PhysioNet's own SHA256SUMS.txt).
+
+PhysioNet asks that anyone using this resource cite:
+
+Moody, G., & Mark, R. (2005). MIT-BIH Arrhythmia Database (version 1.0.0). PhysioNet. RRID:SCR_007345.
+https://doi.org/10.13026/C2F305
+
+Additionally, the original publication:
+
+Moody GB, Mark RG. The impact of the MIT-BIH Arrhythmia Database. IEEE Eng in Med and Biol 20(3):45-50 (May-June
+2001). (PMID: 11446209)
+
+And the standard citation for PhysioNet:
+
+Pollard, T., Moody, B. E., Lehman, L., Gow, B., Fernandes, C., Xie, C., Johnson, A., Mark, R. G., & Heldt, T.
+(2026). PhysioNet as a global platform for biomedical research. Nature Health.
+https://doi.org/10.1038/s44360-026-00096-z
+
+These recordings are used by Alankar for learning only. Alankar is an educational tool, not a medical device.

@@ -338,3 +338,30 @@ What they say: level with C++ (1.01x for one of each kind). Nearly all the time 
 which are the same C in both: a picture from the camera is about 3.7 ms, and 10 simulated seconds of following the
 line about 2.5 ms (about 4,000 times faster than real time). Alankar's own part is one bridge call a tick.
 
+
+## The healthcare pillar
+
+    alankar bench --healthcare          what reading a heart signal, making one up and finding its beats cost,
+                                        against C++ with the same methods, 5 runs each
+
+An educational tool, not a medical device. `healthcare.alk` works on record 119 of the MIT-BIH Arrhythmia Database
+(half an hour, two leads at 360 samples a second, from `examples/heart/mitdb`, ODC-By 1.0; its notice and licence are
+copied beside the test) and times each kind of work separately:
+- reading the record: its header, the 1.95 MB of samples in format 212 (the first lead kept) and the beats marked
+  in its `.atr` file;
+- making up half an hour of heart signal at 72 beats a minute, with an early beat every 6 (bell-curve P, Q, R, S and
+  T waves, noise and a wandering baseline);
+- finding the beats in a fresh copy of the record (a copy, because a signal's beats are found once and kept): the
+  zero-phase band-pass, the slope squared and averaged over 150 milliseconds, the adaptive thresholds and the search
+  back after a long gap, each beat's width, and which look irregular (early, after a long pause, an unusual shape
+  against the median beat, wide).
+
+`healthcare.cpp` does the same work in C++ with the same methods (std::vector, iostreams for the header), as a C++
+programmer would write it. Both then print what they found: how many beats and how many look irregular, the heart
+rate, the first irregular beat's time and why, how many beats are marked, and how many beats of the made up signal
+look irregular. These must agree exactly. The two programs run in turn, as the robotics test's do. The latest
+numbers are in [RESULTS_HEALTHCARE.md](RESULTS_HEALTHCARE.md).
+
+What they say: level with C++ (0.97x for one of each kind). Finding the beats in half an hour takes about 24 ms in
+both (about 75,000 times faster than real time). Alankar reads the record a little faster, as its bridge reads the
+header with C's own functions where the C++ uses iostreams.
