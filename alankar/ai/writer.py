@@ -399,7 +399,9 @@ Choosing sentences:
   "label"', 'the marks on scan', 'save slice 40 of scan to "slice.png"', 'show scan in a window' (A shows its
   licence and citation). Records: in a healthcare program, or one that remembers patients, 'keep what is
   remembered' keeps them encrypted (a password from ALANKAR_RECORDS_PASSWORD, or asked for); keep it that way:
-  never write ', unencrypted' for patients' details, and never print or log a password.
+  never write ', unencrypted' for patients' details, and never print or log a password. The
+  first run offers a recovery key (shown once, never stored); typed in place of a lost password it opens them
+  and sets a new one. Never save the recovery key to a file.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

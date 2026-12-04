@@ -4,6 +4,7 @@ record with a key made from a password; the right password reads it back, a wron
 and 'keep what is remembered, unencrypted' turns it off (with a warning)."""
 
 import os
+import re
 import subprocess
 
 import pytest
@@ -48,11 +49,11 @@ def test_patients_are_kept_encrypted_without_being_asked(tmp_path):
     exe = made(CLINIC, tmp_path).exe
     assert run(exe, "sesame") == ["Asha: follow up in May"]
     kept = (tmp_path / "clinic.data").read_text(encoding="utf-8")
-    assert kept.startswith("alankar sealed records 1 ")
+    assert kept.startswith("alankar sealed records 2 ")
     assert "Asha" not in kept and "patient" not in kept and "May" not in kept
     assert run(exe, "sesame") == ["Asha: follow up in May", "Asha: follow up in May"]  # (added to, and read back)
     lines = run(exe, "wrong", ok=False)
-    assert any("That isn't the password for the encrypted records" in line for line in lines)
+    assert any("That isn't the password (or the recovery key) for the encrypted records" in line for line in lines)
 
 
 def test_a_changed_record_is_refused(tmp_path):
@@ -91,7 +92,7 @@ show the length of every patient
     exe = made(source, tmp_path).exe
     assert run(exe, "sesame") == ["1"]
     kept = (tmp_path / "clinic.data").read_text(encoding="utf-8")
-    assert kept.startswith("alankar sealed records 1 ") and "Asha" not in kept
+    assert kept.startswith("alankar sealed records 2 ") and "Asha" not in kept
     assert run(exe, "sesame") == ["2"]  # (Asha from before, and Asha again)
 
 
@@ -131,3 +132,74 @@ def test_encrypted_records_are_kept_only_in_a_file(tmp_path):
     exe = made(CLINIC, tmp_path).exe
     lines = run(exe, "sesame", ok=False, env={"ALANKAR_DATABASE": f"sqlite:{tmp_path / 'x.db'}"})
     assert any("encrypted records are kept in a file" in line for line in lines)
+
+
+# --- the recovery key -------------------------------------------------------------------------------------------
+
+RECOVERY = re.compile(r"\b[A-HJ-NP-Z2-9]{4}(?:-[A-HJ-NP-Z2-9]{4}){7}\b")
+
+
+def recovery_key(lines) -> str:
+    found = RECOVERY.findall("\n".join(lines))
+    assert len(found) == 1, lines
+    return found[0]
+
+
+def test_a_recovery_key_opens_the_records_when_the_password_is_lost(tmp_path):
+    exe = made(CLINIC, tmp_path).exe
+    lines = run(exe, "sesame", env={"ALANKAR_RECORDS_RECOVERY": "yes"})
+    assert any("shown only this once" in line for line in lines) and lines[-1] == "Asha: follow up in May"
+    code = recovery_key(lines)
+    # never kept: not in the records' file, nor anywhere beside it
+    for kept in tmp_path.iterdir():
+        if kept.is_file():
+            data = kept.read_bytes()
+            assert code.encode() not in data and code.replace("-", "").encode() not in data, kept.name
+    # the password is lost: the recovery key (small letters and spaces are fine) opens them, with a new password
+    typed = code.lower().replace("-", " ")
+    lines = run(exe, typed, env={"ALANKAR_RECORDS_NEW_PASSWORD": "open sesame"})
+    assert "The records were opened with the recovery key." in lines
+    assert "The records have the new password now. The recovery key still opens them too." in lines
+    assert lines[-2:] == ["Asha: follow up in May"] * 2
+    assert any("isn't the password" in line for line in run(exe, "sesame", ok=False))
+    assert run(exe, "open sesame")[-1] == "Asha: follow up in May"
+    lines = run(exe, code, env={"ALANKAR_RECORDS_NEW_PASSWORD": "third"})
+    assert "The records were opened with the recovery key." in lines
+    assert run(exe, "third")[-1] == "Asha: follow up in May"
+
+
+def test_the_recovery_key_is_offered_when_the_password_is_typed(tmp_path):
+    exe = made(CLINIC, tmp_path).exe
+    lines = run(exe, given="sesame\nsesame\nyes\n")
+    said = "\n".join(lines)
+    assert "Make a recovery key, to open the records if the password is ever lost? (yes or no)" in said
+    code = recovery_key(lines)
+    lines = run(exe, given=f"{code}\nnew one\nnew one\n")
+    said = "\n".join(lines)
+    assert "opened with the recovery key" in said and "A new password for the encrypted records in" in said
+    assert run(exe, "new one")[-1] == "Asha: follow up in May"
+    (tmp_path / "clinic.data").unlink()
+    lines = run(exe, given="sesame\nsesame\nno\n")
+    assert not RECOVERY.findall("\n".join(lines)) and "- -" in (tmp_path / "clinic.data").read_text()
+
+
+def test_no_recovery_key_is_shown_into_a_file(tmp_path):
+    exe = made(CLINIC, tmp_path).exe
+    environment = {k: v for k, v in os.environ.items() if k != "ALANKAR_DATABASE"}
+    environment.update(ALANKAR_RECORDS_PASSWORD="sesame", ALANKAR_RECORDS_RECOVERY="yes")
+    with open(tmp_path / "output.txt", "wb") as output:
+        done = subprocess.run([str(exe)], stdout=output, stderr=subprocess.PIPE, timeout=120, cwd=tmp_path,
+                              env=environment)
+    assert done.returncode == 0
+    assert "No recovery key was made: it is only ever shown on the screen" in done.stderr.decode()
+    assert not RECOVERY.findall((tmp_path / "output.txt").read_text(encoding="utf-8"))
+    assert " - - " in (tmp_path / "clinic.data").read_text(encoding="utf-8").splitlines()[0]
+
+
+def test_a_wrong_recovery_key_is_refused(tmp_path):
+    exe = made(CLINIC, tmp_path).exe
+    code = recovery_key(run(exe, "sesame", env={"ALANKAR_RECORDS_RECOVERY": "yes"}))
+    other = ("B" if code[0] != "B" else "C") + code[1:]
+    lines = run(exe, other, ok=False, env={"ALANKAR_RECORDS_NEW_PASSWORD": "x"})
+    assert any("isn't the password (or the recovery key)" in line for line in lines)
+    assert run(exe, "sesame")[-1] == "Asha: follow up in May"  # (nothing changed)

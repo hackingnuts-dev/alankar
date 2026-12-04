@@ -270,7 +270,9 @@ static void forget_wheres(void) {
 /* --- the stores --------------------------------------------------------------------------------------------- */
 
 /* Sealing a file's lines (see the top). header: the file's first line, or NULL for a new file (then the sealing
-   code asks for a new password and gives back the header to write first). */
+   code asks for a new password and gives back the header to write first). For a file that has one, the sealing
+   code may give back a new header to take its place (unlocked with the recovery key: the records' key, now under
+   a new password); the records themselves stay as they are. */
 typedef struct {
     void (*open_key)(const char *header, char **new_header, const char *store_name);
     char *(*seal)(const char *line, size_t n);               /* one line's text (no newline), sealed: a new text */
@@ -617,6 +619,43 @@ static char *read_raw_file(size_t *length) {
 
 static int key_open;  /* (the password has been given, and the key made) */
 
+/* text (length n) into the file, all at once: a new file that then takes the old one's place */
+static int write_whole_file(const char *text, size_t n) {
+    wchar_t fresh[MAX_PATH * 2 + 8];
+    swprintf(fresh, MAX_PATH * 2 + 8, L"%ls.new", file_path);
+    FILE *f = open_file(fresh, L"wb");
+    if (!f) return 0;
+    int written = fwrite(text, 1, n, f) == n;
+    if (fclose(f) != 0 || !written) return 0;
+    return MoveFileExW(fresh, file_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+
+/* A sealed file (raw, whole, as kept): its key opened from the password (or the recovery key: then its header is
+   written again, under the new password). */
+static void open_existing_key(const char *raw, size_t length) {
+    if (key_open) return;
+    const char *end = memchr(raw, '\n', length);
+    size_t header_length = end ? (size_t)(end - raw) : length;
+    char *header = (char *)malloc(header_length + 1);
+    if (!header) stop("The program ran out of memory.");
+    memcpy(header, raw, header_length);
+    header[header_length] = 0;
+    if (header_length && header[header_length - 1] == '\r') header[header_length - 1] = 0;
+    char *replaced = NULL;
+    sealing->open_key(header, &replaced, store_name);
+    key_open = 1;
+    free(header);
+    if (replaced) {
+        Grown again = {0};
+        grows(&again, replaced);
+        grow(&again, "\n", 1);
+        if (end) grow(&again, end + 1, length - header_length - 1);
+        if (!write_whole_file(again.text, again.length))
+            stopf("I couldn't keep the new password for the records in %s.", store_name);
+        free(again.text), free(replaced);
+    }
+}
+
 /* A sealed file's lines, opened: the records as plain lines. NULL (and length 0) if nothing is kept yet. */
 static char *read_whole_file(size_t *length) {
     char *raw = read_raw_file(length);
@@ -626,9 +665,9 @@ static char *read_whole_file(size_t *length) {
         stopf("The records in %s aren't encrypted, but this program keeps its records encrypted. Keep them in "
               "another file (ALANKAR_DATABASE=file:PATH), or move this one away.", store_name);
     }
+    open_existing_key(raw, *length);
     char *end = strchr(raw, '\n');
     if (end) *end = 0;
-    if (!key_open) sealing->open_key(raw, NULL, store_name), key_open = 1;
     Grown plain = {0};
     grow(&plain, "", 0);
     for (char *line = end ? end + 1 : raw + *length; *line;) {
@@ -683,13 +722,17 @@ static void sealed_header(Grown *out, int file_is_new) {
     }
     size_t length;
     char *raw = read_raw_file(&length);
-    char *end = raw ? strchr(raw, '\n') : NULL;
-    if (end) *end = 0;
     if (!raw || strncmp(raw, SEALED_START, sizeof SEALED_START - 1) != 0) {
         free(raw);
         stopf("The records in %s aren't encrypted, but this program keeps its records encrypted.", store_name);
     }
-    if (!key_open) sealing->open_key(raw, NULL, store_name), key_open = 1;
+    if (!key_open) {  /* (its header may be written again: read it after) */
+        open_existing_key(raw, length);
+        free(raw);
+        raw = read_raw_file(&length);
+    }
+    char *end = strchr(raw, '\n');
+    if (end) *end = 0;
     grows(out, raw);
     grow(out, "\n", 1);
     free(raw);
@@ -1017,12 +1060,7 @@ void alkd_replace_end(void) {
         free(out.text);
         out = sealed;
     }
-    wchar_t fresh[MAX_PATH * 2 + 8];
-    swprintf(fresh, MAX_PATH * 2 + 8, L"%ls.new", file_path);
-    FILE *f = open_file(fresh, L"wb");
-    if (!f || fwrite(out.text, 1, out.length, f) != out.length || fclose(f) != 0)
-        stopf("I couldn't forget the %s records in %s.", replacing_kind, store_name);
-    if (!MoveFileExW(fresh, file_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    if (!write_whole_file(out.text, out.length))
         stopf("I couldn't forget the %s records in %s (Windows said %lu).", replacing_kind, store_name,
               GetLastError());
     free(out.text);
