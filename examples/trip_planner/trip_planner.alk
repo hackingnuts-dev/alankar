@@ -1,0 +1,43 @@
+note: Plans a trip by road between two towns or cities, and shows it on a map.
+note:     trip_planner Delhi Mumbai
+note:     trip_planner "Portland, United States of America" Seattle trip.png    (saves a picture instead)
+note: The towns and roads are the map data's ('alankar install maps': Natural Earth, major roads only), so the
+note: distance by road is approximate, and it says so. Nothing is sent anywhere: all of it is worked out here.
+
+to plan a journey:
+    start is item 1 of journey
+    end is item 2 of journey
+    show "From " joined with start's name joined with " to " joined with end's name joined with ":"
+    straight is the distance from start to end
+    miles is the distance from start to end in miles
+    show "  as the crow flies: " joined with (straight rounded) joined with " km (" joined with (miles rounded) joined with " miles)"
+    trip is the route from start to end
+    show "  by road: " joined with trip's description
+    further is (trip's kilometres divided by straight) times 100 minus 100
+    show "  that is " joined with (further rounded) joined with "% further than a straight line"
+    words is the words typed after the program's name
+    if the length of words is more than 2:
+        save trip to item 3 of words
+        show "The map is saved in " joined with item 3 of words joined with "."
+    otherwise:
+        show "The map is in a window: drag to move it, turn the wheel to come closer, R for all of it, Esc to close."
+        show trip in a window
+
+words is the words typed after the program's name
+if the length of words is less than 2:
+    show "Give two towns or cities, for example: trip_planner Delhi Mumbai"
+    show "('Portland, United States of America' chooses between towns with the same name.)"
+    show "Add a file name ending in .png to save a picture of the map instead of opening a window."
+otherwise:
+    start is a place "nowhere" at latitude 0 and longitude 0
+    end is a place "nowhere" at latitude 0 and longitude 0
+    found is true
+    try to change start to the place item 1 of words; if that fails:
+        show "There is no town or city called " joined with item 1 of words joined with " in the map data. Check the spelling."
+        found is false
+    try to change end to the place item 2 of words; if that fails:
+        show "There is no town or city called " joined with item 2 of words joined with " in the map data. Check the spelling."
+        found is false
+    if found:
+        try to plan a list of start, end; if that fails:
+            show "  by road: no road in the map data joins them (the sea may be between them)."

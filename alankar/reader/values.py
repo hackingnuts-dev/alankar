@@ -1133,6 +1133,10 @@ class _Parser:
         from .music import music_value
         if (music := music_value(self, start)) is not None:  # a note "A4" for 2 beats, the pitch of clip
             return music
+        from .maps import map_value
+        if (mapped := map_value(self, start)) is not None:  # the place "Paris", the route from a to b (before
+            #                                                 healthcare's 'the distance from X, Y to X, Y on scan')
+            return mapped
         from .design import design_value
         if (shape := design_value(self, start)) is not None:  # a box 10 by 20 by 5 millimetres, the volume of part
             return shape

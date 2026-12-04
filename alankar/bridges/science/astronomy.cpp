@@ -269,8 +269,9 @@ static void to_earth(double t, const double in[3], double out[3]) {
 
 /* --- places on the Earth (WGS-84) ----------------------------------------------------------------------------- */
 
-struct Place {   /* a record of the program's: 8 bytes a field */
+struct Place {   /* a record of the program's: 8 bytes a field (the maps pillar's place too, with its name) */
     double latitude, longitude, height;
+    const char *name;
 };
 
 static void place_xyz(const Place *p, double out[3]) {
@@ -364,6 +365,7 @@ EXPORT int alk_sat_place(const int64_t *values, int64_t *answer, char **problem,
     p->latitude = as_double(values[0]);
     p->longitude = as_double(values[1]);
     p->height = as_double(values[2]);
+    p->name = (const char *)made(1, alloc);  /* (no name: "") */
     check_place(p);
     if (p->longitude > 180) p->longitude -= 360;
     if (p->longitude < -180) p->longitude += 360;

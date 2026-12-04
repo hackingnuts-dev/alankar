@@ -3,6 +3,8 @@ graphics card really works. alankar install games: get raylib's source (pinned i
 it once. alankar install media: get FFmpeg. alankar install design: get OpenCASCADE's source (pinned in
 toolchain/design.toml) and build it once. alankar install security: get libsodium (pinned in toolchain/security.toml).
 alankar install signals: get ONNX Runtime and the BirdNET+ V3.0 sound model (pinned in toolchain/signals.toml).
+alankar install maps: get Natural Earth's map data (public domain; pinned in toolchain/maps.toml) and make the maps
+pillar's map data from it in ~/.alankar/maps.
 
 What is downloaded, its size and its fingerprint are pinned in alankar/toolchain/ai.toml, so every computer
 installs exactly the same files. Before downloading, it says what and how big, and asks. A file is used only
@@ -1571,6 +1573,105 @@ def install_documents(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
+# --- the maps and location pillar: Natural Earth -----------------------------------------------------------------
+
+MAPS_PINNED = Path(__file__).parents[1] / "toolchain" / "maps.toml"
+
+MAPS_LICENCE = """The map data in this folder was made by Alankar from Natural Earth (naturalearthdata.com).
+
+Natural Earth is in the public domain: "All versions of Natural Earth raster + vector map data found on this website
+are in the public domain. You may use the maps in any manner, including modifying the content and design,
+electronic dissemination, and offset printing." (naturalearthdata.com/about/terms-of-use)
+
+Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.
+
+Files used (each checked against its pinned size and SHA-256, alankar/toolchain/maps.toml):
+{files}
+
+The roads are Natural Earth's major roads (1:10 million scale), not streets: routes found on them are approximate.
+"""
+
+
+@cache
+def maps_pinned() -> dict:
+    with open(MAPS_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def maps_downloads() -> list[Download]:
+    return [Download(f["name"], f["url"], f["size"], f["sha256"], what=f["what"]) for f in maps_pinned()["files"]]
+
+
+def maps_folder() -> Path:
+    """Where the map data is made (ALANKAR_MAPS chooses another)."""
+    if os.environ.get("ALANKAR_MAPS"):
+        return Path(os.environ["ALANKAR_MAPS"])
+    return alankar_home() / "maps" / "natural-earth"
+
+
+def _maps_fingerprint() -> str:
+    return hashlib.sha256("".join(f["sha256"] for f in maps_pinned()["files"]).encode()).hexdigest()
+
+
+def maps_installed() -> bool:
+    marker = _marker(maps_folder())
+    return marker.exists() and marker.read_text().strip() == _maps_fingerprint()
+
+
+def _make_map_data(say) -> None:
+    from ..bridges.maps.data import from_natural_earth
+    pinned = maps_pinned()
+    folder = maps_folder()
+    work = folder.with_name(folder.name + ".making")
+    if work.exists():
+        shutil.rmtree(work)
+    zips = {f["layer"]: cache_folder() / f["name"] for f in pinned["files"]}
+    made = from_natural_earth(zips, work, say)
+    (work / "LICENCE.txt").write_text(MAPS_LICENCE.format(files="\n".join(
+        f"  {f['name']} (version {f['version']}): {f['what']}; SHA-256 {f['sha256']}" for f in pinned["files"])),
+        encoding="utf-8", newline="\n")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(_maps_fingerprint())
+    say(f"  {made['places']:,} towns and cities, {made['roads']:,} roads joined at {made['nodes']:,} points, and "
+        f"{made['shapes']:,} outlines of land, lakes and borders.")
+
+
+def install_maps(yes: bool = False, say=print, ask=input) -> int:
+    pinned = maps_pinned()
+    downloads = maps_downloads()
+    if maps_installed():
+        say(f"The map data (made from {pinned['name']}) is already installed in {maps_folder()}.")
+    else:
+        needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
+        total = sum(d.size for d in needed)
+        say(f"Finding places by name, routes by road, and drawing land and borders under a map need map data, made "
+            f"from {pinned['name']}. Its licence: {pinned['licence']}. The roads are major roads only, so routes are "
+            f"approximate.")
+        for d in downloads:
+            say(f"  {d.name}: {d.what} ({'already downloaded' if d not in needed else size_text(d.size)})")
+        if needed:
+            say(f"That is {size_text(total)} to download into {cache_folder()}; the map data (about 10 MB) is made "
+                f"from it in {maps_folder()}. Nothing is sent anywhere but the requests for these files.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        for d in downloads:
+            _get(d, say)
+        say(f"  Making the map data in {maps_folder()}...")
+        _make_map_data(say)
+    from ..bridges.maps import bridge_object
+    bridge_object()
+    say("The maps and location pillar is ready.")
+    return 0
+
+
 def main(what: str | None, yes: bool = False, sample: bool = False, small: bool = False) -> int:
     if sample and what is None:
         what = "sample"
@@ -1584,11 +1685,13 @@ def main(what: str | None, yes: bool = False, sample: bool = False, small: bool 
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
                   "security": install_security, "signals": install_signals, "sample": install_sample,
                   "vision": lambda yes: install_vision(yes, small=small),
-                  "speech": lambda yes: install_speech(yes, small=small), "documents": install_documents}
+                  "speech": lambda yes: install_speech(yes, small=small), "documents": install_documents,
+                  "maps": install_maps}
     if what not in installers:
         print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games', "
               f"'alankar install media', 'alankar install design', 'alankar install security', 'alankar "
-              f"install signals', 'alankar install vision', 'alankar install speech' or 'alankar install documents'.", file=sys.stderr)
+              f"install signals', 'alankar install vision', 'alankar install speech', 'alankar install documents' or "
+              f"'alankar install maps'.", file=sys.stderr)
         return 1
     try:
         return installers[what](yes)

@@ -73,7 +73,7 @@ OWN_FILES = [
     "bridges/scheduling/scheduling_launcher.c",
     "bridges/automation/automation.h", "bridges/automation/automation_common.c",
     "bridges/automation/automation_files.c", "bridges/automation/automation_ui.c",
-    "bridges/music/music.c",
+    "bridges/music/music.c", "bridges/maps/maps.c",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -595,6 +595,28 @@ def check_music() -> list[Finding]:
                         "check the C compiler above")]
 
 
+def check_maps() -> list[Finding]:
+    """The maps and location pillar: its C, and the map data ('alankar install maps') that finding places by name and
+    routes need."""
+    found = []
+    try:
+        from ..bridges.maps import bridge_object
+        bridge_object()
+        found.append(Finding("Places, distances, GPX, GeoJSON and maps", True, "Alankar's own C (nothing to install)"))
+    except Exception as problem:  # (the C compiler's own message)
+        found.append(Finding("Places, distances, GPX, GeoJSON and maps", False, str(problem).splitlines()[0][:200],
+                             "check the C compiler above"))
+    from .install import maps_folder, maps_installed
+    if maps_installed():
+        found.append(Finding("Map data (towns, major roads, outlines)", True,
+                             f"Natural Earth, public domain, in {maps_folder()}"))
+    else:
+        found.append(Finding("Map data (towns, major roads, outlines)", False,
+                             "not installed: needed only to find places by name and routes by road",
+                             "alankar install maps (about 11 MB; it asks first)"))
+    return found
+
+
 def check_documents() -> list[Finding]:
     """The documents and print pillar: making PDFs (Alankar's own C, with Windows' fonts), the fonts it may put in
     them, and reading and printing them (PDFium)."""
@@ -837,6 +859,7 @@ SECTIONS = [
     ("The time and scheduling pillar", check_scheduling),
     ("The automation pillar", check_automation),
     ("The sound and music pillar", check_music),
+    ("The maps and location pillar", check_maps),
     ("The editor", check_editor),
 ]
 

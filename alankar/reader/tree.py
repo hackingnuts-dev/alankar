@@ -1173,6 +1173,15 @@ class SignalValue(Expr):
 
 
 @dataclass
+class MapValue(Expr):
+    """A value of the maps and location pillar (alankar/bridges/maps/pillar.py): 'the place "Paris"', 'the distance
+    from a to b', 'the route from a to b', 'the places in "walk.gpx"'. op names the operation; values are what it is
+    given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class MusicValue(Expr):
     """A value of the sound and music pillar (alankar/bridges/music/pillar.py): 'a note "A4" for 2 beats', 'a tune
     "C4 D4 E4:2"', 'clip faded out over 2 seconds', 'the pitch of clip'. op names the operation; values are what it

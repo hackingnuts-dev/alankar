@@ -1,0 +1,75 @@
+# The exact files the maps and location pillar's map data is made from, pinned so every build, on every computer,
+# uses the same ones.
+#
+# 'alankar install maps' says what they are, how big and under what licence, asks, then downloads them into
+# ~/.alankar/cache, refuses each unless its size and SHA-256 match the values here exactly, and only then makes the
+# map data from them (alankar/bridges/maps/data.py) in ~/.alankar/maps. None of it is ever kept in Alankar's own
+# repository. (Places given by latitude and longitude, distances over the globe, GPX and GeoJSON files, and maps of
+# them need none of this: they are built into the pillar's own bridge.)
+#
+# Natural Earth (naturalearthdata.com) is public domain: "All versions of Natural Earth raster + vector map data found
+# on this website are in the public domain. You may use the maps in any manner, including modifying the content and
+# design, electronic dissemination, and offset printing." No permission is needed and credit is optional; Alankar's
+# maps say "Made with Natural Earth" all the same. So any program may use it, including ones that are sold.
+#
+# The roads are Natural Earth's major roads (1:10 million scale): highways and main roads between towns, not
+# streets. So every route made from them says it is approximate ("about 420 km by major roads"). Ferry routes are
+# left out: a route is by road.
+#
+# Where the SHA-256 values come from: on 2026-12-04 each file was downloaded once over HTTPS from Natural Earth's own
+# download server (naciscdn.org), opened completely (every entry's CRC-32 good), and its shapes and table read by
+# alankar/bridges/maps/data.py: 7,342 towns and cities; 56,600 roads, joined into a network of 55,100 points and
+# 61,510 roads; 3,519 rings of land, lakes and borders. Natural Earth publishes no checksums of its own, so from now
+# on these are the reference.
+
+name = "Natural Earth"
+licence = "Public domain (naturalearthdata.com/about/terms-of-use): any use, including commercial; credit optional"
+credit = "Made with Natural Earth"
+roads = "major roads"
+downloaded_on = "2026-12-04T22:08:13Z"
+what = "Natural Earth map data (public domain): towns and cities, major roads, land, lakes and borders"
+
+[[files]]
+layer = "roads"
+name = "ne_10m_roads.zip"
+version = "5.0.0"
+url = "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_roads.zip"
+size = 9075919
+sha256 = "880b235383a1e1ccf33f4ea6f82b6755a2ffbce07e3974e412b43e88fe954ae9"
+what = "the world's major roads (1:10 million)"
+
+[[files]]
+layer = "places"
+name = "ne_10m_populated_places_simple.zip"
+version = "5.1.2"
+url = "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_populated_places_simple.zip"
+size = 652145
+sha256 = "2963ee08f7743f13f37d5243acd77a2f7a510e26a36c7e04b920f1b381f2b251"
+what = "7,342 towns and cities, with their countries and populations"
+
+[[files]]
+layer = "countries"
+name = "ne_50m_admin_0_countries.zip"
+version = "5.1.1"
+url = "https://naciscdn.org/naturalearth/50m/cultural/ne_50m_admin_0_countries.zip"
+size = 799734
+sha256 = "5fed433373581fa648920435f937d95f2d3c0200e067409c6478dcdf1b853139"
+what = "the countries' borders (1:50 million)"
+
+[[files]]
+layer = "land"
+name = "ne_50m_land.zip"
+version = "4.1.0"
+url = "https://naciscdn.org/naturalearth/50m/physical/ne_50m_land.zip"
+size = 457183
+sha256 = "0b8e670cf80dce9cbebe2a193bc44ba5602758c22e1fa603980553646d7ff162"
+what = "the land (1:50 million)"
+
+[[files]]
+layer = "lakes"
+name = "ne_50m_lakes.zip"
+version = "5.0.0"
+url = "https://naciscdn.org/naturalearth/50m/physical/ne_50m_lakes.zip"
+size = 252615
+sha256 = "f28d42c286d96b57a17aac2cbeb432f8c65532c20063495711fbc64e24666df3"
+what = "the larger lakes (1:50 million)"

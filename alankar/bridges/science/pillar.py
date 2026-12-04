@@ -21,7 +21,8 @@ from ..outside import register_text
 
 EXPRESSION = OutsideKind("expression", "an expression")
 SATELLITE = OutsideKind("satellite", "a satellite")
-PLACE = RecordKind("place", (("latitude", Kind.DECIMAL), ("longitude", Kind.DECIMAL), ("height", Kind.DECIMAL)))
+PLACE = RecordKind("place", (("latitude", Kind.DECIMAL), ("longitude", Kind.DECIMAL), ("height", Kind.DECIMAL),
+                             ("name", Kind.TEXT)))  # (the maps pillar's places too: alankar/bridges/maps)
 GROUND = RecordKind("ground position", (("latitude", Kind.DECIMAL), ("longitude", Kind.DECIMAL),
                                         ("height", Kind.DECIMAL)))
 SKY = RecordKind("sky position", (("azimuth", Kind.DECIMAL), ("elevation", Kind.DECIMAL), ("distance", Kind.DECIMAL),

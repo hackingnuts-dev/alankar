@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (MusicValue, AutoStep, AutoValue, FileMove, Plan, Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (MapValue, MusicValue, AutoStep, AutoValue, FileMove, Plan, Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -88,6 +88,12 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
             raise AlankarError(f"Sounds can only be recorded and examined in a program built for Windows, not for "
                                f"{target}, for now.", at=line,
                                why="The microphone is read, and sounds worked out, by a bridge built for Windows.",
+                               fix="Build it for Windows.") from None
+        from ..bridges.maps.pillar import map_nodes
+        if (node := next(map_nodes(program.sentences), None)) is not None:
+            raise AlankarError(f"Places, routes and maps can only be used in a program built for Windows, not for "
+                               f"{target}, for now.", at=node.line,
+                               why="They are worked out and drawn by a bridge built for Windows.",
                                fix="Build it for Windows.") from None
         from ..bridges.system.pillar import first_system_line
         if (line := first_system_line(program.sentences)) is not None:
@@ -859,6 +865,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case DesignStep(op="view", values=values):
                 from .design import call as design_call, given as design_given
                 design_call(self, "view", design_given(self, "view", values))  # show part in a window
+            case AiStep(op="map save") | DesignStep(op="map view"):
+                from .maps import step as map_step
+                map_step(self, sentence)  # save trip to "trip.gpx", show trip in a window
             case AiStep(op="health save") | DesignStep(op="health view"):
                 from .healthcare import step as health_step
                 health_step(self, sentence)  # save ecg to "trace.png", show ecg in a window
@@ -1107,6 +1116,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, HealthValue) or (isinstance(expr, SignalValue) and expr.op == "health part"):
             from .healthcare import value as health_value
             return health_value(self, expr)  # a heart signal from "100.hea", the beats in ecg
+        if isinstance(expr, MapValue):
+            from .maps import value as map_value
+            return map_value(self, expr)  # the place "Paris", the route from a to b
         if isinstance(expr, MusicValue):
             from .music import value as music_value
             return music_value(self, expr)  # a note "A4" for 2 beats, the pitch of clip

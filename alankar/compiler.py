@@ -165,6 +165,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
         from .bridges.speech import place_files as place_speech
         place_speech(exe, _hears(program.sentences), _translates(program.sentences))  # whisper.cpp's DLLs,
         #                     onnxruntime.dll, and the folder speech-models (Whisper, the translators, their notices)
+    from .bridges.maps.pillar import needs_data as _needs_map_data, uses_maps as _maps
+    if _maps(program.sentences):
+        from .bridges.maps import place_files as place_map_data
+        place_map_data(exe, _needs_map_data(program.sentences))  # the folder map-data (places, roads, outlines)
     from .bridges.design.pillar import uses_design
     from .bridges.signals.pillar import identifies
     if identifies(program.sentences):
@@ -204,6 +208,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_security(program.sentences):
         from .bridges.security import link_inputs as security_inputs
         found += security_inputs()  # encryption, signatures and stored passwords, through libsodium
+    from .bridges.maps.pillar import needs_data as needs_map_data, uses_maps
+    if uses_maps(program.sentences):
+        from .bridges.maps import link_inputs as maps_inputs
+        found += maps_inputs(needs_map_data(program.sentences))  # places, distances, routes, GPX and GeoJSON, and maps (Windows' own drawing)
     from .bridges.signals.pillar import uses_signals
     from .bridges.music.pillar import uses_music
     if uses_music(program.sentences):
