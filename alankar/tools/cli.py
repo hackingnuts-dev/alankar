@@ -26,11 +26,13 @@
     alankar bench --science     satellite passes over a place, in Alankar and in C++ with the same SGP4
     alankar bench --design      a bracket, a wing and a drilled plate, in Alankar and in C++ with OpenCASCADE
     alankar bench --system      what each reading of the computer costs, in Alankar and in C++
+    alankar bench --security    what encrypting, signing, fingerprints and stored passwords cost, against C++
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
     alankar install media       get FFmpeg for the media pillar: video and sound in nearly every format (it asks first)
     alankar install design      get OpenCASCADE for the design and 3D pillar, and build it once (it asks first)
+    alankar install security    get libsodium for the security and encryption pillar (it asks first)
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
 """
 
@@ -142,11 +144,13 @@ def make_parser() -> argparse.ArgumentParser:
                                                          "plate made and saved, against C++ with OpenCASCADE")
     p.add_argument("--system", action="store_true", help="the system speed test: what each reading of the computer "
                                                          "costs, against C++ calling the same Windows functions")
+    p.add_argument("--security", action="store_true", help="the security speed test: fingerprints, encrypting, "
+                                                           "signing and stored passwords, against C++ with libsodium")
 
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
     p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits; games: raylib; "
-                                        "media: FFmpeg; design: OpenCASCADE")
+                                        "media: FFmpeg; design: OpenCASCADE; security: libsodium")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
@@ -184,6 +188,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.security:
+        from .bench_security import main as bench_security
+        return bench_security(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.system:
         from .bench_system import main as bench_system
         return bench_system(max(1, args.runs), args.markdown)

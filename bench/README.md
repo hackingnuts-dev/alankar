@@ -253,3 +253,35 @@ spent waiting for the hardware:
 
 The first reading of each kind waits a quarter of a second, so that rates such as usage, disk speed and network
 speed have something to measure. That wait isn't timed in either version.
+
+
+## The security and encryption pillar
+
+    alankar bench --security            what secret work costs, against C++ with libsodium, 5 runs each
+
+`security.alk` times each kind of secret work separately, on a 16 MB file the speed test writes first (the same
+bytes every time):
+- a SHA-256 fingerprint of the file;
+- encrypting it with a password, and decrypting it back (Argon2id, then XChaCha20-Poly1305 in 64 KB chunks);
+- signing it, and checking the signature (Ed25519);
+- protecting a password for storing (Argon2id);
+- a new key pair;
+- a random key of 32 bytes.
+
+`security.cpp` does the same work in C++ with the same library, libsodium, written as a C++ programmer would:
+strings, vectors and RAII for files. It writes the same encrypted layout as Alankar, so the two do the same work.
+Both then print the file's SHA-256, the decrypted copy's SHA-256, whether the signature checks out and whether the
+password matches. These must agree, and the copy must be the file exactly. C++ is built with cl /O2 against the same
+libsodium. The latest numbers are in [RESULTS_SECURITY.md](RESULTS_SECURITY.md).
+
+What they say: level with C++ (1.00x for one of each kind). Nearly all the time is in libsodium itself:
+- **Encrypting and decrypting 16 MB, about 61 ms each.** About 36 ms of it is Argon2id making the key from the
+  password (deliberately slow, so guessing passwords is slow too); the rest is the stream at roughly 650 MB/s,
+  including writing the file.
+- **Protecting a password, about 37 ms.** This is Argon2id with the same limits.
+- **SHA-256 of 16 MB, about 39 ms; signing and checking, about 27 ms each.** Signing hashes with SHA-512, which is
+  faster than SHA-256 on this processor.
+- **A new key pair, about 37 microseconds; a random key, about 0.1 microseconds.** A random key used to take 5.6
+  microseconds, 53 times as long as C++: the bridge kept the key's bytes in libsodium's guarded memory, which costs
+  two page allocations each time. The key is handed back as ordinary text anyway, so it now uses a stack buffer
+  that is wiped afterwards, and is level with C++.

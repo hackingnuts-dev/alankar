@@ -298,6 +298,8 @@ Choosing sentences:
   facing along y. 'root extruded by 300' makes a straight wing along y; 'tip is a NACA 2412 aerofoil with a chord
   of 120 millimetres moved by 40, 600, 0' then 'wing is a loft from root to tip' makes a tapered, swept one.
   The volume of a flat outline is 0, and its surface area is its area.
+  'show part in a window' shows it in 3D (drag to turn, wheel to zoom, right-drag to slide); the program waits
+  until the window is closed. It needs 'alankar install games' too, and can't be used while a game window is open.
 - The computer (the system and device pillar: readings of the computer the program runs on, Windows only, no
   administrator rights needed): 'the computer's processor' (a record: name, cores, threads, usage (%), speed (GHz,
   now), base speed (GHz), core usage (a list of %, one for each thread it runs at once)), 'the computer's memory'
@@ -329,8 +331,24 @@ Choosing sentences:
   "Balanced"', 'set the power mode to best performance' (bare words), 'set the priority of this program to high'
   (or 'of p', a running program or its id; never realtime). Every change is put back when the program ends,
   however it ends, or at once with 'undo the hardware changes'. Nothing changes voltages, firmware or fans.
-  'show part in a window' shows it in 3D (drag to turn, wheel to zoom, right-drag to slide); the program waits
-  until the window is closed. It needs 'alankar install games' too, and can't be used while a game window is open.
+- Secrets (the security and encryption pillar, through libsodium; 'alankar install security' gets it; Windows
+  only): never write a password in the program; ask for it ('ask "Password?" and call it password') or read it
+  from the environment. Encrypting: 'secret is encrypt message with the password password' (text, safe to keep or
+  send) and 'decrypt secret with the password password'; files: 'encrypt the file "notes.txt" with the password
+  password' (writes notes.txt.locked) and 'decrypt the file "notes.txt.locked" with the password password' (writes
+  notes.txt; 'to "other.txt"' chooses the name). A wrong password, or anything changed, is a failure: put decrypting
+  inside 'try to ...; if that fails:'. Key pairs: 'keys is a new key pair', then 'keys's public key' (text, to
+  share) and 'keys's private key' (never shown or written as it is: 'save keys's private key to "me.key" with the
+  password password', later 'the private key from "me.key" with the password password'). For someone else:
+  'encrypt message for ravi_key' (their public key, as text) and 'decrypt secret with keys's private key' (also
+  'encrypt the file ... for ravi_key', 'decrypt the file ... with keys's private key'). Signing: 'signature is sign
+  message with keys's private key' (or 'sign the file "report.pdf" with ...'); 'if the signature signature of
+  message checks out with keys's public key:' (yes only if that exact message was signed by that key).
+  Fingerprints: 'the SHA-256 of message', 'the SHA-256 of the file "setup.exe"' (64 hexadecimal letters and digits;
+  also SHA-512); never MD5 or SHA-1 except to check an old file against an old fingerprint (they are broken).
+  Storing passwords: keep 'protect password for storing', never the password; check one typed later with 'if the
+  password typed matches stored:'. Random secrets (tokens, keys): 'a random key of 32 bytes' (hexadecimal), 'a
+  random password of 20 letters'; never 'a random number' for a secret.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

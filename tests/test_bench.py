@@ -160,3 +160,26 @@ def test_the_system_speed_test_judges_fairly():
 
 def test_the_system_speed_test_program_has_no_mistakes():
     assert not analyse(read_source(BENCH_DIR / "system.alk")).problems
+
+
+def test_the_security_speed_test_judges_fairly():
+    from alankar.tools.bench_security import KINDS, parse, report, same_work
+    digest = "ab" * 32
+    printed = "".join(f"{kind} 0.5\n" for kind in KINDS) + f"{digest}\n{digest}\nyes\nyes\n"
+    times, facts = parse(printed)
+    assert times == {kind: 0.5 for kind in KINDS} and facts == [digest, digest, "yes", "yes"]
+    assert same_work(facts, facts, digest) and not same_work(facts, facts, "cd" * 32)
+    assert not same_work([digest, "cd" * 32, "yes", "yes"], [digest, "cd" * 32, "yes", "yes"])  # (copy differs)
+    assert not same_work([digest, digest, "no", "yes"], [digest, digest, "no", "yes"])  # (signature fails)
+    assert not same_work(facts[:3], facts[:3])
+    slower = {kind: 0.6 for kind in KINDS}
+    said = report({"security": (slower, facts), "security_cpp": (times, facts), "expected": digest}, 1)
+    assert "1.20 times as long" in said and "NOT met" in said and "Both did the same work" in said
+    said = report({"security": (times, facts), "security_cpp": (times, [digest, digest, "yes", "no"]),
+                   "expected": digest}, 1)
+    assert "PROBLEM" in said and "1.00 times as long" in said and "met)" in said
+
+
+def test_the_security_speed_test_program_has_no_mistakes():
+    analysis = analyse(read_source(BENCH_DIR / "security.alk"))
+    assert not analysis.problems

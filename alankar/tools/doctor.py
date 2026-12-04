@@ -8,6 +8,7 @@
     Games              raylib (alankar install games)
     Design and 3D      OpenCASCADE, built here (alankar install design), and what building it and running a design
                        program need
+    Security           libsodium (alankar install security)
     Editor             VS Code and the Alankar extension
 
 Each check uses the same code as the build that needs it, so a check that passes means that build will find what it
@@ -44,7 +45,8 @@ OWN_FILES = [
     "bridges/science/solving.c", "bridges/science/astronomy.cpp", "bridges/science/sgp4/SGP4.cpp",
     "bridges/science/sgp4/SGP4.h", "bridges/science/sgp4/LICENSE", "bridges/design/design_bridge.cpp",
     "bridges/design/design_view.c", "bridges/system/system_bridge.c", "bridges/system/graphics_card.c",
-    "bridges/system/heat.c", "bridges/system/changes.c",
+    "bridges/system/heat.c", "bridges/system/changes.c", "toolchain/security.toml",
+    "bridges/security/security_bridge.c", "bridges/security/LICENSE-libsodium",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -416,6 +418,15 @@ def check_design() -> list[Finding]:
     return found
 
 
+def check_security() -> list[Finding]:
+    from .install import security_pinned, sodium_folder, sodium_installed
+    version = security_pinned()["libsodium"]["version"]
+    installed = sodium_installed()
+    return [Finding(f"libsodium {version}", installed,
+                    f"for encryption, signatures and stored passwords; {'in' if installed else 'not yet in'} "
+                    f"{sodium_folder()}", "alankar install security")]
+
+
 # --- the editor -------------------------------------------------------------------------------------
 
 def vscode() -> str | None:
@@ -487,6 +498,7 @@ SECTIONS = [
     ("The AI pillar", check_ai),
     ("The games pillar", check_games),
     ("The design and 3D pillar", check_design),
+    ("The security pillar", check_security),
     ("The editor", check_editor),
 ]
 

@@ -1,0 +1,51 @@
+note: The security speed test: what each kind of secret work costs, timed one kind at a time (bench/security.cpp
+note: does the same work in C++ with the same library, libsodium). The speed test writes data.bin first: 16 MB.
+note: It shows each kind's time for one, in milliseconds, then what the work gave that doesn't change from one run
+note: to the next (the file's SHA-256, the decrypted copy's, whether the signature checks out), as the C++ does, so
+note: the two can be seen to do the same work.
+
+password is a random password of 20 letters
+keys is a new key pair
+f is the sha-256 of the file "data.bin"
+signature is sign the file "data.bin" with keys
+stored is protect password for storing
+k is a random key of 32 bytes
+good is the signature signature of the file "data.bin" checks out with keys's public key
+
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        change f to the sha-256 of the file "data.bin"
+show "fingerprint " joined with seconds times 50
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        encrypt the file "data.bin" with the password password to "data.locked"
+show "encrypt " joined with seconds times 200
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        decrypt the file "data.locked" with the password password to "data.out"
+show "decrypt " joined with seconds times 200
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change signature to sign the file "data.bin" with keys
+show "sign " joined with seconds times 100
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change good to the signature signature of the file "data.bin" checks out with keys's public key
+show "check " joined with seconds times 100
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change stored to protect password for storing
+show "protect " joined with seconds times 200
+measure how long this takes and call it seconds:
+    repeat 1000 times:
+        change keys to a new key pair
+show "key_pair " joined with seconds
+measure how long this takes and call it seconds:
+    repeat 10000 times:
+        change k to a random key of 32 bytes
+show "random_key " joined with seconds divided by 10
+
+show f
+show the sha-256 of the file "data.out"
+show good
+show the password password matches stored

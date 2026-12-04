@@ -1,0 +1,47 @@
+"""The security and encryption pillar's bridge: encryption, key pairs, signatures, fingerprints, stored passwords and
+random secrets, through libsodium, built into the program.
+
+    security_bridge.c   the bridge itself, built once into security_bridge.obj against libsodium's headers
+
+libsodium (ISC licence, pinned in alankar/toolchain/security.toml; 'alankar install security' gets it) is linked in
+as a static library, so a program that uses the pillar is still one .exe. MD5 and SHA-1, which are only there to
+check old files against old fingerprints, come from Windows' own cryptography (bcrypt.dll): libsodium has neither,
+because both are broken.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ...errors import BuildError
+
+HERE = Path(__file__).parent
+BRIDGE = HERE / "security_bridge.c"
+FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/DSODIUM_STATIC=1", "/GS-"]
+SYSTEM_LIBRARIES = ["bcrypt.lib", "advapi32.lib"]
+
+
+class SodiumMissing(BuildError):
+    pass
+
+
+def sodium() -> Path:
+    from ...tools.install import sodium_folder, sodium_installed
+    if not sodium_installed():
+        raise SodiumMissing("This program uses encryption, signatures or stored passwords, through libsodium, which "
+                            "isn't installed yet. Run 'alankar install security' (it says how big the download is "
+                            "and asks first).")
+    return sodium_folder()
+
+
+def bridge_object() -> Path:
+    """security_bridge.obj, built (once) from security_bridge.c against libsodium's headers."""
+    from ..build import compile_once
+    folder = sodium()
+    return compile_once(BRIDGE, [*FLAGS, f"/I{folder / 'include'}"],
+                        fingerprint_extra=(folder / "include" / "sodium" / "version.h").read_text())
+
+
+def link_inputs() -> list:
+    """What a program that uses the pillar is linked with."""
+    return [bridge_object(), sodium() / "lib" / "libsodium.lib", *SYSTEM_LIBRARIES]

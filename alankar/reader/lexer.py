@@ -82,7 +82,7 @@ _PUNCTUATION = {
 _OPEN_QUOTES = '"“”'
 _CLOSE_QUOTES = '"”“'
 _NUMBER = re.compile(r"\d+(?:_\d+)*(\.\d+(?:_\d+)*)?(?:[eE][+-]?\d+(?![\w.]))?")  # 1_000_000; 6.674e-11
-_HYPHENATED = re.compile(r"(?i)(?:built-in|wi-fi)(?![\w-])")
+_HYPHENATED = re.compile(r"(?i)(?:built-in|wi-fi|sha-256|sha-512|sha-1)(?![\w-])")  # (SHA-256: a fingerprint)
 _HEX = re.compile(r"0[xX][0-9A-Fa-f]+(?:_[0-9A-Fa-f]+)*(?![\w.])")  # 0x48, 0xFF_FF
 _VERSION = re.compile(r"\d+\.\d+\.\d+(?![\w.])")  # 1.2.3: a version, kept as one word
 # A word, or a file name written as one: notes.txt, results.final.csv
@@ -267,7 +267,9 @@ TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed"), ("frame", "rate"), ("has", "s
                    # (and a graphics card's)
                    ("memory", "activity"), ("memory", "total"), ("memory", "used"), ("memory", "free"),
                    ("power", "limit"), ("clock", "speed"), ("memory", "clock"), ("highest", "clock"),
-                   ("performance", "state"), ("limited", "by")}
+                   ("performance", "state"), ("limited", "by"),
+                   # (the security and encryption pillar's: a key pair's)
+                   ("public", "key"), ("private", "key")}
 
 
 def _two_word_fields(tokens: list[Token], raw: str) -> list[Token]:

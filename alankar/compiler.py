@@ -11,6 +11,7 @@ from .backend import build_module, compile_to_object, link
 from .backend.llvm_backend import check_machine_code
 from .checker import Checker, NameInfo, check
 from .checker.reachable import unreachable_steps
+from .checker.security import security_warnings
 from .errors import AlankarError
 from .reader import read_program
 from .reader.tree import Program, Teach
@@ -51,7 +52,7 @@ def check_source(source: str, path: Path | None = None) -> Program:
     """Reader + Checker. Stops at the first mistake. path: where the program is (for the files it uses)."""
     program = check(read_program(source, path=path))
     if "strict" in program.modes:  # strict mode: warnings are mistakes
-        for warning in unreachable_steps(program.sentences):
+        for warning in unreachable_steps(program.sentences) + security_warnings(program.sentences):
             warning.warning = False
             raise warning
     return program
@@ -87,7 +88,8 @@ def _analyse(source: str, path: Path | None = None) -> Analysis:
     program = read_program(source, problems=problems, path=path)
     checker = Checker()
     checker.check_program(program, problems=problems)
-    warnings = unreachable_steps(program.sentences)
+    warnings = unreachable_steps(program.sentences) + security_warnings(program.sentences)
+    warnings.sort(key=lambda w: w.line or 0)
     if "strict" in program.modes:  # strict mode: warnings are mistakes
         for warning in warnings:
             warning.warning = False
@@ -146,7 +148,8 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if uses_design(program.sentences):
         from .bridges.design import place_libraries as place_occt
         place_occt(exe)  # alankar_design.dll, the OpenCASCADE DLLs it needs and the C++ runtime, next to the program
-    return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + bridge_notes(program))
+    return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)
+                       + bridge_notes(program))
 
 
 def bridge_objects(program: Program) -> list[Path]:
@@ -172,6 +175,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_science(program.sentences):
         from .bridges.science import link_inputs as science_inputs
         found += science_inputs()  # algebra, calculus and astronomy (with Vallado's SGP4)
+    from .bridges.security.pillar import uses_security
+    if uses_security(program.sentences):
+        from .bridges.security import link_inputs as security_inputs
+        found += security_inputs()  # encryption, signatures and stored passwords, through libsodium
     from .bridges.system.pillar import uses_system
     if uses_system(program.sentences):
         from .bridges.system import link_inputs as system_inputs

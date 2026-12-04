@@ -1,7 +1,7 @@
 """alankar install ai: get what the AI pillar is built on, checked against the pinned values, then check the
 graphics card really works. alankar install games: get raylib's source (pinned in toolchain/games.toml) and build
 it once. alankar install media: get FFmpeg. alankar install design: get OpenCASCADE's source (pinned in
-toolchain/design.toml) and build it once.
+toolchain/design.toml) and build it once. alankar install security: get libsodium (pinned in toolchain/security.toml).
 
 What is downloaded, its size and its fingerprint are pinned in alankar/toolchain/ai.toml, so every computer
 installs exactly the same files. Before downloading, it says what and how big, and asks. A file is used only
@@ -617,11 +617,103 @@ def install_design(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
+# --- the security and encryption pillar: libsodium ---------------------------------------------------------------
+
+SECURITY_PINNED = Path(__file__).parents[1] / "toolchain" / "security.toml"
+
+
+@cache
+def security_pinned() -> dict:
+    with open(SECURITY_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def sodium_download() -> Download:
+    sodium = security_pinned()["libsodium"]
+    return Download(sodium["file"], sodium["url"], sodium["size"], sodium["sha256"], what=sodium["what"])
+
+
+def sodium_folder() -> Path:
+    """Where libsodium is unpacked: include/ and lib/libsodium.lib (ALANKAR_SODIUM chooses another)."""
+    if os.environ.get("ALANKAR_SODIUM"):
+        return Path(os.environ["ALANKAR_SODIUM"])
+    return alankar_home() / "libsodium" / security_pinned()["libsodium"]["version"]
+
+
+def sodium_installed() -> bool:
+    if os.environ.get("ALANKAR_SODIUM"):
+        return (sodium_folder() / "include" / "sodium.h").exists()
+    marker = _marker(sodium_folder())
+    return marker.exists() and marker.read_text().strip() == security_pinned()["libsodium"]["sha256"]
+
+
+def _unpack_sodium(download: Download, say) -> None:
+    """include/ and the 64-bit static library (built with the static C runtime, as Alankar's programs are)."""
+    sodium = security_pinned()["libsodium"]
+    folder = sodium_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    include = sodium["include"] + "/"
+    with zipfile.ZipFile(download.cached) as z:
+        for entry in z.infolist():
+            if entry.is_dir():
+                continue
+            if entry.filename.startswith(include):
+                target = work / "include" / entry.filename[len(include):]
+            elif entry.filename == sodium["library"]:
+                target = work / "lib" / "libsodium.lib"
+            else:
+                continue
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"The libsodium zip has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(entry) as source, open(target, "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 22)
+    if not (work / "lib" / "libsodium.lib").exists():
+        raise InstallError("The libsodium zip has no 64-bit static library where it should be.")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(sodium["sha256"])
+
+
+def install_security(yes: bool = False, say=print, ask=input) -> int:
+    download = sodium_download()
+    version = security_pinned()["libsodium"]["version"]
+    if sodium_installed():
+        say(f"libsodium {version} is already installed.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"The security and encryption pillar needs libsodium {version} (ISC licence): {download.name} "
+            f"({'already downloaded' if not needed else size_text(download.size)}).")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; only its headers and one "
+                f"library (about 3 MB) are unpacked, into {sodium_folder()}.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        say(f"  Unpacking libsodium into {sodium_folder()}...")
+        _unpack_sodium(download, say)
+    from ..bridges.security import bridge_object
+    bridge_object()
+    say("The security and encryption pillar is ready.")
+    return 0
+
+
 def main(what: str, yes: bool = False) -> int:
-    installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design}
+    installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
+                  "security": install_security}
     if what not in installers:
         print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games', "
-              f"'alankar install media' or 'alankar install design'.", file=sys.stderr)
+              f"'alankar install media', 'alankar install design' or 'alankar install security'.", file=sys.stderr)
         return 1
     try:
         return installers[what](yes)

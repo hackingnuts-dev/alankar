@@ -236,6 +236,35 @@ OPERATORS = (
                  "cards, drives, the battery), each with name, degrees (Celsius), readable (yes or no) and why "
                  "(in words, when Windows doesn't give it). Also 'the computer's fans' (speed: % of its highest).",
                  "show the length of the computer's temperatures"),
+    OperatorHelp("encrypt \"my message\" with the password p", "Encrypted text (\"alankar-encrypted:...\"), safe to "
+                 "keep or send: Argon2id makes a key from the password, with a new random salt each time, and "
+                 "XChaCha20-Poly1305 encrypts it (libsodium: 'alankar install security'). 'decrypt secret with the "
+                 "password p' gives the text back; a wrong password, or a change to it, is a failure. 'encrypt "
+                 "message for ravi's public key' encrypts it for a public key instead, so only that key's private "
+                 "key decrypts it ('decrypt secret with keys's private key'). Ask for the password; don't write it "
+                 "in the program.", "secret is encrypt \"my message\" with the password p"),
+    OperatorHelp("a new key pair", "A public and a private key, made together: 'keys's public key' is text to share "
+                 "(others encrypt for it, and check your signatures with it), 'keys's private key' is kept hidden "
+                 "(it is never shown or written as it is; 'save keys's private key to \"me.key\" with the "
+                 "password p' saves it encrypted, and 'the private key from \"me.key\" with the password p' loads "
+                 "it again). Ed25519 signs and X25519 encrypts.", "keys is a new key pair"),
+    OperatorHelp("sign message with keys's private key", "A signature (text, \"alankar-signature:...\"): Ed25519, "
+                 "made with a private key. 'the signature s of message checks out with keys's public key' is yes "
+                 "only if exactly that message was signed by that key; any change to either makes it no. 'sign "
+                 "the file \"report.pdf\" with ...' and 'the signature s of the file ... checks out with ...' do "
+                 "the same for a file.", "signature is sign \"I agree\" with keys's private key"),
+    OperatorHelp("the SHA-256 of \"text\"", "A fingerprint, as 64 hexadecimal letters and digits: any change to "
+                 "the text (or 'the SHA-256 of the file \"photo.jpg\"') changes it completely. Also SHA-512. MD5 and "
+                 "SHA-1 are there only to check old files against old fingerprints: they are broken, so the "
+                 "compiler warns, and strict mode refuses them.", "show the SHA-256 of the file \"setup.exe\""),
+    OperatorHelp("protect p for storing", "A password made safe to keep in a file or a database "
+                 "(\"$argon2id$...\"): Argon2id, slow on purpose and salted, so a stolen copy can't be turned "
+                 "back into the password. Keep this, never the password; 'the password typed matches stored' says "
+                 "whether a password typed later is the same one.", "stored is protect password for storing"),
+    OperatorHelp("a random key of 32 bytes", "A random secret from the operating system's generator, made for "
+                 "secrets (not 'a random number', which is for games): 32 bytes as 64 hexadecimal letters and "
+                 "digits. 'a random password of 20 letters' gives capital and small letters and digits.",
+                 "token is a random key of 32 bytes"),
     OperatorHelp("the computer's power plan", "The power plan in use, as text (\"Balanced\"). Also 'the "
                  "computer's power plans' (a list), 'the computer's power mode' (Windows 11's: best power "
                  "efficiency, balanced or best performance) and 'the priority of this program' (or of a running "
@@ -386,7 +415,9 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "overlap", "print", "check", "naca", "aerofoil", "airfoil", "chord", "extruded", "loft", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
                   "centimeter", "centimeters", "cm", "metre", "metres", "meter", "meters", "inch", "inches",
                   "computer", "processor", "drives", "battery", "running", "programs", "graphics", "card",
-                  "cards", "temperatures", "fans", "plan", "plans", "mode", "priority"}
+                  "cards", "temperatures", "fans", "plan", "plans", "mode", "priority",
+                  "encrypt", "decrypt", "signature", "protect", "storing", "sha-256", "sha-512", "sha-1", "md5",
+                  "public", "private", "pair"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -970,6 +1001,9 @@ class _Parser:
         from .system import system_value
         if (reading := system_value(self, start)) is not None:  # the computer's memory, the running programs
             return reading
+        from .security import security_value
+        if (secure := security_value(self, start)) is not None:  # encrypt "hi" with the password p, a new key pair
+            return secure
         from .science import science_value
         if (science := science_value(self, start)) is not None:  # the derivative of f, a satellite from tle
             return science

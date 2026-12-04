@@ -1137,6 +1137,23 @@ class SystemValue(Expr):
 
 
 @dataclass
+class SecurityValue(Expr):
+    """A value of the security and encryption pillar (alankar/bridges/security/pillar.py): 'encrypt "hi" with the
+    password p', 'a new key pair', 'the SHA-256 of "abc"'. op names the operation; values are what it is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class SecurityStep:
+    """A sentence of the security and encryption pillar: 'encrypt the file "notes.txt" with the password p',
+    'save keys's private key to "me.key" with the password p'."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class AllowHardware:
     """'allow hardware changes': the program's first line, letting it make the system and device pillar's safe
     changes."""

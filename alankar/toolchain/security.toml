@@ -1,0 +1,41 @@
+# The exact files the security and encryption pillar is built on, pinned so every build, on every computer, uses the
+# same ones.
+#
+# 'alankar install security' downloads libsodium, and refuses it unless its size and SHA-256 match the values here
+# exactly. Nothing is unpacked or used until they do. Only include/ and the 64-bit static library are unpacked.
+#
+# Which libsodium: release 1.0.22 (9 April 2026), the MSVC build its author publishes with every release. libsodium
+# is the cryptography library behind much of today's software; it offers only modern methods (Argon2id, XChaCha20-
+# Poly1305, X25519, Ed25519) and is built to be hard to use wrongly. Its licence is the ISC licence (a short
+# permissive one, kept beside the bridge as alankar/bridges/security/LICENSE-libsodium): any program may use it,
+# including ones that are sold, as long as the notice is kept.
+#
+# The static library (x64/Release/v143/static/libsodium.lib, built with the static C runtime, as Alankar's programs
+# are) is linked into a program that uses the pillar, so the program is still one .exe.
+#
+# Where the SHA-256 value comes from: on 2026-12-03 the file below was downloaded once over HTTPS, and accepted only
+# after:
+#   1. its size and SHA-256 matched what GitHub publishes for it (release 1.0.22-RELEASE, "digest");
+#   2. its minisign signature (libsodium-1.0.22-msvc.zip.minisig) checked out against the key libsodium's
+#      documentation publishes, RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3 (key id E7620F1842B4E81F),
+#      with an Ed25519 written separately in Python, so the library wasn't trusted to check itself;
+#   3. it opened completely (161 entries, all CRC-32 checks good), and include/sodium/version.h says 1.0.22;
+#   4. the security bridge built against it passes the test vectors in tests/test_security.py (SHA-256 and SHA-512
+#      from FIPS 180-4, Ed25519 from RFC 8032).
+# From now on it is the reference.
+#
+# To move to a newer libsodium, change [libsodium] (all of it, after the same checks).
+
+[libsodium]
+version = "1.0.22"
+url = "https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22-msvc.zip"
+file = "libsodium-1.0.22-msvc.zip"
+size = 17690194
+sha256 = "3e03a726fac4bc09cb61d8f29d658ef7a5eca0811de59082130414f7ca2e4279"
+minisign_key = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+library = "libsodium/x64/Release/v143/static/libsodium.lib"
+include = "libsodium/include"
+entries = 161
+licence = "ISC licence (alankar/bridges/security/LICENSE-libsodium): any program may use it, keeping the notice"
+downloaded_on = "2026-12-03T23:31:00Z"
+what = "libsodium 1.0.22 (ISC licence): modern, well-tested cryptography"

@@ -489,6 +489,26 @@ train:
     train {name} on {name} once, showing progress
     train {name} on {name} once
 
+encrypting:
+    means: Encrypts a file, or decrypts one, with libsodium (the security and encryption pillar; 'alankar install security' gets it). "with the password ..." locks it with a password (Argon2id makes the key, with a new random salt each time, and XChaCha20-Poly1305 encrypts it); "for ..." locks it for someone's public key, so only their private key can open it. The encrypted file is the file's name with .locked added, unless "to ..." gives another; decrypting takes .locked off again (or writes where "to" says). Decrypting checks every part of the file first: a wrong password, a wrong key, or a file that was changed, cut short or added to, is a failure (see "try to"), and nothing is written. Never write the password in the program itself: ask for it, or read it from the environment.
+    example: encrypt the file "notes.txt" with the password secret
+    example: decrypt the file "notes.txt.locked" with the password secret to "notes copy.txt"
+    example: encrypt the file "report.pdf" for ravi
+    example: decrypt the file "report.pdf.locked" with keys's private key
+    encrypt the file {file} with the password {value} to {file}
+    encrypt the file {file} with the password {value}
+    encrypt the file {file} for {value} to {file}
+    encrypt the file {file} for {value}
+    decrypt the file {file} with the password {value} to {file}
+    decrypt the file {file} with the password {value}
+    decrypt the file {file} with {value} to {file}
+    decrypt the file {file} with {value}
+
+keysaving:
+    means: Saves a private key in a file, encrypted with a password (as "encrypt the file" does), so a later program can use it again with "the private key from "me.key" with the password ...". A private key is never written to a file as it is, shown, or kept in a record of what happens. The public key is text, and is shared as it is.
+    example: save keys's private key to "me.key" with the password secret
+    save {value} to {file} with the password {value}
+
 save:
     means: Saves a network, with everything it has learned, in a file, so a later program can "load the network from" it instead of training it again.
     example: save reader to digits.net

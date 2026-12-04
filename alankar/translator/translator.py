@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -60,6 +60,12 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
                                at=line, why="They are made by OpenCASCADE, through a bridge built for Windows.",
                                fix="Build it for Windows, and save the shape as a file (STL, 3MF or STEP) to use "
                                    "elsewhere.") from None
+        from ..bridges.security.pillar import first_security_line
+        if (line := first_security_line(program.sentences)) is not None:
+            raise AlankarError(f"Encryption, signatures and stored passwords can only be used in a program built for "
+                               f"Windows, not for {target}, for now.", at=line,
+                               why="They are made by libsodium, through a bridge built for Windows.",
+                               fix="Build it for Windows.") from None
         from ..bridges.system.pillar import first_system_line
         if (line := first_system_line(program.sentences)) is not None:
             raise AlankarError(f"Readings of the computer can only be taken in a program built for Windows, not for "
@@ -799,6 +805,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                                    self.as_text(self.text_or_value(value)))
             case UseSymbols():
                 use_symbols(self, sentence)
+            case SecurityStep():
+                from .security import step as security_step
+                security_step(self, sentence)  # encrypt the file "notes.txt" with the password p
             case SystemStep():
                 from .system import step as system_step
                 system_step(self, sentence)  # set the power mode to best performance
@@ -978,6 +987,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, SystemValue):
             from .system import value as system_value
             return system_value(self, expr)  # the computer's memory, the running programs
+        if isinstance(expr, SecurityValue):
+            from .security import value as security_value
+            return security_value(self, expr)  # encrypt "hi" with the password p, a new key pair
         if isinstance(expr, DesignValue):
             from .design import value as design_value
             return design_value(self, expr)  # a box 10 by 20 by 5 millimetres, the volume of part

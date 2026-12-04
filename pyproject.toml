@@ -28,7 +28,8 @@ alankar = ["patterns/*.patterns", "boards/*.toml", "toolchain/*.toml", "bridges/
            "bridges/torch/*.cpp", "bridges/torch/*.h", "bridges/games/*.c", "bridges/games/*.js",
            "bridges/media/*.c", "bridges/page/*.js", "bridges/web/*.c", "bridges/database/*.c",
            "bridges/science/*.c", "bridges/science/*.h", "bridges/science/*.cpp", "bridges/science/sgp4/*",
-           "bridges/design/*.cpp", "bridges/design/*.c", "bridges/system/*.c"]
+           "bridges/design/*.cpp", "bridges/design/*.c", "bridges/system/*.c",
+           "bridges/security/*.c", "bridges/security/LICENSE-libsodium"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
