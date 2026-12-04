@@ -455,6 +455,25 @@ Choosing sentences:
   default printer'. 'print the PDF "a.pdf"' (or 'on the printer "Office"', or 'to the file "copy.pdf"', which uses
   Microsoft Print to PDF) always asks the person first and prints only if they type yes: never try to get round that,
   and only write it when the program should offer to print.
+- Time and scheduling (Windows only; nothing to install). Steps at set times are blocks written at the left edge,
+  run after the program's other steps for as long as it runs: 'every day at 9am:', 'every Monday at 6pm:', 'every
+  weekday at 8:30am:', 'every Saturday and Sunday at 10am:', 'on the third Monday of each month at 10am:' (first to
+  fourth, or last), 'on the 15th of each month at 9am:', 'on 25 December 2026 at 8am:' (once), 'in 10 minutes:'
+  (once; milliseconds, seconds, hours), 'every 5 seconds:' (repeats). A time is 9am, 9:30pm, 21:30, noon or
+  midnight, or a name holding text like "9:30pm"; never a bare 9 (morning or evening?). Such a program can't also
+  have a window, a game or a website. Adding ', even after a restart' before the colon keeps the schedule in Windows
+  Task Scheduler, so it happens even when the program isn't running ('alankar schedules' lists them, 'alankar
+  schedules remove NAME' removes them, 'cancel this program's schedules' does it from the program). Those steps run
+  on their own with no window: they can't use the program's other names (keep what they need in a file and read it
+  there), and can't 'show' or 'ask': use 'show a notification "Time for a walk"' (or '... titled "Reminder"'). Each
+  normal run makes the schedules again (and removes ones the program no longer has). 'the third Monday of the month
+  of d' is a date. Calendars: 'the appointments in the calendar "work.ics"' (as written; add 'from d1 to d2' to get
+  every time on those days, repeats worked out, in this computer's time zone), 'an appointment "Dentist" on 15 March
+  2027 at 9:30am for 1 hour' (no time: all day; 'for 3 days'; then ', at the place "Clinic"', ', with the notes
+  "..."', ', every week' / 'every 2 weeks' / 'every weekday' / 'every week on Monday and Thursday' / 'every month
+  on the third Monday' / 'every month on the 15th' / 'every year', with ', 10 times' or ', until 1 June 2027').
+  An appointment's fields: name, day, starts, ends (text "09:30", "" for all day), last day, place, notes, repeats.
+  Make a list with 'diary is a list of a' and 'add ... to the end of diary'; 'save diary to "diary.ics"'.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

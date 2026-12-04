@@ -23,7 +23,8 @@ def test_every_example_in_the_table_is_valid_alankar():
         for example in sentence.examples:
             program = example
             if example.rstrip().endswith(":"):  # a line that starts a group of steps needs a step
-                program += "\n    show 1"
+                # (steps kept in Task Scheduler have no window: they show a notification instead)
+                program += "\n    show a notification \"1\"" if "even after a restart" in example else "\n    show 1"
             if sentence.name == "otherwise":  # and 'otherwise' needs an if above it
                 program = "if yes:\n    show 1\n" + program
             if sentence.name in ("stop", "skip"):  # and these belong inside a loop

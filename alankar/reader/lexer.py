@@ -259,7 +259,7 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
 
 # Fields named by two words: after "'s", these are one word (player's x speed, a sprite's; clip's frame rate and
 # clip's has sound, a video's; a processor's base speed, a battery's plugged in).
-TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed"), ("frame", "rate"), ("has", "sound"), ("rise", "azimuth"),
+TWO_WORD_FIELDS = {("last", "day"), ("x", "speed"), ("y", "speed"), ("frame", "rate"), ("has", "sound"), ("rise", "azimuth"),
                    ("set", "azimuth"),
                    # (the system and device pillar's: the computer's processor, drives, battery and network)
                    ("base", "speed"), ("core", "usage"), ("read", "speed"), ("write", "speed"), ("plugged", "in"),

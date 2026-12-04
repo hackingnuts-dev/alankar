@@ -1,0 +1,49 @@
+note: The time and scheduling speed test: what each kind of work with calendars and dates costs, timed one kind at a
+note: time (bench/scheduling.cpp does the same work in C++, calling the same C functions). It makes 500 appointments
+note: (some repeating) and saves them as a calendar, reads the calendar back as written, works out every appointment
+note: in a year (repeats worked out), and finds the third Monday and the last Friday of 2,400 months. It shows each
+note: kind's time for one, in milliseconds, then what the work made, as the C++ does.
+
+written is an empty list
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        diary is an empty list
+        for each n from 1 to 500:
+            offset is the remainder of (n times 7) divided by 365
+            day is 1 January 2027 plus offset days
+            name is "Meeting " joined with n
+            if the remainder of n divided by 10 is 0:
+                add an appointment name on day at 9:30am for 1 hour, at the place "Room 4", every week on Monday and Wednesday, 10 times to the end of diary
+            otherwise if the remainder of n divided by 10 is 5:
+                add an appointment name on day at 2pm for 45 minutes, every month on the third Monday to the end of diary
+            otherwise:
+                add an appointment name on day at 11am for 30 minutes, with the notes "Bring the figures" to the end of diary
+        save diary to "bench.ics"
+show "make " joined with seconds times 1000 divided by 20
+
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        change written to the appointments in the calendar "bench.ics"
+show "read " joined with seconds times 1000 divided by 20
+
+everything is written
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        change everything to the appointments in the calendar "bench.ics" from 1 January 2027 to 31 December 2027
+show "expand " joined with seconds times 1000 divided by 20
+
+total is 0
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        change total to 0
+        for each k from 0 to 2399:
+            gap is k times 30
+            day is 1 January 1900 plus gap days
+            third is the third Monday of the month of day
+            last is the last Friday of the month of day
+            change total to total plus the number of days from third to last
+show "dates " joined with seconds times 1000 divided by 20
+
+show the length of written
+show the length of everything
+show total

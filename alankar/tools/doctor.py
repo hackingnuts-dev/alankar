@@ -68,6 +68,9 @@ OWN_FILES = [
     "toolchain/speech.toml",
     "bridges/documents/documents.h", "bridges/documents/documents_common.c", "bridges/documents/documents_fonts.c",
     "bridges/documents/documents_make.c", "bridges/documents/documents_read.c", "toolchain/documents.toml",
+    "bridges/scheduling/scheduling.h", "bridges/scheduling/scheduling_common.c", "bridges/scheduling/scheduling_clock.c",
+    "bridges/scheduling/scheduling_tasks.c", "bridges/scheduling/scheduling_calendar.c",
+    "bridges/scheduling/scheduling_launcher.c",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -538,6 +541,34 @@ def windows_printers() -> tuple[list[str], str]:
 VIRTUAL_PRINTERS = ("Microsoft Print to PDF", "Microsoft XPS Document Writer", "OneNote", "Fax", "Send To OneNote")
 
 
+def check_scheduling() -> list[Finding]:
+    """The time and scheduling pillar: its C (with ICU, which comes with Windows, for calendars' time zones), the
+    program Task Scheduler starts, and Task Scheduler itself (a user's own folder Alankar: no administrator)."""
+    findings = []
+    try:
+        from ..bridges.scheduling import calendar_object, clock_object, common_object, launcher, tasks_object
+        common_object(), clock_object(), tasks_object(), calendar_object(), launcher()
+        findings.append(Finding("Schedules, notifications and calendars", True,
+                                "Alankar's own C, with Windows' Task Scheduler, notifications and ICU (time zones)"))
+    except Exception as problem:  # (the C compiler's own message)
+        findings.append(Finding("Schedules, notifications and calendars", False, str(problem).splitlines()[0][:200],
+                                "check the C compiler above"))
+    try:
+        from .schedules import kept
+        found = kept()
+        gone = [k for k in found if not k.program_there]
+        findings.append(Finding("Windows Task Scheduler", True,
+                                f"{len(found)} schedule(s) kept by Alankar programs ('alankar schedules' lists them)"
+                                if found else "reachable; no Alankar program keeps a schedule there"))
+        if gone:
+            findings.append(Finding("Schedules whose program is gone", False, ", ".join(k.name for k in gone),
+                                    "alankar schedules remove " + gone[0].program, note=True))
+    except Exception as problem:
+        findings.append(Finding("Windows Task Scheduler", False, str(problem).splitlines()[0][:200] if str(problem)
+                                else "it couldn't be asked", "check that the Task Scheduler service is running"))
+    return findings
+
+
 def check_documents() -> list[Finding]:
     """The documents and print pillar: making PDFs (Alankar's own C, with Windows' fonts), the fonts it may put in
     them, and reading and printing them (PDFium)."""
@@ -777,6 +808,7 @@ SECTIONS = [
     ("The images and vision pillar", check_vision),
     ("The speech and language pillar", check_speech),
     ("The documents and print pillar", check_documents),
+    ("The time and scheduling pillar", check_scheduling),
     ("The editor", check_editor),
 ]
 

@@ -172,8 +172,11 @@ def test_a_board_says_what_it_cant_do(source, key, expected):
 def test_hardware_needs_a_board_when_built_for_a_computer():
     with pytest.raises(AlankarError, match="Wi-Fi needs a board, so it can't be built for windows"):
         to_instructions('connect to the Wi-Fi called "Home"')
-    with pytest.raises(AlankarError, match="A timer needs a board"):
-        to_instructions("every 2 seconds:\n    show 1")
+    # ('every 2 seconds:' needs no board: on Windows the time and scheduling pillar's clock runs it, see
+    # tests/test_scheduling.py; but a pin does)
+    to_instructions("every 2 seconds:\n    show 1")
+    with pytest.raises(AlankarError, match="needs a board"):
+        to_instructions("every 2 seconds:\n    show 1\nwhen pin 4 goes high:\n    show 2")
     to_instructions('if building for arduino:\n    connect to the Wi-Fi called "Home"\nshow 1')  # (left out)
 
 

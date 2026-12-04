@@ -34,7 +34,7 @@ from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, r
 from ..bridges.games.pillar import uses_games
 from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -190,9 +190,12 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             self.remembered: dict[str, ListKind] = {}        # 'remember ...': hidden list -> its kind
             found = self._found = []
             try:
+                from .scheduling import find as find_schedules, prepare as prepare_schedules
+                prepare_schedules(program)  # (steps kept in Task Scheduler: a sentence of their own)
                 self._find_taught(program.sentences)
                 self._find_controls(program.sentences)
                 self._find_board_handlers(program.sentences)
+                find_schedules(self, program.sentences)
                 self._find_game_handlers(program.sentences)
                 self._find_web_handlers(program.sentences)
                 self._find_live_handlers(program.sentences)
@@ -200,6 +203,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self.check_steps(program.sentences)
                 self._check_handlers()
                 self._check_board_handlers()
+                from .scheduling import check_after as check_schedules
+                check_schedules(self)
                 self._check_game_handlers()
                 self._check_web_handlers()
                 self._check_live_handlers()
@@ -245,6 +250,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             program.controls = list(self.all_controls)
             program.window_handlers = list(self.handlers)
             program.board_handlers = list(self.board_handlers)
+            program.schedules = list(self.schedules)
             program.game_handlers = list(self.game_handlers)
             program.web_handlers = list(self.web_handlers)
             program.live_handlers = list(self.live_handlers)
@@ -1039,6 +1045,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if key is not None:
                     self._text(key, {"file": "the file", "page": "the page at", "ai": "to"}[what])
                 self._text(value, "says" if what != "ai" else "answers")
+            case AiStep() if _calendar_saved(self, sentence):
+                pass  # save diary to "diary.ics": the time and scheduling pillar's (alankar/checker/scheduling.py)
             case AiStep() if _document_saved(self, sentence):
                 pass  # save report to "report.pdf": the documents and print pillar's (alankar/checker/documents.py)
             case AiStep() if _picture_saved(self, sentence):
@@ -1066,6 +1074,12 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case SignalStep():
                 from .signals import check_step as check_signal_step
                 check_signal_step(self, sentence)  # stop listening
+            case Schedule():
+                from .scheduling import check_schedule
+                check_schedule(self, sentence)  # every day at 9am: (its steps are checked after the program's others)
+            case TimeStep():
+                from .scheduling import check_step as check_time_step
+                check_time_step(self, sentence)  # show a notification "Time for tea"
             case DocumentStep():
                 from .documents import check_step as check_document_step
                 check_document_step(self, sentence)  # print the PDF "invoice.pdf"
@@ -2152,6 +2166,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 expr.kind = robot_kind(self, expr)
             case SignalValue(op="part" | "health part") if _health_part(self, expr):
                 pass  # the part of ecg from 10 to 20 seconds: the healthcare pillar's
+            case TimeValue():
+                from .scheduling import kind_of_value as time_kind
+                expr.kind = time_kind(self, expr)  # the appointments in the calendar "work.ics"
             case DocumentValue():
                 from .documents import kind_of_value as document_kind
                 expr.kind = document_kind(self, expr)  # a new document, the text of the PDF "report.pdf"
@@ -3022,6 +3039,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
 
     def _unknown_name(self, ref: NameRef) -> AlankarError:
         if self._current in self.instances and ref.name in self._outer:
+            from .scheduling import outer_name
+            if (said := outer_name(self, ref)) is not None:
+                return said
             teach = self.instances[self._current].teach
             given = f"the value it is given ('{teach.param}')" if teach.param else "nothing from outside"
             return AlankarError(
@@ -3315,6 +3335,11 @@ def _looks_like_number(text: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _calendar_saved(checker, step) -> bool:
+    from .scheduling import saved
+    return saved(checker, step)
 
 
 def _document_saved(checker, step) -> bool:

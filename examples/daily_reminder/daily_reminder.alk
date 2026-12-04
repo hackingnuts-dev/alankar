@@ -1,0 +1,39 @@
+note: Daily Reminder: the time and scheduling pillar's milestone.
+note: Asks what to be reminded of, and when; then Windows shows that reminder as a notification every day at that
+note: time, even after the computer restarts, whether or not this program is open. Windows Task Scheduler does it:
+note: 'alankar schedules' lists the reminder, and running this program again changes it or turns it off.
+
+show "Daily Reminder"
+show ""
+
+if the file "reminder.txt" exists:
+    read the file "reminder.txt" and call it saved
+    lines is split saved by lines
+    show "Now: every day at " joined with item 1 of lines joined with ": " joined with item 2 of lines
+    ask "Change it (c), turn it off (o), or keep it (Enter)?" and call it choice
+    if choice is "o":
+        cancel this program's schedules
+        delete the file "reminder.txt"
+        show "The reminder is off."
+        stop the program
+    if choice is not "c":
+        show "Kept as it is."
+        stop the program
+    show ""
+
+ask "What should the reminder say?" and call it words
+while words is "":
+    ask "Write a few words, like 'Drink a glass of water':" and call it words
+ask "At what time, every day? (like 9am, 6:30pm or 21:15)" and call it time
+
+note: The time is checked here, when the schedule is made: a time that isn't one stops the program with a message,
+note: before anything is saved.
+every day at time, even after a restart:
+    read the file "reminder.txt" and call it saved
+    lines is split saved by lines
+    show a notification item 2 of lines titled "Daily Reminder"
+
+write time joined with a new line joined with words to the file "reminder.txt"
+show ""
+show "Done. Close this window: the reminder will come anyway."
+show "To see it: alankar schedules. To change it or turn it off, run this program again."

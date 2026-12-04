@@ -1215,6 +1215,41 @@ class SpeechStep:
 
 
 @dataclass
+class TimeValue(Expr):
+    """A value of the time and scheduling pillar (alankar/bridges/scheduling/pillar.py): 'the third Monday of the
+    month of d', 'the appointments in the calendar "work.ics"', 'an appointment "Dentist" on d at 9:30am'; and a time
+    of day given as text, for a schedule. op names the operation; values are what it is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class TimeStep:
+    """A sentence of the time and scheduling pillar: 'show a notification "Time for tea"', 'cancel this program's
+    schedules'."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class Schedule:
+    """Steps that run at set times, after the program's other steps: 'every day at 9am:', 'every Monday at 6pm:', 'on
+    the third Monday of each month at 10am:', 'on the 15th of each month at 9am:', 'on 25 December 2026 at 8am:', 'in
+    10 minutes:'. kind: daily, weekly, monthly nth, monthly day, once on, once in; values: what it needs (a time of
+    day last: minutes since midnight). lasting: ', even after a restart' (kept in Windows Task Scheduler): then its
+    steps are a sentence of their own (teach), used by call."""
+    line: SourceLine
+    kind: str
+    values: list = field(default_factory=list)
+    lasting: bool = False
+    body: list = field(default_factory=list)
+    teach: object = None
+    call: object = None
+    number: int = 0  # (from 1, in the program's order, by the Checker)
+
+
+@dataclass
 class DocumentValue(Expr):
     """A value of the documents and print pillar (alankar/bridges/documents/pillar.py): 'a new document', 'a new sheet
     of 3 by 7 labels', 'the text of the PDF "report.pdf"', 'the printers on this computer'; or a part, written only
@@ -1447,7 +1482,7 @@ Sentence = (Show | Set | Ask | If | Repeat | While | Stop | Skip | AddToEnd | Fo
             | CallSentence | Choices | Depending | When | Try | FailWith | MakeSure | WriteFile | ReadFile | Wait | ForRange | SetEntry | Remove | Remember | Forget | KeepRemembered | TestThat | Unpack | Freeze | Variant | Use | KeepPrivate | StopProgram | UseMode | Measure | FileAction | RunProgram | KeepRecord | RecordLine | GetPage | GiveEach | Together | Meanwhile | Send | AskAI | Pretend | PauseHere | ShowMe | UseC | CCallSentence | MachineCode | TurnPin | ChangeItem
             | CreateWindow | AddControl | WhenEvent | WindowAction | BoardAction | BoardEvent | AiStep
             | GameStep | GameEvent | ServeWebsite | WebEvent | Reply | StopWebsite | PagePart | OpenLive | SendEveryone
-            | LiveEvent | UseSymbols | DesignStep)
+            | LiveEvent | UseSymbols | DesignStep | Schedule | TimeStep)
 
 
 @dataclass
@@ -1465,6 +1500,7 @@ class Program:
     controls: list = field(default_factory=list)  # every window and control, in order (from the Checker)
     window_handlers: list = field(default_factory=list)  # the 'when ... is clicked:' sentences
     board_handlers: list = field(default_factory=list)  # every 2 seconds:, when pin 4 goes high: (from the Checker)
+    schedules: list = field(default_factory=list)  # every day at 9am:, in 10 minutes: (from the Checker)
     game_handlers: list = field(default_factory=list)  # every frame:, when the space key is pressed: (likewise)
     web_handlers: list = field(default_factory=list)  # when someone asks for /orders: (likewise)
     live_handlers: list = field(default_factory=list)  # when a message arrives from chat: (likewise)

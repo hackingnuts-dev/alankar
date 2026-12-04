@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -139,7 +139,11 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
     if uses_healthcare(program.sentences):  # ("Educational tool, not a medical device", before anything else)
         from .healthcare import notice
         notice(t)
+    from .scheduling import keep_done, loop as schedule_loop, scheduled_run
+    scheduled_run(t, program.schedules)  # (started by Task Scheduler for one schedule: only its steps)
     t.steps(program.sentences)
+    keep_done(t, program.schedules)  # (schedules kept in Task Scheduler that the program no longer has: removed)
+    schedule_loop(t, program.schedules)  # (every day at 9am: the steps of each when it is due, until none is left)
     t.event_loop()  # (a program with a window: the steps for each click, until the last window is closed)
     t.live_loop()  # (live connections, without a window: the steps for each message, until they close)
     t.board_loop()  # (a board: the steps for each timer, pin change or line over serial, for as long as it runs)
@@ -857,6 +861,15 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case AiStep(op="health save") | DesignStep(op="health view"):
                 from .healthcare import step as health_step
                 health_step(self, sentence)  # save ecg to "trace.png", show ecg in a window
+            case AiStep(op="calendar save", values=values):
+                from .scheduling import save as calendar_save
+                calendar_save(self, values)  # save diary to "diary.ics"
+            case Schedule():
+                from .scheduling import where_written
+                where_written(self, sentence)  # every day at 9am: (its steps run after the program's other steps)
+            case TimeStep():
+                from .scheduling import step as time_step
+                time_step(self, sentence)  # show a notification "Time for tea"
             case AiStep(op="document save", values=values):
                 from .documents import save as document_save
                 document_save(self, values)  # save report to "report.pdf"
@@ -1063,6 +1076,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, RobotValue):
             from .robotics import value as robot_value
             return robot_value(self, expr)  # the robot's heading, the red ball was found
+        if isinstance(expr, TimeValue):
+            from .scheduling import value as time_value
+            return time_value(self, expr)  # the third Monday of the month of d, the appointments in the calendar
         if isinstance(expr, DocumentValue):
             from .documents import value as document_value
             return document_value(self, expr)  # a new document, the text of the PDF "report.pdf"

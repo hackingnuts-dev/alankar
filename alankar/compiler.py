@@ -152,6 +152,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if _sees(program.sentences):
         from .bridges.vision import place_files as place_vision_models
         place_vision_models(exe)  # onnxruntime.dll, and the folder vision-models (the models and their notices)
+    from .bridges.scheduling.pillar import keeps_schedules
+    if keeps_schedules(program.sentences):  # (alankar-scheduled.exe, which Task Scheduler starts it with)
+        from .bridges.scheduling import place_files as place_launcher
+        place_launcher(exe)
     from .bridges.documents.pillar import reads as _reads_pdfs
     if _reads_pdfs(program.sentences):
         from .bridges.documents import place_files as place_pdfium
@@ -216,6 +220,10 @@ def bridge_objects(program: Program) -> list[Path]:
         from .bridges.vision import link_inputs as vision_inputs
         found += vision_inputs(uses_models(program.sentences))  # pictures (stb_image), and the models that find
         #                                                         faces, things and text (ONNX Runtime)
+    from .bridges.scheduling.pillar import uses_scheduling
+    if uses_scheduling(program.sentences):
+        from .bridges.scheduling import link_inputs as scheduling_inputs
+        found += scheduling_inputs()  # schedules, notifications, Task Scheduler, calendars (ICU, from Windows)
     from .bridges.documents.pillar import reads as reads_pdfs, uses_documents
     if uses_documents(program.sentences):
         from .bridges.documents import link_inputs as documents_inputs

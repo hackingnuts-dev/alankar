@@ -29,7 +29,8 @@ from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 Captured = dict[str, list[Token]]
 # Steps for something that happens (written at the left edge): their first words ('every', 'when') can still start
 # a taught sentence, as 'to every square:' does.
-EVENT_SENTENCES = {"happens", "frame", "pressed"}
+EVENT_SENTENCES = {"happens", "frame", "pressed", "scheduling"}  # (scheduling: every day at 9am:, which always ends
+#                                                                    in a time and a colon, as a taught sentence never does)
 
 
 def _makes_game_window(lines) -> bool:
@@ -1148,6 +1149,7 @@ from .security import BUILDERS as _SECURITY_BUILDERS  # (the security and encryp
 from .signals import BUILDERS as _SIGNALS_BUILDERS  # (the signals pillar's)
 from .speech import BUILDERS as _SPEECH_BUILDERS  # (the speech and language pillar's)
 from .documents import BUILDERS as _DOCUMENTS_BUILDERS  # (the documents and print pillar's)
+from .scheduling import BUILDERS as _SCHEDULING_BUILDERS  # (the time and scheduling pillar's)
 from .robotics import BUILDERS as _ROBOTICS_BUILDERS  # (the robotics pillar's)
 from .healthcare import BUILDERS as _HEALTH_BUILDERS  # (the healthcare pillar's)
 
@@ -1161,6 +1163,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     **_SIGNALS_BUILDERS,
     **_SPEECH_BUILDERS,
     **_DOCUMENTS_BUILDERS,
+    **_SCHEDULING_BUILDERS,
     **_HEALTH_BUILDERS,
     **_ROBOTICS_BUILDERS,
     "network": _build_network,

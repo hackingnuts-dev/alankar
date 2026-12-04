@@ -173,6 +173,8 @@ def make_parser() -> argparse.ArgumentParser:
                                                              "making one up and finding its beats, against C++")
     p.add_argument("--vision", action="store_true", help="the images and vision speed test: pictures read, edited "
                                                          "and saved, faces, things and text, against C++")
+    p.add_argument("--scheduling", action="store_true", help="the time and scheduling speed test: calendars made, "
+                                                             "read and worked out, and dates found, against C++")
     p.add_argument("--documents", action="store_true", help="the documents speed test: PDFs made, saved and "
                                                             "read, against C++")
     p.add_argument("--speech", action="store_true", help="the speech speed test: hearing on the graphics card and "
@@ -196,6 +198,12 @@ def make_parser() -> argparse.ArgumentParser:
                                                         "small and the int8 translators (731 MB in all), quicker, "
                                                         "but noticeably weaker at Hindi")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
+
+    p = commands.add_parser("schedules", help="list the schedules programs keep in Windows Task Scheduler (', even "
+                                              "after a restart'), or remove them: 'alankar schedules remove NAME'")
+    p.add_argument("action", nargs="?", choices=["remove"], help="remove a program's schedules")
+    p.add_argument("program", nargs="?", help="the program whose schedules are removed (its name, e.g. daily_reminder)")
+    p.add_argument("--all", action="store_true", dest="everything", help="remove every program's schedules")
 
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
                                        "fixes whatever is missing")
@@ -267,6 +275,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.scheduling:
+        from .bench_scheduling import main as bench_scheduling
+        return bench_scheduling(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.documents:
         from .bench_documents import main as bench_documents
         return bench_documents(max(1, args.runs), args.markdown)
@@ -316,6 +327,9 @@ def main(argv: list[str] | None = None) -> int:
         from .install import main as install
         return install(args.what.lower() if args.what else None, yes=args.yes, sample=args.sample,
                        small=args.small)
+    if args.command == "schedules":
+        from .schedules import main as schedules
+        return schedules(args.action, args.program, args.everything)
     if args.command == "doctor":
         from .doctor import main as doctor
         return doctor(say=lambda *words, **how: print(*words, **how, flush=True))

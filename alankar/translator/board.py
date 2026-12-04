@@ -106,6 +106,8 @@ class BoardTranslation:
         runs."""
         if not self.board_handlers:
             return
+        if self.target == "windows" and all(h.event == "every" for h in self.board_handlers):
+            return  # (every 2 seconds:, on Windows: run by the time and scheduling pillar's clock, translator.scheduling)
         self._for_a_board(self.board_handlers[0].event, self.board_handlers[0].line)
         top = self.label()
         self.out.append(ins.Label(top))

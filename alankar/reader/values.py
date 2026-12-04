@@ -480,6 +480,15 @@ OPERATORS = (
                  "show the text of the PDF \"report.pdf\""),
     OperatorHelp("the printers on this computer", "A list of the printers' names; 'the default printer' is the one "
                  "'print the PDF ...' uses unless another is named.", "show the printers on this computer"),
+    OperatorHelp("the third Monday of the month of d", "A date: the first to fifth (or last) weekday of the month "
+                 "d is in. A month without a fifth one is a failure.", "show the last Friday of the month of today"),
+    OperatorHelp("the appointments in the calendar", "A list of the appointments in an .ics calendar, each once, as "
+                 "written; add 'from d1 to d2' for every one on those days, repeats worked out, in this computer's "
+                 "time zone.", "show the appointments in the calendar \"work.ics\" from today to today plus 7 days"),
+    OperatorHelp("an appointment", "An appointment (name, day, starts, ends, last day, place, notes, repeats): "
+                 "'on' a date, 'at' a time ('for 1 hour'; no time: all day, 'for 3 days'), then ', at the place ...', "
+                 "', with the notes ...', ', every week' (and other repeats). 'save diary to \"diary.ics\"' saves a "
+                 "list of them.", "a is an appointment \"Dentist\" on 15 March 2027 at 9:30am for 1 hour"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -1109,6 +1118,9 @@ class _Parser:
         from .speech import speech_value
         if (said := speech_value(self, start)) is not None:  # the words in clip, the speech of note
             return said
+        from .scheduling import scheduling_value
+        if (timed := scheduling_value(self, start)) is not None:  # the appointments in the calendar "work.ics"
+            return timed
         from .documents import documents_value
         if (made := documents_value(self, start)) is not None:  # a new document, the heading "Invoice"
             return made

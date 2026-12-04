@@ -427,3 +427,20 @@ the same pages and the same text, character for character. Nothing is printed. T
 What they say: level with C++ (1.00x for one of each kind). The work is in the C: laying out the pages, shaping the
 Hindi, cutting the fonts down to the letters used and compressing, about 8 ms for the seven-page report. What the
 language adds (turning 200 records into rows of text, the calls) doesn't show.
+
+## The time and scheduling pillar
+
+    alankar bench --scheduling          making, saving, reading and working out calendars, and finding days of
+                                        months, against C++ calling the same C functions, 3 runs each
+
+`scheduling.alk` makes 500 appointments 20 times (one in ten repeats every week on Monday and Wednesday ten times,
+one in ten every month on the third Monday) and saves them as an .ics calendar. It reads the calendar back as
+written 20 times, works out every appointment in 2027 with repeats included 20 times, and finds the third Monday
+and the last Friday of 2,400 months 20 times. Calendars are read and written by Alankar's own C, so
+`scheduling.cpp` calls the very same C functions with the same values. Both must find the same 500 appointments,
+the same 1,197 in the year, and the same sum of days. Nothing is put in Task Scheduler. The latest numbers are in
+[RESULTS_SCHEDULING.md](RESULTS_SCHEDULING.md).
+
+What they say: level with C++ (1.00x for one of each kind). Making the calendar is mostly writing the file. Reading
+it and working out repeats is the C's own parsing and date arithmetic. Finding days of months is 4,800 small calls,
+where what the language adds around a call would show, and it doesn't.
