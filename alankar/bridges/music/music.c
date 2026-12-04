@@ -650,7 +650,7 @@ static double pitch_at(const float *x, int64_t at, int rate) {
     double *d = (double *)malloc((size_t)(longest + 2) * sizeof(double));
     double energy = 0;
     for (int j = 0; j < window; j++) energy += (double)x[at + j] * x[at + j];
-    if (energy / window < 1e-5) return free(d), 0;  /* (quieter than -50 decibels: nothing to hear) */
+    if (energy / window < 1e-6) return free(d), 0;  /* (quieter than -60 decibels: nothing to hear) */
     d[0] = 1;
     double running = 0;
     for (int tau = 1; tau <= longest + 1; tau++) {
@@ -662,13 +662,18 @@ static double pitch_at(const float *x, int64_t at, int rate) {
         running += sum;
         d[tau] = running > 0 ? sum * tau / running : 1;
     }
-    int best = -1;
-    for (int tau = shortest; tau <= longest; tau++)
-        if (d[tau] < 0.12) {
+    int best = -1, lowest = shortest;
+    for (int tau = shortest; tau <= longest; tau++) {
+        if (d[tau] < d[lowest]) lowest = tau;
+        if (d[tau] < 0.15) {
             while (tau + 1 <= longest && d[tau + 1] < d[tau]) tau++;
             best = tau;
             break;
         }
+    }
+    /* (a voice through a laptop's microphone, cleaned of noise by Windows, is rarely that clean: the deepest dip
+       will do if it is deep enough) */
+    if (best < 0 && d[lowest] < 0.3 && lowest > shortest && lowest < longest) best = lowest;
     double hz = 0;
     if (best > 0) {
         double a = d[best - 1], b = d[best], c = d[best + 1], shift = 0;
@@ -704,8 +709,8 @@ static void name_and_cents(double hz, char *name, size_t room, double *cents) {
     *cents = hundredths((midi - nearest) * 100.0);
 }
 
-/* the pitch of clip: the pitch heard most of the time it is heard (half or more of the sound's steps with no clear
-   pitch, or fewer than three with one: none, 0 hertz and the note "") */
+/* the pitch of clip: the pitch heard most of the time it is heard (fewer than a third of the sound's steps with a
+   clear pitch, or fewer than three: none, 0 hertz and the note "") */
 __declspec(dllexport) int alk_mu_pitch(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     (void)problem;
     const Samples *s = samples_of(values[0]);
@@ -716,7 +721,7 @@ __declspec(dllexport) int alk_mu_pitch(const int64_t *values, int64_t *answer, c
     int64_t *r = record(PITCH_FIELDS, alloc);
     char name[16] = "";
     double hz = 0, cents = 0;
-    if (heard >= 3 && heard * 2 >= steps) {
+    if (heard >= 3 && heard * 3 >= steps) {
         qsort(found, (size_t)heard, sizeof(double), by_size);
         hz = pow(2.0, heard % 2 ? found[heard / 2] : 0.5 * (found[heard / 2 - 1] + found[heard / 2]));
         name_and_cents(hz, name, sizeof name, &cents);

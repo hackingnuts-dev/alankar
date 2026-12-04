@@ -17,9 +17,11 @@ to the meter of a cents:
             meter is meter joined with "."
     give back meter
 
-to report a pitch:
+to report a sound:
+    pitch is the pitch of sound
+    loud is (sound's loudness rounded) joined with " decibels"
     if pitch's note is "":
-        show "   -       (no clear note)"
+        show "   -       (no clear note; " joined with loud joined with ")"
     otherwise:
         cents is pitch's cents
         said is "in tune"
@@ -27,7 +29,7 @@ to report a pitch:
             said is "flat: a little higher"
         otherwise if cents is more than 10:
             said is "sharp: a little lower"
-        show "   " joined with pitch's note joined with "   " joined with (pitch's hertz with 1 decimal places) joined with " hertz   " joined with the meter of cents joined with "   " joined with said
+        show "   " joined with pitch's note joined with "   " joined with (pitch's hertz with 1 decimal places) joined with " hertz   " joined with the meter of cents joined with "   " joined with said joined with "   (" joined with loud joined with ")"
 
 show "Tuner"
 show ""
@@ -38,7 +40,7 @@ if the length of words is more than 0:
     start is 0
     while start plus 0.5 is at most clip's length:
         stop is start plus 0.5
-        report the pitch of the part of clip from start to stop seconds
+        report the part of clip from start to stop seconds
         start is start plus 0.5
     stop the program
 
@@ -56,6 +58,6 @@ for each count from 3 down to 1:
     wait 1 second
 show "Sing or play a note now."
 repeat 60 times:
-    report the pitch of a recording of 0.5 seconds from the microphone
+    report a recording of 0.5 seconds from the microphone
 stop listening
 show "Done: the microphone is off."
