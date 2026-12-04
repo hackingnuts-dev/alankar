@@ -2,6 +2,7 @@
 graphics card really works. alankar install games: get raylib's source (pinned in toolchain/games.toml) and build
 it once. alankar install media: get FFmpeg. alankar install design: get OpenCASCADE's source (pinned in
 toolchain/design.toml) and build it once. alankar install security: get libsodium (pinned in toolchain/security.toml).
+alankar install signals: get ONNX Runtime and the BirdNET+ V3.0 sound model (pinned in toolchain/signals.toml).
 
 What is downloaded, its size and its fingerprint are pinned in alankar/toolchain/ai.toml, so every computer
 installs exactly the same files. Before downloading, it says what and how big, and asks. A file is used only
@@ -130,7 +131,7 @@ def check_file(download: Download, path: Path) -> None:
         if sha != download.sha256:
             problem = f"its SHA-256 is {sha}, but should be {download.sha256}"
         elif download.md5 and md5 != download.md5:
-            problem = f"its MD5 is {md5}, but torchvision publishes {download.md5}"
+            problem = f"its MD5 is {md5}, but its publisher gives {download.md5}"
     if problem:
         path.unlink()
         raise InstallError(f"{download.name} isn't the file Alankar expects: {problem}. I deleted it and stopped, "
@@ -174,7 +175,7 @@ def _get(download: Download, say) -> None:
             say(f"  {download.name}: the copy downloaded before doesn't match; downloading it again.")
     _fetch(download, say)
     check_file(download, download.cached)
-    say(f"  {download.name}: size and SHA-256 match" + (" (and torchvision's MD5)." if download.md5 else "."))
+    say(f"  {download.name}: size and SHA-256 match" + (" (and the MD5 its publisher gives)." if download.md5 else "."))
 
 
 # --- unpacking --------------------------------------------------------------------------------------
@@ -708,12 +709,192 @@ def install_security(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
+# --- the signals pillar: ONNX Runtime and the BirdNET+ V3.0 sound model ---------------------------------------------
+
+SIGNALS_PINNED = Path(__file__).parents[1] / "toolchain" / "signals.toml"
+
+
+@cache
+def signals_pinned() -> dict:
+    with open(SIGNALS_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def onnxruntime_download() -> Download:
+    ort = signals_pinned()["onnxruntime"]
+    return Download(ort["file"], ort["url"], ort["size"], ort["sha256"], what=ort["what"])
+
+
+def sound_model_downloads() -> list[Download]:
+    model = signals_pinned()["birdnet"]
+    return [Download(f"birdnet-{model['version']}-{f['name']}", f["url"], f["size"], f["sha256"], f["md5"],
+                     model["what"]) for f in model["files"]]
+
+
+def onnxruntime_folder() -> Path:
+    """Where ONNX Runtime is unpacked: include/, lib/onnxruntime.lib, bin/onnxruntime.dll and its notices
+    (ALANKAR_ONNXRUNTIME chooses another)."""
+    if os.environ.get("ALANKAR_ONNXRUNTIME"):
+        return Path(os.environ["ALANKAR_ONNXRUNTIME"])
+    return alankar_home() / "onnxruntime" / signals_pinned()["onnxruntime"]["version"]
+
+
+def sound_model_folder() -> Path:
+    """Where the sound model is kept: model.onnx, labels.txt (made from its labels file), its licence, the team's
+    acceptable-use guidance and a NOTICE crediting it."""
+    return alankar_home() / "signals" / f"birdnet-{signals_pinned()['birdnet']['version']}"
+
+
+def onnxruntime_installed() -> bool:
+    if os.environ.get("ALANKAR_ONNXRUNTIME"):
+        return (onnxruntime_folder() / "include" / "onnxruntime_c_api.h").exists()
+    marker = _marker(onnxruntime_folder())
+    return marker.exists() and marker.read_text().strip() == signals_pinned()["onnxruntime"]["sha256"]
+
+
+def sound_model_installed() -> bool:
+    marker = _marker(sound_model_folder())
+    return marker.exists() and marker.read_text().strip() == signals_pinned()["birdnet"]["files"][0]["sha256"]
+
+
+def signals_installed() -> bool:
+    return onnxruntime_installed() and sound_model_installed()
+
+
+def _unpack_onnxruntime(download: Download, say) -> None:
+    """include/, the 64-bit onnxruntime.dll and its import library, and the notices (not the other platforms)."""
+    ort = signals_pinned()["onnxruntime"]
+    folder = onnxruntime_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    include = ort["include"] + "/"
+    wanted = {ort["dll"]: "bin/onnxruntime.dll", ort["library"]: "lib/onnxruntime.lib",
+              **{name: name for name in ort["notices"]}}
+    with zipfile.ZipFile(download.cached) as z:
+        for entry in z.infolist():
+            if entry.is_dir():
+                continue
+            if entry.filename.startswith(include):
+                target = work / "include" / entry.filename[len(include):]
+            elif entry.filename in wanted:
+                target = work / wanted.pop(entry.filename)
+            else:
+                continue
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"The ONNX Runtime package has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(entry) as source, open(target, "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 22)
+    if wanted:
+        raise InstallError(f"The ONNX Runtime package is missing {', '.join(sorted(wanted))}.")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(ort["sha256"])
+
+
+NOTICE = """Powered by BirdNET
+
+The sounds this program names are named by BirdNET+ V3.0 (version {version}), a trained model made by The BirdNET
+Team at the K. Lisa Yang Center for Conservation Bioacoustics (Cornell Lab of Ornithology) and Chemnitz University
+of Technology: {record} (DOI {doi}).
+
+model.onnx is BirdNET+_V3.0_Global_12K_FP16_pruned.onnx, unchanged. labels.txt is made from
+BirdNET+_V3.0_Global_12K_Labels.csv: for each of the model's scores, in order, its scientific name, its English
+name and its taxon group, separated by tabs. The model weights are licensed under the Apache License 2.0
+(MODEL_LICENSE.txt). ACCEPTABLE_USE.txt is the BirdNET team's guidance on using them responsibly.
+
+This program is not made or endorsed by the BirdNET team.
+
+Citation: {citation}
+
+The model is run by ONNX Runtime {ort_version} (onnxruntime.dll), Copyright (c) Microsoft Corporation, under the MIT
+licence (ONNXRUNTIME-LICENSE.txt, with ONNXRUNTIME-ThirdPartyNotices.txt).
+"""
+
+
+def _make_sound_model(say) -> None:
+    """The model, a short labels file made from its labels, its licence and guidance, and a NOTICE."""
+    import csv
+    model = signals_pinned()["birdnet"]
+    folder = sound_model_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    downloads = {d.name.removeprefix(f"birdnet-{model['version']}-"): d for d in sound_model_downloads()}
+    shutil.copyfile(downloads[model["model"]].cached, work / "model.onnx")
+    for name in ("MODEL_LICENSE.txt", "ACCEPTABLE_USE.txt"):
+        shutil.copyfile(downloads[name].cached, work / name)
+    with open(downloads[model["labels"]].cached, encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    if [int(row["ix"]) for row in rows] != list(range(len(rows))):
+        raise InstallError("The sound model's labels aren't in the order of its scores.")
+    with open(work / "labels.txt", "w", encoding="utf-8", newline="\n") as out:
+        for row in rows:
+            fields = [row["scientific_name"], row["common_name_en"] or row["common_name"], row["taxon_group"]]
+            if any("\t" in f or "\n" in f for f in fields):
+                raise InstallError(f"A sound model label has a tab or a new line in it: {fields}.")
+            out.write("\t".join(fields) + "\n")
+    (work / "NOTICE.txt").write_text(NOTICE.format(ort_version=signals_pinned()["onnxruntime"]["version"], **model),
+                                     encoding="utf-8")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(model["files"][0]["sha256"])
+    say(f"  The sound model names {len(rows):,} kinds of sound "
+        f"({sum(row['taxon_group'] == 'Aves' for row in rows):,} of them birds).")
+
+
+def install_signals(yes: bool = False, say=print, ask=input) -> int:
+    ort, model = signals_pinned()["onnxruntime"], signals_pinned()["birdnet"]
+    if signals_installed():
+        say(f"ONNX Runtime {ort['version']} and the BirdNET+ V3.0 sound model are already installed.")
+    else:
+        downloads = ([] if onnxruntime_installed() else [onnxruntime_download()]) + \
+            ([] if sound_model_installed() else sound_model_downloads())
+        needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
+        say("Recording, frequencies and events need nothing more. Naming what is heard ('the birds in clip') "
+            "needs:")
+        say(f"  ONNX Runtime {ort['version']} (MIT licence, Microsoft), from its NuGet package: only the 64-bit "
+            f"Windows files (about 22 MB) are kept.")
+        say(f"  BirdNET+ V3.0 (version {model['version']}, Apache License 2.0, by The BirdNET Team), the 72 MB "
+            f"model, its labels, its licence and its acceptable-use guidance.")
+        if needed:
+            total = sum(d.size for d in needed)
+            say(f"That is {size_text(total)} to download into {cache_folder()}.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        for download in downloads:
+            _get(download, say)
+        if not onnxruntime_installed():
+            say(f"  Unpacking ONNX Runtime into {onnxruntime_folder()}...")
+            _unpack_onnxruntime(onnxruntime_download(), say)
+        if not sound_model_installed():
+            say(f"  Putting the sound model in {sound_model_folder()}...")
+            _make_sound_model(say)
+    from ..bridges.signals import classify_object
+    classify_object()
+    say("The signals pillar can name what it hears. Powered by BirdNET: please read "
+        f"{sound_model_folder() / 'ACCEPTABLE_USE.txt'}.")
+    return 0
+
+
 def main(what: str, yes: bool = False) -> int:
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
-                  "security": install_security}
+                  "security": install_security, "signals": install_signals}
     if what not in installers:
         print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games', "
-              f"'alankar install media', 'alankar install design' or 'alankar install security'.", file=sys.stderr)
+              f"'alankar install media', 'alankar install design', 'alankar install security' or 'alankar "
+              f"install signals'.", file=sys.stderr)
         return 1
     try:
         return installers[what](yes)

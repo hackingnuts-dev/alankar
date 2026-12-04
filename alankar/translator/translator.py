@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -65,6 +65,12 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
             raise AlankarError(f"Encryption, signatures and stored passwords can only be used in a program built for "
                                f"Windows, not for {target}, for now.", at=line,
                                why="They are made by libsodium, through a bridge built for Windows.",
+                               fix="Build it for Windows.") from None
+        from ..bridges.signals.pillar import first_signals_line
+        if (line := first_signals_line(program.sentences)) is not None:
+            raise AlankarError(f"Sounds can only be recorded and examined in a program built for Windows, not for "
+                               f"{target}, for now.", at=line,
+                               why="The microphone is read, and sounds worked out, by a bridge built for Windows.",
                                fix="Build it for Windows.") from None
         from ..bridges.system.pillar import first_system_line
         if (line := first_system_line(program.sentences)) is not None:
@@ -816,6 +822,12 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case DesignStep(op="view", values=values):
                 from .design import call as design_call, given as design_given
                 design_call(self, "view", design_given(self, "view", values))  # show part in a window
+            case AiStep(op="sound save", values=values):
+                from .signals import save as sound_save
+                sound_save(self, values)  # save clip to "clip.wav"
+            case SignalStep():
+                from .signals import step as signal_step
+                signal_step(self, sentence)  # stop listening
             case AiStep(op="shape save", values=values) | DesignStep(op="save", values=values):
                 from .design import call as design_call, given as design_given
                 design_call(self, "save", design_given(self, "save", values))  # save part as "part.stl"
@@ -987,6 +999,12 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, SystemValue):
             from .system import value as system_value
             return system_value(self, expr)  # the computer's memory, the running programs
+        if isinstance(expr, SignalValue):
+            from .signals import value as signal_value
+            return signal_value(self, expr)  # a tone of 440 hertz for 2 seconds, the events in clip
+        if isinstance(expr, BinaryOp) and str(expr.kind) == "sound":
+            from .signals import arithmetic as sound_arithmetic
+            return sound_arithmetic(self, expr)  # a plus b, a joined with b, a times 0.5
         if isinstance(expr, SecurityValue):
             from .security import value as security_value
             return security_value(self, expr)  # encrypt "hi" with the password p, a new key pair

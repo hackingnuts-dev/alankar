@@ -352,6 +352,27 @@ Choosing sentences:
   functions, machine instructions, a plain-English outline) isn't a sentence a program uses: it is the commands
   'alankar functions app.exe', 'alankar instructions app.exe' and 'alankar outline app.exe', only for programs
   the person owns; never write a program that takes apart, unpacks or gets round another program's protections.
+- Sounds (the signals pillar; Windows only; nothing to install): 'clip is a recording of 3 seconds from the
+  microphone' (32,000 samples a second; it stays on, so the next recording carries on where this one stopped,
+  until 'stop listening'; only record when the person running the program knows it listens), 'clip is a sound
+  from "call.wav"' (a WAV file; for other formats use the media pillar's 'save the sound of ... to "x.wav"'). For
+  tests, make sounds: 'a tone of 440 hertz for 2 seconds', 'a sweep from 500 to 4000 hertz for 1 second', 'a
+  noise for 1 second', 'a silence for 1 second' (the first three may end 'at minus 20 decibels'; the usual is
+  minus 12; write negative numbers with 'minus'). 'a joined with b' (one after the other), 'a plus b' (together),
+  'a times 0.5' (quieter), 'the part of clip from 1 to 2.5 seconds'. A sound has length (seconds), rate and
+  loudness (decibels below full scale: 0 is the loudest, silence is -120). 'the strongest frequency of clip'
+  (hertz); 'the frequencies of clip' (a list of its peaks, strongest first: hertz, strength in decibels); 'the
+  events in clip' (a list of the moments that stand out from the background: start, end, length, loudness,
+  frequency). 'save clip to "clip.wav"'. A program that takes the next argument must use a name or brackets:
+  'heard is the events in (a plus b)'. Reading a file that isn't a WAV file, or a microphone that is missing or
+  blocked, is a failure: put it inside 'try to ...; if that fails:'. Naming what is heard ('alankar install
+  signals' gets the BirdNET+ V3.0 model, Apache-2.0, run by ONNX Runtime): 'the birds in clip' (a list, by time,
+  the likeliest first: name, scientific name, group, confidence (a percentage), start, end; clip is cut into 3
+  second pieces), 'the sounds in clip' (also insects, frogs, mammals and other sounds: group is bird, insect,
+  amphibian, mammal, fish, reptile, arachnid or other sound); either may end 'with at least 80 percent
+  confidence' (the usual is 50). Its answers are likelihoods, not facts: say so to the person. A program that
+  names sounds should show "Powered by BirdNET" (the model's makers ask for the credit) and must not be called
+  BirdNET; never use it to listen to people secretly, or to find wildlife to harm.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

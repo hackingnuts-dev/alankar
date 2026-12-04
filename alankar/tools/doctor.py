@@ -9,6 +9,8 @@
     Design and 3D      OpenCASCADE, built here (alankar install design), and what building it and running a design
                        program need
     Security           libsodium (alankar install security)
+    Signals            ONNX Runtime and the BirdNET+ V3.0 sound model (alankar install signals), and a
+                       microphone to record from (counted, never turned on)
     Editor             VS Code and the Alankar extension
 
 Each check uses the same code as the build that needs it, so a check that passes means that build will find what it
@@ -47,6 +49,7 @@ OWN_FILES = [
     "bridges/design/design_view.c", "bridges/system/system_bridge.c", "bridges/system/graphics_card.c",
     "bridges/system/heat.c", "bridges/system/changes.c", "toolchain/security.toml",
     "bridges/security/security_bridge.c", "bridges/security/LICENSE-libsodium",
+    "bridges/signals/signals_bridge.c", "bridges/signals/signals_classify.c", "toolchain/signals.toml",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -427,6 +430,26 @@ def check_security() -> list[Finding]:
                     f"{sodium_folder()}", "alankar install security")]
 
 
+def check_signals() -> list[Finding]:
+    """The signals pillar: a microphone Windows can record from (counted, never turned on)."""
+    import ctypes
+    try:
+        microphones = ctypes.WinDLL("winmm").waveInGetNumDevs()
+    except (OSError, AttributeError):
+        microphones = 0
+    from .install import onnxruntime_folder, signals_installed, signals_pinned, sound_model_folder
+    pinned = signals_pinned()
+    ready = signals_installed()
+    found = [Finding(f"ONNX Runtime {pinned['onnxruntime']['version']} and BirdNET+ V3.0", ready,
+                     f"for naming what is heard; {'in' if ready else 'not yet in'} {onnxruntime_folder()} and "
+                     f"{sound_model_folder()}", "alankar install signals")]
+    return found + [Finding("A microphone", True,
+                    f"Windows has {microphones} device{'s' if microphones != 1 else ''} to record from" if microphones
+                    else "Windows has nothing to record from, so 'a recording ... from the microphone' fails; "
+                         "sounds from WAV files and made-up sounds still work",
+                    note=not microphones)]
+
+
 # --- the editor -------------------------------------------------------------------------------------
 
 def vscode() -> str | None:
@@ -499,6 +522,7 @@ SECTIONS = [
     ("The games pillar", check_games),
     ("The design and 3D pillar", check_design),
     ("The security pillar", check_security),
+    ("The signals pillar", check_signals),
     ("The editor", check_editor),
 ]
 

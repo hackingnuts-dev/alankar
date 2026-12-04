@@ -1,0 +1,95 @@
+# The exact files the signals pillar's sound identification is built on, pinned so every build, on every computer,
+# uses the same ones.
+#
+# 'alankar install signals' downloads them, and refuses each unless its size and SHA-256 match the values here
+# exactly. Nothing is unpacked or used until they do. (Recording, frequencies and events need none of this: they
+# are built into the pillar's own bridge.)
+#
+# ONNX Runtime runs the trained model. Its GitHub repository (github.com/microsoft/onnxruntime) answered 404 on
+# 2026-12-03, so it comes from Microsoft's own NuGet package, Microsoft.ML.OnnxRuntime 1.32.0 (published 13 November
+# 2026, built from commit fab30a46491a40f5e4c968b80e8a59acbbb91b53 of the rel-1.32.0 branch). Its licence is the
+# MIT licence (kept in the package as LICENSE, with ThirdPartyNotices.txt for what it is built from): any program
+# may use it, including ones that are sold, as long as the notice is kept. Only include/, the 64-bit Windows
+# onnxruntime.dll with its import library, and the two notices are unpacked (about 22 MB of the 184 MB package).
+#
+# The model is BirdNET+ V3.0 (release 3.0.1, Zenodo record 24362980, DOI 10.5281/zenodo.24362980, 19 November
+# 2026), by The BirdNET Team (K. Lisa Yang Center for Conservation Bioacoustics, Cornell Lab of Ornithology, and
+# Chemnitz University of Technology): the smaller FP16 ONNX model (one of its three classifier heads), which names
+# 11,725 classes: 9,788 birds, 802 insects, 649 amphibians, 419 mammals, 35 fishes, 15 reptiles, 1 arachnid and
+# 16 non-animal sounds. Its weights are under the Apache License 2.0 (MODEL_LICENSE.txt); ACCEPTABLE_USE.txt is the
+# team's guidance, which "does not add conditions to this license". Both are downloaded with it, kept beside it,
+# and put next to every program that uses it, with a NOTICE that credits it ("Powered by BirdNET"). Alankar's
+# sentences and programs that use it are not named BirdNET, as the guidance asks. BirdNET's separate geomodel
+# (which species live where) is not used.
+#
+# Where the SHA-256 values come from: on 2026-12-03 each file below was downloaded once over HTTPS and accepted only
+# after:
+#   1. ONNX Runtime: its size and SHA-512 matched what NuGet publishes for the package (packageHash, SHA512,
+#      fj2P9s5o...s75FQEsQ==); it opened completely (56 entries, all CRC-32 checks good); its nuspec names
+#      Microsoft, version 1.32.0 and the commit above; and the onnxruntime.dll inside has a valid Authenticode
+#      signature from Microsoft Corporation (issued by Microsoft Code Signing PCA 2024), file version
+#      1.32.0.20261112.3.fab30a4. (NuGet's own package signature wasn't checked: there is no .NET SDK here.)
+#   2. BirdNET+: each file's size and MD5 matched what Zenodo publishes for it; the model loads in ONNX Runtime 1.32.0
+#      and takes 32,000 samples a second, mono ("input": batch by samples), giving one score from 0 to 1 for each
+#      of the 11,725 rows of the labels file ("predictions"), as its documentation says.
+#   3. the signals bridge built against them gives the same scores as Python's onnxruntime 1.32.0 on the same
+#      samples (tests/test_signals_identify.py).
+# From now on they are the reference.
+
+[onnxruntime]
+version = "1.32.0"
+url = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.32.0/microsoft.ml.onnxruntime.1.32.0.nupkg"
+file = "microsoft.ml.onnxruntime.1.32.0.nupkg"
+size = 184391411
+sha256 = "a9150bc2992cbbb6722070da9910e1ffa989a8bfc67bdd5bb8e745ca755641db"
+nuget_sha512 = "fj2P9s5o2s5MvwwdDiCF4frwXUJed1gLh1wb0igCUnonbrvfoHMmAFtaj9atgYbBflcQtE3FQ6zGv/s75FQEsQ=="
+include = "build/native/include"
+dll = "runtimes/win-x64/native/onnxruntime.dll"
+library = "runtimes/win-x64/native/onnxruntime.lib"
+notices = ["LICENSE", "ThirdPartyNotices.txt"]
+entries = 56
+licence = "MIT licence (kept as LICENSE, with ThirdPartyNotices.txt): any program may use it, keeping the notice"
+downloaded_on = "2026-12-04T00:21:00Z"
+what = "ONNX Runtime 1.32.0 (MIT licence), Microsoft's engine for running trained models"
+
+[birdnet]
+version = "3.0.1"
+record = "https://zenodo.org/records/24362980"
+doi = "10.5281/zenodo.24362980"
+licence = "Apache License 2.0 (MODEL_LICENSE.txt), with the BirdNET team's acceptable-use guidance (ACCEPTABLE_USE.txt)"
+credit = "Powered by BirdNET"
+citation = "Lasseck, M., Eibl, M., Klinck, H., & Kahl, S. (2026). BirdNET+ V3.0 model files (Version 3.0.1). Zenodo. https://doi.org/10.5281/zenodo.24362980"
+downloaded_on = "2026-12-04T00:22:00Z"
+what = "BirdNET+ V3.0 (Apache-2.0): a trained model that names 9,788 birds and 1,937 other sounds"
+model = "BirdNET+_V3.0_Global_12K_FP16_pruned.onnx"
+labels = "BirdNET+_V3.0_Global_12K_Labels.csv"
+rate = 32000
+seconds = 3
+
+[[birdnet.files]]
+name = "BirdNET+_V3.0_Global_12K_FP16_pruned.onnx"
+url = "https://zenodo.org/api/records/24362980/files/BirdNET+_V3.0_Global_12K_FP16_pruned.onnx/content"
+size = 72317224
+sha256 = "feadeccc84feb021aeb9c51ec5288f6f5bd7065fe3773e2d48a69ea8a26b412a"
+md5 = "6b42d8905f25f856fb8ad91544138914"
+
+[[birdnet.files]]
+name = "BirdNET+_V3.0_Global_12K_Labels.csv"
+url = "https://zenodo.org/api/records/24362980/files/BirdNET+_V3.0_Global_12K_Labels.csv/content"
+size = 8007144
+sha256 = "88d976477fac81127ac8ac4c215c37749d0a6537944112ea606d321317cb7640"
+md5 = "bb25847af8a581e1382081382f01e762"
+
+[[birdnet.files]]
+name = "MODEL_LICENSE.txt"
+url = "https://zenodo.org/api/records/24362980/files/MODEL_LICENSE.txt/content"
+size = 11836
+sha256 = "42ee5f54ac7992463b34c9b4676923f955a3ce86c187fcf35ec8f009cc278dbc"
+md5 = "77b299ba50d3119cd28c5a2b6fc0ff4b"
+
+[[birdnet.files]]
+name = "ACCEPTABLE_USE.txt"
+url = "https://zenodo.org/api/records/24362980/files/ACCEPTABLE_USE.txt/content"
+size = 2986
+sha256 = "4495ebf9a088a83f902bbbef95ec17f635b51c94ade5d95b5d248646ea70a04e"
+md5 = "92f52349d7a08f74167f096702bac26a"

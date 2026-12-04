@@ -265,6 +265,35 @@ OPERATORS = (
                  "secrets (not 'a random number', which is for games): 32 bytes as 64 hexadecimal letters and "
                  "digits. 'a random password of 20 letters' gives capital and small letters and digits.",
                  "token is a random key of 32 bytes"),
+    OperatorHelp("a recording of 3 seconds from the microphone", "A sound: the next 3 seconds the microphone hears, "
+                 "32,000 samples a second (the signals pillar). The microphone stays on until 'stop listening' or the "
+                 "end of the program, so each recording carries on where the last stopped. A sound has length "
+                 "(seconds), rate (samples a second) and loudness (decibels below full scale: 0 is the loudest, "
+                 "silence is -120). A missing or blocked microphone is a failure; the message says which Windows "
+                 "setting to turn on.", "clip is a recording of 3 seconds from the microphone"),
+    OperatorHelp("a sound from \"call.wav\"", "The sound in a WAV file (any number of channels, averaged into one; "
+                 "8 to 32 bits, or decimals). 'save clip to \"clip.wav\"' writes one. For other formats, the media "
+                 "pillar's 'save the sound of ... to' makes a WAV file.", "clip is a sound from \"call.wav\""),
+    OperatorHelp("a tone of 440 hertz for 2 seconds", "A sound made for testing, at 32,000 samples a second: a tone "
+                 "(one frequency), 'a sweep from 500 to 4000 hertz for 2 seconds' (rising evenly), 'a noise for 1 "
+                 "second' (white noise, the same every run) or 'a silence for 1 second'. 'at minus 20 decibels' "
+                 "says how loud (the usual is minus 12). Sounds are put together with 'joined with' (one after "
+                 "the other), 'plus' (heard together) and 'times' (2 is twice as loud), and cut with 'the part of "
+                 "clip from 1 to 2.5 seconds'.", "beep is a tone of 440 hertz for 0.5 seconds"),
+    OperatorHelp("the frequencies of clip", "A sound's frequencies (a Fourier transform, averaged over the whole "
+                 "sound): its peaks, the strongest first (up to 10), each with hertz and strength (decibels, as "
+                 "loudness is: a tone's strength is its loudness). 'the strongest frequency of clip' is the "
+                 "strongest's hertz.", "show the strongest frequency of clip"),
+    OperatorHelp("the birds in clip", "The birds heard in a sound, named by BirdNET+ V3.0 (a trained model by The "
+                 "BirdNET Team, Apache-2.0; 'alankar install signals'). The sound is cut into 3-second pieces; "
+                 "each name has name, scientific name, group, confidence (a percentage), start and end (seconds). "
+                 "'the sounds in clip' names insects, frogs, mammals and other sounds (a siren, music) too. 'with "
+                 "at least 80 percent confidence' leaves out the less likely (the usual is 50). Powered by BirdNET.",
+                 "for each bird in the birds in clip:"),
+    OperatorHelp("the events in clip", "The moments in a sound that stand out from its background (12 decibels "
+                 "above its quietest tenth): a list, each with start, end and length (seconds), loudness "
+                 "(decibels) and frequency (the strongest, in hertz). A sound that is the same all through has "
+                 "none.", "for each call in the events in clip:"),
     OperatorHelp("the computer's power plan", "The power plan in use, as text (\"Balanced\"). Also 'the "
                  "computer's power plans' (a list), 'the computer's power mode' (Windows 11's: best power "
                  "efficiency, balanced or best performance) and 'the priority of this program' (or of a running "
@@ -417,7 +446,9 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "computer", "processor", "drives", "battery", "running", "programs", "graphics", "card",
                   "cards", "temperatures", "fans", "plan", "plans", "mode", "priority",
                   "encrypt", "decrypt", "signature", "protect", "storing", "sha-256", "sha-512", "sha-1", "md5",
-                  "public", "private", "pair"}
+                  "public", "private", "pair",
+                  "recording", "microphone", "tone", "hertz", "sweep", "noise", "silence", "decibels",
+                  "strongest", "frequency", "frequencies", "events", "birds", "sounds", "confidence"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -1004,6 +1035,9 @@ class _Parser:
         from .security import security_value
         if (secure := security_value(self, start)) is not None:  # encrypt "hi" with the password p, a new key pair
             return secure
+        from .signals import signal_value
+        if (heard := signal_value(self, start)) is not None:  # a tone of 440 hertz for 2 seconds, the events in clip
+            return heard
         from .science import science_value
         if (science := science_value(self, start)) is not None:  # the derivative of f, a satellite from tle
             return science

@@ -269,7 +269,9 @@ TWO_WORD_FIELDS = {("x", "speed"), ("y", "speed"), ("frame", "rate"), ("has", "s
                    ("power", "limit"), ("clock", "speed"), ("memory", "clock"), ("highest", "clock"),
                    ("performance", "state"), ("limited", "by"),
                    # (the security and encryption pillar's: a key pair's)
-                   ("public", "key"), ("private", "key")}
+                   ("public", "key"), ("private", "key"),
+                   # (the signals pillar's: a sound heard's)
+                   ("scientific", "name")}
 
 
 def _two_word_fields(tokens: list[Token], raw: str) -> list[Token]:

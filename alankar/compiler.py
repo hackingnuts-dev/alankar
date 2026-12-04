@@ -145,6 +145,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
         from .bridges.media import place_libraries as place_ffmpeg
         place_ffmpeg(exe)  # FFmpeg's DLLs (LGPL, shared), next to the program
     from .bridges.design.pillar import uses_design
+    from .bridges.signals.pillar import identifies
+    if identifies(program.sentences):
+        from .bridges.signals import place_files as place_sound_model
+        place_sound_model(exe)  # onnxruntime.dll, and the folder sound-model (the model, its labels and notices)
     if uses_design(program.sentences):
         from .bridges.design import place_libraries as place_occt
         place_occt(exe)  # alankar_design.dll, the OpenCASCADE DLLs it needs and the C++ runtime, next to the program
@@ -179,6 +183,12 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_security(program.sentences):
         from .bridges.security import link_inputs as security_inputs
         found += security_inputs()  # encryption, signatures and stored passwords, through libsodium
+    from .bridges.signals.pillar import uses_signals
+    if uses_signals(program.sentences):
+        from .bridges.signals import link_inputs as signals_inputs
+        from .bridges.signals.pillar import identifies
+        found += signals_inputs(identifies(program.sentences))  # sounds: the microphone, WAV files, frequencies,
+        #                                                         events, and naming what is heard (ONNX Runtime)
     from .bridges.system.pillar import uses_system
     if uses_system(program.sentences):
         from .bridges.system import link_inputs as system_inputs

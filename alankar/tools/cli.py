@@ -33,6 +33,8 @@
     alankar install media       get FFmpeg for the media pillar: video and sound in nearly every format (it asks first)
     alankar install design      get OpenCASCADE for the design and 3D pillar, and build it once (it asks first)
     alankar install security    get libsodium for the security and encryption pillar (it asks first)
+    alankar install signals     get ONNX Runtime and the BirdNET+ V3.0 sound model, to name what is heard (it asks
+                                first)
     alankar functions app.exe   the functions in a program you built: where each is, how big, what it calls
     alankar instructions app.exe   its machine instructions (--function main, or an address), names and text shown
     alankar outline app.exe     a plain-English outline of what a program you built does, from the program alone
@@ -153,7 +155,8 @@ def make_parser() -> argparse.ArgumentParser:
     p = commands.add_parser("install", help="get what a pillar needs: 'alankar install ai' or 'alankar install "
                                             "games' (it asks first)")
     p.add_argument("what", help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits; games: raylib; "
-                                        "media: FFmpeg; design: OpenCASCADE; security: libsodium")
+                                        "media: FFmpeg; design: OpenCASCADE; security: libsodium; "
+                                        "signals: ONNX Runtime and the BirdNET+ V3.0 sound model")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "

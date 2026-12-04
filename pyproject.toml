@@ -12,7 +12,8 @@ dependencies = ["llvmlite>=0.50"]
 [project.optional-dependencies]
 langserver = ["pygls>=2.1,<3"]
 web = ["ziglang==0.17.1"]
-dev = ["pytest>=8", "alankar[langserver,web]"]
+# (numpy and onnxruntime only check the signals pillar's answers against another program's, in its tests)
+dev = ["pytest>=8", "numpy>=2", "onnxruntime==1.32.0", "alankar[langserver,web]"]
 
 [project.scripts]
 alankar = "alankar.tools.cli:main"
@@ -29,7 +30,8 @@ alankar = ["patterns/*.patterns", "boards/*.toml", "toolchain/*.toml", "bridges/
            "bridges/media/*.c", "bridges/page/*.js", "bridges/web/*.c", "bridges/database/*.c",
            "bridges/science/*.c", "bridges/science/*.h", "bridges/science/*.cpp", "bridges/science/sgp4/*",
            "bridges/design/*.cpp", "bridges/design/*.c", "bridges/system/*.c",
-           "bridges/security/*.c", "bridges/security/LICENSE-libsodium"]
+           "bridges/security/*.c", "bridges/security/LICENSE-libsodium",
+           "bridges/signals/*.c"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

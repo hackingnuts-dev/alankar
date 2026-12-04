@@ -509,9 +509,15 @@ keysaving:
     example: save keys's private key to "me.key" with the password secret
     save {value} to {file} with the password {value}
 
+listening:
+    means: Turns the microphone off (the signals pillar). It is turned on by the first "a recording of ... seconds from the microphone", and stays on until this or the end of the program, so each recording carries on where the last stopped and nothing is missed between them. The next recording turns it on again.
+    example: stop listening
+    stop listening
+
 save:
-    means: Saves a network, with everything it has learned, in a file, so a later program can "load the network from" it instead of training it again.
+    means: Saves a network, with everything it has learned, in a file, so a later program can "load the network from" it instead of training it again. With a sound (the signals pillar), it saves the sound as a WAV file: 16 bits, one channel, at the sound's own rate, which any sound program can open.
     example: save reader to digits.net
+    example: save clip to "clip.wav"
     save {name} to {file}
 
 consult:

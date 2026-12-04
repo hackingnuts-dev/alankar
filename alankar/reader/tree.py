@@ -1154,6 +1154,24 @@ class SecurityStep:
 
 
 @dataclass
+class SignalValue(Expr):
+    """A value of the signals pillar (alankar/bridges/signals/pillar.py): 'a recording of 3 seconds from the
+    microphone', 'a tone of 440 hertz for 2 seconds', 'the events in clip'. op names the operation; values are what
+    it is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class SignalStep:
+    """A sentence of the signals pillar: 'stop listening' ('save clip to "clip.wav"' is read as the AI pillar's
+    'save', and becomes the signals pillar's when clip is a sound)."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class AllowHardware:
     """'allow hardware changes': the program's first line, letting it make the system and device pillar's safe
     changes."""

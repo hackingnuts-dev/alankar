@@ -34,7 +34,7 @@ from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, r
 from ..bridges.games.pillar import uses_games
 from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -1031,12 +1031,17 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self._text(value, "says" if what != "ai" else "answers")
             case AiStep() if _shape_saved(self, sentence):
                 pass  # save part to "part.stl": the design pillar's (alankar/checker/design.py)
+            case AiStep() if _sound_saved(self, sentence):
+                pass  # save clip to "clip.wav": the signals pillar's (alankar/checker/signals.py)
             case AiStep():
                 from .ai import check_step
                 check_step(self, sentence)
             case DesignStep():
                 from .design import check_step as check_design_step
                 check_design_step(self, sentence)
+            case SignalStep():
+                from .signals import check_step as check_signal_step
+                check_signal_step(self, sentence)  # stop listening
             case SecurityStep():
                 from .security import check_step as check_security_step
                 check_security_step(self, sentence)  # encrypt the file "notes.txt" with the password p
@@ -2110,6 +2115,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case SecurityValue():
                 from .security import kind_of_value as security_kind
                 expr.kind = security_kind(self, expr)
+            case SignalValue():
+                from .signals import kind_of_value as signal_kind
+                expr.kind = signal_kind(self, expr)
             case InBase(number=number, base=base):
                 if self._number(number, "in hexadecimal") is not Kind.WHOLE:
                     raise AlankarError("Only a whole number can be written in another base.", at=expr.line,
@@ -2141,6 +2149,10 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self._date(first, "the number of days from")
                 self._date(last, "the number of days from")
                 expr.kind = Kind.WHOLE
+            case BinaryOp(op=op) if op in ("plus", "minus", "times", "join", "divide") and (
+                    self._is_sound(expr.left) or self._is_sound(expr.right)):
+                from .signals import arithmetic as sound_arithmetic
+                sound_arithmetic(self, expr)  # a plus b, a joined with b, a times 0.5
             case BinaryOp(op=op) if op in ("plus", "minus") and (self._is_shape(expr.left) or
                                                                  self._is_shape(expr.right)):
                 from .design import arithmetic as shape_arithmetic
@@ -2520,6 +2532,10 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
         if isinstance(right, NumberLiteral) and right.value == 0:
             raise AlankarError("I can't divide by zero.", at=expr.line, why="Nothing can be shared out into 0 parts.",
                                fix="Divide by a number other than 0.", span=right.span)
+
+    def _is_sound(self, expr: Expr) -> bool:
+        from .signals import is_sound
+        return is_sound(self, expr)
 
     def _is_shape(self, expr: Expr) -> bool:
         from .design import is_shape
@@ -3250,6 +3266,11 @@ def _looks_like_number(text: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _sound_saved(checker, step) -> bool:
+    from .signals import save_to
+    return save_to(checker, step)
 
 
 def _shape_saved(checker, step) -> bool:
