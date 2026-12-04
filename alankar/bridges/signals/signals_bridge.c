@@ -649,25 +649,33 @@ static struct {
     volatile LONG64 written;                         /* samples heard since it was turned on */
     int64_t taken;                                   /* samples handed to the program */
     volatile LONG stopping;
+    int next;                                        /* the buffer the device fills next */
     int on;
     CRITICAL_SECTION lock;
     int lock_made;
 } mic;
 
+/* The device fills the buffers in the order they were given to it, and each is given back to it as soon as it is
+   read, so they stay in turn: 0, 1, ... 7, 0, ... They are read in that turn too, not by number: a driver may hand
+   back several at once (7 and 0 together, say), and reading 0 before 7 would put a tenth of a second in the wrong
+   place. */
 static DWORD WINAPI listening(LPVOID unused) {
     (void)unused;
     while (!mic.stopping) {
         WaitForSingleObject(mic.ready, 200);
-        for (int i = 0; i < PIECES; i++) {
+        for (;;) {
+            int i = mic.next;
             WAVEHDR *h = &mic.header[i];
-            if (!(h->dwFlags & WHDR_DONE)) continue;
+            if (!(h->dwFlags & WHDR_DONE)) break;
             int n = (int)(h->dwBytesRecorded / 2);
             EnterCriticalSection(&mic.lock);
             for (int j = 0; j < n; j++) mic.ring[(mic.written + j) % RING] = mic.buffer[i][j] / 32768.0f;
             mic.written += n;
             LeaveCriticalSection(&mic.lock);
             h->dwFlags &= ~WHDR_DONE;
-            if (!mic.stopping) waveInAddBuffer(mic.device, h, sizeof(WAVEHDR));
+            mic.next = (i + 1) % PIECES;
+            if (mic.stopping) break;
+            waveInAddBuffer(mic.device, h, sizeof(WAVEHDR));
         }
     }
     return 0;
@@ -715,6 +723,7 @@ static int start_listening(char **problem, Alloc alloc) {
     mic.written = 0;
     mic.taken = 0;
     mic.stopping = 0;
+    mic.next = 0;
     for (int i = 0; i < PIECES; i++) {
         WAVEHDR *h = &mic.header[i];
         memset(h, 0, sizeof *h);

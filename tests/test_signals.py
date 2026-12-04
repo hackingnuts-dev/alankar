@@ -12,6 +12,7 @@ import os
 import struct
 import subprocess
 import wave
+from pathlib import Path
 
 import numpy
 import pytest
@@ -205,6 +206,24 @@ def test_only_for_windows_for_now():
     from alankar.compiler import translate
     with pytest.raises(AlankarError, match="only be recorded and examined in a program built for Windows"):
         translate(check_source("show a tone of 440 hertz for 1 second's length\n"), target="web")
+
+
+@pytest.mark.parametrize("together", [1, 3])
+def test_every_recording_from_a_fake_microphone_has_its_sound_in_order(together):
+    """The bridge's microphone code against a fake waveIn device (tests/fake_microphone.c; no real microphone):
+    ten half seconds one after another, as the tuner records them, with work in between, each checked sample for
+    sample against what the device heard, so a recording that is silent, short, late or out of order is caught,
+    not only the first. together: buffers the device hands back at once (some drivers give several)."""
+    from alankar.bridges.build import compile_once
+    here = Path(__file__).resolve().parent
+    bridge = here.parent / "alankar" / "bridges" / "signals" / "signals_bridge.c"
+    exe = compile_once(here / "fake_microphone.c", ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/fp:precise"],
+                       output_suffix=".exe", link_flags=["winmm.lib"],
+                       fingerprint_extra=bridge.read_text(encoding="utf-8"), named="fake_microphone.exe")
+    done = subprocess.run([str(exe), str(together)], capture_output=True, text=True, timeout=60)
+    lines = done.stdout.splitlines()
+    assert done.returncode == 0 and lines[-1] == "ok", done.stdout + done.stderr
+    assert len([line for line in lines if line.startswith("recording ")]) == 10, lines
 
 
 @pytest.mark.skipif(os.environ.get("ALANKAR_TEST_MICROPHONE") != "1",
