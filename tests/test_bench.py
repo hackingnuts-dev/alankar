@@ -183,3 +183,24 @@ def test_the_security_speed_test_judges_fairly():
 def test_the_security_speed_test_program_has_no_mistakes():
     analysis = analyse(read_source(BENCH_DIR / "security.alk"))
     assert not analysis.problems
+
+
+def test_the_signals_speed_test_judges_fairly():
+    from alankar.tools.bench_signals import KINDS, parse, report, same_work
+    printed = "".join(f"{kind} 0.5\n" for kind in KINDS) + "630.12\n42\n0.5\n7\nCommon Cuckoo\n"
+    times, facts = parse(printed)
+    assert times == {kind: 0.5 for kind in KINDS} and facts == ["630.12", "42", "0.5", "7", "Common Cuckoo"]
+    assert same_work(facts, ["630.12", "42", "0.50", "7", "Common Cuckoo"])  # (numbers compared as numbers)
+    assert not same_work(facts, ["630.13", "42", "0.5", "7", "Common Cuckoo"])
+    assert not same_work(facts, ["630.12", "42", "0.5", "7", "Music"])
+    assert not same_work(["630.12", "0", "-1", "7", "x"], ["630.12", "0", "-1", "7", "x"])  # (no events: no test)
+    assert not same_work(facts[:4], facts[:4])
+    slower = {kind: 0.6 for kind in KINDS}
+    said = report({"signals": (slower, facts), "signals_cpp": (times, facts)}, 1)
+    assert "1.20 times as long" in said and "NOT met" in said and "Both found the same" in said
+    said = report({"signals": (times, facts), "signals_cpp": (times, facts[:4] + ["Music"])}, 1)
+    assert "PROBLEM" in said and "1.00 times as long" in said and "met)" in said
+
+
+def test_the_signals_speed_test_program_has_no_mistakes():
+    assert not analyse(read_source(BENCH_DIR / "signals.alk")).problems

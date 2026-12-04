@@ -285,3 +285,29 @@ What they say: level with C++ (1.00x for one of each kind). Nearly all the time 
   microseconds, 53 times as long as C++: the bridge kept the key's bytes in libsodium's guarded memory, which costs
   two page allocations each time. The key is handed back as ordinary text anyway, so it now uses a stack buffer
   that is wiped afterwards, and is level with C++.
+
+## The signals pillar
+
+    alankar bench --signals             what work with sounds costs, against C++ with the same model, 5 runs each
+
+`signals.alk` times each kind of work with sounds separately. It works on a minute of sound the speed test writes
+first (the same every time): quiet noise, with made-up two-note calls, rising sweeps and short tones in it. The
+kinds are:
+- reading the minute from a WAV file;
+- making a minute's tone;
+- its strongest frequency (FFT pieces of 8,192 samples, half overlapping, averaged);
+- its events;
+- saving it as a WAV file;
+- naming what is heard in its first half minute, with BirdNET+ V3.0 (powered by BirdNET) through ONNX Runtime.
+
+`signals.cpp` does the same work in C++, written as a C++ programmer would: `std::vector`, `std::complex`, the ONNX
+Runtime C++ API. It uses the same methods, and the same model through the same ONNX Runtime. Both then print what
+they found: the strongest frequency, how many events, when the first starts, how many sounds were named and the
+first. These must agree. C++ is built with cl /O2. The latest numbers are in [RESULTS_SIGNALS.md](RESULTS_SIGNALS.md).
+
+What they say: level with C++ (1.03x for one of each kind).
+- **Naming 30 seconds of sound, about 95 ms.** This is the model itself, in ONNX Runtime, for both.
+- **The strongest frequency of a minute, about 52 ms (1.10x).** This is the FFT, written the same way in both.
+- **Reading and saving a minute's WAV, about 4 to 5 ms.** Saving was 1.33x and reading 1.12x until the bridge did
+  each in one go, as the C++ does, with a direct path for the usual 16-bit, one-channel files. Reading is now
+  faster than the C++, which reads the file through a stream.

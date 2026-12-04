@@ -1,0 +1,51 @@
+note: The signals speed test: what each kind of work with sounds costs, timed one kind at a time (bench/signals.cpp
+note: does the same work in C++, with the same model run by the same ONNX Runtime). The speed test writes data.wav
+note: first: a minute of made-up calls, sweeps and tones over quiet noise. It shows each kind's time for one, in
+note: milliseconds, then what the work found (the strongest frequency, how many events, when the first starts, how
+note: many sounds were named and the first), as the C++ does, so the two can be seen to do the same work.
+note: Naming what is heard is powered by BirdNET (BirdNET+ V3.0, by The BirdNET Team, Apache License 2.0).
+
+clip is a sound from "data.wav"
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change clip to a sound from "data.wav"
+show "load " joined with seconds times 100
+beep is a tone of 440 hertz for 1 second
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change beep to a tone of 440 hertz for 60 seconds
+show "tone " joined with seconds times 100
+top is the strongest frequency of clip
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change top to the strongest frequency of clip
+show "strongest " joined with seconds times 100
+heard is the events in clip
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change heard to the events in clip
+show "events " joined with seconds times 100
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        save clip to "copy.wav"
+show "save " joined with seconds times 100
+part is the part of clip from 0 to 30 seconds
+named is the sounds in part with at least 10 percent confidence
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change named to the sounds in part with at least 10 percent confidence
+show "identify " joined with seconds times 200
+
+show top
+show the length of heard
+if the length of heard is 0:
+    show minus 1
+otherwise:
+    first is item 1 of heard
+    show first's start
+show the length of named
+if the length of named is 0:
+    show "nothing"
+otherwise:
+    one is item 1 of named
+    show one's name

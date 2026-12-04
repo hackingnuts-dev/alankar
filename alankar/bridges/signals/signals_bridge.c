@@ -200,6 +200,15 @@ __declspec(dllexport) int alk_sig_load(const int64_t *values, int64_t *answer, c
             int bytes = width / 8;
             int64_t frames = size / (uint32_t)(bytes * channels);
             float *data = new_samples(frames, alloc);
+            if (format == 1 && width == 16 && channels == 1) {  /* (the usual kind, read in one go) */
+                int16_t *raw = (int16_t *)malloc((size_t)(frames > 0 ? frames : 1) * 2);
+                int64_t got = (int64_t)fread(raw, 2, (size_t)frames, f);
+                for (int64_t i = 0; i < got; i++) data[i] = (float)(raw[i] / 32768.0);
+                free(raw);
+                fclose(f);
+                *answer = (int64_t)(intptr_t)sound(data, got, rate, alloc);
+                return 0;
+            }
             unsigned char *buffer = (unsigned char *)malloc((size_t)bytes * channels * 4096);
             int64_t done = 0;
             while (done < frames) {
@@ -258,15 +267,13 @@ __declspec(dllexport) int alk_sig_save(const int64_t *values, int64_t *answer, c
     memcpy(head + 36, "data", 4);
     memcpy(head + 40, &bytes, 4);
     int ok = fwrite(head, 1, 44, f) == 44;
-    int16_t buffer[4096];
-    for (int64_t i = 0; ok && i < s->count; i += 4096) {
-        int64_t n = s->count - i < 4096 ? s->count - i : 4096;
-        for (int64_t j = 0; j < n; j++) {
-            double x = s->data[i + j] * 32768.0;
-            buffer[j] = (int16_t)(x >= 32767 ? 32767 : x <= -32768 ? -32768 : lrint(x));
-        }
-        ok = fwrite(buffer, 2, (size_t)n, f) == (size_t)n;
+    int16_t *buffer = (int16_t *)malloc((size_t)(s->count > 0 ? s->count : 1) * 2);  /* (written in one go) */
+    for (int64_t j = 0; j < s->count; j++) {
+        double x = s->data[j] * 32768.0;
+        buffer[j] = (int16_t)(x >= 32767 ? 32767 : x <= -32768 ? -32768 : lrint(x));
     }
+    if (ok) ok = fwrite(buffer, 2, (size_t)s->count, f) == (size_t)s->count;
+    free(buffer);
     if (fclose(f) != 0) ok = 0;
     if (!ok) return fail(problem, alloc, "The sound file \"%s\" couldn't be written completely (is the disk full?).",
                          name);
