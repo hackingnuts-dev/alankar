@@ -151,7 +151,7 @@ repeat forever:
         for each number from 1 to count:
             recording is folder joined with "/note " joined with number joined with ".wav"
             if the file recording exists:
-                delete the file recording
+                delete the file recording permanently
         show "All " joined with count joined with " notes were deleted."
 
 show "Goodbye."

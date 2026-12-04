@@ -267,7 +267,8 @@ def _register_names() -> dict[str, str]:
 
 _REGISTERS = _register_names()
 
-PRETENDABLE = {"read_file", "write_file", "path_exists", "delete_file", "get_page", "ask_ai"}
+PRETENDABLE = {"read_file", "write_file", "path_exists", "delete_file", "delete_file_permanently", "get_page",
+               "ask_ai"}
 
 
 def _pretends(sentences) -> bool:

@@ -829,8 +829,9 @@ class RunProgram:
 
 @dataclass
 class FileAction:
-    """'make the folder "reports"' (action make_folder), 'delete the file old.txt' (delete_file), 'copy the file
-    "a.jpg" to "sorted/a.jpg"' (copy_file: target is where the copy goes)."""
+    """'make the folder "reports"' (action make_folder), 'delete the file old.txt' (delete_file: to the Recycle Bin;
+    '... permanently': delete_file_permanently), 'copy the file "a.jpg" to "sorted/a.jpg"' (copy_file: target is
+    where the copy goes; never over a file already there, unless '..., replacing it': copy_file_replacing)."""
     line: SourceLine
     action: str
     path: Expr

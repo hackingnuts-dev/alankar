@@ -1223,7 +1223,9 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, read_value(captured["value"], line), captured["name"][0].value if "name" in captured else None,
         captured["name"][0].span if "name" in captured else None),
     "folders": lambda line, captured, patterns: FileAction(
-        line, {"make": "make_folder", "delete": "delete_file", "copy": "copy_file"}[line.tokens[0].value],
+        line, {"make": "make_folder", "delete": "delete_file", "copy": "copy_file"}[line.tokens[0].value]
+        + ("_permanently" if line.tokens[-1].value == "permanently" else
+           "_replacing" if line.tokens[-1].value == "it" and line.tokens[-2].value == "replacing" else ""),
         read_file_name(captured["file"], line),
         read_file_name(captured["file2"], line) if "file2" in captured else None),
     "measure": lambda line, captured, patterns: Measure(

@@ -78,6 +78,9 @@ for each name in the folder from:
                 group is "documents"
                 why is "writing"
     destination is into joined with "/" joined with group joined with "/" joined with name
+    if the file destination exists:
+        show "  " joined with name joined with ": sorted already (a copy never replaces a file)"
+        skip
     copy the file original to destination
     add group to the end of counts
     sorted is sorted plus 1

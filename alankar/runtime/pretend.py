@@ -131,8 +131,21 @@ def _path_exists_or_pretend(rt: Runtime, fn: ir.Function) -> None:
     e.ret(e.helper("alk_path_exists", path, folder))
 
 
+def _deleting(really: str):
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        _delete_file_or_pretend(rt, fn, really)
+    return body
+
+
 @_helper("alk_delete_file_or_pretend", BOOL, PTR)
-def _delete_file_or_pretend(rt: Runtime, fn: ir.Function) -> None:
+def _delete_to_bin_or_pretend(rt: Runtime, fn: ir.Function) -> None:
+    _delete_file_or_pretend(rt, fn, "alk_delete_file")
+
+
+_helper("alk_delete_file_permanently_or_pretend", BOOL, PTR)(_deleting("alk_delete_file_permanently"))
+
+
+def _delete_file_or_pretend(rt: Runtime, fn: ir.Function, really: str) -> None:
     e = Emit(rt, fn)
     path = fn.args[0]
     pretended, holds = _file(e, path)
@@ -143,7 +156,7 @@ def _delete_file_or_pretend(rt: Runtime, fn: ir.Function) -> None:
             e.ret(e.c(0, BOOL))
         e.helper("alk_pretend", e.text("file"), path, ir.Constant(PTR, None))
         e.ret(e.c(1, BOOL))
-    e.ret(e.helper("alk_delete_file", path))
+    e.ret(e.helper(really, path))
 
 
 @_helper("alk_get_page_or_pretend", PTR, PTR)

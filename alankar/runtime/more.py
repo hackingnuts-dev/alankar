@@ -195,8 +195,48 @@ def _make_folder(rt: Runtime, fn: ir.Function) -> None:
     e.ret(e.c(1, BOOL))
 
 
+def _full_path_list(e: Emit, path: ir.Value) -> ir.Value:
+    """The file's full path, in UTF-16, ending in two 0s (a list of one path, as the shell takes them)."""
+    wide = _wide(e, path)
+    null = ir.Constant(PTR, None)
+    full = ("GetFullPathNameW", I32, [PTR, I32, PTR, PTR])
+    size = e.outside(*full, wide, e.c(0, I32), null, null)  # (with its 0)
+    made = e.malloc(e.b.mul(e.b.zext(e.b.add(size, e.c(2, I32)), I64), e.c(2)))
+    length = e.outside(*full, wide, e.b.add(size, e.c(1, I32)), made, null)
+    e.store(e.c(0, ir.IntType(16)), made, e.b.zext(length, I64), ir.IntType(16))
+    e.store(e.c(0, ir.IntType(16)), made, e.b.add(e.b.zext(length, I64), e.c(1)), ir.IntType(16))
+    return made
+
+
 @_helper("alk_delete_file", BOOL, PTR)
 def _delete_file(rt: Runtime, fn: ir.Function) -> None:
+    """delete the file: to the Recycle Bin, so it can be restored from there."""
+    e = Emit(rt, fn)
+    path = fn.args[0]
+    with e.when(e.b.icmp_unsigned("==", e.helper("alk_path_exists", path, e.c(0)), e.c(0, BOOL))):
+        e.fail(e.format("I couldn't delete the file '%s': it doesn't exist (or it is a folder).", path))
+        e.ret(e.c(0, BOOL))
+    operation = e.malloc(56)  # SHFILEOPSTRUCTW, as Windows lays it out on 64-bit computers
+    e.outside("memset", PTR, [PTR, I32, I64], operation, e.c(0, I32), e.c(56))
+    e.store(e.c(3, I32), e.at(operation, 8, ir.IntType(8)), 0, I32)  # FO_DELETE
+    e.store(_full_path_list(e, path), e.at(operation, 16, ir.IntType(8)), 0, PTR)
+    # FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO (the Recycle Bin) | FOF_NOERRORUI
+    e.store(e.c(0x454, ir.IntType(16)), e.at(operation, 32, ir.IntType(8)), 0, ir.IntType(16))
+    failed = e.outside("SHFileOperationW", I32, [PTR], operation)
+    aborted = e.load(e.at(operation, 36, ir.IntType(8)), 0, I32)
+    still = e.helper("alk_path_exists", path, e.c(0))
+    with e.when(e.b.or_(e.b.or_(e.b.icmp_signed("!=", failed, e.c(0, I32)),
+                                e.b.icmp_signed("!=", aborted, e.c(0, I32))),
+                        e.b.icmp_unsigned("!=", still, e.c(0, BOOL)))):
+        e.fail(e.format("I couldn't put the file '%s' in the Recycle Bin: it may be open in another program.",
+                        path))
+        e.ret(e.c(0, BOOL))
+    e.ret(e.c(1, BOOL))
+
+
+@_helper("alk_delete_file_permanently", BOOL, PTR)
+def _delete_file_permanently(rt: Runtime, fn: ir.Function) -> None:
+    """delete the file ... permanently: gone for good, not to the Recycle Bin."""
     e = Emit(rt, fn)
     path = fn.args[0]
     deleted = e.outside("DeleteFileW", I32, [PTR], _wide(e, path))
@@ -206,17 +246,29 @@ def _delete_file(rt: Runtime, fn: ir.Function) -> None:
     e.ret(e.c(1, BOOL))
 
 
-@_helper("alk_copy_file", BOOL, PTR, PTR)
-def _copy_file(rt: Runtime, fn: ir.Function) -> None:
-    """A copy of a file, made (or put in place of a file already there): its contents, dates and attributes."""
-    e = Emit(rt, fn)
-    source, target = fn.args
-    copied = e.outside("CopyFileW", I32, [PTR, PTR, I32], _wide(e, source), _wide(e, target), e.c(0, I32))
-    with e.when(e.b.icmp_signed("==", copied, e.c(0, I32))):
-        e.fail(e.format("I couldn't copy the file '%s' to '%s': it doesn't exist, or the folder for the copy "
-                        "doesn't.", source, target))
-        e.ret(e.c(0, BOOL))
-    e.ret(e.c(1, BOOL))
+def _copy(replacing: bool):
+    def body(rt: Runtime, fn: ir.Function) -> None:
+        e = Emit(rt, fn)
+        source, target = fn.args
+        if not replacing:
+            with e.when(e.helper("alk_path_exists", target, e.c(0))):
+                e.fail(e.format("I didn't copy the file '%s' to '%s': there is a file there already, and a copy "
+                                "never replaces one unless the program says so ('copy the file ... to ..., "
+                                "replacing it').", source, target, size=4200))
+                e.ret(e.c(0, BOOL))
+        copied = e.outside("CopyFileW", I32, [PTR, PTR, I32], _wide(e, source), _wide(e, target),
+                           e.c(0 if replacing else 1, I32))
+        with e.when(e.b.icmp_signed("==", copied, e.c(0, I32))):
+            e.fail(e.format("I couldn't copy the file '%s' to '%s': it doesn't exist, or the folder for the copy "
+                            "doesn't.", source, target, size=4200))
+            e.ret(e.c(0, BOOL))
+        e.ret(e.c(1, BOOL))
+    return body
+
+
+# a copy of a file (its contents, dates and attributes); never in place of one already there, unless 'replacing it'
+_helper("alk_copy_file", BOOL, PTR, PTR)(_copy(False))
+_helper("alk_copy_file_replacing", BOOL, PTR, PTR)(_copy(True))
 
 
 def _ends(starts: bool):

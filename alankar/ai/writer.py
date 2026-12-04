@@ -132,7 +132,11 @@ Choosing sentences:
   numbers that go past about 9 billion billion stop the program; for numbers that big (factorials, 2 to the
   power of 100): 'total is 1 as a huge number'. Hashes that want whole numbers to wrap round: 'use wrapping maths'.
 - Files and folders: 'this folder' (its files), 'the folder "data"', 'the file notes.txt exists',
-  'make the folder "reports"', 'every file in this folder that ends with ".txt"'.
+  'make the folder "reports"', 'every file in this folder that ends with ".txt"'. 'delete the file "old.txt"'
+  puts it in the Recycle Bin (it can be restored); 'delete the file "old.txt" permanently' removes it for good:
+  write 'permanently' only when the file must really be gone (a recording the person asked to delete, a program's
+  own scratch file), never just to tidy up. 'copy the file "a.txt" to "b.txt"' fails if "b.txt" is there already
+  (check with 'the file ... exists' first); add ', replacing it' only when the program is meant to overwrite.
 - Values from outside the program: 'the words typed after the program's name' (a list of text),
   'the setting HOME from the environment, or "unknown" if nothing'. Ending early with a code:
   'stop the program with code 1'.
@@ -478,7 +482,8 @@ Choosing sentences:
   "tidy.undo":', else "changes.undo") is a block whose file sentences only add to a plan: 'move the file F to
   "Pictures/"' (ending with / or an existing or planned folder: into it, keeping its name), 'rename the file F to
   "new name"', 'copy the file F to G', 'delete the file F' (to the Recycle Bin), 'make the folder F'. Move and
-  rename are only allowed inside a plan; 'write ... to the file' isn't allowed inside one. At the end the whole plan
+  rename are only allowed inside a plan; 'write ... to the file', 'delete ... permanently' and ', replacing it'
+  aren't allowed inside one. At the end the whole plan
   is shown, the person is asked, and only yes carries it out; nothing is ever overwritten (a clash becomes
   "a (2).jpg"). 'undo the changes in "tidy.undo"' shows, asks, and puts it all back. Taught sentences can't see the
   program's names, so work out what each file needs inside the plan's loop. Other programs, through Windows' UI

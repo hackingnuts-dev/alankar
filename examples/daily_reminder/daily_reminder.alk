@@ -13,7 +13,7 @@ if the file "reminder.txt" exists:
     ask "Change it (c), turn it off (o), or keep it (Enter)?" and call it choice
     if choice is "o":
         cancel this program's schedules
-        delete the file "reminder.txt"
+        delete the file "reminder.txt" permanently
         show "The reminder is off."
         stop the program
     if choice is not "c":

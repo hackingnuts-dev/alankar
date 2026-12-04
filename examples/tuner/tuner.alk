@@ -46,7 +46,15 @@ ask "The tuner listens through the microphone for 30 seconds (nothing is saved).
 if answer is not "yes":
     show "The microphone wasn't used."
     stop the program
-show "Sing or play a note..."
+microphone is the name of the microphone
+if microphone is "":
+    show "There is no microphone to listen with."
+    stop the program with code 1
+show "Listening with: " joined with microphone
+for each count from 3 down to 1:
+    show count joined with "..."
+    wait 1 second
+show "Sing or play a note now."
 repeat 60 times:
     report the pitch of a recording of 0.5 seconds from the microphone
 stop listening

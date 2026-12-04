@@ -33,8 +33,15 @@ them off:
    links are refused too.
 7. **The Windows key is never pressed**, because it can start anything.
 
-`delete the file` and `copy the file` outside a plan work as they always have, without asking, so existing programs
-keep working. Inside a plan they are planned like everything else.
+Outside a plan, `delete the file` and `copy the file` don't ask, but they are made safe:
+
+- `delete the file "old.txt"` puts the file in the Recycle Bin, so it can be restored from there. Only
+  `delete the file "old.txt" permanently` removes it for good.
+- `copy the file "a.txt" to "b.txt"` never overwrites: if "b.txt" is there already, the copy fails (see `try to`).
+  Only `copy the file "a.txt" to "b.txt", replacing it` puts the copy in place of the file that is there.
+
+Inside a plan they are planned like everything else. `permanently` and `, replacing it` aren't allowed there,
+because a plan can always be undone and never overwrites anything.
 
 ## How a program is found
 

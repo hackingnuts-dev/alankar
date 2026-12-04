@@ -109,5 +109,15 @@ def check_move(checker, move) -> None:
 
 
 def mark_planned(checker, action) -> None:
-    """copy, delete and make the folder, inside a plan: planned too."""
+    """copy, delete and make the folder, inside a plan: planned too. A plan never removes a file for good, and never
+    puts a copy over a file: so 'permanently' and 'replacing it' aren't written inside one."""
     action.planned = bool(getattr(checker, "planning", 0))
+    if action.planned and action.action == "delete_file_permanently":
+        raise AlankarError("A file isn't deleted permanently inside 'plan these changes:'.", at=action.line,
+                           why="A plan's changes can be undone: a file it deletes goes to the Recycle Bin.",
+                           fix="Leave out 'permanently', or delete it permanently outside the plan.")
+    if action.planned and action.action == "copy_file_replacing":
+        raise AlankarError("A copy doesn't replace a file inside 'plan these changes:'.", at=action.line,
+                           why="A plan never overwrites anything: a copy going where a file is already gets a name "
+                               "of its own, which the plan shows.",
+                           fix="Leave out ', replacing it', or copy it outside the plan.")
