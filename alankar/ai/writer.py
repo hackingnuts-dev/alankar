@@ -508,6 +508,18 @@ Choosing sentences:
   singing or an instrument, record with 'a raw recording of 0.5 seconds from the microphone' (Windows' clean-up
   for voices fades a held note out; plain 'a recording' is for speech). The microphone must be used only after
   asking the person, and nothing heard should be saved unless they want it.
+- Maps and places (Windows only). 'a place "Home" at latitude 51.5 and longitude minus 0.12' (latitude -90 to 90,
+  longitude -180 to 180, west and south are minus); 'the place "Paris"' (a town or city in the map data, the
+  biggest of that name; "Paris, France" or "Portland, US" to choose); 'the distance from a to b' (kilometres over
+  the globe, WGS-84; '... in miles'); 'the route from a to b' (by road: start, end, kilometres, description,
+  points); 'the places in "walk.gpx"' and 'the route in "walk.gpx"' (GPX or GeoJSON); 'save trip to "trip.gpx"'
+  (.gpx, .geojson, or .png for a picture of the map), 'show trip in a window' (a map: drag, wheel, R, Esc; the
+  program waits until it is closed); both take a place, a list of places or a route. A place has latitude,
+  longitude, height and name. Finding places by name and routes need 'alankar install maps' (Natural Earth, public
+  domain): its roads are major roads only, so always show a route's description ("about 420 km by major roads"),
+  which says it is approximate, rather than its kilometres alone, and never call it exact. A route fails when no
+  road joins the places (an island, the sea): use 'try to ...; if that fails:'. Nothing is sent over the network;
+  never send someone's location anywhere unless the program asks them first.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

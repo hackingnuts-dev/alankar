@@ -507,6 +507,17 @@ OPERATORS = (
                  "\"A4\"' is 440.", "p is the pitch of clip"),
     OperatorHelp("the window titled", "A program window already open whose title has these words in it (for "
                  "'type', 'click' and the others). Never a web browser's.", 'form is the window titled "Order form"'),
+    OperatorHelp("a place \"Home\" at latitude 51.5 and longitude -0.12", "A place (the maps pillar): its "
+                 "latitude, longitude, height and name. 'the place \"Paris\"' finds a town or city in the map data "
+                 "('alankar install maps'; \"Paris, France\" to choose).", 'home is a place "Home" at latitude 51.5 '
+                 'and longitude minus 0.12'),
+    OperatorHelp("the distance from a to b", "How far apart two places are over the Earth, in kilometres ('... in "
+                 "miles' for miles).", "far is the distance from home to the place \"Paris\""),
+    OperatorHelp("the route from a to b", "The way by road from one place to another (the map data's major "
+                 "roads): start, end, kilometres, description (\"about 420 km by major roads\": approximate) and "
+                 "points. 'the route in \"walk.gpx\"' and 'the places in \"walk.gpx\"' read GPX and GeoJSON files; "
+                 "'save trip to \"trip.gpx\"' (.geojson, .png) and 'show trip in a window' save and show them.",
+                 "trip is the route from the place \"Delhi\" to the place \"Mumbai\""),
     OperatorHelp("the text in the box", "What a box in a program window holds, found by its name (its label): "
                  "'the text in the box \"Total\" of form'. 'the text showing in w' is its main text. A password "
                  "box is never read.", 'show the text in the box "Total" of form'),
