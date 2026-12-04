@@ -1,0 +1,5 @@
+# A flat floor; a balancing robot starts leaning 5 degrees forward (it is held up until the program starts).
+seconds = 60
+
+[robot]
+tilt = 5

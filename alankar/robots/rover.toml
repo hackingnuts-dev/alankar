@@ -1,0 +1,56 @@
+# Rover: a small robot on two driven wheels (and a ball caster), with a distance sensor at the front, three line
+# sensors underneath, a camera, wheel encoders and a gyroscope. Its motors are A (the left wheel) and B (the right).
+# Lengths are metres; angles degrees.
+
+name = "Rover"
+kind = "wheeled"
+
+[wheels]
+diameter = 0.066
+apart = 0.16              # from the middle of one wheel to the middle of the other
+encoder_steps = 360       # each wheel's encoder counts this many steps a turn
+top_speed = 0.5           # metres a second, at full speed
+
+[body]
+length = 0.2
+width = 0.18
+height = 0.08
+
+[distance_sensor]         # an ultrasonic sensor (HC-SR04) on the front
+forward = 0.1             # from the wheels' axle
+height = 0.05
+range = 4.0
+
+[line_sensors]            # infrared reflectance sensors (TCRT5000) underneath, side by side
+count = 3
+apart = 0.02
+forward = 0.08
+speed = 40                # percent: how fast it goes when following a line
+
+[camera]
+width = 160               # pixels
+height = 120
+view = 60                 # degrees, from side to side
+forward = 0.1
+up = 0.1
+tilt = -10                # looking a little down
+
+[simulator]               # how the simulated rover is imperfect, as a real one is
+motor_lag = 0.08          # seconds for a motor to reach the speed it is told (most of the way)
+left_wheel_error = 0.001  # the left wheel is 0.1% bigger than it should be,
+right_wheel_error = -0.001  # the right 0.1% smaller
+gyro_noise = 0.003        # radians a second
+gyro_error = 0.02         # radians a second at the start (measured away), which then wanders
+gyro_drift = 0.0002
+distance_noise = 0.003    # metres
+line_noise = 0.02
+
+[esp32]                   # 'alankar build for esp32': how a real rover is wired to an ESP32 DevKitC
+motor_a = [25, 26]        # the motor driver's (a DRV8833's) two inputs for motor A
+motor_b = [27, 14]
+encoder_a = 35            # each encoder's signal (an input-only pin is fine)
+encoder_b = 34
+distance_trigger = 5      # the HC-SR04's trigger and echo (echo through a divider: the ESP32 takes 3.3 volts)
+distance_echo = 18
+line_sensors = [36, 39, 32]   # left to right, on analogue (ADC1) pins
+gyro = "MPU-6050"         # on the I2C pins (21 and 22), at address 0x68

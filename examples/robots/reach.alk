@@ -1,0 +1,22 @@
+note: Robot milestone 4: an arm moves its hand to a point you name.
+note: 'move the hand to 20, 0, 15' works out the angles of its three joints (base, shoulder and elbow) that put the
+note: hand 20 centimetres forward, 0 to the left and 15 up, and moves them there smoothly. Give a point to the
+note: program ('alankar run reach.alk 15 10 5') or it reaches for 20, 0, 15 (on a board, always 20, 0, 15). A point it can't reach stops it,
+note: saying how far it reaches.
+
+use the robot "arm"
+show the simulation
+
+x is 20
+y is 0
+z is 15
+if building for windows:
+    words is the words typed after the program's name
+    if the length of words is 3:
+        x is the number in item 1 of words
+        y is the number in item 2 of words
+        z is the number in item 3 of words
+
+move the hand to x, y, z
+show "The hand is at " joined with (the hand's x rounded to 1 decimal place) joined with ", " joined with (the hand's y rounded to 1 decimal place) joined with ", " joined with (the hand's z rounded to 1 decimal place) joined with " centimetres."
+show "Its base is at " joined with (the base's angle rounded to 1 decimal place) joined with " degrees, its shoulder at " joined with (the shoulder's angle rounded to 1 decimal place) joined with " and its elbow at " joined with (the elbow's angle rounded to 1 decimal place) joined with "."

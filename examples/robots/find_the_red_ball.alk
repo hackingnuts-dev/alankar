@@ -1,0 +1,23 @@
+note: Robot milestone 3: the camera rover finds a red ball with its camera and drives up to it.
+note: It turns on the spot until the ball is in its camera's picture, then steers towards it, and stops when the
+note: ball fills 45% of the picture's width. The world "red ball" also has a blue ball, which it leaves alone.
+
+use the robot "camera rover"
+simulate the world "red ball"
+show the simulation
+
+looks is 0
+repeat forever:
+    this must run every 50 milliseconds
+    find the red ball in the camera
+    add 1 to looks
+    if not the red ball was found:
+        spin left at quarter speed
+    otherwise if the red ball's size is more than 45:
+        stop the motors
+        stop
+    otherwise:
+        drive towards the red ball at half speed
+
+show "Found the red ball and drove up to it, looking " joined with looks joined with " times."
+show "It is straight ahead (" joined with (the red ball's direction rounded to 1 decimal place) joined with " degrees off) and fills " joined with (the red ball's size rounded) joined with "% of the camera's picture."

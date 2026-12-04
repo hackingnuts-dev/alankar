@@ -373,6 +373,32 @@ Choosing sentences:
   confidence' (the usual is 50). Its answers are likelihoods, not facts: say so to the person. A program that
   names sounds should show "Powered by BirdNET" (the model's makers ask for the credit) and must not be called
   BirdNET; never use it to listen to people secretly, or to find wildlife to harm.
+- Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
+  esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
+  distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);
+  "balancer" (two wheels); or a .toml file next to the program, copied from alankar/robots/rover.toml). Then, for
+  the simulator only, 'simulate the world "wall"' ("empty", "wall" 1.5 metres ahead, "oval track" with a line,
+  "red ball", "flat") and 'show the simulation' (3D, in real time; needs 'alankar install games'). Wheels: 'move
+  forward 2 metres' (or centimetres; 'at half speed', 'at quarter speed', 'at full speed', 'at 30 percent speed';
+  the usual is half), 'move backward ...', 'turn left 90 degrees', 'turn right ...', 'drive forward' (keeps
+  going), 'spin left', 'turn motor A forward at half speed' (A left, B right), 'stop motor A', 'stop the motors'.
+  Sensors: 'read the distance sensor' (gives distance, centimetres; '... and call it gap'), 'the distance sensor's
+  reading', 'follow the line' (one step: put it in a loop) or 'follow the line for 20 seconds', 'the line is
+  seen', 'find the red ball in the camera' then 'the red ball was found', 'the red ball's direction' (degrees to
+  the right), 'the red ball's size' (percent of the picture's width), 'drive towards the red ball at half speed'
+  (a strong colour: red, green, blue, yellow, orange, purple; not white, black or grey). Where it thinks it is:
+  'the robot's x', 'y' (metres from its start, forward and left), 'heading' (degrees, left is positive), 'speed',
+  'tilt', 'left wheel', 'clock', 'missed deadlines'; 'the robot's true x' (and y, heading, tilt) is the
+  simulator's own: never on a board. An arm: 'move the hand to 20, 0, 15' (centimetres forward, left, up; the
+  joint angles are worked out), 'move the arm to 90 degrees' (the base), 'move the elbow to minus 30 degrees',
+  'the hand's x', 'the shoulder's angle'; a point it can't reach stops the program, saying its reach (or put it in
+  'try to ...; if that fails:'). A balancer: 'hold the robot level' (from then on it balances, and still moves).
+  'when something is closer than 10 centimetres:' (or 'further than'), at the left edge or in a group of steps,
+  with its steps below: checked every 10 milliseconds while later steps in that group take time, once each time
+  it becomes true. Loops that drive: 'repeat forever:' with 'this must run every 10 milliseconds' as their first
+  step, and 'stop' to leave. On a board, 'with 2 decimal places' isn't available: use '(x rounded to 2 decimal
+  places)', and wrap what only a computer has ('the words typed after the program's name') in 'if building for
+  windows:'. Never write a robot program meant to hurt people or animals or to get round a machine's safety stops.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to

@@ -1,0 +1,7 @@
+# A wall across the robot's way, 1.5 metres ahead (and 2 metres wide).
+seconds = 30
+
+[[walls]]
+from = [1.5, -1]
+to = [1.5, 1]
+height = 0.3

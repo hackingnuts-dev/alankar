@@ -204,3 +204,25 @@ def test_the_signals_speed_test_judges_fairly():
 
 def test_the_signals_speed_test_program_has_no_mistakes():
     assert not analyse(read_source(BENCH_DIR / "signals.alk")).problems
+
+
+def test_the_robotics_speed_test_judges_fairly():
+    from alankar.tools.bench_robotics import KINDS, parse, report, same_work
+    printed = "".join(f"{kind} 0.5\n" for kind in KINDS) + "yes\n9.6\n-1.34\n0.13\n-1.33\n0.12\n-41.6\n0\n"
+    times, facts = parse(printed)
+    assert times == {kind: 0.5 for kind in KINDS} and facts == ["yes", "9.6", "-1.34", "0.13", "-1.33", "0.12",
+                                                                 "-41.6", "0"]
+    assert same_work(facts, ["yes", "9.60", "-1.34", "0.13", "-1.33", "0.12", "-41.6", "0"])  # (numbers as numbers)
+    assert not same_work(facts, ["yes", "9.6", "-1.34", "0.13", "-1.33", "0.12", "-41.5", "0"])
+    assert not same_work(["no", *facts[1:]], ["no", *facts[1:]])  # (the ball must be found)
+    assert not same_work(facts[:4], facts[:4])
+    slower = {kind: 0.6 for kind in KINDS}
+    said = report({"robotics": (slower, facts), "robotics_cpp": (times, facts)}, 1)
+    assert "1.20 times as long" in said and "NOT met" in said and "Both found the red ball" in said
+    said = report({"robotics": (times, facts), "robotics_cpp": (times, facts[:6] + ["0", "0"])}, 1)
+    assert "PROBLEM" in said and "1.00 times as long" in said and "met)" in said
+
+
+def test_the_robotics_speed_test_program_has_no_mistakes():
+    source = BENCH_DIR / "robotics.alk"
+    assert not analyse(read_source(source), path=source).problems  # (its world is the file beside it)

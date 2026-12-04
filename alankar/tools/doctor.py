@@ -11,6 +11,7 @@
     Security           libsodium (alankar install security)
     Signals            ONNX Runtime and the BirdNET+ V3.0 sound model (alankar install signals), and a
                        microphone to record from (counted, never turned on)
+    Robotics           the robots' and worlds' files, and raylib for 'show the simulation'
     Editor             VS Code and the Alankar extension
 
 Each check uses the same code as the build that needs it, so a check that passes means that build will find what it
@@ -50,6 +51,11 @@ OWN_FILES = [
     "bridges/system/heat.c", "bridges/system/changes.c", "toolchain/security.toml",
     "bridges/security/security_bridge.c", "bridges/security/LICENSE-libsodium",
     "bridges/signals/signals_bridge.c", "bridges/signals/signals_classify.c", "toolchain/signals.toml",
+    "bridges/robotics/robot_core.h", "bridges/robotics/robot_core.c", "bridges/robotics/robot_sim.h",
+    "bridges/robotics/robot_sim.c", "bridges/robotics/robotics_bridge.c", "bridges/robotics/robot_view.c",
+    "bridges/robotics/robot_esp32.cpp", "robots/rover.toml", "robots/camera_rover.toml", "robots/arm.toml",
+    "robots/balancer.toml", "robots/worlds/empty.toml", "robots/worlds/wall.toml", "robots/worlds/oval_track.toml",
+    "robots/worlds/red_ball.toml", "robots/worlds/flat.toml",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -450,6 +456,29 @@ def check_signals() -> list[Finding]:
                     note=not microphones)]
 
 
+def check_robotics() -> list[Finding]:
+    """The robotics pillar: its robots and worlds can be read, and what showing the simulation and a real robot
+    need (raylib from the games pillar; the ESP32's tools, checked with the boards)."""
+    from ..robots import HERE, RobotFileError, find_robot, find_world
+    findings = []
+    try:
+        robots = [find_robot(p.stem).name for p in sorted(HERE.glob("*.toml"))]
+        worlds = [find_world(p.stem.replace("_", " ")).name for p in sorted((HERE / "worlds").glob("*.toml"))]
+        findings.append(Finding(f"{len(robots)} robots and {len(worlds)} worlds", True,
+                                f"{', '.join(robots)}; simulated in {', '.join(worlds)}"))
+    except RobotFileError as problem:
+        findings.append(Finding("The robots' and worlds' files", False, str(problem),
+                                "reinstall Alankar (pip install -e .)"))
+    from ..bridges.games import RaylibMissing, raylib_source
+    try:
+        raylib_source()
+        findings.append(Finding("Showing the simulation in 3D", True, "raylib, from the games pillar"))
+    except RaylibMissing:
+        findings.append(Finding("Showing the simulation in 3D", False, "'show the simulation' needs raylib; robot "
+                                "programs without it still run", "alankar install games"))
+    return findings
+
+
 # --- the editor -------------------------------------------------------------------------------------
 
 def vscode() -> str | None:
@@ -523,6 +552,7 @@ SECTIONS = [
     ("The design and 3D pillar", check_design),
     ("The security pillar", check_security),
     ("The signals pillar", check_signals),
+    ("The robotics pillar", check_robotics),
     ("The editor", check_editor),
 ]
 

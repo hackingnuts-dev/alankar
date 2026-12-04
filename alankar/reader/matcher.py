@@ -143,6 +143,9 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
     # (the design pillar's sentences, 'scale part by 2', 'cut ... from', 'round the edges of ...', likewise give way to
     # a taught sentence with the same first word, so 'to scale a list:' still works; then 'part scaled by 2' does it)
     patterns = tuple(p for p in patterns if p.sentence not in _DESIGN_BUILDERS or p.first_word not in taught_first)
+    # (the robotics pillar's, 'find the red ball in the camera', 'follow the line', give way in the same way, so 'to
+    # find in a list:' still works)
+    patterns = tuple(p for p in patterns if p.sentence not in _ROBOTICS_BUILDERS or p.first_word not in taught_first)
     # (and they are tried after Alankar's others, so 'hide is 3' still names a value)
     patterns = (tuple(p for p in patterns if p.sentence not in _GAME_BUILDERS)
                 + tuple(p for p in patterns if p.sentence in _GAME_BUILDERS))
@@ -1125,6 +1128,7 @@ from .design import BUILDERS as _DESIGN_BUILDERS  # (the design and 3D pillar's)
 from .system import BUILDERS as _SYSTEM_BUILDERS  # (the system and device pillar's)
 from .security import BUILDERS as _SECURITY_BUILDERS  # (the security and encryption pillar's)
 from .signals import BUILDERS as _SIGNALS_BUILDERS  # (the signals pillar's)
+from .robotics import BUILDERS as _ROBOTICS_BUILDERS  # (the robotics pillar's)
 
 _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sentence]] = {
     **_GAME_BUILDERS,
@@ -1134,6 +1138,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     **_SYSTEM_BUILDERS,
     **_SECURITY_BUILDERS,
     **_SIGNALS_BUILDERS,
+    **_ROBOTICS_BUILDERS,
     "network": _build_network,
     "train": _build_train,
     "save": lambda line, captured, patterns: AiStep(

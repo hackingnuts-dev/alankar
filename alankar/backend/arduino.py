@@ -99,6 +99,9 @@ static void alk_serial_begin() {
 }
 
 static void alk_stop(const String &message) {
+#ifdef ALK_ROBOT
+  rob_stop_motors();  // (a robot that stops with a problem stops moving, too)
+#endif
   alk_print(message);
   alk_print_flush();
   while (true) delay(1000);  // a board can't end: it waits here
@@ -328,6 +331,8 @@ class _Sketch:
                 self.code.append(f"  alk_pin({self.pin(pin, 'output')}, {'true' if tool == 'pin_on' else 'false'});")
             case ins.TextTool(tool=tool) if tool in NEEDS:
                 self.hardware(step)
+            case ins.TextTool(tool=tool) if tool.startswith("robot_"):
+                self.robot(step)
             case ins.TextTool(target=target, tool="pin_is_on" | "pin_is_off" as tool, operands=(pin,)):
                 self.set(target, ("" if tool == "pin_is_on" else "!") + f"alk_pin_is_on({self.pin(pin, 'input')})")
             case ins.TextTool(tool=tool):
@@ -354,6 +359,29 @@ class _Sketch:
             case _:
                 name = type(step).__name__
                 raise self.refuse(_WHAT.get(name, "this step"))
+
+    def robot(self, step: ins.TextTool) -> None:
+        """A robotics sentence: a call into the robot's core (robot_core.c, copied into the board's program)."""
+        from ..bridges.robotics.pillar import OPERATIONS
+        symbol = step.tool.removeprefix("robot_")
+        operation = next(o for o in OPERATIONS.values() if o.symbol == symbol)
+        self.used.add("robot")
+        given = []
+        for operand in step.operands:
+            if operand.kind is Kind.TEXT:
+                given.append(f"{self.value(operand)}.c_str()")
+            elif operand.kind is Kind.WHOLE:
+                given.append(f"(int64_t){self.value(operand)}")
+            else:
+                given.append(f"(double){self.value(operand)}")
+        call = f"rob_{symbol}({', '.join(given)})"
+        if operation.gives is None:
+            self.code.append(f"  {call};")
+        elif operation.gives is Kind.YES_NO:
+            self.set(step.target, f"{call} != 0")
+        else:
+            self.set(step.target, call)
+        self.code.append("  if (rob_failed) { rob_failed = 0; alk_failed = true; alk_failure = String(rob_message); }")
 
     def hardware(self, step: ins.TextTool) -> None:
         """A hardware tool: the board's own code for it (see board_code.py)."""
@@ -456,6 +484,13 @@ def _listed(numbers) -> str:
     return numbers[0] if len(numbers) == 1 else ", ".join(numbers[:-1]) + " and " + numbers[-1]
 
 
+ROBOT_RUNTIME = """
+// a robot: its core (robot_core.c, with robot_esp32.cpp for its motors and sensors; robot_wiring.h has its pins)
+#define ALK_ROBOT 1
+#include "robot_core.h"
+"""
+
+
 def sketch_text(program: InstructionList, source_name: str, board: Board | str = DEFAULT_BOARD) -> str:
     """The Arduino sketch (C++) for a program translated for the arduino target, for this board."""
     return sketch_parts(program, source_name, board)[0]
@@ -488,10 +523,12 @@ def sketch_parts(program: InstructionList, source_name: str, board: Board | str 
         main.step(step)
     used = set().union(*(s.used for s in sketches))
     handlers = max(s.handlers for s in sketches)
+    robot = "robot" in used
     out = [HEADER.replace("{source}", source_name).replace("{board}", board.name).replace("{board_key}", board.key),
-           constants(board, handlers), RUNTIME, pieces(used)]
+           constants(board, handlers), ROBOT_RUNTIME if robot else "", RUNTIME, pieces(used)]
     out += signatures + [""] + bodies
-    out += ["void setup() {", "  alk_serial_begin();", *main.declarations(set()), *main.code, "}", "",
+    ending = ["  rob_stop_motors();", "  rob_finish();  // (says if a loop that must run every so often was late)"]         if robot else []
+    out += ["void setup() {", "  alk_serial_begin();", *main.declarations(set()), *main.code, *ending, "}", "",
             "void loop() {", "  // the program's steps run in setup(); what happens on the board after them, there too",
             "}", ""]
     wiring = list(dict.fromkeys(w for s in sketches for w in s.wiring))
@@ -530,11 +567,18 @@ def build_for_arduino(source: str, path: Path, folder: Path | None = None, board
     from ..translator import translate
     board = _board(board)
     program = check_source(source, path)
+    robot = getattr(program, "robot", None)
+    if robot is not None:  # (the robotics pillar: the robot's file must say how what the program uses is wired)
+        from ..bridges.robotics import check_wiring
+        check_wiring(program, board, path)
     text, wiring = sketch_parts(translate(program, target="arduino"), path.name, board)
     folder = folder or path.with_name(f"{path.stem}_{board.key}")
     folder.mkdir(parents=True, exist_ok=True)
     sketch = folder / (folder.name + ".ino")  # arduino-cli wants the sketch named after its folder
     sketch.write_text(text, encoding="utf-8", newline="\n")
+    if robot is not None:  # its core, the board's motors and sensors, and its pins, beside the sketch
+        from ..bridges.robotics import place_board_files
+        place_board_files(robot, board.key, folder)
     from .board_code import PIECES
     if any(PIECES[piece] in text for piece in board.large.get("when", [])):  # (more room for a big program)
         board = replace(board, fqbn=f"{board.fqbn}:{board.large['option']}",

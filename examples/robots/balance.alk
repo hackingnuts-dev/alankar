@@ -1,0 +1,14 @@
+note: A two-wheeled robot that balances: 'hold the robot level' keeps it upright from then on (the core leans it
+note: back by driving its wheels under it, many times a second), and it can still be driven while it balances.
+note: The world "flat" starts it leaning 5 degrees; without 'hold the robot level' it falls over.
+
+use the robot "balancer"
+simulate the world "flat"
+show the simulation
+
+hold the robot level
+wait 3 seconds
+show "After 3 seconds it leans " joined with (the robot's tilt rounded to 1 decimal place) joined with " degrees."
+move forward 1 metre at quarter speed
+wait 2 seconds
+show "It balanced its way " joined with (the robot's x rounded to 2 decimal places) joined with " metres forward and leans " joined with (the robot's tilt rounded to 1 decimal place) joined with " degrees."

@@ -1035,6 +1035,9 @@ class _Parser:
         from .security import security_value
         if (secure := security_value(self, start)) is not None:  # encrypt "hi" with the password p, a new key pair
             return secure
+        from .robotics import robot_value
+        if (robot := robot_value(self, start)) is not None:  # the robot's heading, the red ball was found
+            return robot
         from .signals import signal_value
         if (heard := signal_value(self, start)) is not None:  # a tone of 440 hertz for 2 seconds, the events in clip
             return heard

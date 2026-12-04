@@ -1,0 +1,37 @@
+# Balancer: a robot standing on two wheels, one each side, that falls over unless it keeps its wheels under itself
+# ('hold the robot level'). Its motors are A (the left wheel) and B (the right).
+
+name = "Balancer"
+kind = "balancing"
+
+[wheels]
+diameter = 0.08
+apart = 0.18
+encoder_steps = 1440       # each wheel's encoder counts this many steps a turn
+top_speed = 0.3
+
+[body]
+length = 0.1
+width = 0.2
+height = 0.3
+
+[balance]
+body_mass = 1.0           # kilograms
+wheel_mass = 0.1          # both wheels
+centre_height = 0.15      # metres from the axle to the body's centre of mass
+body_height = 0.3
+stall_torque = 0.8        # newton metres: both motors together, at full power, holding still
+free_speed = 25           # radians a second: the wheels' fastest, with nothing to push
+
+[simulator]
+motor_lag = 0.05
+gyro_noise = 0.003
+gyro_error = 0.02
+gyro_drift = 0.0002
+
+[esp32]
+motor_a = [25, 26]
+motor_b = [27, 14]
+encoder_a = 35
+encoder_b = 34
+gyro = "MPU-6050"

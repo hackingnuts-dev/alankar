@@ -189,6 +189,11 @@ def bridge_objects(program: Program) -> list[Path]:
         from .bridges.signals.pillar import identifies
         found += signals_inputs(identifies(program.sentences))  # sounds: the microphone, WAV files, frequencies,
         #                                                         events, and naming what is heard (ONNX Runtime)
+    from .bridges.robotics.pillar import shows_simulation, uses_robotics
+    if uses_robotics(program.sentences):
+        from .bridges.robotics import link_inputs as robotics_inputs
+        found += robotics_inputs(shows_simulation(program.sentences))  # the robot's core and its simulator (and
+        #                                                                 raylib, to show it in 3D)
     from .bridges.system.pillar import uses_system
     if uses_system(program.sentences):
         from .bridges.system import link_inputs as system_inputs

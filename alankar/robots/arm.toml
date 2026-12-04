@@ -1,0 +1,29 @@
+# Arm: a robot arm on a table, with three joints: its base turns it round (left is positive), its shoulder lifts
+# the upper arm (0 degrees: level, pointing forward; 90: straight up), and its elbow bends the forearm (0: in line
+# with the upper arm; negative: bent down). Each joint is a hobby servo. Its hand is where the forearm ends.
+
+name = "Arm"
+kind = "arm"
+
+[arm]
+base_height = 0.1         # metres from the table to the shoulder
+upper = 0.15              # the upper arm, shoulder to elbow
+fore = 0.15               # the forearm, elbow to hand
+speed = 120               # degrees a second: the fastest a joint is moved
+base_least = -90          # how far each joint can turn, in degrees
+base_most = 90
+shoulder_least = 0
+shoulder_most = 180
+elbow_least = -150
+elbow_most = 150
+base_rest = 0             # where the joints are when it starts
+shoulder_rest = 90
+elbow_rest = -90
+
+[simulator]
+servo_speed = 300         # degrees a second: a servo's own top speed
+servo_lag = 0.03
+
+[esp32]
+servos = [13, 12, 14]     # base, shoulder, elbow: each servo's signal wire
+servo_middle = [0, 90, 0] # the joint angle at each servo's middle (1.5 millisecond pulse)

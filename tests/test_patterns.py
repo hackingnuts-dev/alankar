@@ -57,6 +57,16 @@ def test_every_example_in_the_table_is_valid_alankar():
                     program = 'serve a website on port 8000\n' + (
                         program if example.startswith("when") else
                         "when a message arrives at /chat:\n    " + example)
+            if sentence.name == "robot" and not example.startswith("use the robot"):  # a robot that has the part
+                robot = ("arm" if " the hand" in example or " the arm" in example or "elbow" in example else
+                         "balancer" if "level" in example else "rover")
+                program = f'use the robot "{robot}"\n' + program
+                if example.startswith("this must"):
+                    program = program.replace(example, "repeat 3 times:\n    " + example)
+                if example.startswith("drive towards"):
+                    program = program.replace(example, "find the red ball in the camera\n" + example)
+                if example.endswith(":"):
+                    program += "\n    stop the motors"
             if sentence.name == "when":  # and this inside 'depending on'
                 program = "depending on 3:\n" + "\n".join("    " + l for l in program.splitlines())
             problems = [p for p in analyse(program).problems

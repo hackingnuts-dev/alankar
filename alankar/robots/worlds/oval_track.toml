@@ -1,0 +1,11 @@
+# A black line on a light floor, in an oval: two straights a metre long joined by half circles of half a metre.
+# The robot starts on the line, in the middle of the near straight, facing along it.
+seconds = 60
+
+[robot]
+at = [0, -0.5]
+heading = 0
+
+[[lines]]
+oval = { straight = 2, radius = 0.5, at = [0, 0] }
+width = 0.019               # metres (electrical tape)

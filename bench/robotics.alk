@@ -1,0 +1,45 @@
+note: The robotics speed test: what a robot program's work costs, timed one kind at a time (bench/robotics.cpp
+note: drives the same core and simulator, robot_core.c and robot_sim.c, from C++). In the world "robot course"
+note: (robot_course.toml, beside this program), the rover:
+note:   camera  finds the red ball in its camera's picture (160 by 120, ray-cast, then a search for the colour)
+note:   line    follows the line round the oval for 10 simulated seconds (1,000 ticks, 10,000 steps of physics)
+note:   drive   drives a square of half-metre sides, smoothly, keeping straight with its wheels and gyroscope, and
+note:           watching for something closer than 5 centimetres every tick
+note: It shows each kind's time for one, in milliseconds, then where the work left the robot, as the C++ does, so
+note: the two can be seen to do the same work.
+
+use the robot "rover"
+simulate the world "robot course"
+
+measure how long this takes and call it seconds:
+    repeat 200 times:
+        find the red ball in the camera
+show "camera " joined with seconds times 5
+found is the red ball was found
+direction is the red ball's direction
+
+measure how long this takes and call it seconds:
+    repeat 3 times:
+        follow the line for 10 seconds
+show "line " joined with seconds times 1000 divided by 3
+lap_x is the robot's true x
+lap_y is the robot's true y
+
+bumps is 0
+when something is closer than 5 centimetres:
+    add 1 to bumps
+measure how long this takes and call it seconds:
+    repeat 2 times:
+        repeat 4 times:
+            move forward 50 centimetres
+            turn left 90 degrees
+show "drive " joined with seconds times 500
+
+show found
+show direction
+show lap_x
+show lap_y
+show the robot's true x
+show the robot's true y
+show the robot's true heading
+show bumps

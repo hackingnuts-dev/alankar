@@ -1172,6 +1172,30 @@ class SignalStep:
 
 
 @dataclass
+class RobotValue(Expr):
+    """A value of the robotics pillar (alankar/bridges/robotics/pillar.py): 'the distance sensor's reading', 'the
+    robot's heading', 'the red ball was found', 'the hand's z'. op names the operation; values are what it is
+    given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class RobotStep:
+    """A sentence of the robotics pillar: 'use the robot "rover"', 'turn motor A forward at half speed', 'move
+    forward 2 metres', 'move the hand to 20, 0, 15', 'this must run every 10 milliseconds', and 'when something
+    is closer than 10 centimetres:' (with the steps to do when it is, as its body). name: 'read the distance
+    sensor and call it gap'."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+    name: str | None = None
+    name_span: tuple[int, int] | None = None
+    body: list = field(default_factory=list)
+    watcher: int = -1  # 'when something is ...': its number (the checker gives each one its own)
+
+
+@dataclass
 class AllowHardware:
     """'allow hardware changes': the program's first line, letting it make the system and device pillar's safe
     changes."""

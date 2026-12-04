@@ -1,0 +1,38 @@
+# Camera rover: the rover's chassis (two driven wheels, encoders, a gyroscope), with a camera on the front instead of
+# its distance and line sensors: for finding things by their colour. On a board it is an ESP32-CAM (AI Thinker),
+# whose camera takes most of its pins. Its motors are A (the left wheel) and B (the right).
+
+name = "Camera rover"
+kind = "wheeled"
+
+[wheels]
+diameter = 0.066
+apart = 0.16
+encoder_steps = 360       # each wheel's encoder counts this many steps a turn
+top_speed = 0.5
+
+[body]
+length = 0.2
+width = 0.18
+height = 0.08
+
+[camera]
+width = 160
+height = 120
+view = 60
+forward = 0.1
+up = 0.1
+tilt = -10
+
+[simulator]
+motor_lag = 0.08
+left_wheel_error = 0.001
+right_wheel_error = -0.001
+gyro_noise = 0.003
+gyro_error = 0.02
+gyro_drift = 0.0002
+
+[esp32]                   # an ESP32-CAM (AI Thinker): the camera on its own pins, the motors on the four left over
+camera = "AI Thinker"
+motor_a = [12, 13]
+motor_b = [14, 15]

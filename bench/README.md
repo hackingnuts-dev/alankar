@@ -311,3 +311,30 @@ What they say: level with C++ (1.03x for one of each kind).
 - **Reading and saving a minute's WAV, about 4 to 5 ms.** Saving was 1.33x and reading 1.12x until the bridge did
   each in one go, as the C++ does, with a direct path for the usual 16-bit, one-channel files. Reading is now
   faster than the C++, which reads the file through a stream.
+
+## The robotics pillar
+
+    alankar bench --robotics            what a robot program's work costs in the simulator, against C++ on the
+                                        same robot core, 5 runs each
+
+`robotics.alk` drives the rover in the world "robot course" (`robot_course.toml`, beside it: the oval track, with a
+red ball ahead and to the right) and times each kind of work separately:
+- finding the red ball in the camera's picture (160 by 120, ray-cast by the simulator, then a search for the
+  colour's biggest patch);
+- following the line for 10 simulated seconds (1,000 ticks of the core, 10,000 steps of the simulator's physics);
+- driving a square of half-metre sides, smoothly, keeping straight with the wheels and gyroscope, while watching
+  for something closer than 5 centimetres every tick.
+
+`robotics.cpp` does the same work in C++, calling the same robot core and simulator (`robotics_bridge.c`, built
+with the same flags) directly, as a C++ programmer using the core as a library would. So the test measures what
+Alankar adds on top: its sentences, the loops it writes for steps that take time, the watcher's checks and the
+bridge calls. Both then print where the work left the robot: which way the ball was, where the line following
+ended and where the squares ended. These must agree to 1e-9 (the simulator is seeded, so they do exactly). The two
+programs run in turn, one after the other: run as five of one and then five of the other, the second was up to 15%
+faster on this laptop, whichever it was (the processor warming up, or the process landing on a slower core). The
+latest numbers are in [RESULTS_ROBOTICS.md](RESULTS_ROBOTICS.md).
+
+What they say: level with C++ (1.01x for one of each kind). Nearly all the time is the core and the simulator,
+which are the same C in both: a picture from the camera is about 3.7 ms, and 10 simulated seconds of following the
+line about 2.5 ms (about 4,000 times faster than real time). Alankar's own part is one bridge call a tick.
+

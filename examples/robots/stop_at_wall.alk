@@ -1,0 +1,16 @@
+note: Robot milestone 1: the rover drives forward and stops before a wall.
+note: In the simulator (alankar run), the world "wall" has a wall 1.5 metres ahead; built for a board
+note: (alankar build for esp32), the same steps drive a real rover towards whatever is in front of it.
+
+use the robot "rover"
+simulate the world "wall"
+show the simulation
+
+when something is closer than 10 centimetres:
+    stop the motors
+    show "Something is " joined with (the distance sensor's reading rounded to 1 decimal place) joined with " centimetres ahead: stopping."
+
+move forward 3 metres
+wait 0.5 seconds
+read the distance sensor and call it gap
+show "The rover went " joined with (the robot's x rounded to 2 decimal places) joined with " metres and stopped " joined with (gap rounded to 1 decimal place) joined with " centimetres from the wall."

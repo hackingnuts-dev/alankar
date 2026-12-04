@@ -1,0 +1,20 @@
+note: Robot milestone 2: the rover follows a black line round an oval track, with its three line sensors.
+note: 'follow the line' is one step of following it: it reads the sensors and steers. Done every 10 milliseconds
+note: for 40 seconds: at about 20 centimetres a second, a little more than once round the 7.1 metre track.
+
+use the robot "rover"
+simulate the world "oval track"
+show the simulation
+
+lost is 0
+repeat 4000 times:
+    this must run every 10 milliseconds
+    follow the line
+    if not the line is seen:
+        add 1 to lost
+stop the motors
+
+gone is (the robot's left wheel plus the robot's right wheel) divided by 2
+show "Followed the line for 40 seconds and " joined with (gone rounded to 2 decimal places) joined with " metres."
+show "It lost sight of the line " joined with lost joined with " times out of 4000."
+show "It thinks it is at " joined with (the robot's x rounded to 2 decimal places) joined with ", " joined with (the robot's y rounded to 2 decimal places) joined with " metres from where it started, facing " joined with (the robot's heading rounded) joined with " degrees."

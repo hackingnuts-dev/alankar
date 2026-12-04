@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -66,6 +66,11 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
                                f"Windows, not for {target}, for now.", at=line,
                                why="They are made by libsodium, through a bridge built for Windows.",
                                fix="Build it for Windows.") from None
+        from ..bridges.robotics.pillar import first_robotics_line
+        if target != "arduino" and (line := first_robotics_line(program.sentences)) is not None:
+            raise AlankarError(f"A robot can be driven by a program built for Windows (in the simulator) or for a "
+                               f"board, not for {target}, for now.", at=line,
+                               fix="Build it for Windows, or for a board: alankar build for esp32 program.alk")
         from ..bridges.signals.pillar import first_signals_line
         if (line := first_signals_line(program.sentences)) is not None:
             raise AlankarError(f"Sounds can only be recorded and examined in a program built for Windows, not for "
@@ -95,6 +100,7 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
     t.pretending = pretending
     t.debugging = debugging
     t.target = target
+    t.robot, t.world = getattr(program, "robot", None), getattr(program, "world", None)  # (the robotics pillar's)
     for hidden, kind in program.remembered.items():  # 'remember' adds to these: they start empty
         empty = t.temporary(kind)
         t.out.append(ins.MakeList(empty, ()))
@@ -144,6 +150,7 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
         inside.pretending = pretending
         inside.debugging = debugging
         inside.target = target
+        inside.robot, inside.world = t.robot, t.world
         inside.lazy_names = _lazy_answers(teach.body, taught)
         inside.inputs = {teach.param, *(name for name, _, _ in teach.options)} - {None}
         inside.steps(teach.body)
@@ -274,6 +281,8 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         self.pretending = False         # and the tests pretend some things ('while testing, pretend ...')
         self.debugging = False          # 'alankar debug': each line may pause
         self.target = "windows"         # the kind of computer it is built for ('if building for arduino:')
+        self.robot = self.world = None  # the robot it drives, and its simulated world (the robotics pillar)
+        self.robot_watchers = []        # the 'when something is ...' in force here
         self.direct: dict[int, str] = {}  # items read or changed with no check: Item/ChangeItem -> hidden data name
         self.handlers: list[int] = []   # for each 'try to' we are inside: where its 'if that fails' steps are
         self.leave_label: int | None = None
@@ -686,6 +695,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 self.out.append(ins.StoreName(name, text))
                 if name in self.maybe:
                     self.out.append(ins.StoreName(has_value(name), Constant(Kind.YES_NO, True)))
+            case Wait(seconds=seconds) if self.robot is not None:
+                from .robotics import wait as robot_wait
+                robot_wait(self, seconds)  # (time passes for the robot, and what it watches for is checked)
             case Wait(seconds=seconds):
                 self.text_tool("wait", Kind.YES_NO, self.as_kind(self.value(seconds), Kind.DECIMAL))
             case MakeSure(condition=condition, line=line):
@@ -825,6 +837,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case AiStep(op="sound save", values=values):
                 from .signals import save as sound_save
                 sound_save(self, values)  # save clip to "clip.wav"
+            case RobotStep():
+                from .robotics import step as robot_step
+                robot_step(self, sentence)  # move forward 2 metres, when something is closer than ...:
             case SignalStep():
                 from .signals import step as signal_step
                 signal_step(self, sentence)  # stop listening
@@ -946,6 +961,13 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         self.loops.pop()
 
     def steps(self, sentences) -> None:
+        watching = self.robot_watchers  # (a 'when something is ...' is in force to the end of its group of steps)
+        try:
+            self._steps(sentences)
+        finally:
+            self.robot_watchers = watching
+
+    def _steps(self, sentences) -> None:
         for sentence in sentences:
             if ((self.debugging or self.target == "arduino") and not sentence.line.file
                     and not isinstance(sentence, _NOT_STEPS)):  # (for a board: which line each step is from)
@@ -999,6 +1021,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, SystemValue):
             from .system import value as system_value
             return system_value(self, expr)  # the computer's memory, the running programs
+        if isinstance(expr, RobotValue):
+            from .robotics import value as robot_value
+            return robot_value(self, expr)  # the robot's heading, the red ball was found
         if isinstance(expr, SignalValue):
             from .signals import value as signal_value
             return signal_value(self, expr)  # a tone of 440 hertz for 2 seconds, the events in clip

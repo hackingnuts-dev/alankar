@@ -1,0 +1,13 @@
+# A red ball (12 centimetres across) to the robot's left, out of its camera's view, and a blue ball to its right
+# that it should leave alone.
+seconds = 60
+
+[[balls]]
+at = [0.6, 1.6]
+diameter = 0.12
+colour = "red"
+
+[[balls]]
+at = [2, -0.5]
+diameter = 0.12
+colour = "blue"

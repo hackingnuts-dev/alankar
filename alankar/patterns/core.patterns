@@ -38,6 +38,63 @@ mode:
     use exact decimals
     use wrapping maths
 
+robot:
+    means: Drives a robot (the robotics pillar). "use the robot "rover"" says which, by its description file (alankar/robots: rover, camera rover, arm, balancer, or a file of your own next to the program); built for Windows, the robot is simulated, in the world "simulate the world ..." names (wall, oval track, red ball, flat, empty, or a file of your own), and "show the simulation" shows it in 3D; built for a board ("alankar build for esp32") the same steps drive a real one. Motors A and B are its left and right wheels; a speed is "at half speed", "at full speed", "at quarter speed" or "at 30 percent speed". "move forward 2 metres" and "turn left 90 degrees" speed up and slow down smoothly, keeping straight with the gyroscope; "move the hand to 20, 0, 15" works out the arm's joint angles for a point (centimetres forward, left and up) and moves them smoothly; "hold the robot level" keeps a balancing robot upright from then on. Steps that take time (these, "follow the line for 20 seconds", and "wait" in a robot program) let 10 milliseconds pass at a time, checking each "when something is closer than ...:" written before them. "this must run every 10 milliseconds", in a loop, waits until it is time to go round again (and counts the times it was late). "read the distance sensor" gives the centimetres to the nearest thing ahead the name distance ("... and call it gap" names it; "the distance sensor's reading" is it too). "find the red ball in the camera" looks for the biggest patch of that colour: then "the red ball was found", "the red ball's direction" (degrees to the right) and "the red ball's size" (percent of the picture's width) say where.
+    example: use the robot "rover"
+    example: simulate the world "wall"
+    example: show the simulation
+    example: turn motor A forward at half speed
+    example: stop the motors
+    example: move forward 2 metres
+    example: turn left 90 degrees
+    example: move the arm to 90 degrees
+    example: move the hand to 20, 0, 15
+    example: hold the robot level
+    example: read the distance sensor
+    example: read the distance sensor and call it gap
+    example: find the red ball in the camera
+    example: drive towards the red ball at half speed
+    example: follow the line
+    example: this must run every 10 milliseconds
+    example: when something is closer than 10 centimetres:
+    use the robot {value}
+    simulate the world {value}
+    show the simulation
+    turn motor {name} forward at {value} speed
+    turn motor {name} backward at {value} speed
+    turn motor {name} forward
+    turn motor {name} backward
+    stop motor {name}
+    stop the motors
+    drive towards the {words} ball at {value} speed
+    drive towards the {words} ball
+    drive forward at {value} speed
+    drive backward at {value} speed
+    drive forward
+    drive backward
+    spin left at {value} speed
+    spin right at {value} speed
+    spin left
+    spin right
+    move forward {value} at {value} speed
+    move backward {value} at {value} speed
+    move forward {value}
+    move backward {value}
+    turn left {value} degrees
+    turn right {value} degrees
+    move the hand to {value}
+    move the arm to {value} degrees
+    move the {name} to {value} degrees
+    hold the robot level
+    read the distance sensor and call it {name}
+    read the distance sensor
+    find the {words} ball in the camera
+    follow the line for {value} seconds
+    follow the line
+    this must run every {value} milliseconds
+    when something is closer than {value} centimetres:
+    when something is further than {value} centimetres:
+
 symbols:
     means: Lets the program do algebra: each name becomes a symbol, an expression that stands for itself, so x squared plus 3 times x minus 4 is an expression (shown x^2 + 3x - 4), not a number. Expressions are worked on exactly, with fractions (x divided by 3 is x/3) and square roots (the solutions of x squared is 2 are -sqrt(2) and sqrt(2)): "f expanded" multiplies out the brackets, "f factored" puts them back, "f where x is 2" puts a value in for a symbol, "the value of f" is it as a decimal number, "the derivative of f" and "the integral of f" (with "with respect to x" when f has several symbols, and "from 0 to 1" for a definite integral) do calculus, and "the solutions of x squared is 2" (or of f, meaning f is 0; "for x" if it has several symbols) are the real solutions, smallest first. Two expressions are the same ("is") when they are equal once multiplied out.
     example: use the symbols x and y

@@ -1,0 +1,17 @@
+# The robotics speed test's world (bench/robotics.alk and robotics.cpp): the oval track, with a red ball ahead and
+# to the right of where the robot starts, and no time limit to speak of.
+seconds = 100000
+seed = 7
+
+[robot]
+at = [0, -0.5]
+heading = 0
+
+[[lines]]
+oval = { straight = 2, radius = 0.5, at = [0, 0] }
+width = 0.019
+
+[[balls]]
+at = [2.5, -0.9]
+diameter = 0.12
+colour = "red"
