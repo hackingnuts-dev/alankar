@@ -20,6 +20,10 @@ wchar_t *au_wide(const char *utf8);                    /* malloc'd */
 char *au_utf8(const wchar_t *wide, int length);        /* malloc'd; length -1: up to the 0 */
 static inline const char *au_text_of(int64_t value) { return (const char *)(intptr_t)value; }
 
+/* Every key the bridge sends carries this in its dwExtraInfo, so a key sent by Alankar can be told from one typed on
+   the keyboard or sent by another program (the tests' own form takes only these). "ALK!" */
+#define AU_KEYS_TAG ((uintptr_t)0x414C4B21)
+
 /* Did the person agree? "yes" or "y" (any case, spaces round it); "all" also agrees, and agrees to the rest of the
    same kind of question for the rest of the run (returns 2). */
 int au_agreed(const char *answer);

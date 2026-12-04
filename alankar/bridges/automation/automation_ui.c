@@ -389,6 +389,7 @@ static int to_front(HWND window, char **problem, Alloc alloc) {
             INPUT nothing[2] = {{INPUT_KEYBOARD}, {INPUT_KEYBOARD}};
             nothing[0].ki.wVk = nothing[1].ki.wVk = VK_MENU;
             nothing[1].ki.dwFlags = KEYEVENTF_KEYUP;
+            nothing[0].ki.dwExtraInfo = nothing[1].ki.dwExtraInfo = AU_KEYS_TAG;
             SendInput(2, nothing, sizeof(INPUT));
         }
         Sleep(50);
@@ -434,6 +435,7 @@ static void send_text(const wchar_t *text, int lines_allowed) {
             key[1].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
         }
         key[1].ki.dwFlags |= KEYEVENTF_KEYUP;
+        key[0].ki.dwExtraInfo = key[1].ki.dwExtraInfo = AU_KEYS_TAG;
         SendInput(2, key, sizeof(INPUT));
     }
     Sleep(30);
@@ -727,6 +729,7 @@ __declspec(dllexport) int alk_au_press(const int64_t *values, int64_t *answer, c
         keys[i].type = keys[2 * k.count - 1 - i].type = INPUT_KEYBOARD;
         keys[i].ki.wVk = keys[2 * k.count - 1 - i].ki.wVk = k.keys[i];
         keys[2 * k.count - 1 - i].ki.dwFlags = KEYEVENTF_KEYUP;
+        keys[i].ki.dwExtraInfo = keys[2 * k.count - 1 - i].ki.dwExtraInfo = AU_KEYS_TAG;
     }
     SendInput((UINT)(2 * k.count), keys, sizeof(INPUT));
     Sleep(100);

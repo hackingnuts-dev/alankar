@@ -1,13 +1,39 @@
 /* A small window for the automation pillar's tests (tests/test_automation.py builds it): "Alankar test form", with
    boxes labelled Name, City, Password (a password box) and Notes (several lines), a read-only box Total holding 42.50,
    a tick box "Gift wrap", and buttons Send (writes what is in the boxes to sent.txt, then the window says "Sent")
-   and Clear. Nothing here touches anything but sent.txt, in the folder it runs in. */
+   and Clear. Nothing here touches anything but sent.txt, in the folder it runs in.
+
+   While it is the window in front, it takes only the keys Alankar's automation sends (each carries AU_KEYS_TAG in
+   its dwExtraInfo) and no mouse buttons over it: a key typed on the keyboard, or sent by another program, while the
+   tests run would otherwise land in whichever box has the focus and change what the test reads back. */
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
 
 enum { NAME = 101, CITY, PASSWORD, NOTES, TOTAL, GIFT, SEND, CLEAR, STATUS };
+
+#define AU_KEYS_TAG ((ULONG_PTR)0x414C4B21)  /* (as in alankar/bridges/automation/automation.h) */
+
+static HWND form;
+
+static int in_front(void) {
+    HWND front = GetForegroundWindow();
+    return form && front && (front == form || GetAncestor(front, GA_ROOTOWNER) == form);
+}
+
+static LRESULT CALLBACK only_alankars_keys(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && in_front() && ((KBDLLHOOKSTRUCT *)lp)->dwExtraInfo != AU_KEYS_TAG) return 1;
+    return CallNextHookEx(NULL, code, wp, lp);
+}
+
+static LRESULT CALLBACK no_clicks_on_it(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && wp != WM_MOUSEMOVE && form) {
+        HWND under = WindowFromPoint(((MSLLHOOKSTRUCT *)lp)->pt);
+        if (under && GetAncestor(under, GA_ROOT) == form) return 1;  /* (the tests click through UI Automation) */
+    }
+    return CallNextHookEx(NULL, code, wp, lp);
+}
 
 static HWND make(HWND parent, const wchar_t *kind, const wchar_t *text, DWORD style, int x, int y, int w, int h, int id) {
     return CreateWindowExW(0, kind, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, parent, (HMENU)(INT_PTR)id,
@@ -69,6 +95,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command, int s
     RegisterClassW(&c);
     HWND w = CreateWindowExW(0, L"AlankarTestForm", L"Alankar test form", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                              CW_USEDEFAULT, 400, 340, NULL, NULL, instance, NULL);
+    form = w;
+    HHOOK keys = SetWindowsHookExW(WH_KEYBOARD_LL, only_alankars_keys, instance, 0);
+    HHOOK mouse = SetWindowsHookExW(WH_MOUSE_LL, no_clicks_on_it, instance, 0);
     ShowWindow(w, show);
     MSG m;
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
@@ -77,5 +106,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command, int s
             DispatchMessageW(&m);
         }
     }
+    if (keys) UnhookWindowsHookEx(keys);
+    if (mouse) UnhookWindowsHookEx(mouse);
     return 0;
 }
