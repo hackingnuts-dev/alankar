@@ -43,6 +43,9 @@ class DatabaseTranslation:
                                             "PostgreSQL.",
                                fix="Keep them in the website the page asks (its steps remember, and answer with "
                                    "'every ...'), or leave out 'keep what is remembered'.")
+        from ..bridges.healthcare.records import seals_records
+        if seals_records(self.program_sentences):
+            self.text_tool("db_seal", Kind.YES_NO)  # (patients' records: kept encrypted)
         self.text_tool("db_begin", Kind.YES_NO)
 
     def database_sentence(self, sentence) -> bool:

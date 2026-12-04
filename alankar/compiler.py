@@ -215,6 +215,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if keeps_records(program.sentences):
         from .bridges.database import link_inputs as database_inputs
         found += database_inputs()  # where 'remember' keeps records: a file, SQLite or PostgreSQL
+        from .bridges.healthcare.records import seals_records
+        if seals_records(program.sentences):
+            from .bridges.security import sealed_inputs
+            found += sealed_inputs(uses_security(program.sentences))  # patients' records, kept encrypted
     return found
 
 
@@ -226,4 +230,5 @@ def _uses_ai(program: Program) -> bool:
 def bridge_notes(program: Program) -> list[AlankarError]:
     """Notes that aren't mistakes: each line that uses Python runs at Python speed."""
     from .bridges import python
-    return python.notes_for(program.sentences)
+    from .bridges.healthcare.records import unencrypted_warning
+    return python.notes_for(program.sentences) + unencrypted_warning(program.sentences)

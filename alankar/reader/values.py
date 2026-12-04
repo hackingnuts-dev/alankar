@@ -449,7 +449,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "public", "private", "pair",
                   "recording", "microphone", "tone", "hertz", "sweep", "noise", "silence", "decibels",
                   "strongest", "frequency", "frequencies", "events", "birds", "sounds", "confidence",
-                  "heart", "signal", "beats", "irregular", "marked", "made"}
+                  "heart", "signal", "beats", "irregular", "marked", "made", "scan", "slice", "slices", "contrast",
+                  "sample", "marks", "lung", "bone", "tissue", "brain"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),

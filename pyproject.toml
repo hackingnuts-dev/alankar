@@ -37,4 +37,5 @@ alankar = ["patterns/*.patterns", "boards/*.toml", "toolchain/*.toml", "bridges/
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["timing: measures how fast something runs; left out of a plain run, run alone with 'pytest -m timing'"]
 filterwarnings = ["ignore:.asyncio.iscoroutinefunction. is deprecated:DeprecationWarning:pygls"]

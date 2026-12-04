@@ -14,6 +14,9 @@ from .webserver import _text_back
 _helper("alk_db_begin", BOOL)(_calling("alkd_begin", BOOL, [], True,
                                        first=lambda rt, b: [b.bitcast(rt.helper("alk_stop"), PTR)]))
 
+# a program whose records are kept encrypted: the security pillar's sealing, given to the database bridge first
+_helper("alk_db_seal", BOOL)(_calling("alks_seal_records", BOOL, [], True))
+
 for _tool, _params in (("value_whole", [I64]), ("value_decimal", [F64]), ("value_text", [PTR]),
                        ("value_yes_no", [BOOL]), ("value_date", [I64]), ("where", [PTR, PTR]),
                        ("insert", [PTR, PTR]), ("replace_begin", [PTR, PTR]), ("row", []), ("replace_end", [])):

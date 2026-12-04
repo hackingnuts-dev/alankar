@@ -1,9 +1,11 @@
 """`alankar bench --healthcare`: the healthcare pillar's speed test. What each kind of work with heart signals costs
 (reading half an hour of record 119 of the MIT-BIH Arrhythmia Database, making up half an hour of heart signal, and
-finding the beats in the record, with which look irregular), in Alankar (bench/healthcare.alk) and in C++
+finding the beats in the record, with which look irregular; and reading a CT series of 120 DICOM slices that the
+harness writes itself), in Alankar (bench/healthcare.alk) and in C++
 (bench/healthcare.cpp), which uses the same methods. Both print each kind's time for one, then what the work found
 (how many beats, how many look irregular, the heart rate, the first irregular beat's time and why, how many beats
-are marked, how many of the made up signal's beats look irregular): those must agree. C++ is built with cl /O2. The
+are marked, how many of the made up signal's beats look irregular; the series' slices, depth and two of its
+values): those must agree. C++ is built with cl /O2. The
 two programs run in turn; for each kind the fastest of the runs counts; Alankar is judged on the time for one of
 every kind. An educational tool, not a medical device.
 """
@@ -18,9 +20,12 @@ from pathlib import Path
 from ..errors import BuildError
 from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
-KINDS = ("load", "made", "beats")
-NAMES = {"load": "read half an hour", "made": "make up half an hour", "beats": "find its beats"}
-FACTS = 7   # (beats, irregular, heart rate, first irregular's time, its why, marked, made up's irregular)
+KINDS = ("load", "made", "beats", "scan")
+NAMES = {"load": "read half an hour", "made": "make up half an hour", "beats": "find its beats",
+         "scan": "read a 120-slice CT"}
+FACTS = 11  # (beats, irregular, heart rate, first irregular's time, its why, marked, made up's irregular;
+            #  the scan's slices, depth, value at 128, 128 on slice 60, value at 10, 200 on slice 7)
+SLICES, SIDE = 120, 256
 RECORD = BENCH_DIR.parent / "examples" / "heart" / "mitdb"
 
 
@@ -28,6 +33,52 @@ def data_files(folder: Path) -> None:
     """Record 119, with its notice and licence (ODC-By 1.0)."""
     for name in ("119.hea", "119.dat", "119.atr", "NOTICE.txt", "LICENSE-ODC-By-1.0.txt"):
         shutil.copy2(RECORD / name, folder / name)
+
+
+def stored_value(x: int, y: int, k: int) -> int:
+    """The series' stored value at pixel (x, y) of slice k (all from 1); its value is this minus 1024."""
+    return (x * 3 + y * 7 + k * 11) % 3000
+
+
+def scan_files(folder: Path) -> None:
+    """A CT series written as a scanner would (explicit VR little endian, 2.5 millimetres apart, rescaled by an
+    intercept of minus 1024), its files named in an order that isn't the slices' own."""
+    import struct
+    import zlib
+
+    def element(group, number, vr, value: bytes) -> bytes:
+        if len(value) % 2:
+            value += b"\0" if vr in ("UI", "OB") else b" "
+        if vr in ("OB", "OW"):
+            return struct.pack("<HH2sHI", group, number, vr.encode(), 0, len(value)) + value
+        return struct.pack("<HH2sH", group, number, vr.encode(), len(value)) + value
+
+    study = folder / "study"
+    study.mkdir()
+    row = [0] * SIDE
+    for k in range(1, SLICES + 1):
+        meta = element(2, 0x0001, "OB", b"\0\1") + element(2, 0x0010, "UI", b"1.2.840.10008.1.2.1")
+        meta = element(2, 0x0000, "UL", struct.pack("<I", len(meta))) + meta
+        pixels = bytearray()
+        for y in range(1, SIDE + 1):
+            for x in range(1, SIDE + 1):
+                row[x - 1] = stored_value(x, y, k)
+            pixels += struct.pack(f"<{SIDE}h", *row)
+        body = (element(0x0008, 0x0060, "CS", b"CT") + element(0x0020, 0x000E, "UI", b"1.2.3.4")
+                + element(0x0020, 0x0032, "DS", f"-128\\-128\\{2.5 * k}".encode())
+                + element(0x0020, 0x0037, "DS", b"1\\0\\0\\0\\1\\0")
+                + element(0x0028, 0x0002, "US", struct.pack("<H", 1))
+                + element(0x0028, 0x0004, "CS", b"MONOCHROME2")
+                + element(0x0028, 0x0010, "US", struct.pack("<H", SIDE))
+                + element(0x0028, 0x0011, "US", struct.pack("<H", SIDE))
+                + element(0x0028, 0x0030, "DS", b"0.5\\0.5")
+                + element(0x0028, 0x0100, "US", struct.pack("<H", 16))
+                + element(0x0028, 0x0101, "US", struct.pack("<H", 16))
+                + element(0x0028, 0x0103, "US", struct.pack("<H", 1))
+                + element(0x0028, 0x1052, "DS", b"-1024") + element(0x0028, 0x1053, "DS", b"1")
+                + element(0x7FE0, 0x0010, "OW", bytes(pixels)))
+        name = f"IM{zlib.crc32(str(k).encode()):08x}.dcm"  # (an order unrelated to the slices')
+        (study / name).write_bytes(b"\0" * 128 + b"DICM" + meta + body)
 
 
 def build_cpp(source: Path, exe: Path) -> None:
@@ -85,6 +136,8 @@ def run(runs: int, progress=lambda message: None) -> dict:
     with bench_folder("healthcare") as work:
         work = Path(work)
         data_files(work)
+        progress(f"Writing a CT series of {SLICES} DICOM slices...")
+        scan_files(work)
         progress("Building the C++ version (cl /O2)...")
         build_cpp(BENCH_DIR / "healthcare.cpp", work / "healthcare_cpp.exe")
         progress("Building the Alankar version...")
@@ -112,7 +165,8 @@ def report(found: dict, runs: int) -> str:
                  f"(the target is within {TARGET:.2f}: NOT met)."),
               f"Both found the same in record 119: {facts[0]} beats ({facts[5]} marked), {facts[1]} of them looking "
               f"irregular (the first at {facts[3]} seconds: {facts[4]}), a heart rate of {facts[2]} beats a minute; "
-              f"and {facts[6]} irregular beats in the made up half hour."
+              f"and {facts[6]} irregular beats in the made up half hour; a CT series of {facts[7]} slices, "
+              f"{facts[8]} millimetres deep, read the same."
               if same_work(facts, their_facts) else
               f"PROBLEM: they found different things: Alankar {facts}, C++ {their_facts}."]
     return "\n".join(lines)

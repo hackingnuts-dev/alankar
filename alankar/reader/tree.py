@@ -759,8 +759,11 @@ class Forget:
 
 @dataclass
 class KeepRemembered:
-    """'keep what is remembered': records last after the program ends, in a database (ALANKAR_DATABASE)."""
+    """'keep what is remembered': records last after the program ends, in a database (ALANKAR_DATABASE).
+    encryption: "encrypted" or "unencrypted" if the sentence says so ('keep what is remembered, encrypted'), else
+    None (then a healthcare program's records are kept encrypted: alankar/bridges/healthcare/records.py)."""
     line: SourceLine
+    encryption: str | None = None
 
 
 @dataclass

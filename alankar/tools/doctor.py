@@ -502,6 +502,23 @@ def check_healthcare() -> list[Finding]:
     except RaylibMissing:
         findings.append(Finding("Showing a heart signal", False, "'show ecg in a window' and saving its picture "
                                 "need raylib; reading and measuring work without it", "alankar install games"))
+    try:
+        from ..bridges.healthcare import scan_objects
+        scan_objects()
+        findings.append(Finding("Reading scans", True, "uncompressed DICOM series, contrast, values and distances"))
+    except Exception as problem:
+        findings.append(Finding("Reading scans", False, str(problem).splitlines()[0][:200],
+                                "check the C compiler above"))
+    from .install import sample_installed
+    findings.append(Finding("The sample scan", True,
+                            "downloaded (TAM-ARa phantom CT, CC BY 4.0)" if sample_installed() else
+                            "not downloaded yet: 'the sample scan' asks first (40.5 MiB), or run "
+                            "alankar install --sample"))
+    from .install import sodium_installed
+    findings.append(Finding("Encrypted patient records", sodium_installed(),
+                            "libsodium, from the security pillar" if sodium_installed() else
+                            "a program that keeps patients' records encrypts them, and needs libsodium",
+                            "" if sodium_installed() else "alankar install security"))
     return findings
 
 

@@ -1214,7 +1214,8 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         rest=any(t.kind is TokenKind.WORD and t.value == "parts" for t in line.tokens)),
     "test": lambda line, captured, patterns: TestThat(line, read_value(captured["value"], line)),
     "remember": lambda line, captured, patterns: (
-        KeepRemembered(line) if not captured else
+        KeepRemembered(line, line.tokens[-1].value if line.tokens[-1].value in ("encrypted", "unencrypted")
+                       else None) if not captured else
         Forget(line, read_value(captured["value"], line)) if line.tokens[0].value == "forget" else
         Remember(line, read_value(captured["value"], line))),
     "variant": lambda line, captured, patterns: Variant(

@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -396,6 +397,133 @@ static std::vector<Beat> find_beats(const Heart &heart) {
     return beats;
 }
 
+// --- reading a DICOM series ------------------------------------------------------------------------------------
+// (uncompressed, little endian, explicit or implicit VR, as Alankar's bridge reads: every file in a folder that has
+// DICM at byte 128, put in order by position along the normal of its orientation, rescaled into int16 values)
+
+struct DicomSlice {
+    std::string path;
+    int rows = 0, columns = 0, bits = 16;
+    bool is_signed = false;
+    double slope = 1, intercept = 0, spacing_x = 1, spacing_y = 1, position[3] = {0, 0, 0}, orientation[6] = {0};
+    bool has_position = false, has_orientation = false;
+    size_t pixels_at = 0;
+    double along() const {
+        if (!has_position) return 0;
+        if (!has_orientation) return position[2];
+        const double *o = orientation;
+        double n[3] = {o[1] * o[5] - o[2] * o[4], o[2] * o[3] - o[0] * o[5], o[0] * o[4] - o[1] * o[3]};
+        return n[0] * position[0] + n[1] * position[1] + n[2] * position[2];
+    }
+};
+
+struct Scan {
+    int columns = 0, rows = 0, slices = 0;
+    double spacing_x = 1, spacing_y = 1, spacing_z = 1;
+    std::vector<int16_t> values;
+    int16_t at(int x, int y, int slice) const {
+        return values[((size_t)(slice - 1) * rows + (y - 1)) * columns + (x - 1)];
+    }
+};
+
+static std::vector<double> decimals_of(const unsigned char *p, uint32_t n) {
+    std::stringstream parts(std::string(reinterpret_cast<const char *>(p), n));
+    std::vector<double> out;
+    std::string part;
+    while (std::getline(parts, part, '\\')) out.push_back(std::atof(part.c_str()));
+    return out;
+}
+
+static bool read_header(const std::vector<unsigned char> &d, DicomSlice &s) {
+    if (d.size() < 132 || std::memcmp(d.data() + 128, "DICM", 4) != 0) return false;
+    static const char *LONG[] = {"OB", "OD", "OF", "OL", "OV", "OW", "SQ", "UC", "UN", "UR", "UT"};
+    auto u16 = [&](size_t i) { return (unsigned)(d[i] | (d[i + 1] << 8)); };
+    auto u32 = [&](size_t i) {
+        return (uint32_t)(d[i] | (d[i + 1] << 8) | (d[i + 2] << 16) | ((uint32_t)d[i + 3] << 24));
+    };
+    size_t i = 132;
+    bool explicit_vr = true;
+    std::string syntax;
+    while (i + 8 <= d.size()) {
+        unsigned group = u16(i), number = u16(i + 2);
+        uint32_t length;
+        if (group == 0x0002 || explicit_vr) {
+            char vr[2] = {(char)d[i + 4], (char)d[i + 5]};
+            bool is_long = std::any_of(std::begin(LONG), std::end(LONG),
+                                       [&](const char *l) { return l[0] == vr[0] && l[1] == vr[1]; });
+            if (is_long) length = u32(i + 8), i += 12;
+            else length = u16(i + 6), i += 8;
+        } else {
+            length = u32(i + 4), i += 8;
+        }
+        if (length == 0xFFFFFFFF || i + length > d.size()) return false;
+        const unsigned char *v = d.data() + i;
+        switch ((group << 16) | number) {
+            case 0x00020010: syntax.assign(reinterpret_cast<const char *>(v), length); break;
+            case 0x00200032: {
+                auto p = decimals_of(v, length);
+                if (p.size() == 3) std::copy(p.begin(), p.end(), s.position), s.has_position = true;
+            } break;
+            case 0x00200037: {
+                auto o = decimals_of(v, length);
+                if (o.size() == 6) std::copy(o.begin(), o.end(), s.orientation), s.has_orientation = true;
+            } break;
+            case 0x00280010: s.rows = (int)u16(i); break;
+            case 0x00280011: s.columns = (int)u16(i); break;
+            case 0x00280030: {
+                auto p = decimals_of(v, length);
+                if (p.size() == 2) s.spacing_y = p[0], s.spacing_x = p[1];
+            } break;
+            case 0x00280100: s.bits = (int)u16(i); break;
+            case 0x00280103: s.is_signed = u16(i) != 0; break;
+            case 0x00281052: s.intercept = decimals_of(v, length).at(0); break;
+            case 0x00281053: s.slope = decimals_of(v, length).at(0); break;
+            case 0x7FE00010: s.pixels_at = i; return true;
+        }
+        i += length;
+        if (group == 0x0002 && i + 2 <= d.size() && u16(i) != 0x0002) {
+            while (!syntax.empty() && (syntax.back() == '\0' || syntax.back() == ' ')) syntax.pop_back();
+            explicit_vr = syntax != "1.2.840.10008.1.2";
+        }
+    }
+    return false;
+}
+
+static Scan read_scan(const std::string &folder) {
+    std::vector<DicomSlice> slices;
+    for (const auto &entry : std::filesystem::directory_iterator(folder)) {
+        if (!entry.is_regular_file()) continue;
+        DicomSlice s;
+        s.path = entry.path().string();
+        if (read_header(read_bytes(s.path), s)) slices.push_back(s);
+    }
+    std::sort(slices.begin(), slices.end(),
+              [](const DicomSlice &a, const DicomSlice &b) { return a.along() < b.along(); });
+    Scan scan;
+    scan.slices = (int)slices.size(), scan.rows = slices.at(0).rows, scan.columns = slices[0].columns;
+    scan.spacing_x = slices[0].spacing_x, scan.spacing_y = slices[0].spacing_y;
+    std::vector<double> steps;
+    for (size_t k = 1; k < slices.size(); k++) steps.push_back(std::fabs(slices[k].along() - slices[k - 1].along()));
+    if (!steps.empty()) {
+        std::sort(steps.begin(), steps.end());
+        scan.spacing_z = steps[(steps.size() - 1) / 2];
+    }
+    const size_t plane = (size_t)scan.rows * scan.columns;
+    scan.values.resize(plane * slices.size());
+    for (size_t k = 0; k < slices.size(); k++) {
+        const DicomSlice &s = slices[k];
+        std::vector<unsigned char> d = read_bytes(s.path);
+        const unsigned char *p = d.data() + s.pixels_at;
+        int16_t *out = scan.values.data() + k * plane;
+        for (size_t i = 0; i < plane; i++) {
+            unsigned stored = p[2 * i] | (p[2 * i + 1] << 8);
+            double raw = s.is_signed ? (double)(int16_t)stored : (double)stored;
+            out[i] = (int16_t)std::clamp(std::round(raw * s.slope + s.intercept), -32768.0, 32767.0);
+        }
+    }
+    return scan;
+}
+
 // --- the speed test ------------------------------------------------------------------------------------------
 
 template <typename Work>
@@ -422,10 +550,14 @@ int main() {
         beats = find_beats(copy);
     });
     std::vector<Beat> odd = irregular(beats);
-    std::printf("load %.6f\nmade %.6f\nbeats %.6f\n", load, made, finding);
+    Scan scan;
+    double reading = time_ms(5, [&] { scan = read_scan("study"); });
+    std::printf("load %.6f\nmade %.6f\nbeats %.6f\nscan %.6f\n", load, made, finding, reading);
     std::printf("%zu\n%zu\n%.15g\n", beats.size(), odd.size(), std::round(rate_of(beats) * 10) / 10);
     std::printf("%.15g\n%s\n", odd.empty() ? -1.0 : std::round(odd[0].time * 1000) / 1000,
                 odd.empty() ? "none" : odd[0].why.c_str());
     std::printf("%zu\n%zu\n", ecg.marks.size(), irregular(find_beats(fake)).size());
+    std::printf("%d\n%.15g\n%d\n%d\n", scan.slices, std::round(scan.slices * scan.spacing_z * 100) / 100,
+                scan.at(128, 128, 60), scan.at(10, 200, 7));
     return 0;
 }

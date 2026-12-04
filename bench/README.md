@@ -341,8 +341,8 @@ line about 2.5 ms (about 4,000 times faster than real time). Alankar's own part 
 
 ## The healthcare pillar
 
-    alankar bench --healthcare          what reading a heart signal, making one up and finding its beats cost,
-                                        against C++ with the same methods, 5 runs each
+    alankar bench --healthcare          what reading a heart signal, making one up, finding its beats and reading
+                                        a CT series cost, against C++ with the same methods, 5 runs each
 
 An educational tool, not a medical device. `healthcare.alk` works on record 119 of the MIT-BIH Arrhythmia Database
 (half an hour, two leads at 360 samples a second, from `examples/heart/mitdb`, ODC-By 1.0; its notice and licence are
@@ -354,12 +354,15 @@ copied beside the test) and times each kind of work separately:
 - finding the beats in a fresh copy of the record (a copy, because a signal's beats are found once and kept): the
   zero-phase band-pass, the slope squared and averaged over 150 milliseconds, the adaptive thresholds and the search
   back after a long gap, each beat's width, and which look irregular (early, after a long pause, an unusual shape
-  against the median beat, wide).
+  against the median beat, wide);
+- reading a CT series of 120 DICOM slices, 256 by 256, that the harness writes itself (explicit VR little endian,
+  2.5 millimetres apart, an intercept of minus 1024, files named out of order): every file's header, the slices
+  put in order by position, and every pixel rescaled. (Never the downloaded sample.)
 
 `healthcare.cpp` does the same work in C++ with the same methods (std::vector, iostreams for the header), as a C++
 programmer would write it. Both then print what they found: how many beats and how many look irregular, the heart
-rate, the first irregular beat's time and why, how many beats are marked, and how many beats of the made up signal
-look irregular. These must agree exactly. The two programs run in turn, as the robotics test's do. The latest
+rate, the first irregular beat's time and why, how many beats are marked, how many beats of the made up signal
+look irregular, and the series' slices, depth and two of its values. These must agree exactly. The two programs run in turn, as the robotics test's do. The latest
 numbers are in [RESULTS_HEALTHCARE.md](RESULTS_HEALTHCARE.md).
 
 What they say: level with C++ (0.97x for one of each kind). Finding the beats in half an hour takes about 24 ms in

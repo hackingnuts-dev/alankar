@@ -389,6 +389,17 @@ Choosing sentences:
   of ecg from 10 to 20 seconds', 'show ecg in a window' (the trace, live), 'save ecg to "trace.png"' (a picture of
   the trace, up to its first minute; only .png). Use only public sample data, with its licence and citation kept
   beside the program; never a real patient's records without their consent.
+  Scans (DICOM, uncompressed): 'scan is a scan from "scans/head"' (a folder of DICOM files, or one file), 'a made up
+  scan of 40 slices' (a test object), 'the sample scan' (a phantom CT, CC BY 4.0: it asks before downloading, then
+  works offline; never download it any other way). Fields: slices, rows, columns, width, height, depth
+  (millimetres), modality, description, low, high (its contrast). 'scan with lung contrast' (bone, soft tissue,
+  brain), 'scan with contrast from minus 160 to 240', 'the value at 128, 128 on slice 20 of scan' (Hounsfield
+  units for CT; pixels and slices count from 1; the slice is a whole number: 'the whole part of (n divided by
+  2)'), 'the distance from 10, 20 to 110, 20 on scan' (millimetres), 'mark 120, 200 on slice 40 of scan as
+  "label"', 'the marks on scan', 'save slice 40 of scan to "slice.png"', 'show scan in a window' (A shows its
+  licence and citation). Records: in a healthcare program, or one that remembers patients, 'keep what is
+  remembered' keeps them encrypted (a password from ALANKAR_RECORDS_PASSWORD, or asked for); keep it that way:
+  never write ', unencrypted' for patients' details, and never print or log a password.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

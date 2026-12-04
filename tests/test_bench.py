@@ -231,14 +231,18 @@ def test_the_robotics_speed_test_program_has_no_mistakes():
 def test_the_healthcare_speed_test_judges_fairly():
     from alankar.tools.bench_healthcare import KINDS, parse, report, same_work
     printed = ("Educational tool, not a medical device.\n" + "".join(f"{kind} 0.5\n" for kind in KINDS)
-               + "1988\n451\n66.5\n1.4\nearly, an unusual shape and wide\n1987\n360\n")
+               + "1988\n451\n66.5\n1.4\nearly, an unusual shape and wide\n1987\n360\n120\n300\n123\n-17\n")
     times, facts = parse(printed)
     assert times == {kind: 0.5 for kind in KINDS}
-    assert facts == ["1988", "451", "66.5", "1.4", "early, an unusual shape and wide", "1987", "360"]
-    assert same_work(facts, ["1988", "451", "66.50", "1.400", "early, an unusual shape and wide", "1987", "360"])
+    assert facts == ["1988", "451", "66.5", "1.4", "early, an unusual shape and wide", "1987", "360", "120", "300",
+                     "123", "-17"]
+    assert same_work(facts, ["1988", "451", "66.50", "1.400", "early, an unusual shape and wide", "1987", "360",
+                             "120", "300.0", "123", "-17"])
+    assert not same_work(facts, [*facts[:9], "124", "-17"])
     assert not same_work(facts, ["1989", *facts[1:]])
     assert not same_work(facts, [*facts[:4], "early", *facts[5:]])
-    assert not same_work(["0", "0", "0", "-1", "none", "0", "0"], ["0", "0", "0", "-1", "none", "0", "0"])
+    assert not same_work(["0", "0", "0", "-1", "none", "0", "0", "1", "1", "0", "0"],
+                         ["0", "0", "0", "-1", "none", "0", "0", "1", "1", "0", "0"])
     assert not same_work(facts[:4], facts[:4])
     slower = {kind: 0.6 for kind in KINDS}
     said = report({"healthcare": (slower, facts), "healthcare_cpp": (times, facts)}, 1)

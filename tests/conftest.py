@@ -20,6 +20,17 @@ def pytest_configure(config):
     os.environ["ALANKAR_WORK_FOLDER"] = str(Path(config.option.basetemp).resolve() / "builds")
 
 
+def pytest_collection_modifyitems(config, items):
+    """Timing tests (marked 'timing': they measure how fast something runs, so a busy computer can fail them) run
+    on their own, after the rest: 'pytest -m timing'. A run that doesn't ask for them leaves them out."""
+    if "timing" in (config.option.markexpr or ""):
+        return
+    timing = [item for item in items if item.get_closest_marker("timing")]
+    if timing:
+        config.hook.pytest_deselected(items=timing)
+        items[:] = [item for item in items if not item.get_closest_marker("timing")]
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _emptied_first(tmp_path_factory):
     """Empty the output folder before any test builds in it (pytest does, the first time it is asked for it)."""

@@ -22,6 +22,13 @@
                                                 and the rest give their fields
        alkd_replace_begin / alkd_row / alkd_replace_end   'forget ...': the records kept from now on, in place of
                                                 every record of that kind, all at once (in one transaction)
+       alkd_sealing(hooks)                      (before alkd_begin, in a program whose records are kept
+                                                encrypted) how to seal and open each line of the file
+   Sealed (encrypted) records are kept only in a file: its first line is a header the sealing code writes (a salt,
+   and a check that the password is right), and every line after it is one record, sealed on its own, so a record
+   is still added by appending a line. The sealing itself (libsodium) is the security pillar's
+   (bridges/security/sealed_records.c): this file only calls it.
+
    A schema names the fields and their kinds: "name:t,marks:w,paid:y,day:D,price:d" (text, whole number, yes or
    no, date, decimal). */
 
@@ -262,6 +269,18 @@ static void forget_wheres(void) {
 
 /* --- the stores --------------------------------------------------------------------------------------------- */
 
+/* Sealing a file's lines (see the top). header: the file's first line, or NULL for a new file (then the sealing
+   code asks for a new password and gives back the header to write first). */
+typedef struct {
+    void (*open_key)(const char *header, char **new_header, const char *store_name);
+    char *(*seal)(const char *line, size_t n);               /* one line's text (no newline), sealed: a new text */
+    char *(*unseal)(const char *sealed, size_t n, size_t *length);  /* NULL if it isn't one of this password's */
+} AlkdSealing;
+static const AlkdSealing *sealing;
+static const char SEALED_START[] = "alankar sealed records ";
+
+void alkd_sealing(const AlkdSealing *hooks) { sealing = hooks; }
+
 enum { NOT_OPEN, LOCAL_FILE, SQLITE, POSTGRES };
 static int store = NOT_OPEN;
 static wchar_t file_path[MAX_PATH * 2];
@@ -434,6 +453,9 @@ static void open_store(void) {
         char *shown = to_utf8(file_path);
         snprintf(store_name, sizeof store_name, "the file %s", shown);
         free(shown);
+    } else if (sealing) {
+        stop("This program keeps its records encrypted, and encrypted records are kept in a file: leave "
+             "ALANKAR_DATABASE out (or give file:PATH), not an SQLite or PostgreSQL database.");
     }
 }
 
@@ -580,7 +602,7 @@ static void sql_insert(const char *kind, const Schema *schema, const Value *valu
 
 static FILE *open_file(const wchar_t *path, const wchar_t *mode) { return _wfopen(path, mode); }
 
-static char *read_whole_file(size_t *length) {
+static char *read_raw_file(size_t *length) {
     FILE *f = open_file(file_path, L"rb");
     *length = 0;
     if (!f) return NULL;  /* (nothing kept yet) */
@@ -591,6 +613,86 @@ static char *read_whole_file(size_t *length) {
     fclose(f);
     *length = all.length;
     return all.text;
+}
+
+static int key_open;  /* (the password has been given, and the key made) */
+
+/* A sealed file's lines, opened: the records as plain lines. NULL (and length 0) if nothing is kept yet. */
+static char *read_whole_file(size_t *length) {
+    char *raw = read_raw_file(length);
+    if (!sealing || !raw || *length == 0) return raw;
+    if (strncmp(raw, SEALED_START, sizeof SEALED_START - 1) != 0) {
+        free(raw);
+        stopf("The records in %s aren't encrypted, but this program keeps its records encrypted. Keep them in "
+              "another file (ALANKAR_DATABASE=file:PATH), or move this one away.", store_name);
+    }
+    char *end = strchr(raw, '\n');
+    if (end) *end = 0;
+    if (!key_open) sealing->open_key(raw, NULL, store_name), key_open = 1;
+    Grown plain = {0};
+    grow(&plain, "", 0);
+    for (char *line = end ? end + 1 : raw + *length; *line;) {
+        char *next = strchr(line, '\n');
+        size_t n = next ? (size_t)(next - line) : strlen(line);
+        if (n && line[n - 1] == '\r') n--;
+        if (n) {
+            size_t opened_length;
+            char *opened = sealing->unseal(line, n, &opened_length);
+            if (!opened) {
+                free(raw);
+                stopf("A record in %s couldn't be opened: it has been changed, or was sealed with another "
+                      "password.", store_name);
+            }
+            grow(&plain, opened, opened_length);
+            grow(&plain, "\n", 1);
+            free(opened);
+        }
+        line = next ? next + 1 : line + n;
+    }
+    free(raw);
+    *length = plain.length;
+    return plain.text;
+}
+
+/* Plain lines, as the file keeps them: sealed one by one if the records are encrypted. header: for a new file,
+   the header to write first (or NULL). */
+static void sealed_lines(Grown *out, const char *text, size_t length) {
+    for (size_t at = 0; at < length;) {
+        const char *line = text + at, *next = memchr(line, '\n', length - at);
+        size_t n = next ? (size_t)(next - line) : length - at;
+        if (n) {
+            char *sealed = sealing->seal(line, n);
+            grows(out, sealed);
+            grow(out, "\n", 1);
+            free(sealed);
+        }
+        at += n + 1;
+    }
+}
+
+/* For a sealed file: its header line, making the key first (a new password, for a new file). */
+static void sealed_header(Grown *out, int file_is_new) {
+    if (file_is_new) {
+        char *header = NULL;
+        sealing->open_key(NULL, &header, store_name);
+        key_open = 1;
+        grows(out, header);
+        grow(out, "\n", 1);
+        free(header);
+        return;
+    }
+    size_t length;
+    char *raw = read_raw_file(&length);
+    char *end = raw ? strchr(raw, '\n') : NULL;
+    if (end) *end = 0;
+    if (!raw || strncmp(raw, SEALED_START, sizeof SEALED_START - 1) != 0) {
+        free(raw);
+        stopf("The records in %s aren't encrypted, but this program keeps its records encrypted.", store_name);
+    }
+    if (!key_open) sealing->open_key(raw, NULL, store_name), key_open = 1;
+    grows(out, raw);
+    grow(out, "\n", 1);
+    free(raw);
 }
 
 static void json_text(Grown *g, const char *text) {
@@ -630,13 +732,30 @@ static void file_line(Grown *g, const char *kind, const Schema *schema, const Va
     grows(g, "}\n");
 }
 
-static void file_append(const Grown *lines) {
+static void file_append(const Grown *plain) {
+    Grown written = {0};
+    const Grown *lines = plain;
+    if (sealing) {
+        size_t had;
+        char *raw = read_raw_file(&had);
+        int is_new = !raw || had == 0;
+        free(raw);
+        if (is_new) sealed_header(&written, 1);
+        else if (!key_open) {
+            Grown ignored = {0};
+            sealed_header(&ignored, 0);  /* (checks the file is sealed, and opens the key) */
+            free(ignored.text);
+        }
+        sealed_lines(&written, plain->text, plain->length);
+        lines = &written;
+    }
     FILE *f = open_file(file_path, L"ab");
     if (!f || fwrite(lines->text, 1, lines->length, f) != lines->length || fflush(f) != 0) {
         if (f) fclose(f);
         stopf("I couldn't keep the record in %s.", store_name);
     }
     fclose(f);
+    free(written.text);
 }
 
 /* A JSON string (at the quote), as UTF-8 text. Most have no escapes: they are copied as they are. */
@@ -887,6 +1006,17 @@ void alkd_replace_end(void) {
     }
     free(all);
     if (replacing.length) grow(&out, replacing.text, replacing.length);
+    if (sealing) {  /* the same lines, sealed again, under the file's header */
+        size_t had;
+        char *raw = read_raw_file(&had);
+        int is_new = !raw || had == 0;
+        free(raw);
+        Grown sealed = {0};
+        sealed_header(&sealed, is_new);
+        sealed_lines(&sealed, out.text, out.length);
+        free(out.text);
+        out = sealed;
+    }
     wchar_t fresh[MAX_PATH * 2 + 8];
     swprintf(fresh, MAX_PATH * 2 + 8, L"%ls.new", file_path);
     FILE *f = open_file(fresh, L"wb");

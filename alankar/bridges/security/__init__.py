@@ -45,3 +45,20 @@ def bridge_object() -> Path:
 def link_inputs() -> list:
     """What a program that uses the pillar is linked with."""
     return [bridge_object(), sodium() / "lib" / "libsodium.lib", *SYSTEM_LIBRARIES]
+
+
+SEALED = HERE / "sealed_records.c"
+
+
+def sealed_object() -> Path:
+    """sealed_records.obj: records kept encrypted (for the database bridge's file)."""
+    from ..build import compile_once
+    folder = sodium()
+    return compile_once(SEALED, [*FLAGS, f"/I{folder / 'include'}"],
+                        fingerprint_extra=(folder / "include" / "sodium" / "version.h").read_text())
+
+
+def sealed_inputs(already_linked: bool = False) -> list:
+    """What a program whose records are kept encrypted is linked with (libsodium only once, if it uses the pillar
+    too)."""
+    return [sealed_object()] + ([] if already_linked else [sodium() / "lib" / "libsodium.lib", *SYSTEM_LIBRARIES])

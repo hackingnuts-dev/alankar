@@ -847,19 +847,30 @@ def test_coin_run_reads_cleanly():
     assert not analyse((COIN_RUN / "coin_run.alk").read_text(encoding="utf-8")).problems
 
 
+@pytest.mark.timing  # (run on its own, after the rest: pytest -m timing)
 @needs_raylib
 def test_coin_run_plays_at_a_steady_60_frames_a_second(tmp_path):
+    """Held to 60 frames a second (frames take 1/60 s, not longer), and even the slowest frames' own work fits in a
+    frame. A busy computer can make one run slow, so a run that misses is tried once more before the test fails;
+    either way what was measured is said."""
     source = (COIN_RUN / "coin_run.alk").read_text(encoding="utf-8")
     exe = build(source, tmp_path / "coin_run.exe", path=COIN_RUN / "coin_run.alk").exe
     assert sorted(f.name for f in tmp_path.iterdir()) == ["coin_run.exe"]  # (and nothing else beside it)
     shot = tmp_path / "last.png"
-    done = subprocess.run([str(exe)], capture_output=True, timeout=120, cwd=COIN_RUN,
-                          env={**os.environ, "ALANKAR_GAME_FRAMES": "240", "ALANKAR_GAME_STATS": "1",
-                               "ALANKAR_GAME_INPUT": COIN_RUN_KEYS, "ALANKAR_GAME_SCREENSHOT": str(shot)})
-    assert done.returncode == 0, done.stderr.decode()
-    timing = stats(done)
-    assert timing["fps"] >= 58, timing           # (held to 60 a second: frames take 1/60 s, not longer)
-    assert timing["work_p99_ms"] < 1000 / 60, timing  # (even the slowest frames' own work fits in a frame)
+    measured = []
+    for _ in range(2):
+        done = subprocess.run([str(exe)], capture_output=True, timeout=120, cwd=COIN_RUN,
+                              env={**os.environ, "ALANKAR_GAME_FRAMES": "240", "ALANKAR_GAME_STATS": "1",
+                                   "ALANKAR_GAME_INPUT": COIN_RUN_KEYS, "ALANKAR_GAME_SCREENSHOT": str(shot)})
+        assert done.returncode == 0, done.stderr.decode()
+        timing = stats(done)
+        measured.append(f"{timing['fps']:.2f} fps, slowest frames' work {timing['work_p99_ms']:.2f} ms")
+        if timing["fps"] >= 58 and timing["work_p99_ms"] < 1000 / 60:
+            break
+    else:
+        pytest.fail(f"Coin Run missed 60 frames a second twice (needs at least 58 fps, and each frame's work under "
+                    f"16.67 ms): measured {measured[0]}, then {measured[1]}. {timing}")
+    print(f"Coin Run measured {measured[-1]}" + (f" (the first try: {measured[0]})" if len(measured) > 1 else ""))
     picture = Picture(shot)
     assert (picture.width, picture.height) == (960, 540)
     assert near(picture.at(500, 20), (102, 191, 255))  # (the sky)

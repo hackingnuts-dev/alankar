@@ -1,7 +1,8 @@
 note: The healthcare speed test: what each kind of work with heart signals costs, timed one kind at a time
 note: (bench/healthcare.cpp does the same work in C++, with the same methods). It reads record 119 of the MIT-BIH
 note: Arrhythmia Database (half an hour, PhysioNet, ODC-By 1.0: examples/heart/mitdb/NOTICE.txt), makes up half an
-note: hour of heart signal, and finds the beats in the record. It shows each kind's time for one, in milliseconds,
+note: hour of heart signal, finds the beats in the record, and reads a CT series of 120 DICOM slices (written by the
+note: harness: alankar/tools/bench_healthcare.py). It shows each kind's time for one, in milliseconds,
 note: then what the work found, as the C++ does, so the two can be seen to do the same work.
 note: An educational tool, not a medical device.
 
@@ -23,6 +24,11 @@ measure how long this takes and call it seconds:
         change copy to the part of ecg from 0 to length seconds
         change beats to the beats in copy
 show "beats " joined with seconds times 200
+scan is a scan from "study"
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change scan to a scan from "study"
+show "scan " joined with seconds times 200
 
 odd is the irregular beats in copy
 show the length of beats
@@ -37,3 +43,7 @@ otherwise:
     show first's why
 show the length of the marked beats in ecg
 show the length of the irregular beats in fake
+show scan's slices
+show scan's depth
+show the value at 128, 128 on slice 60 of scan
+show the value at 10, 200 on slice 7 of scan

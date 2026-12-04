@@ -127,6 +127,7 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
         t.web_begin(program.folder)
     t.keeps_records = program.keeps_records
     if t.keeps_records:  # (the database's bridge is given the program's own stop)
+        t.program_sentences = program.sentences
         t.database_begin(next(s.line for s in program.sentences if isinstance(s, KeepRemembered)))
     from ..bridges.healthcare.pillar import uses_healthcare
     if uses_healthcare(program.sentences):  # ("Educational tool, not a medical device", before anything else)
