@@ -118,6 +118,9 @@ class GameChecks:
         """Check a game sentence; False if it isn't one."""
         match sentence:
             case GameStep(op=op, values=values, line=line):
+                from .speech import played
+                if played(self, sentence):
+                    return True  # play clip, with a sound: the speech and language pillar's
                 self._media_sentence(sentence)
                 self._game_values(sentence.op, sentence.values, line)
                 return True

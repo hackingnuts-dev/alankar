@@ -573,6 +573,14 @@ keysaving:
     example: save keys's private key to "me.key" with the password secret
     save {value} to {file} with the password {value}
 
+speaking:
+    means: "read ... aloud" reads text aloud through the speakers with one of Windows' own voices, and waits until it has been said (the speech and language pillar). Text written in Devanagari is read in Hindi, anything else in English; "in Hindi" or "in English" says which. Hindi needs a Hindi voice, which Windows adds in Settings (Time & language, Speech, Add voices); without one the program says how to add it.
+    example: read "Your notes are saved." aloud
+    example: read note aloud in Hindi
+    read {value} aloud in hindi
+    read {value} aloud in english
+    read {value} aloud
+
 listening:
     means: Turns the microphone off (the signals pillar). It is turned on by the first "a recording of ... seconds from the microphone", and stays on until this or the end of the program, so each recording carries on where the last stopped and nothing is missed between them. The next recording turns it on again.
     example: stop listening

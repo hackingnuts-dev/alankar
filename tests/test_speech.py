@@ -1,0 +1,359 @@
+"""The speech and language pillar: hearing (whisper.cpp and Whisper), translating (Opus-MT), reading aloud (Windows'
+voices) and understanding simple commands. Nothing here turns the microphone on: what is heard is speech a Windows
+voice made, written to WAV files in each test's own folder (deleted with it). Nothing is read aloud through the
+speakers unless ALANKAR_TEST_ALOUD=1."""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from alankar.compiler import analyse, build
+
+HINDI_HELLO = "नमस्ते"
+
+
+def needs_speech():
+    from alankar.tools.install import speech_installed
+    if not speech_installed():
+        pytest.skip("whisper.cpp, Whisper and Opus-MT aren't installed (alankar install speech)")
+
+
+def hindi_voice() -> bool:
+    from alankar.tools.doctor import windows_voices
+    return any(0x39 in languages for _, languages in windows_voices())
+
+
+def problem(source) -> str:
+    analysis = analyse(source)
+    assert analysis.problems, "expected a mistake"
+    return str(analysis.problems[0])
+
+
+def run(source, tmp_path, name="program", ok=True, testing=False, env=None) -> list[str]:
+    program = tmp_path / f"{name}.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / f"{name}.exe", path=program, testing=testing).exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=600, cwd=tmp_path,
+                          env={**os.environ, **(env or {})})
+    output = done.stdout.decode("utf-8").replace("\r\n", "\n")
+    if ok:
+        assert done.returncode == 0, output + done.stderr.decode("utf-8", "replace")
+    else:
+        assert done.returncode != 0, "expected the program to stop"
+        output += done.stderr.decode("utf-8", "replace")
+    return output.splitlines()
+
+
+# --- what the checker says ----------------------------------------------------------------------------------------
+
+def test_words_need_a_sound():
+    said = problem('x is "hello"\nshow the words in x\n')
+    assert "'the words in' needs a sound here, but 'x' is text" in said
+    assert "a recording of 5 seconds from the microphone" in said
+
+
+def test_other_languages_are_the_ais():
+    said = problem('show "hello" translated into French\n')
+    assert "into English or Hindi, not French" in said and "translated into French by the AI" in said
+
+
+def test_commands_are_a_list_of_text():
+    said = problem('show the command in "lights on" out of "lights on"\n')
+    assert "needs a list of text" in said
+
+
+def test_translating_text_needs_text():
+    said = problem("show 5 translated into Hindi\n")
+    assert "needs text here" in said
+
+
+def test_reading_aloud_needs_nothing_installed(tmp_path):
+    """A program that only reads aloud (or matches commands) is built without whisper.cpp or the translators."""
+    source = 'clip is the speech of "Hello there."\nshow the command in "lights on please" out of a list of ' \
+             '"lights on", "lights off"\nshow clip\'s length is more than 0.5\n'
+    assert run(source, tmp_path) == ["lights on", "yes"]
+    assert not (tmp_path / "whisper.dll").exists() and not (tmp_path / "speech-models").exists()
+    assert not (tmp_path / "onnxruntime.dll").exists()
+
+
+# --- commands -----------------------------------------------------------------------------------------------------
+
+def test_commands_allow_for_small_differences(tmp_path):
+    source = '''commands is a list of "lights on", "lights off", "play music", "stop the music", "बत्ती जलाओ"
+for each heard in a list of "Turn the lights on, please.", "lights of", "Please play some music!", "stop music now", "what time is it", "", "बत्ती जलाओ।", "LIGHTS OFF":
+    show "[" joined with the command in heard out of commands joined with "]"
+'''
+    assert run(source, tmp_path) == ["[lights on]", "[lights off]", "[play music]", "[stop the music]", "[]", "[]",
+                                     "[बत्ती जलाओ]", "[lights off]"]
+
+
+def test_the_voices_on_this_computer(tmp_path):
+    lines = run("for each voice in the voices on this computer:\n    show voice\n", tmp_path)
+    assert any("English" in line for line in lines), lines
+
+
+def test_hindi_aloud_without_a_hindi_voice_says_how_to_add_one(tmp_path):
+    if hindi_voice():
+        pytest.skip("this computer has a Hindi voice")
+    said = "\n".join(run(f'clip is the speech of "{HINDI_HELLO}"\n', tmp_path, ok=False))
+    assert "no Hindi voice yet" in said and "'Add voices'" in said and "Hindi (India)" in said
+    said = "\n".join(run('clip is the speech of "hello" in Hindi\n', tmp_path, name="named", ok=False))
+    assert "no Hindi voice yet" in said
+
+
+def test_speech_is_a_sound_that_can_be_saved(tmp_path):
+    source = '''save the speech of "This is a test of the speech pillar." to "spoken.wav"
+clip is a sound from "spoken.wav"
+show clip's rate
+show clip's length is more than 1
+'''
+    assert run(source, tmp_path) == ["24000", "yes"]
+    assert (tmp_path / "spoken.wav").stat().st_size > 48000
+
+
+def test_playing_a_sound(tmp_path):
+    """'play clip' with a sound is this pillar's (a quiet tenth of a second), not the games pillar's video."""
+    assert run('clip is a silence for 0.1 seconds\nplay clip\nshow "played"\n', tmp_path) == ["played"]
+    assert not (tmp_path / "raylib.dll").exists()
+
+
+@pytest.mark.skipif(os.environ.get("ALANKAR_TEST_ALOUD") != "1", reason="reads aloud through the speakers")
+def test_speaking_aloud(tmp_path):
+    assert run('read "The speech pillar works." aloud\nshow "said"\n', tmp_path) == ["said"]
+
+
+# --- translating --------------------------------------------------------------------------------------------------
+
+def test_translating_both_ways(tmp_path):
+    needs_speech()
+    source = '''show "The weather is very nice today." translated into Hindi
+show "आप कैसे हैं?" translated into English
+show "मुझे दूध खरीदने की याद दिलाना।" translated into English
+show "" translated into Hindi
+'''
+    assert run(source, tmp_path) == ["मौसम आज बहुत अच्छा है.", "How are you?", "Remind me of buying milk.", ""]
+    assert (tmp_path / "speech-models" / "english-hindi" / "LICENSE.txt").exists()
+    assert "Apache" in (tmp_path / "speech-models" / "english-hindi" / "LICENSE.txt").read_text(encoding="utf-8")
+    assert "Helsinki-NLP" in (tmp_path / "speech-models" / "NOTICE.txt").read_text(encoding="utf-8")
+
+
+def test_several_sentences_are_translated_one_by_one(tmp_path):
+    needs_speech()
+    lines = run('show "Good morning. Where is the station?" translated into Hindi\n', tmp_path)
+    assert len(lines) == 1 and lines[0].count("?") == 1 and "स्टेशन" in lines[0], lines
+
+
+def test_translating_by_the_ai_while_testing(tmp_path):
+    """'by the AI' asks the AI for the translation alone (here a pretend answer, as 'alankar test' allows)."""
+    source = '''while testing, pretend the AI answers "Bonjour"
+test that "Good morning" translated into French by the AI is "Bonjour"
+'''
+    lines = run(source, tmp_path, testing=True)
+    assert lines[-1] == "1 test: 1 passed, 0 failed.", lines
+
+
+# --- hearing ------------------------------------------------------------------------------------------------------
+
+ROUND_TRIP = '''save the speech of "Please remind me to call the doctor tomorrow morning." to "said.wav"
+clip is a sound from "said.wav"
+show the English words in clip
+show the words in clip
+show the language spoken in clip
+'''
+
+
+def _check_heard(lines):
+    for heard in lines[:2]:
+        words = heard.lower()
+        assert all(word in words for word in ("remind", "call", "doctor", "tomorrow", "morning")), lines
+    assert lines[2] == "English"
+
+
+def test_hearing_what_a_voice_said(tmp_path):
+    needs_speech()
+    lines = run(ROUND_TRIP, tmp_path)
+    _check_heard(lines)
+    for name in ("whisper.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu-x64.dll"):
+        assert (tmp_path / name).exists(), name
+    assert (tmp_path / "speech-models" / "whisper.bin").exists()
+    assert "OpenAI" in (tmp_path / "speech-models" / "WHISPER-LICENSE.txt").read_text(encoding="utf-8")
+
+
+def test_hearing_on_the_processor_hears_the_same(tmp_path):
+    needs_speech()
+    lines = run(ROUND_TRIP, tmp_path, env={"ALANKAR_SPEECH_DEVICE": "processor"})
+    _check_heard(lines)
+
+
+def test_silence_and_noise_are_heard_as_nothing(tmp_path):
+    """Whisper makes up words ("Thank you.") for a recording with nobody speaking; a recording whose loudest tenth
+    of a second is quieter than -50 decibels is nothing, as is one too short to hear, and Silero VAD leaves out loud
+    noise and a steady tone, while quiet speech is heard."""
+    needs_speech()
+    source = '''show "[" joined with the words in a silence for 0.05 seconds joined with "]"
+show "[" joined with the words in a silence for 3 seconds joined with "]"
+show "[" joined with the words in a noise for 3 seconds at minus 60 decibels joined with "]"
+show "[" joined with the words in a noise for 3 seconds at minus 20 decibels joined with "]"
+show "[" joined with the words in a tone of 300 hertz for 3 seconds joined with "]"
+save the speech of "Please remind me to call the doctor tomorrow morning." to "said.wav"
+quiet is a sound from "said.wav" times 0.05
+show the words in quiet
+'''
+    lines = run(source, tmp_path)
+    assert lines[:5] == ["[]"] * 5, lines
+    assert "doctor" in lines[5].lower(), lines
+
+
+def test_hearing_hindi(tmp_path):
+    needs_speech()
+    if not hindi_voice():
+        pytest.skip("hearing Hindi is tested with speech a Hindi Windows voice makes; this computer has none")
+    source = '''save the speech of "मैं कल सुबह बाज़ार जाऊँगा।" to "hindi.wav"
+clip is a sound from "hindi.wav"
+show the language spoken in clip
+show the Hindi words in clip
+show the Hindi words in clip translated into English
+'''
+    lines = run(source, tmp_path)
+    assert lines[0] == "Hindi"
+    assert "कल" in lines[1] and "सुबह" in lines[1], lines
+    assert "tomorrow" in lines[2].lower(), lines
+
+
+def test_a_voice_note_heard_and_matched_to_a_command(tmp_path):
+    needs_speech()
+    source = '''save the speech of "Could you turn the kitchen lights off?" to "asked.wav"
+heard is the English words in a sound from "asked.wav"
+show the command in heard out of a list of "kitchen lights on", "kitchen lights off", "play music"
+'''
+    assert run(source, tmp_path) == ["kitchen lights off"]
+
+
+# --- installing ---------------------------------------------------------------------------------------------------
+
+def test_downloads_are_pinned():
+    from alankar.tools.install import speech_downloads, speech_pinned
+    full, small = speech_downloads(False), speech_downloads(True)
+    for download in full + small:
+        assert len(download.sha256) == 64 and download.size > 0
+        assert "/resolve/main/" not in download.url  # (each at a pinned commit)
+    assert any(d.name.endswith("ggml-large-v3-turbo-q5_0.bin") for d in full)
+    assert any(d.name.endswith("ggml-small.bin") for d in small)
+    assert any("quantized" in d.name for d in small) and not any("quantized" in d.name for d in full)
+    pinned = speech_pinned()
+    assert pinned["english-hindi"]["original"] == "Helsinki-NLP/opus-mt-en-hi"
+    assert pinned["whisper_cpp"]["sha256"] == "b30a7eb598a85356d85ef31e1116b2dd22edeeb45393262cc2ee40ba64745011"
+
+
+def test_the_small_models_say_their_hindi_is_weaker(monkeypatch, tmp_path):
+    from alankar.tools import install
+    monkeypatch.setenv("ALANKAR_HOME", str(tmp_path))
+    said = []
+    assert install.install_speech(say=lambda *a, **k: said.append(" ".join(map(str, a))), ask=lambda _: "no",
+                                  small=True) == 1
+    text = "\n".join(said)
+    assert "weaker" in text and "Nothing was downloaded." in text
+    assert not any(tmp_path.glob("cache/speech-*"))
+
+
+def test_doctor_checks_the_voices_and_the_vulkan_sdk():
+    from alankar.tools.doctor import check_speech
+    found = {finding.what: finding for finding in check_speech()}
+    assert "Reading English aloud" in found and "Reading Hindi aloud" in found
+    assert "The Vulkan SDK (to build speech for the graphics card)" in found
+    if not hindi_voice():
+        assert found["Reading Hindi aloud"].note and "Add voices" in found["Reading Hindi aloud"].detail
+
+
+# --- the milestone: Voice Notes ------------------------------------------------------------------------------------
+
+def test_voice_notes(tmp_path):
+    """examples/voice_notes, given a recording a Windows voice made (never the microphone), and commands typed with
+    small mistakes: it writes the note down, reads it back (silently here), translates it, plays it and deletes it."""
+    needs_speech()
+    run('save the speech of "Buy milk and bread on the way home." to "note.wav"\n', tmp_path, name="make")
+    source = (Path(__file__).parents[1] / "examples" / "voice_notes" / "voice_notes.alk").read_text(encoding="utf-8")
+    program = tmp_path / "voice_notes.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "voice_notes.exe", path=program).exe
+    typed = "record a note\nreed my notes\ntranslate the last note\nplay the last recording\nsing a song\nquit\n"
+    done = subprocess.run([str(exe), "note.wav"], input=typed.encode(), capture_output=True, timeout=600,
+                          cwd=tmp_path, env={**os.environ, "ALANKAR_SPEECH_SILENT": "1"})
+    out = done.stdout.decode("utf-8").replace("\r\n", "\n")
+    assert done.returncode == 0, out + done.stderr.decode("utf-8", "replace")
+    notes = (tmp_path / "voice notes" / "notes.txt").read_text(encoding="utf-8").lower()
+    assert "milk" in notes and "bread" in notes and "home" in notes
+    assert (tmp_path / "voice notes" / "note 1.wav").exists()
+    assert "Note 1 (English): " in out and "1. " in out
+    assert "दूध" in out  # (milk, in the Hindi translation)
+    assert "Playing note 1..." in out and "Sorry, I didn't understand 'sing a song'" in out
+    assert out.rstrip().endswith("Goodbye.")
+    done = subprocess.run([str(exe), "note.wav"], input=b"delete my notes\nquit\n", capture_output=True,
+                          timeout=600, cwd=tmp_path, env={**os.environ, "ALANKAR_SPEECH_SILENT": "1"})
+    assert "All 1 notes were deleted." in done.stdout.decode("utf-8")
+    assert not (tmp_path / "voice notes" / "note 1.wav").exists()
+
+
+# --- English or Hindi, and Hindi in Devanagari ---------------------------------------------------------------------
+
+ARABIC_SCRIPT = range(0x0600, 0x0700)
+HINGLISH = "Mujhe kal subah bank ko phone karna hai, aur bazaar se doodh bhi lena hai."
+
+
+def devanagari(text):
+    return any(0x0900 <= ord(c) <= 0x097F for c in text)
+
+
+def test_naming_the_language_to_hear(tmp_path):
+    """'turned into Hindi text' hears in Hindi, written in Devanagari; 'into English text' in English; 'into text'
+    whichever of the two it sounds more like."""
+    needs_speech()
+    source = f'''save the speech of "{HINGLISH}" to "said.wav"
+clip is a sound from "said.wav"
+show clip turned into Hindi text
+show clip turned into English text
+show clip turned into text
+show the words in clip
+'''
+    hindi, english, either, words = run(source, tmp_path)
+    assert devanagari(hindi) and not any(ord(c) in ARABIC_SCRIPT for c in hindi), hindi
+    assert "bank" in english.lower() and not devanagari(english), english
+    assert either == words
+
+
+def test_urdu_is_heard_again_as_hindi(tmp_path):
+    """Spoken Hindi and Urdu sound alike, and Whisper sometimes writes Urdu. Only English and Hindi are allowed, so
+    words that come out in Urdu's script are heard again as Hindi. (ALANKAR_SPEECH_TEST_FIRST_LANGUAGE makes the
+    first try Urdu, as if Whisper had guessed it; nothing else in a program can.)"""
+    needs_speech()
+    run(f'save the speech of "{HINGLISH}" to "said.wav"\n', tmp_path, name="make")
+    lines = run('clip is a sound from "said.wav"\nshow clip turned into text\n', tmp_path,
+                env={"ALANKAR_SPEECH_TEST_FIRST_LANGUAGE": "ur"})
+    assert devanagari(lines[0]) and not any(ord(c) in ARABIC_SCRIPT for c in lines[0]), lines
+
+
+def test_voice_notes_says_when_a_hindi_note_cant_be_read_aloud(tmp_path):
+    """With no Hindi voice, Voice Notes says so in plain English, and how to add one, instead of staying silent; an
+    English note is read aloud as before, and the program carries on."""
+    needs_speech()
+    if hindi_voice():
+        pytest.skip("this computer has a Hindi voice")
+    (tmp_path / "voice notes").mkdir()
+    (tmp_path / "voice notes" / "notes.txt").write_text("Call the bank tomorrow.\nकल सुबह बैंक को फोन करना है\n",
+                                                         encoding="utf-8")
+    source = (Path(__file__).parents[1] / "examples" / "voice_notes" / "voice_notes.alk").read_text(encoding="utf-8")
+    program = tmp_path / "voice_notes.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "voice_notes.exe", path=program).exe
+    run('save the speech of "hello" to "unused.wav"\n', tmp_path, name="make")
+    done = subprocess.run([str(exe), "unused.wav"], input=b"read my notes\nread the last note\nquit\n",
+                          capture_output=True, timeout=600, cwd=tmp_path,
+                          env={**os.environ, "ALANKAR_SPEECH_SILENT": "1"})
+    out = done.stdout.decode("utf-8").replace("\r\n", "\n")
+    assert done.returncode == 0, out + done.stderr.decode("utf-8", "replace")
+    assert "1. Call the bank tomorrow." in out and "2. कल सुबह बैंक को फोन करना है" in out
+    assert out.count("This note is in Hindi, but this computer has no Hindi voice yet") == 2
+    assert "'Add voices', search for Hindi, tick 'Hindi (India)'" in out.replace("\n ", " ")
+    assert out.rstrip().endswith("Goodbye.")

@@ -1,0 +1,115 @@
+# The exact files the speech and language pillar is built on, pinned so every build, on every computer, uses the same
+# ones.
+#
+# 'alankar install speech' downloads them (with --small, the smaller Whisper model and the int8 Opus-MT models, for
+# slower computers), refuses each unless its size and SHA-256 match the values here exactly, and keeps them in
+# ~/.alankar/cache and ~/.alankar/speech, never in the project. Reading text aloud needs none of this: it uses the
+# voices that come with Windows.
+#
+#   whisper.cpp   the speech recogniser's code (MIT, the ggml authors), built here with Microsoft's compiler: for the
+#                 processor always, and for the graphics card through Vulkan when the LunarG Vulkan SDK is installed
+#                 (only to build; a program uses the vulkan-1.dll that comes with the graphics driver)
+#   whisper       OpenAI's Whisper large-v3-turbo, quantised to 5 bits for whisper.cpp (MIT, OpenAI): hears English,
+#                 Hindi and 97 other languages. --small: Whisper small (MIT), quicker, and weaker at Hindi.
+#   vad           Silero VAD v6.2.0 (MIT, the Silero Team), as whisper.cpp's ggml file: finds where someone is
+#                 speaking, so silence and noise aren't heard as words
+#   english-hindi, hindi-english
+#                 Opus-MT (Helsinki-NLP, University of Helsinki; Apache License 2.0), as ONNX files made from those
+#                 models by Xenova (Joshua Lochner) for Transformers.js: the same weights, converted, published
+#                 without a licence of their own. --small: the same models quantised to 8 bits.
+#
+# Where the SHA-256 values come from: each file on Hugging Face is the one its Git LFS object id names (that id is the
+# file's SHA-256), at the commit below; the small files that aren't in LFS were hashed when they were downloaded, on
+# 2026-12-04, over HTTPS. whisper.cpp's archive isn't hashed by GitHub: its value was worked out when it was first
+# downloaded, on 2026-12-04, from the tag below. Before they were pinned, Whisper read whisper.cpp's own sample
+# recording word for word, on the processor and on the graphics card, and Opus-MT translated ten test sentences
+# sensibly each way (docs/speech-licences.md).
+
+[whisper_cpp]
+repository = "ggml-org/whisper.cpp"
+version = "1.9.6"
+tag_object = "00c1630c14fc8fc187aa4c5ae3975d81ac2e6517"
+url = "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.zip"
+file = "whisper.cpp-1.9.6.zip"
+size = 11215956
+sha256 = "b30a7eb598a85356d85ef31e1116b2dd22edeeb45393262cc2ee40ba64745011"
+folder = "whisper.cpp-1.9.6"
+licence = "MIT licence, Copyright (c) 2023-2026 The ggml authors (LICENSE, in the archive)"
+licence_sha256 = "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+cmake = ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=ON", "-DGGML_BACKEND_DL=ON", "-DGGML_NATIVE=OFF",
+         "-DGGML_CPU_ALL_VARIANTS=ON", "-DGGML_OPENMP=OFF", "-DWHISPER_BUILD_TESTS=OFF",
+         "-DWHISPER_BUILD_EXAMPLES=OFF", "-DWHISPER_SDL2=OFF"]
+
+[vulkan_sdk]
+# Not downloaded by Alankar: the person installs it (it needs an administrator). Only checked for, and used to build.
+version = "1.4.363.1"
+url = "https://sdk.lunarg.com/sdk/download/1.4.363.1/windows/vulkansdk-windows-X64-1.4.363.1.exe"
+size = 303066832
+sha256 = "c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a"
+
+[whisper]
+repository = "ggerganov/whisper.cpp"
+commit = "5359861c739e955e79d9a303bcbc70fb988958b1"
+file = "ggml-large-v3-turbo-q5_0.bin"
+size = 574041195
+sha256 = "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"
+small_file = "ggml-small.bin"
+small_size = 487601967
+small_sha256 = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
+licence = "MIT licence, Copyright (c) 2022 OpenAI"
+licence_url = "https://raw.githubusercontent.com/openai/whisper/86098128c0b4f24f0e2aa2994de830614b474227/LICENSE"
+licence_size = 1063
+licence_sha256 = "b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d"
+
+[vad]
+repository = "ggml-org/whisper-vad"
+commit = "9ffd54a1e1ee413ddf265af9913beaf518d1639b"
+file = "ggml-silero-v6.2.0.bin"
+size = 885098
+sha256 = "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
+licence = "MIT licence, Copyright (c) 2020-present Silero Team (the repository says license: mit)"
+# Silero's own LICENSE, from github.com/snakers4/silero-vad at tag v6.2 (its git blob is 0bf5e90c..., as GitHub
+# gives it; the SHA-256 was worked out when it was downloaded, on 2026-12-04)
+licence_url = "https://raw.githubusercontent.com/snakers4/silero-vad/be95df9152c0d7618fa1edfeb296fc3dae32376f/LICENSE"
+licence_size = 1075
+licence_sha256 = "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
+
+[english-hindi]
+repository = "Xenova/opus-mt-en-hi"
+commit = "7aad72006a1588a9c3485ed6203aed99eebbc872"
+original = "Helsinki-NLP/opus-mt-en-hi"
+original_commit = "75d7f7c9232b2891c7d65fe4ef635616c72be867"
+licence = "Apache License 2.0 (the original's model card: license: apache-2.0)"
+files = [
+    ["onnx/encoder_model.onnx", 203689772, "24e38987e9dd8726575e57298ad94f18a76f963bfe9d60dd48a9b2158a6eb908"],
+    ["onnx/decoder_model_merged.onnx", 229578584, "756edc56805b3a0cacb6b3b1388182f5ac4cd26d926d585e4ec5bea79830b7c1"],
+    ["tokenizer.json", 6679560, "f493d2d245a353cf9cb3d7f92ef60fd8d65f88efc91d73a1e22ee0f714a68928"],
+    ["config.json", 1389, "2f7015bbf571018afd1a365d1ade99a648bc89edf3146be93ec0e23cbffd6302"],
+]
+small_files = [
+    ["onnx/encoder_model_quantized.onnx", 51337630, "3045cd6eaf06db96cff853204d6f0ffeb0c5af238a4f5a87a19fcaa94f7493c4"],
+    ["onnx/decoder_model_merged_quantized.onnx", 58638488, "8baba43a14b15ca4543d30ab36e7d34f2e516fb9af7e0b83b77a5e6a6f66d198"],
+    ["tokenizer.json", 6679560, "f493d2d245a353cf9cb3d7f92ef60fd8d65f88efc91d73a1e22ee0f714a68928"],
+    ["config.json", 1389, "2f7015bbf571018afd1a365d1ade99a648bc89edf3146be93ec0e23cbffd6302"],
+]
+card = ["README.md", 2137, "53d8ba922f47b1e97b96b34e81ae273f3feabbb648bfed9ade4e5b2918447175"]
+
+[hindi-english]
+repository = "Xenova/opus-mt-hi-en"
+commit = "99853100ed9d932987a6816e8cf7b1b6742a6116"
+original = "Helsinki-NLP/opus-mt-hi-en"
+original_commit = "a7d96a16729f812578bd55e7366147beda625d86"
+licence = "Apache License 2.0 (the original's model card: license: apache-2.0)"
+files = [
+    ["onnx/encoder_model.onnx", 202004268, "b8a616375f15409afc17b87722aebd420114562ef7417f8762b66ea93291452e"],
+    ["onnx/decoder_model_merged.onnx", 227889788, "a593643aed05d3a9df0199870033552e3af419dca95453bb8d50dd00478decab"],
+    ["tokenizer.json", 6578153, "bcf130f7fd0c371040618d74b6f19cf252d73c6734443676016302e4b94d78bb"],
+    ["config.json", 1376, "871af963159a6d00721312fc21782633a389461b6dab23c76cd7c0e68236764d"],
+]
+small_files = [
+    ["onnx/encoder_model_quantized.onnx", 50916254, "dc5a1b084a83019bbb9798809dea5f2d16cc30a9a257238ec93120b3c2892ebf"],
+    ["onnx/decoder_model_merged_quantized.onnx", 58213820, "52655659006c8ce742cc761282d49b3be4e73bfbf080f1b6a546aa96170d5813"],
+    ["tokenizer.json", 6578153, "bcf130f7fd0c371040618d74b6f19cf252d73c6734443676016302e4b94d78bb"],
+    ["config.json", 1376, "871af963159a6d00721312fc21782633a389461b6dab23c76cd7c0e68236764d"],
+]
+card = ["README.md", 901, "57f1b83c998bf52d1028a60177f70c1eeca5eaf6652081f4c133302bbf555838"]

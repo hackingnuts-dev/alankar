@@ -1,0 +1,157 @@
+note: Voice Notes: records a spoken note, writes down what was said, and reads it back. Written in Alankar.
+note:
+note:   voice_notes              records each note from the microphone
+note:   voice_notes note.wav     hears that recording instead of the microphone (as the tests do)
+note:
+note: Notes can be in English or Hindi: it hears whichever is spoken, writes it down (Hindi in Devanagari), and
+note: reads it back in the same language. Each note's words go in "voice notes/notes.txt" and its recording in
+note: "voice notes/note 1.wav", "note 2.wav", ..., on this computer only. Type a command, with or without small
+note: mistakes ("record a note", "read my notes", ...), or just press Enter and say one.
+note:
+note: Hearing uses whisper.cpp and OpenAI's Whisper, translating Opus-MT ('alankar install speech' gets them), and
+note: reading aloud a Windows voice (a Hindi one is added in Settings: Time & language, Speech, Add voices).
+
+show "Voice Notes: speak a note, and it is written down and read back to you."
+show "Everything stays on this computer. What is heard is a best guess: check it."
+
+to level of a piece:
+    note: A bar as long as the piece of sound is loud: nothing at -70 decibels (a quiet room), 30 marks at -10.
+    marks is the whole part of ((piece's loudness plus 70) divided by 2)
+    if marks is less than 0:
+        change marks to 0
+    if marks is more than 30:
+        change marks to 30
+    bar is "|"
+    repeat marks times:
+        change bar to bar joined with "#"
+    give back bar
+
+to voice a line:
+    note: Reads a note aloud, in its own language. When it can't (a Hindi note, and no Hindi voice on this computer),
+    note: it says so, and how to add one, instead of staying silent.
+    try to read line aloud; if that fails:
+        if line matches the regular expression ".*[ऀ-ॿ].*":
+            show "(This note is in Hindi, but this computer has no Hindi voice yet, so it can't be read aloud. To add"
+            show " one: open Settings, choose 'Time & language', then 'Speech'; next to 'Manage voices' choose 'Add"
+            show " voices', search for Hindi, tick 'Hindi (India)' and choose 'Add'. Then it is read aloud next time.)"
+        otherwise:
+            show "(This note couldn't be read aloud: Windows has no voice for it. Voices are added in Settings, under"
+            show " 'Time & language', then 'Speech'.)"
+
+to language of a line:
+    note: Hindi is always written in Devanagari, so a note with Devanagari in it is in Hindi.
+    if line matches the regular expression ".*[ऀ-ॿ].*":
+        give back "Hindi"
+    give back "English"
+
+to listen for a number:
+    note: Counts down, then records, showing how loud each half second is, so it is plain when the microphone is on
+    note: and whether it hears you. The microphone stays on from one half second to the next, so nothing is missed.
+    for each step from 3 down to 1:
+        show "Listening in " joined with step joined with "..."
+        wait 1 second
+    show "Listening now for " joined with number joined with " seconds: speak."
+    clip is a recording of 0.5 seconds from the microphone
+    show level of clip
+    repeat number times 2 minus 1 times:
+        piece is a recording of 0.5 seconds from the microphone
+        show level of piece
+        change clip to clip joined with piece
+    stop listening
+    show "Stopped listening."
+    give back clip
+
+words is the words typed after the program's name
+folder is "voice notes"
+make the folder folder
+notes is folder joined with "/notes.txt"
+if not (the file notes exists):
+    write "" to the file notes
+seconds is 8
+if the length of words is 0:
+    microphone is the name of the microphone
+    if microphone is "":
+        show "There is no microphone: plug one in, or give a recording after the program's name."
+        stop the program with code 1
+    show "Microphone: " joined with microphone
+commands is a list of "record a note", "read my notes", "read the last note", "play the last recording", "translate the last note", "delete my notes", "quit"
+
+show ""
+show "Commands: record a note, read my notes, read the last note, play the last recording,"
+show "translate the last note, delete my notes, quit. (Press Enter to say one instead.)"
+
+repeat forever:
+    show ""
+    ask "What would you like to do?" and call it typed
+    if typed is "" and the length of words is 0:
+        show "Say a command."
+        spoken is listen for 3
+        said is the English words in spoken
+        show "I heard: " joined with said
+        change typed to said
+    wanted is the command in typed out of commands
+    if wanted is "quit":
+        stop
+    if wanted is "":
+        show "Sorry, I didn't understand '" joined with typed joined with "'. The commands are: record a note, read my"
+        show "notes, read the last note, play the last recording, translate the last note, delete my notes, quit."
+        skip
+
+    read the file notes and call it text
+    lines is every line in split text by lines that is not ""
+    count is the length of lines
+
+    if wanted is "record a note":
+        clip is a silence for 0.1 seconds
+        if the length of words is more than 0:
+            change clip to a sound from item 1 of words
+            show "Hearing " joined with item 1 of words joined with "..."
+        otherwise:
+            show "Speak your note when it says 'Listening now'."
+            change clip to listen for seconds
+        heard is clip turned into text
+        if heard is "":
+            show "I didn't hear anything. Nothing was saved."
+            skip
+        number is count plus 1
+        recording is folder joined with "/note " joined with number joined with ".wav"
+        save clip to recording
+        add heard to the end of the file notes
+        show "Note " joined with number joined with " (" joined with language of heard joined with "): " joined with heard
+        voice heard
+    if wanted is "read my notes":
+        if count is 0:
+            show "There are no notes yet."
+            read "There are no notes yet." aloud
+            skip
+        position is 0
+        for each line in lines:
+            add 1 to position
+            show position joined with ". " joined with line
+            voice line
+    if wanted is "read the last note" or wanted is "play the last recording" or wanted is "translate the last note":
+        if count is 0:
+            show "There are no notes yet."
+            skip
+        last is item count of lines
+        latest is folder joined with "/note " joined with count joined with ".wav"
+        if wanted is "read the last note":
+            show count joined with ". " joined with last
+            voice last
+        if wanted is "play the last recording":
+            show "Playing note " joined with count joined with "..."
+            play a sound from latest
+        if wanted is "translate the last note":
+            if language of last is "Hindi":
+                show last translated into English
+            otherwise:
+                show last translated into Hindi
+    if wanted is "delete my notes":
+        write "" to the file notes
+        for each number from 1 to count:
+            recording is folder joined with "/note " joined with number joined with ".wav"
+            if the file recording exists:
+                delete the file recording
+        show "All " joined with count joined with " notes were deleted."
+
+show "Goodbye."

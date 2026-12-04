@@ -28,6 +28,7 @@ from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
 from .design import DESIGN_WORDS, design_after
 from .vision import VISION_WORDS, vision_after
+from .speech import SPEECH_WORDS, speech_after
 from .tree import (CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
@@ -448,6 +449,19 @@ OPERATORS = (
     OperatorHelp("the text in", "The writing a trained model reads in a picture (English letters, digits and "
                  "punctuation), a line for each piece. Needs 'alankar install vision'.",
                  "show the text in a picture from \"sign.png\""),
+    OperatorHelp("the words in", "What was said in a sound (a recording from the microphone, or 'a sound from "
+                 "\"note.wav\"'), as text, in English or Hindi, whichever it sounds more like (Hindi in Devanagari); "
+                 "'clip turned into Hindi text' (or English) when the language is known. 'the language spoken in clip' says which. Needs 'alankar "
+                 "install speech'.", "show the words in a recording of 5 seconds from the microphone"),
+    OperatorHelp("translated into", "Text translated on this computer: 'note translated into Hindi' (or into "
+                 "English). 'translated into French by the AI' asks the AI instead (any language; it needs "
+                 "OPENROUTER_API_KEY). Needs 'alankar install speech'.", "show \"Good morning\" translated into Hindi"),
+    OperatorHelp("the speech of", "Text read aloud by a Windows voice, as a sound to play or save: Hindi if it is "
+                 "written in Devanagari, otherwise English; 'the speech of note in Hindi' says which. 'read note aloud' "
+                 "reads it aloud straight away.", "save the speech of \"Hello\" to \"hello.wav\""),
+    OperatorHelp("the command in", "Which of a list of commands someone said, allowing for small differences, or "
+                 "\"\" if none was: 'the command in the words in clip out of commands'.",
+                 "show the command in \"please turn the lights on\" out of commands"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -473,7 +487,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "sample", "marks", "lung", "bone", "tissue", "brain",
                   "picture", "resized", "cropped", "flipped", "upside", "grey", "gray", "sepia", "blurred",
                   "sharpened", "brightened", "darkened", "edges", "faces", "things", "boxes", "percent",
-                  "clockwise", "anticlockwise"}
+                  "clockwise", "anticlockwise", "translated", "speech", "spoken", "voices", "hindi", "english"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -889,6 +903,8 @@ class _Parser:
                 base = self.binary(start, "power", base, number, word)
             elif self.word() in VISION_WORDS and (changed := vision_after(self, start, base)) is not None:
                 base = changed  # photo resized to 640 by 480, photo in grey, photo with the faces blurred
+            elif self.word() in SPEECH_WORDS and (changed := speech_after(self, start, base)) is not None:
+                base = changed  # note translated into Hindi, note translated into French by the AI
             elif self.word() in DESIGN_WORDS and (changed := design_after(self, start, base)) is not None:
                 base = changed  # 2 centimetres (a length, in millimetres)
             else:
@@ -1071,6 +1087,9 @@ class _Parser:
         from .vision import vision_value
         if (seen := vision_value(self, start)) is not None:  # a picture from "photo.jpg", the faces in photo
             return seen
+        from .speech import speech_value
+        if (said := speech_value(self, start)) is not None:  # the words in clip, the speech of note
+            return said
         from .signals import signal_value
         if (heard := signal_value(self, start)) is not None:  # a tone of 440 hertz for 2 seconds, the events in clip
             return heard

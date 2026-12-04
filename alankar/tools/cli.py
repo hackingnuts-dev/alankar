@@ -32,10 +32,14 @@
     alankar bench --healthcare  what reading heart signals and finding their beats cost, against C++ (educational)
     alankar bench --vision      what reading, editing and saving pictures and finding faces, things and text cost,
                                 against C++ with the same libraries and models
+    alankar bench --speech      what hearing (on the graphics card and on the processor), translating, reading
+                                aloud and matching commands cost, against C++ with the same libraries and models
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
                                 and asks first), check them, then check the graphics card works
     alankar install vision      get the models that find faces, things and text in pictures (67.7 MiB; --small
                                 for the int8 versions, 34 MiB, for slower computers; it asks first)
+    alankar install speech      build whisper.cpp and get Whisper and Opus-MT, to hear and translate English and
+                                Hindi (1.46 GB; --small: 731 MB, quicker, but its Hindi is weaker; it asks first)
     alankar install --sample    get the healthcare pillar's sample scan (a phantom CT, 40.5 MiB, CC BY 4.0; it asks)
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
     alankar install media       get FFmpeg for the media pillar: video and sound in nearly every format (it asks first)
@@ -165,6 +169,9 @@ def make_parser() -> argparse.ArgumentParser:
                                                              "making one up and finding its beats, against C++")
     p.add_argument("--vision", action="store_true", help="the images and vision speed test: pictures read, edited "
                                                          "and saved, faces, things and text, against C++")
+    p.add_argument("--speech", action="store_true", help="the speech speed test: hearing on the graphics card and "
+                                                         "the processor, translating, reading aloud and matching "
+                                                         "commands, against C++")
     p.add_argument("--security", action="store_true", help="the security speed test: fingerprints, encrypting, "
                                                            "signing and stored passwords, against C++ with libsodium")
 
@@ -173,12 +180,15 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("what", nargs="?", default=None, help="ai: LibTorch (PyTorch's C++ core) and the handwritten digits; games: raylib; "
                                         "media: FFmpeg; design: OpenCASCADE; security: libsodium; "
                                         "signals: ONNX Runtime and the BirdNET+ V3.0 sound model; vision: the "
-                                        "models that find faces, things and text")
+                                        "models that find faces, things and text; speech: whisper.cpp, Whisper and "
+                                        "Opus-MT")
     p.add_argument("--sample", action="store_true", help="the healthcare pillar's sample scan: a CT of a test object "
                                                          "(the TAM-ARa phantom, 40.5 MiB, CC BY 4.0), kept in "
                                                          "~/.alankar/cache (it asks first)")
     p.add_argument("--small", action="store_true", help="with vision: the smaller int8 models (34 MiB, a little "
-                                                        "less accurate), for slower computers")
+                                                        "less accurate), for slower computers; with speech: Whisper "
+                                                        "small and the int8 translators (731 MB in all), quicker, "
+                                                        "but noticeably weaker at Hindi")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
@@ -251,6 +261,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.speech:
+        from .bench_speech import main as bench_speech
+        return bench_speech(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.vision:
         from .bench_vision import main as bench_vision
         return bench_vision(max(1, args.runs), args.markdown)

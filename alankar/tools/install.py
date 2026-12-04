@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -1138,6 +1139,313 @@ def install_vision(yes: bool = False, say=print, ask=input, small: bool = False)
     return 0
 
 
+# --- the speech and language pillar ----------------------------------------------------------------------------------
+
+SPEECH_PINNED = Path(__file__).parents[1] / "toolchain" / "speech.toml"
+TRANSLATORS = ("english-hindi", "hindi-english")
+LANGUAGES = {"english-hindi": ("en", "hi"), "hindi-english": ("hi", "en")}
+
+
+@cache
+def speech_pinned() -> dict:
+    with open(SPEECH_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def speech_folder() -> Path:
+    """Where the speech pillar's parts are kept (ALANKAR_SPEECH chooses another folder):
+        whisper/          whisper.dll and ggml's DLLs (the processor's, and Vulkan's if it was built), its headers
+                          and import library, and whisper.cpp's LICENSE
+        whisper.bin       the Whisper model, with WHISPER-LICENSE.txt
+        vad.bin           Silero VAD, which finds where someone is speaking, with VAD-LICENSE.txt
+        english-hindi/, hindi-english/
+                          each translator: encoder.onnx, decoder.onnx, tokenizer.json, config.json, translator.toml
+                          (what kind of model it is, which languages), README.md (its model card) and LICENSE.txt
+        NOTICE.txt"""
+    if os.environ.get("ALANKAR_SPEECH"):
+        return Path(os.environ["ALANKAR_SPEECH"])
+    return alankar_home() / "speech"
+
+
+def vulkan_sdk() -> Path | None:
+    """The LunarG Vulkan SDK, if it is installed (only needed to build whisper.cpp for the graphics card)."""
+    found = os.environ.get("VULKAN_SDK")
+    if found and (Path(found) / "Bin" / "glslc.exe").exists():
+        return Path(found)
+    root = Path(os.environ.get("SystemDrive", "C:") + "\\") / "VulkanSDK"
+    versions = sorted((p for p in root.glob("*") if (p / "Bin" / "glslc.exe").exists()), reverse=True) \
+        if root.is_dir() else []
+    return versions[0] if versions else None
+
+
+def whisper_source_download() -> Download:
+    w = speech_pinned()["whisper_cpp"]
+    return Download(f"speech-{w['file']}", w["url"], w["size"], w["sha256"], what="whisper.cpp's source")
+
+
+def speech_downloads(small: bool = False) -> list[Download]:
+    """whisper.cpp's source, the Whisper model and its licence, and each translator's files, its model card and
+    the Apache License 2.0's text (the vision pillar's copy: the same file)."""
+    pinned = speech_pinned()
+    w = pinned["whisper"]
+    prefix = "small_" if small else ""
+    found = [whisper_source_download(),
+             Download(f"speech-{w[prefix + 'file']}",
+                      f"https://huggingface.co/{w['repository']}/resolve/{w['commit']}/{w[prefix + 'file']}",
+                      w[prefix + "size"], w[prefix + "sha256"], what="Whisper"),
+             Download("speech-whisper-LICENSE", w["licence_url"], w["licence_size"], w["licence_sha256"],
+                      what="Whisper's licence")]
+    vad = pinned["vad"]
+    found += [Download(f"speech-{vad['file']}",
+                       f"https://huggingface.co/{vad['repository']}/resolve/{vad['commit']}/{vad['file']}",
+                       vad["size"], vad["sha256"], what="Silero VAD"),
+              Download("speech-silero-LICENSE", vad["licence_url"], vad["licence_size"], vad["licence_sha256"],
+                       what="Silero VAD's licence")]
+    for name in TRANSLATORS:
+        t = pinned[name]
+        base = f"https://huggingface.co/{t['repository']}/resolve/{t['commit']}"
+        for file, size, sha in t[prefix + "files"]:
+            found.append(Download(f"speech-{name}-{t['commit'][:12]}-{file.replace('/', '-')}", f"{base}/{file}",
+                                  size, sha, what=f"Opus-MT {name}"))
+        card, size, sha = t["card"]
+        found.append(Download(f"speech-{name}-card-{t['original_commit'][:12]}",
+                              f"https://huggingface.co/{t['original']}/resolve/{t['original_commit']}/{card}", size,
+                              sha, what=f"Opus-MT {name}: its model card"))
+    reading = vision_pinned()["reading"]
+    base = f"https://huggingface.co/{reading['repository']}/resolve/{reading['commit']}"
+    found.append(Download(f"vision-reading-LICENSE-{reading['commit'][:12]}", f"{base}/LICENSE",
+                          reading["licence_size"], reading["licence_sha256"], what="the Apache License 2.0"))
+    return found
+
+
+def _speech_fingerprint(small: bool) -> str:
+    pinned = speech_pinned()
+    prefix = "small_" if small else ""
+    return " ".join([pinned["whisper_cpp"]["sha256"], pinned["whisper"][prefix + "sha256"], pinned["vad"]["sha256"],
+                     *(pinned[name][prefix + "files"][0][2] for name in TRANSLATORS)])
+
+
+def speech_installed() -> bool:
+    if os.environ.get("ALANKAR_SPEECH"):
+        return (speech_folder() / "whisper" / "whisper.dll").exists()
+    marker = _marker(speech_folder())
+    return marker.exists() and marker.read_text().split("\n")[0].strip() in (_speech_fingerprint(False),
+                                                                             _speech_fingerprint(True))
+
+
+def speech_is_small() -> bool:
+    marker = _marker(speech_folder())
+    return marker.exists() and marker.read_text().split("\n")[0].strip() == _speech_fingerprint(True)
+
+
+def speech_has_vulkan() -> bool:
+    """Was whisper.cpp built for the graphics card too (with Vulkan)?"""
+    return (speech_folder() / "whisper" / "ggml-vulkan.dll").exists()
+
+
+SPEECH_NOTICE = """The speech recogniser and translators this program uses
+
+whisper/       whisper.cpp {whisper_version} (github.com/ggml-org/whisper.cpp), built for this program{vulkan}: MIT
+               licence, Copyright (c) 2023-2026 The ggml authors (whisper/LICENSE).
+whisper.bin    OpenAI's Whisper {whisper_model}, for whisper.cpp ({whisper_file}): MIT licence, Copyright (c) 2022
+               OpenAI (WHISPER-LICENSE.txt). It hears English, Hindi and 97 other languages.{weak}
+vad.bin        Silero VAD v6.2.0 (github.com/snakers4/silero-vad), as whisper.cpp's ggml file (ggml-silero-v6.2.0.bin,
+               from huggingface.co/ggml-org/whisper-vad): MIT licence, Copyright (c) 2020-present Silero Team
+               (VAD-LICENSE.txt). It finds where someone is speaking, so silence and noise aren't heard as words.
+english-hindi/, hindi-english/
+               Opus-MT, by Helsinki-NLP (the Language Technology Research Group at the University of Helsinki):
+               opus-mt-en-hi and opus-mt-hi-en, Apache License 2.0 (LICENSE.txt; README.md is each model's card,
+               which gives the licence). These are ONNX files made from those models by Xenova (Joshua Lochner) for
+               Transformers.js (huggingface.co/Xenova/opus-mt-en-hi and opus-mt-hi-en){small}; their names here are
+               shorter (encoder.onnx, decoder.onnx: encoder_model and decoder_model_merged), and they are otherwise
+               unchanged. The training data's own terms are in the OPUS corpus each card names.
+
+The translators are run by ONNX Runtime {ort_version} (onnxruntime.dll), Copyright (c) Microsoft Corporation, MIT
+licence (ONNXRUNTIME-LICENSE.txt, with ONNXRUNTIME-ThirdPartyNotices.txt). Reading text aloud uses the voices that
+come with Windows.
+"""
+
+
+def _build_whisper(say) -> Path:
+    """whisper.cpp built with CMake and Ninja, as a DLL with ggml's backends beside it: the processor's (one for each
+    generation of x86 processor; the best is chosen when the program starts) and, if the Vulkan SDK is installed,
+    the graphics card's. Gives back the build folder's bin."""
+    from ..backend.msvc_linker import msvc_environment
+    w = speech_pinned()["whisper_cpp"]
+    home = speech_folder().parent / "speech-build"
+    source, build = home / "s", home / "b"
+    for folder in (source, build):
+        if folder.exists():
+            shutil.rmtree(folder)
+    source.mkdir(parents=True)
+    say("  Unpacking whisper.cpp's source...")
+    top = w["folder"] + "/"
+    with zipfile.ZipFile(whisper_source_download().cached) as archive:
+        for entry in archive.infolist():
+            inside = entry.filename[len(top):] if entry.filename.startswith(top) else ""
+            if entry.is_dir() or not inside or inside.split("/")[0] in ("samples", "models", "media"):
+                continue
+            target = source / inside
+            if not target.resolve().is_relative_to(source.resolve()):
+                raise InstallError(f"whisper.cpp's archive has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(entry) as data, open(target, "wb") as out:
+                shutil.copyfileobj(data, out)
+    cmake, ninja = build_tools()
+    cl, env = msvc_environment()
+    vulkan = vulkan_sdk()
+    env = {**env, "CC": str(cl), "CXX": str(cl)}
+    env["PATH"] = f"{ninja.parent};{Path(cl).parent};" + env["PATH"]  # (Vulkan's shader maker is a CMake project
+    #                                                                   of its own, which looks for them there)
+    if vulkan:
+        env["VULKAN_SDK"] = str(vulkan)
+        env["PATH"] = f"{vulkan / 'Bin'};" + env["PATH"]
+    log = home / "build.log"
+    with open(log, "w", encoding="utf-8") as out:
+        say("  Setting up the build (CMake)" + (f", for the processor and, with Vulkan ({vulkan.name}), the graphics "
+                                                f"card..." if vulkan else ", for the processor..."))
+        done = subprocess.run([str(cmake), "-G", "Ninja", "-S", str(source), "-B", str(build),
+                               f"-DCMAKE_MAKE_PROGRAM={ninja}", f"-DCMAKE_C_COMPILER={cl}",
+                               f"-DCMAKE_CXX_COMPILER={cl}", f"-DGGML_VULKAN={'ON' if vulkan else 'OFF'}", *w["cmake"]],
+                              stdout=out, stderr=subprocess.STDOUT, env=env, cwd=home)
+        if done.returncode != 0:
+            raise InstallError(f"CMake couldn't set up whisper.cpp's build; what it said is in {log}.")
+        say(f"  Building whisper.cpp with Microsoft's compiler, on {os.cpu_count()} processors (about a minute with "
+            f"many processors)...")
+        done = subprocess.run([str(ninja), "-C", str(build), "whisper"], stdout=out, stderr=subprocess.STDOUT,
+                              env=env, cwd=home)
+        if done.returncode != 0:
+            raise InstallError(f"whisper.cpp didn't build; what the compiler said is in {log}.")
+    return build
+
+
+def _make_speech(small: bool, say) -> None:
+    pinned = speech_pinned()
+    folder = speech_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    build = _build_whisper(say)
+    source = build.parent / "s"
+    say(f"  Putting whisper.cpp, Whisper and the translators in {folder}...")
+    (work / "whisper" / "include").mkdir(parents=True)
+    (work / "whisper" / "lib").mkdir()
+    for dll in (build / "bin").glob("*.dll"):
+        shutil.copyfile(dll, work / "whisper" / dll.name)
+    for lib in ("whisper.lib", "ggml.lib", "ggml-base.lib"):
+        found = next(build.rglob(lib), None)
+        if found is None:
+            raise InstallError(f"whisper.cpp built, but {lib} isn't there.")
+        shutil.copyfile(found, work / "whisper" / "lib" / lib)
+    for header in [source / "include" / "whisper.h", *(source / "ggml" / "include").glob("*.h")]:
+        shutil.copyfile(header, work / "whisper" / "include" / header.name)
+    shutil.copyfile(source / "LICENSE", work / "whisper" / "LICENSE")
+    got = {d.name: d for d in speech_downloads(small)}
+    prefix = "small_" if small else ""
+    w = pinned["whisper"]
+    shutil.copyfile(got[f"speech-{w[prefix + 'file']}"].cached, work / "whisper.bin")
+    shutil.copyfile(got["speech-whisper-LICENSE"].cached, work / "WHISPER-LICENSE.txt")
+    shutil.copyfile(got[f"speech-{pinned['vad']['file']}"].cached, work / "vad.bin")
+    shutil.copyfile(got["speech-silero-LICENSE"].cached, work / "VAD-LICENSE.txt")
+    apache = got[f"vision-reading-LICENSE-{vision_pinned()['reading']['commit'][:12]}"].cached
+    for name in TRANSLATORS:
+        t = pinned[name]
+        there = work / name
+        there.mkdir()
+        short = {"onnx/encoder_model": "encoder.onnx", "onnx/decoder_model_merged": "decoder.onnx"}
+        for file, _, _ in t[prefix + "files"]:
+            plain = file.removesuffix(".onnx").removesuffix("_quantized")
+            shutil.copyfile(got[f"speech-{name}-{t['commit'][:12]}-{file.replace('/', '-')}"].cached,
+                            there / short.get(plain, file))
+        shutil.copyfile(got[f"speech-{name}-card-{t['original_commit'][:12]}"].cached, there / "README.md")
+        shutil.copyfile(apache, there / "LICENSE.txt")
+        source_language, target_language = LANGUAGES[name]
+        config = json.loads((there / "config.json").read_text(encoding="utf-8"))
+        (there / "translator.toml").write_text(
+            "# What kind of model this is, and what it translates: the bridge reads only this file (and the files it "
+            "names), so\n# another model, such as IndicTrans2, can take this one's place without any program "
+            "changing.\n"
+            f'kind = "marian"\nfrom = "{source_language}"\ninto = "{target_language}"\nmodel = "{t["original"]}"\n'
+            f"beams = 4\nstart = {config['decoder_start_token_id']}\npad = {config['pad_token_id']}\n"
+            f"end = {config['eos_token_id']}\nunknown = 1\nlayers = {config['decoder_layers']}\n"
+            f"heads = {config['decoder_attention_heads']}\n"
+            f"head_size = {config['d_model'] // config['decoder_attention_heads']}\n"
+            f"vocabulary = {config['vocab_size']}\n", encoding="utf-8")
+    (work / "NOTICE.txt").write_text(SPEECH_NOTICE.format(
+        whisper_version=pinned["whisper_cpp"]["version"], whisper_file=w[prefix + "file"],
+        whisper_model="small" if small else "large-v3-turbo (quantised to 5 bits)",
+        vulkan=" (for the processor, and for graphics cards through Vulkan)" if (work / "whisper" /
+                                                                                  "ggml-vulkan.dll").exists() else
+        " (for the processor)",
+        weak=" (The small model is quicker, but hears Hindi less well.)" if small else "",
+        small=", quantised to 8 bits" if small else "",
+        ort_version=signals_pinned()["onnxruntime"]["version"]), encoding="utf-8")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    shutil.rmtree(build.parent, ignore_errors=True)
+    _marker(folder).write_text(_speech_fingerprint(small) + "\n" + ("vulkan" if speech_has_vulkan() else "processor"))
+
+
+def install_speech(yes: bool = False, say=print, ask=input, small: bool = False) -> int:
+    ort = signals_pinned()["onnxruntime"]
+    pinned = speech_pinned()
+    vulkan = vulkan_sdk()
+    built_for_gpu = speech_has_vulkan()
+    if speech_installed() and speech_is_small() == small and (built_for_gpu or not vulkan):
+        say(f"The speech pillar is already installed{' (the smaller models)' if small else ''}"
+            f"{', for the graphics card too' if built_for_gpu else ', for the processor'}.")
+    else:
+        downloads = ([] if onnxruntime_installed() else [onnxruntime_download()]) + speech_downloads(small)
+        needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
+        w = pinned["whisper"]
+        prefix = "small_" if small else ""
+        say("Reading text aloud needs nothing more: it uses the voices that come with Windows. Hearing speech and "
+            "translating need:")
+        say(f"  whisper.cpp {pinned['whisper_cpp']['version']}'s source (MIT licence), "
+            f"{size_text(pinned['whisper_cpp']['size'])}, built here with Microsoft's compiler")
+        say(f"  OpenAI's Whisper {'small' if small else 'large-v3-turbo (5-bit)'} (MIT licence), "
+            f"{size_text(w[prefix + 'size'])}: it hears English and Hindi"
+            + (". Its Hindi is noticeably weaker than the full model's." if small else "."))
+        say(f"  Silero VAD v6.2.0 (MIT licence), {size_text(pinned['vad']['size'])}: it finds where someone is "
+            f"speaking, so silence and noise aren't heard as words")
+        for name in TRANSLATORS:
+            t = pinned[name]
+            size = sum(f[1] for f in t[prefix + "files"])
+            say(f"  Opus-MT {name.replace('-', ' to ')} ({t['original']}, Apache License 2.0, as ONNX files "
+                f"converted by Xenova){' in 8 bits' if small else ''}: {size_text(size)}")
+        if not onnxruntime_installed():
+            say(f"  and ONNX Runtime {ort['version']} (MIT licence, Microsoft), which runs the translators: about "
+                f"22 MB kept.")
+        if vulkan:
+            say(f"  The Vulkan SDK ({vulkan.name}) is installed, so whisper.cpp is built for the graphics card too.")
+        else:
+            say("  The Vulkan SDK isn't installed, so whisper.cpp is built for the processor only (it works, more "
+                "slowly). To use the graphics card, install the LunarG Vulkan SDK (vulkan.lunarg.com; it needs an "
+                "administrator) and run 'alankar install speech' again.")
+        if needed:
+            say(f"That is {size_text(sum(d.size for d in needed))} to download into {cache_folder()}.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        for download in downloads:
+            _get(download, say)
+        if not onnxruntime_installed():
+            say(f"  Unpacking ONNX Runtime into {onnxruntime_folder()}...")
+            _unpack_onnxruntime(onnxruntime_download(), say)
+        _make_speech(small, say)
+    from ..bridges.speech import bridge_object
+    bridge_object()
+    say("The speech and language pillar can hear, translate and speak"
+        + (", using the graphics card when there is one." if speech_has_vulkan() else ", on the processor."))
+    return 0
+
+
 def main(what: str | None, yes: bool = False, sample: bool = False, small: bool = False) -> int:
     if sample and what is None:
         what = "sample"
@@ -1150,11 +1458,12 @@ def main(what: str | None, yes: bool = False, sample: bool = False, small: bool 
         return code or main("sample", yes)
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
                   "security": install_security, "signals": install_signals, "sample": install_sample,
-                  "vision": lambda yes: install_vision(yes, small=small)}
+                  "vision": lambda yes: install_vision(yes, small=small),
+                  "speech": lambda yes: install_speech(yes, small=small)}
     if what not in installers:
         print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games', "
               f"'alankar install media', 'alankar install design', 'alankar install security', 'alankar "
-              f"install signals' or 'alankar install vision'.", file=sys.stderr)
+              f"install signals', 'alankar install vision' or 'alankar install speech'.", file=sys.stderr)
         return 1
     try:
         return installers[what](yes)

@@ -1146,6 +1146,7 @@ from .design import BUILDERS as _DESIGN_BUILDERS  # (the design and 3D pillar's)
 from .system import BUILDERS as _SYSTEM_BUILDERS  # (the system and device pillar's)
 from .security import BUILDERS as _SECURITY_BUILDERS  # (the security and encryption pillar's)
 from .signals import BUILDERS as _SIGNALS_BUILDERS  # (the signals pillar's)
+from .speech import BUILDERS as _SPEECH_BUILDERS  # (the speech and language pillar's)
 from .robotics import BUILDERS as _ROBOTICS_BUILDERS  # (the robotics pillar's)
 from .healthcare import BUILDERS as _HEALTH_BUILDERS  # (the healthcare pillar's)
 
@@ -1157,6 +1158,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     **_SYSTEM_BUILDERS,
     **_SECURITY_BUILDERS,
     **_SIGNALS_BUILDERS,
+    **_SPEECH_BUILDERS,
     **_HEALTH_BUILDERS,
     **_ROBOTICS_BUILDERS,
     "network": _build_network,

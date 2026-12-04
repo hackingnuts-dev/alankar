@@ -63,6 +63,7 @@ OWN_FILES = [
     "bridges/security/sealed_records.c",
     "bridges/vision/vision.h", "bridges/vision/vision_bridge.c", "bridges/vision/vision_models.c",
     "toolchain/vision.toml",
+    "toolchain/speech.toml",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -489,6 +490,68 @@ def check_vision() -> list[Finding]:
     return findings
 
 
+def windows_voices() -> list[tuple[str, set[int]]]:
+    """Each Windows voice: its name, and the languages it speaks (Windows' language numbers' low 10 bits: English is
+    0x09, Hindi 0x39). The newer voices that Settings adds first, then the older desktop ones."""
+    import winreg
+    found: dict[str, set[int]] = {}
+    for where in (r"SOFTWARE\Microsoft\Speech_OneCore\Voices\Tokens", r"SOFTWARE\Microsoft\Speech\Voices\Tokens"):
+        try:
+            tokens = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, where)
+        except OSError:
+            continue
+        with tokens:
+            for i in range(winreg.QueryInfoKey(tokens)[0]):
+                try:
+                    with winreg.OpenKey(tokens, winreg.EnumKey(tokens, i)) as token:
+                        name = winreg.QueryValueEx(token, "")[0]
+                        with winreg.OpenKey(token, "Attributes") as attributes:
+                            languages = winreg.QueryValueEx(attributes, "Language")[0]
+                except OSError:
+                    continue
+                numbers = {int(part, 16) & 0x3FF for part in str(languages).split(";") if part.strip()}
+                found.setdefault(name, numbers)
+    return list(found.items())
+
+
+def check_speech() -> list[Finding]:
+    """The speech and language pillar: Windows' voices (a Hindi one too?), and hearing and translating
+    (whisper.cpp, built for the graphics card with the Vulkan SDK where it is installed, Whisper and Opus-MT)."""
+    from .install import speech_folder, speech_has_vulkan, speech_installed, speech_is_small, vulkan_sdk
+    try:
+        voices = windows_voices()
+    except Exception:  # (not Windows, or the registry can't be read)
+        voices = []
+    english = [name for name, languages in voices if 0x09 in languages]
+    hindi = [name for name, languages in voices if 0x39 in languages]
+    findings = [Finding("Reading English aloud", bool(english),
+                        f"{len(english)} Windows voice{'s' if len(english) != 1 else ''}: {', '.join(english[:3])}"
+                        if english else "Windows has no English voice", "" if english else
+                        "add one in Settings: Time & language, Speech, Add voices"),
+                Finding("Reading Hindi aloud", True,
+                        f"{', '.join(hindi)}" if hindi else
+                        "Windows has no Hindi voice yet. To add one: Settings, 'Time & language', 'Speech', "
+                        "'Add voices', tick 'Hindi (India)', 'Add'", note=not hindi)]
+    sdk = vulkan_sdk()
+    findings.append(Finding("The Vulkan SDK (to build speech for the graphics card)", True,
+                            f"{sdk.name}, in {sdk}" if sdk else
+                            "not installed: speech is heard on the processor, more slowly. The LunarG Vulkan SDK "
+                            "(vulkan.lunarg.com; it needs an administrator), then 'alankar install speech' again",
+                            note=sdk is None))
+    ready = speech_installed()
+    where = "the graphics card (Vulkan) or the processor" if ready and speech_has_vulkan() else "the processor"
+    findings.append(Finding("Hearing and translating speech", ready,
+                            f"whisper.cpp with Whisper {'small (its Hindi is weaker)' if speech_is_small() else 'large-v3-turbo'}"
+                            f" and Opus-MT, in {speech_folder()}; speech is heard on {where}"
+                            if ready else "whisper.cpp, Whisper and Opus-MT aren't installed",
+                            "" if ready else "alankar install speech"))
+    if ready and sdk and not speech_has_vulkan():
+        findings.append(Finding("Speech on the graphics card", True, "the Vulkan SDK is installed, but speech was "
+                                "built before it was; 'alankar install speech' builds it again for the card",
+                                note=True))
+    return findings
+
+
 def check_robotics() -> list[Finding]:
     """The robotics pillar: its robots and worlds can be read, and what showing the simulation and a real robot
     need (raylib from the games pillar; the ESP32's tools, checked with the boards)."""
@@ -627,6 +690,7 @@ SECTIONS = [
     ("The robotics pillar", check_robotics),
     ("The healthcare pillar", check_healthcare),
     ("The images and vision pillar", check_vision),
+    ("The speech and language pillar", check_speech),
     ("The editor", check_editor),
 ]
 

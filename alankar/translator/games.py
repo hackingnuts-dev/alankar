@@ -73,6 +73,9 @@ class GameTranslation:
     def game_sentence(self, sentence) -> bool:
         """Translate a game sentence; False if it isn't one."""
         match sentence:
+            case GameStep(op="play sound"):
+                from .speech import step as speech_step
+                speech_step(self, sentence)  # play clip, with a sound
             case GameStep(op=op, values=values):
                 self.game_call(op, values, sentence)
             case GameEvent():

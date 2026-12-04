@@ -162,8 +162,9 @@ def game_nodes(sentences):
     from ...checker.checker import _every_node
     from ...reader.tree import GameEvent, GameStep, GameValue, Teach
     for node in _every_node(sentences):
-        if isinstance(node, (GameStep, GameValue, GameEvent)):
-            yield node
+        if isinstance(node, (GameStep, GameValue, GameEvent)) and not (isinstance(node, GameStep) and
+                                                                         node.op == "play sound"):
+            yield node  # ('play clip' with a sound is the speech and language pillar's)
     for sentence in sentences:  # (_every_node leaves out the steps of taught sentences)
         if isinstance(sentence, Teach):
             yield from game_nodes(sentence.body)

@@ -421,6 +421,23 @@ Choosing sentences:
   say plainly that Alankar doesn't do that. Blur faces before sharing pictures of people who didn't agree to it.
   The models' answers are best guesses: say so. Reading a file that isn't a picture, or one that isn't there, is a
   failure: put it inside 'try to ...; if that fails:'. 'copy the file "a.jpg" to "sorted/a.jpg"' copies a file.
+- Speech (the speech and language pillar; Windows only; 'alankar install speech' to hear or translate; reading
+  aloud needs nothing). A sound is the signals pillar's: 'clip is a recording of 5 seconds from the microphone' or
+  'clip is a sound from "note.wav"'. 'the words in clip' or 'clip turned into text' (what was said, as text, in English or
+  Hindi, whichever it sounds more like; Hindi is always written in Devanagari), 'clip turned into Hindi text' or
+  'clip turned into English text' (also 'the Hindi words in clip'; surer when the language is known), 'the
+  language spoken in clip' ("English", "Hindi", ...; Urdu, which sounds the same, counts as Hindi). 'note translated into Hindi', 'note translated into English'
+  (on this computer); any other language: 'note translated into French by the AI' (asks the AI, so it needs
+  OPENROUTER_API_KEY and the internet; only write it when the program should use the AI). 'read note aloud' reads
+  text aloud and waits ('read note aloud in Hindi'; Devanagari text is Hindi without saying so); 'the speech of note' is the
+  same as a sound, to 'save ... to "note.wav"' or 'play'; 'play clip' plays a sound. Hindi aloud needs a Hindi
+  Windows voice (Settings, Time & language, Speech, Add voices); without one the program says how to add it. 'the
+  command in heard out of commands' is whichever command (a list of text) was said, or "" if none: match commands
+  this way, not by comparing text exactly. 'the voices on this computer' lists Windows' voices. Recording from the
+  microphone is private: say when it is listening ('show "Listening for 5 seconds..."'), record only what the
+  program needs, and never send a recording or what was said anywhere unless the program is asked to. Hearing,
+  translating and the voices are best guesses: say so where it matters, and let the person check what was written
+  down.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

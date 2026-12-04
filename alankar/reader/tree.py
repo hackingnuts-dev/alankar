@@ -1194,6 +1194,24 @@ class VisionValue(Expr):
 
 
 @dataclass
+class SpeechValue(Expr):
+    """A value of the speech and language pillar (alankar/bridges/speech/pillar.py): 'the words in clip', 'note
+    translated into Hindi', 'the speech of note', 'the command in heard out of commands'. op names the operation;
+    values are what it is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class SpeechStep:
+    """A sentence of the speech and language pillar: 'read note aloud', 'read note aloud in Hindi' ('play clip' with a sound
+    is read as the games pillar's 'play', and becomes this pillar's when clip is a sound)."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class RobotValue(Expr):
     """A value of the robotics pillar (alankar/bridges/robotics/pillar.py): 'the distance sensor's reading', 'the
     robot's heading', 'the red ball was found', 'the hand's z'. op names the operation; values are what it is

@@ -395,3 +395,19 @@ What they say: level with C++ (1.03x for one of each kind). The models take most
 the things and 23 ms to read the sign, on the processor. The first version of the bridge gave each model its own
 pool of threads, and with four models those pools fought over the cores: finding the things took 172 ms. This test
 found that. Now all four share one pool, in the bridge and in the C++ alike.
+
+## The speech and language pillar
+
+    alankar bench --speech              hearing, translating, reading aloud and finding commands, against C++
+                                        on the same whisper.cpp, Opus-MT and Windows voices, 3 runs each
+
+`speech.alk` hears the 11 seconds of `jfk.wav` (from whisper.cpp's own samples, taken from the cached source),
+translates sentences English to Hindi and Hindi to English, reads a sentence aloud into memory, and finds a command
+in heard text 1,000 times. `speech.cpp` does the same in C++, calling whisper.cpp, ONNX Runtime and SAPI directly,
+with the same quiet-recording gate, the same Silero VAD and the same command matching. Each runs with the graphics
+card (Vulkan) and again with `ALANKAR_SPEECH_DEVICE=processor`, and both must hear, translate and match the same.
+The latest numbers are in [RESULTS_SPEECH.md](RESULTS_SPEECH.md).
+
+What they say: level with C++ (1.04x for one of each kind). The RTX 5090 hears 13 times as fast as the processor;
+Silero VAD, which keeps noise and silence from being heard as words, about doubled the time on the card (about
+0.37 s for 11 seconds of speech), still about 30 times faster than real time.

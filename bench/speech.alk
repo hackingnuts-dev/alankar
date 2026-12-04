@@ -1,0 +1,44 @@
+note: The speech and language speed test: what each kind of work with speech costs, timed one kind at a time
+note: (bench/speech.cpp does the same work in C++, with the same methods, libraries and models). It hears an 11
+note: second recording (President Kennedy's inaugural address, from whisper.cpp's samples: public domain),
+note: translates two sentences into Hindi and one back into English, reads a sentence aloud into a sound with a
+note: Windows voice, and finds which of five commands was said. It shows each kind's time for one, in
+note: milliseconds, then what the work found, as the C++ does. Run with ALANKAR_SPEECH_DEVICE=processor, it hears on
+note: the processor instead of the graphics card.
+
+clip is a sound from "jfk.wav"
+english is "The weather is very nice today. I will meet you at the station tomorrow morning."
+hindi is "मुझे दूध खरीदने की याद दिलाना।"
+commands is a list of "lights on", "lights off", "play music", "stop music", "what time is it"
+heard is the English words in clip
+translated is english translated into Hindi
+back is hindi translated into English
+spoken is the speech of "Your notes have been saved."
+command is the command in "please turn the lights off now" out of commands
+
+measure how long this takes and call it seconds:
+    repeat 3 times:
+        change heard to the English words in clip
+show "hear " joined with seconds times 1000 divided by 3
+measure how long this takes and call it seconds:
+    repeat 3 times:
+        change translated to english translated into Hindi
+show "translate " joined with seconds times 1000 divided by 3
+measure how long this takes and call it seconds:
+    repeat 3 times:
+        change back to hindi translated into English
+show "back " joined with seconds times 1000 divided by 3
+measure how long this takes and call it seconds:
+    repeat 3 times:
+        change spoken to the speech of "Your notes have been saved."
+show "speak " joined with seconds times 1000 divided by 3
+measure how long this takes and call it seconds:
+    repeat 1000 times:
+        change command to the command in "please turn the lights off now" out of commands
+show "command " joined with seconds
+
+show heard
+show translated
+show back
+show the whole part of (spoken's length times 10)
+show command
