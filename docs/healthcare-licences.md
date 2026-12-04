@@ -74,7 +74,65 @@ milliseconds of one; the first and last half second of each recording are left o
 These are two records out of 48, chosen as examples: the numbers say the code works as meant on them, not how well
 it would do on anyone's heart.
 
+## The TAM-ARa phantom's CT: the sample scan
+
+- **What:** `TAM-ARa-CT-Supine.zip` from Zenodo record [18927128](https://zenodo.org/records/18927128), DOI
+  10.5281/zenodo.18927128.
+  - It is the supine CT of the TAM-ARa dynamic anthropomorphic phantom: a model of a body made for testing scanners
+    (a phantom), **not a person**.
+  - It has 193 uncompressed DICOM slices of 512 by 512 pixels, 0.98 millimetres across and 3 millimetres apart.
+- **Read on:** 3 December 2026 (UTC).
+- **Why this one:** the instructions asked for the first of these that exists:
+  1. a phantom scan;
+  2. a small synthetic study;
+  3. a small de-identified adult sample.
+
+  It also had to have a clear licence that allows redistribution, be under 50 MB, and be downloadable on its own
+  without a special tool.
+
+  This is a phantom with a CC BY 4.0 licence, 40.5 MiB, downloadable over HTTPS. It was approved before it was
+  downloaded. Scans of children (an earlier candidate) were turned down.
+- **By:** Bakhtiari Moghaddam. The related paper is DOI 10.1088/1361-6560/ae54f8.
+- **Licence:** Creative Commons Attribution 4.0 International (CC BY 4.0),
+  <https://creativecommons.org/licenses/by/4.0/>. Zenodo's licence field for the record says so. It allows the data
+  to be copied, shared and adapted for any purpose, including commercially, as long as it is credited, the licence
+  is linked, and changes are indicated.
+
+| File | Bytes | MD5 (Zenodo's) | SHA-256 (pinned) |
+| --- | ---: | --- | --- |
+| `TAM-ARa-CT-Supine.zip` | 42,462,485 | `f35aa1b22fbe8bf6601f79a416079ba0` | `c3716effb84b619c68c4ef75f935c02887dbb726ee07c1755712aa7483173d54` |
+
+The values are pinned in `alankar/toolchain/healthcare.toml` and in `alankar/bridges/healthcare/healthcare_sample.c`,
+and a test checks that they agree.
+
+### Where it is kept, and how it is fetched
+
+- **Not in the repository.** It is fetched on purpose with `alankar install --sample`, or the first time a program
+  says `the sample scan`. Before downloading, that program says how big it is and under which licence, and asks.
+- **Checked before use.** The archive is used only if its size, its MD5 and its SHA-256 all match. Otherwise it is
+  deleted, unused.
+- **Kept in the cache.** It is unpacked into `ALANKAR_HOME/cache/TAM-ARa-CT-Supine` (`~/.alankar/cache`), and after
+  that it works offline.
+- **The tests never download it.** They write their own DICOM files, and they check that a program told "no" leaves
+  nothing behind.
+
+### What this means for Alankar
+
+| CC BY 4.0 asks | What Alankar does |
+|---|---|
+| Credit the creator, and give the citation | The folder's `NOTICE.txt` names the dataset, its record, its creator and the citation below. The viewer's About box (press A) shows that notice. |
+| Link to the licence | `NOTICE.txt`, this page and the viewer's About box link to <https://creativecommons.org/licenses/by/4.0/> |
+| Say if it was changed | It is used unchanged. `NOTICE.txt` says so. |
+| Don't suggest endorsement | The notice says only where the scan comes from |
+
+### Citation
+
+> Bakhtiari Moghaddam. (2026). DICOM Dataset of the TAM-ARa Dynamic Anthropomorphic Phantom: CT and CBCT
+> Acquisitions in Supine and Upright Positions [Dataset]. Zenodo. https://doi.org/10.5281/zenodo.18927128
+
 ## Tests
 
-The tests use no recording of a person beyond these two records: they write their own WFDB and EDF files, and use
-`a made up heart signal of ... beats a minute`, which Alankar draws from P, Q, R, S and T waves with noise.
+The tests use no recording of a person beyond the two MIT-BIH records. For heart signals they write their own WFDB
+and EDF files, and use `a made up heart signal of ... beats a minute`, which Alankar draws from P, Q, R, S and T
+waves with noise. For scans they write their own DICOM files, and use `a made up scan of ... slices`, a test object
+of water, air and four rods. They never download the sample scan.

@@ -37,6 +37,11 @@ def step(translator, sentence) -> None:
     call(translator, op, given(translator, op, sentence.values))
 
 
+def scan_step(translator, sentence) -> None:
+    """mark 120, 200 on slice 40 of scan as "a bead", save slice 40 of scan to "slice.png"."""
+    call(translator, sentence.op, given(translator, sentence.op, sentence.values))
+
+
 def notice(translator) -> None:
     """The first thing a healthcare program shows."""
     translator.out.append(ins.ShowValue(Constant(Kind.TEXT, NOTICE + ".")))

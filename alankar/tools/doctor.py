@@ -57,7 +57,9 @@ OWN_FILES = [
     "robots/balancer.toml", "robots/worlds/empty.toml", "robots/worlds/wall.toml", "robots/worlds/oval_track.toml",
     "robots/worlds/red_ball.toml", "robots/worlds/flat.toml",
     "bridges/healthcare/healthcare.h", "bridges/healthcare/healthcare_bridge.c",
-    "bridges/healthcare/healthcare_view.c",
+    "bridges/healthcare/healthcare_view.c", "bridges/healthcare/healthcare_scan.h",
+    "bridges/healthcare/healthcare_scan.c", "bridges/healthcare/healthcare_sample.c",
+    "bridges/healthcare/healthcare_scan_view.c", "toolchain/healthcare.toml",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"

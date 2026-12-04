@@ -888,9 +888,121 @@ def install_signals(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
-def main(what: str, yes: bool = False) -> int:
+# --- the healthcare pillar's sample scan: the TAM-ARa phantom's CT (CC BY 4.0) -----------------------------------------
+
+HEALTHCARE_PINNED = Path(__file__).parents[1] / "toolchain" / "healthcare.toml"
+
+SAMPLE_NOTICE = """The TAM-ARa phantom: CT, supine
+
+A CT scan of the TAM-ARa dynamic anthropomorphic phantom, a model of a body made for testing scanners (not a
+person), from Zenodo record 18927128 (TAM-ARa-CT-Supine.zip, 42,462,485 bytes, MD5
+f35aa1b22fbe8bf6601f79a416079ba0, SHA-256 c3716effb84b619c68c4ef75f935c02887dbb726ee07c1755712aa7483173d54).
+
+Licence: Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/. It is used here unchanged.
+
+Cite it as:
+Bakhtiari Moghaddam. (2026). DICOM Dataset of the TAM-ARa Dynamic Anthropomorphic Phantom: CT and CBCT
+Acquisitions in Supine and Upright Positions [Dataset]. Zenodo. https://doi.org/10.5281/zenodo.18927128
+
+Alankar is an educational tool, not a medical device.
+"""  # (the same text healthcare_sample.c writes: a test checks they agree)
+
+
+@cache
+def healthcare_pinned() -> dict:
+    with open(HEALTHCARE_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def sample_download() -> Download:
+    sample = healthcare_pinned()["sample"]
+    return Download(sample["file"], sample["url"], sample["size"], sample["sha256"], sample["md5"], sample["what"])
+
+
+def sample_folder() -> Path:
+    """Where the sample scan is unpacked: ALANKAR_HOME/cache/TAM-ARa-CT-Supine (as 'the sample scan' looks)."""
+    return cache_folder() / healthcare_pinned()["sample"]["name"]
+
+
+def sample_installed() -> bool:
+    marker = _marker(sample_folder())
+    return marker.exists() and marker.read_text().strip() == healthcare_pinned()["sample"]["sha256"]
+
+
+def _unpack_sample(download: Download) -> None:
+    """Its DICOM files, into sample_folder(), then its NOTICE.txt and the marker (last)."""
+    sample = healthcare_pinned()["sample"]
+    folder = sample_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    top = sample["name"] + "/"
+    slices = 0
+    with zipfile.ZipFile(download.cached) as z:
+        for entry in z.infolist():
+            if entry.is_dir():
+                continue
+            if not entry.filename.startswith(top):
+                raise InstallError(f"The sample scan has a file outside its folder: {entry.filename}.")
+            target = work / entry.filename[len(top):]
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"The sample scan has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(entry) as source, open(target, "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 22)
+            slices += target.suffix.lower() == ".dcm"
+    if slices != sample["slices"]:
+        raise InstallError(f"The sample scan should have {sample['slices']} slices, but has {slices}.")
+    (work / "NOTICE.txt").write_bytes(SAMPLE_NOTICE.encode("utf-8"))
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(sample["sha256"] + "\n")
+
+
+def install_sample(yes: bool = False, say=print, ask=input) -> int:
+    """alankar install --sample: the healthcare pillar's sample scan, on purpose (a program that says 'the sample
+    scan' fetches it too, after asking)."""
+    sample = healthcare_pinned()["sample"]
+    download = sample_download()
+    if sample_installed():
+        say(f"The sample scan is already in {sample_folder()}.")
+        return 0
+    needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+    say(f"The healthcare pillar's sample scan: {sample['what']}.")
+    say(f"  Size:    {download.size / 2 ** 20:.1f} MiB ({download.size:,} bytes), from Zenodo: "
+        f"https://doi.org/{sample['doi']}")
+    say(f"  Licence: {sample['licence']}")
+    say(f"  Kept in: {sample_folder()} (it works offline after this)")
+    if needed and not yes:
+        try:
+            answer = ask("Download it? (yes or no) ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("y", "yes"):
+            say("Nothing was downloaded.")
+            return 1
+    _get(download, say)
+    say("  Checked: its size, MD5 and SHA-256 match. Unpacking...")
+    _unpack_sample(download)
+    say(f"The sample scan is ready: 'scan is the sample scan' reads it. Cite it as: {sample['citation']}")
+    return 0
+
+
+def main(what: str | None, yes: bool = False, sample: bool = False) -> int:
+    if sample and what is None:
+        what = "sample"
+    if what is None:
+        print("Say what to install: 'alankar install games', for example, or 'alankar install --sample' for the "
+              "healthcare pillar's sample scan.", file=sys.stderr)
+        return 1
+    if sample and what != "sample":
+        code = main(what, yes)
+        return code or main("sample", yes)
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
-                  "security": install_security, "signals": install_signals}
+                  "security": install_security, "signals": install_signals, "sample": install_sample}
     if what not in installers:
         print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games', "
               f"'alankar install media', 'alankar install design', 'alankar install security' or 'alankar "

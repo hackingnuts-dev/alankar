@@ -6,6 +6,9 @@ educational tool, not a medical device.
                           built once into healthcare_bridge.obj, and it needs only Windows
     healthcare_view.c     'show ecg in a window' (the trace, live) and 'save ecg to "trace.png"', drawn with raylib
                           (the games pillar's: 'alankar install games'); linked only into programs that use them
+    healthcare_scan.h/.c  medical scans: DICOM series read, contrast, values, distances, marks, a made up scan
+    healthcare_sample.c   'the sample scan': the TAM-ARa phantom CT, asked for, downloaded, checked and cached
+    healthcare_scan_view.c  'show scan in a window' (the viewer, with its About box) and 'save slice ... to'
 """
 
 from __future__ import annotations
@@ -19,25 +22,46 @@ HEADER = HERE / "healthcare.h"
 FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-", "/fp:precise", f"/I{HERE}"]
 
 
+SCAN = HERE / "healthcare_scan.c"
+SAMPLE = HERE / "healthcare_sample.c"
+SCAN_VIEW = HERE / "healthcare_scan_view.c"
+SCAN_HEADER = HERE / "healthcare_scan.h"
+SCAN_LIBRARIES = ["urlmon.lib", "bcrypt.lib"]  # (the sample's download, and its MD5 and SHA-256)
+
+
+def _headers() -> str:
+    return HEADER.read_text(encoding="utf-8") + SCAN_HEADER.read_text(encoding="utf-8")
+
+
 def bridge_object() -> Path:
     from ..build import compile_once
-    return compile_once(BRIDGE, FLAGS, fingerprint_extra=HEADER.read_text(encoding="utf-8"))
+    return compile_once(BRIDGE, FLAGS, fingerprint_extra=_headers())
 
 
-def view_object() -> Path:
+def scan_objects() -> list[Path]:
+    from ..build import compile_once
+    return [compile_once(source, FLAGS, fingerprint_extra=_headers()) for source in (SCAN, SAMPLE)]
+
+
+def view_object(source_file: Path = VIEW) -> Path:
     from ..build import compile_once
     from ..games import raylib_source
     source = raylib_source()
-    return compile_once(VIEW, [*FLAGS, f"/I{source}"], fingerprint_extra=HEADER.read_text(encoding="utf-8")
+    return compile_once(source_file, [*FLAGS, f"/I{source}"], fingerprint_extra=_headers()
                         + (source / "raylib.h").read_text(encoding="utf-8"))
 
 
-def link_inputs(draws: bool = False) -> list:
-    """What a program that uses the pillar is linked with (and raylib, if it shows a window or saves a picture)."""
+def link_inputs(draws: bool = False, scans: bool = False) -> list:
+    """What a program that uses the pillar is linked with: the heart signals' bridge, the scans' if it uses them,
+    and raylib if it shows a window or saves a picture."""
     found = [bridge_object()]
+    if scans:
+        found += [*scan_objects(), *SCAN_LIBRARIES]
     if draws:
         from ..games import SYSTEM_LIBRARIES, raylib_library
-        found += [view_object(), raylib_library(), *SYSTEM_LIBRARIES]
+        found += [view_object(VIEW), view_object(SCAN_VIEW), raylib_library(), *SYSTEM_LIBRARIES]
+        if not scans:
+            found += [*scan_objects(), *SCAN_LIBRARIES]  # (the scan viewer's own needs)
     return found
 
 

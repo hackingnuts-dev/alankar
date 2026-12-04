@@ -1189,6 +1189,15 @@ class RobotValue(Expr):
 
 
 @dataclass
+class HealthStep:
+    """A sentence of the healthcare pillar: 'mark 120, 200 on slice 40 of scan as "a bead"', 'save slice 40 of
+    scan to "slice.png"'. values are in the order its operation takes them (pillar.py: OPERATIONS)."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class RobotStep:
     """A sentence of the robotics pillar: 'use the robot "rover"', 'turn motor A forward at half speed', 'move
     forward 2 metres', 'move the hand to 20, 0, 15', 'this must run every 10 milliseconds', and 'when something

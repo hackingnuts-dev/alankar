@@ -5,14 +5,16 @@ ecg in a window' (the design pillar's) and 'save ecg to "trace.png"' (the AI pil
 
 from __future__ import annotations
 
-from ..bridges.healthcare.pillar import HEART, NUMBER, OPERATIONS
+from ..bridges.healthcare.pillar import HEART, NUMBER, OPERATIONS, SCAN
 from ..errors import AlankarError
 from ..kinds import Kind
 
 NUMBERS = (Kind.WHOLE, Kind.DECIMAL)
 _SAID = {NUMBER: "a number"}
 _HOW = {"a heart signal": "Make one first: 'ecg is a heart signal from \"100.hea\"' or 'ecg is a made up heart "
-                          "signal of 72 beats a minute for 30 seconds'."}
+                          "signal of 72 beats a minute for 30 seconds'.",
+        "a scan": "Make one first: 'scan is a scan from \"scans/head\"', 'scan is a made up scan of 40 slices' or "
+                  "'scan is the sample scan'."}
 
 
 def _kind(checker, expr):
@@ -55,13 +57,27 @@ def part(checker, expr) -> bool:
 
 
 def viewed(checker, step) -> bool:
-    """'show ecg in a window' is read as the design pillar's; with a heart signal it is this pillar's."""
-    if step.op not in ("view", "health view") or _kind(checker, step.values[0]) != HEART:
+    """'show ecg in a window' is read as the design pillar's; with a heart signal or a scan it is this pillar's."""
+    if step.op not in ("view", "health view"):
+        return False
+    kind = _kind(checker, step.values[0])
+    if kind not in (HEART, SCAN):
         return False
     step.op = "health view"
-    step.health_op = "view heart"
-    check_values(checker, "view heart", step.values, step.line, None)
+    step.health_op = "view heart" if kind == HEART else "view scan"
+    check_values(checker, step.health_op, step.values, step.line, None)
     return True
+
+
+def check_step(checker, step) -> None:
+    """'mark 120, 200 on slice 40 of scan as "a bead"', 'save slice 40 of scan to "slice.png"'."""
+    from ..reader.tree import TextLiteral
+    check_values(checker, step.op, step.values, step.line, None)
+    if step.op == "save slice":
+        name = step.values[2]
+        if isinstance(name, TextLiteral) and not name.value.lower().endswith(".png"):
+            raise AlankarError(f"A slice is saved as a PNG picture, but \"{name.value}\" doesn't end with .png.",
+                               at=step.line, fix="End the name with .png.", span=name.span)
 
 
 def saved(checker, step) -> bool:

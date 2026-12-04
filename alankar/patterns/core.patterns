@@ -198,8 +198,15 @@ pause:
     example: pause here
     pause here
 
+scan:
+    means: Marks a point on a scan, or saves one slice of it as a picture (the healthcare pillar: an educational tool, not a medical device). "mark 120, 200 on slice 40 of scan as "a bead"" puts a labelled mark at that point (pixels across and down, from 1, 1 at the top left; slices from 1), which the scan's window and pictures show and "the marks on scan" lists. "save slice 40 of scan to "slice.png"" draws that slice with the scan's contrast ("scan with lung contrast", "scan with contrast from minus 160 to 240") and its marks, as a PNG picture, which says "Educational tool, not a medical device".
+    example: mark 120, 200 on slice 40 of scan as "a bead"
+    example: save slice 40 of scan to "slice.png"
+    mark {value} on slice {value} of {value} as {value}
+    save slice {value} of {value} to {file}
+
 viewing:
-    means: Shows a shape in 3D in its own window (the design and 3D pillar), to look at from every side: drag with the mouse to turn it, use the wheel to come closer, drag with the right button to slide the view, press R to go back to the first view. The program waits until the window is closed (or Escape is pressed), then goes on. The ground has a grid of 10 millimetre squares, and x, y and z are drawn red, green and blue. It needs 'alankar install games' (raylib draws it). Given a heart signal (the healthcare pillar), it plays its trace live, as a monitor does: ten seconds of ECG paper at a time, each beat marked, the ones that look irregular in red with why, and the heart rate (Space pauses, Left and Right go five seconds back or on); every such window says "Educational tool, not a medical device".
+    means: Shows a shape in 3D in its own window (the design and 3D pillar), to look at from every side: drag with the mouse to turn it, use the wheel to come closer, drag with the right button to slide the view, press R to go back to the first view. The program waits until the window is closed (or Escape is pressed), then goes on. The ground has a grid of 10 millimetre squares, and x, y and z are drawn red, green and blue. It needs 'alankar install games' (raylib draws it). Given a scan (the healthcare pillar), it opens a viewer: the mouse wheel goes through the slices, dragging with the right button changes the contrast (1 to 4: lung, bone, soft tissue, brain), two clicks measure a distance in millimetres, the value under the mouse is shown, and A opens the About box: where the scan comes from, its licence and how to cite it. Given a heart signal (the healthcare pillar), it plays its trace live, as a monitor does: ten seconds of ECG paper at a time, each beat marked, the ones that look irregular in red with why, and the heart rate (Space pauses, Left and Right go five seconds back or on); every such window says "Educational tool, not a medical device".
     example: show bracket in a window
     show {value} in a window
 

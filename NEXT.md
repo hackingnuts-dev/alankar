@@ -46,7 +46,7 @@ New C files. They compile, but nothing calls them yet:
 
 1. **Wire in the scan files:**
    - pillar.py: a SCAN record kind (fields slices, rows, columns, width, height, depth, modality, description, low, high, pixels), a scan-mark kind, and the operations. The symbols are `alk_hc_scan_load`, `_made_up`, `_contrast`, `_range`, `_value`, `_distance`, `_mark`, `_marks`, `alk_hc_save_slice`, `alk_hc_view_scan` and `alk_hc_sample_scan`.
-   - Reader sentences: `a scan from "folder"`, `a made up scan of 40 slices`, `scan with lung contrast`, `scan with contrast from -160 to 240`, `the value at X, Y on slice N of scan`, `the distance from X, Y to X, Y on scan`, `mark X, Y on slice N of scan as "label"`, `the marks on scan`, `save slice N of scan to "x.png"`, `the sample scan`.
+   - Reader sentences: `a scan from "folder"`, `a made up scan of 40 slices`, `scan with lung contrast`, `scan with contrast from minus 160 to 240`, `the value at X, Y on slice N of scan`, `the distance from X, Y to X, Y on scan`, `mark X, Y on slice N of scan as "label"`, `the marks on scan`, `save slice N of scan to "x.png"`, `the sample scan`.
    - Checker and translator dispatch, as for heart signals.
    - `__init__.py`: compile the new files. Link urlmon.lib and bcrypt.lib for the sample, and raylib for the view.
 2. **`alankar install --sample`:** make `what` optional, and fetch the sample in Python into the same cache layout, with the same NOTICE text. Add a test that the C constants match healthcare.toml.

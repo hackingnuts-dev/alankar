@@ -491,8 +491,9 @@ int hc_load_scan(const char *path, HcScan **made, char **problem, Alloc alloc) {
         int16_t *out = scan->values + k * plane;
         for (int64_t i = 0; i < plane; i++) {
             double raw;
-            if (s->bits == 8) raw = s->is_signed ? (int8_t)p[i] : p[i];
-            else raw = s->is_signed ? (int16_t)u16(p + 2 * i) : u16(p + 2 * i);
+            /* (each branch made a double on its own: in 'signed ? a : b' an unsigned b would make a negative a huge) */
+            if (s->bits == 8) raw = s->is_signed ? (double)(int8_t)p[i] : (double)p[i];
+            else raw = s->is_signed ? (double)(int16_t)u16(p + 2 * i) : (double)u16(p + 2 * i);
             if (s->monochrome1) raw = (s->bits == 8 ? 255 : 65535) - raw;
             double v = round(raw * s->slope + s->intercept);
             out[i] = (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v);
@@ -577,7 +578,7 @@ __declspec(dllexport) int alk_hc_scan_contrast(const int64_t *values, int64_t *a
     return fail(problem, alloc, "There is no %s contrast: there are lung, bone, soft tissue and brain.", name);
 }
 
-/* scan with contrast from -160 to 240 */
+/* scan with contrast from minus 160 to 240 */
 __declspec(dllexport) int alk_hc_scan_range(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     HcScan *scan = hc_scan_of(values[0]);
     double low = hc_scan_decimal(values[1]), high = hc_scan_decimal(values[2]);
@@ -657,6 +658,15 @@ __declspec(dllexport) int alk_hc_scan_marks(const int64_t *values, int64_t *answ
     }
     *answer = (int64_t)(intptr_t)l;
     return 0;
+}
+
+/* how a scan's pixels are shown */
+__declspec(dllexport) char *alk_hc_scan_pixels_text(void *value, Alloc alloc) {
+    const HcScan *s = (const HcScan *)value;
+    char said[200];
+    snprintf(said, sizeof said, "%lld slices of %lld by %lld pixels", (long long)s->slices, (long long)s->columns,
+             (long long)s->rows);
+    return text(said, alloc);
 }
 
 /* --- the About box's text -------------------------------------------------------------------------------------- */

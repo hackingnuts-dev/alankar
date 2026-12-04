@@ -1,0 +1,37 @@
+note: Healthcare milestone 2: a scan viewer. It opens a public sample DICOM study, the TAM-ARa phantom's CT (a model
+note: of a body made for testing scanners, not a person; CC BY 4.0, cited in the viewer's About box). The first time,
+note: it says how big the download is and under which licence, and asks; after that it works offline, from
+note: ~/.alankar/cache ('alankar install --sample' fetches it on purpose too). Or give it a folder of DICOM files:
+note:     alankar run scan_viewer.alk
+note:     alankar run scan_viewer.alk "C:/scans/my phantom"
+note: An educational tool, not a medical device: what it measures is for learning, never for diagnosis.
+
+folder is ""
+if building for windows:
+    words is the words typed after the program's name
+    if the length of words is 1:
+        folder is item 1 of words
+
+if folder is "":
+    scan is the sample scan
+otherwise:
+    scan is a scan from folder
+
+show scan's modality joined with " scan: " joined with scan's slices joined with " slices of " joined with scan's columns joined with " by " joined with scan's rows joined with " pixels."
+show "It covers " joined with scan's width joined with " by " joined with scan's height joined with " millimetres, " joined with scan's depth joined with " millimetres deep."
+
+middle is the whole part of ((scan's slices plus 1) divided by 2)
+x is scan's columns divided by 2
+y is scan's rows divided by 2
+centre is the value at x, y on slice middle of scan
+show "In the middle of slice " joined with middle joined with ": " joined with centre joined with " (for CT, Hounsfield units: air is about minus 1000, water 0)."
+
+across is the distance from 1, y to scan's columns, y on scan
+show "Straight across the slice: " joined with across joined with " millimetres."
+
+mark x, y on slice middle of scan as "the middle"
+lungs is scan with lung contrast
+save slice middle of lungs to "middle_slice.png"
+show "Saved the middle slice, with lung contrast, to middle_slice.png."
+show "In the window: the wheel goes through the slices, 1 to 4 change the contrast, two clicks measure, A shows where the scan comes from and how to cite it."
+show scan in a window
