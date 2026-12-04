@@ -8,7 +8,9 @@
 //   3. adds the Run button (and Ctrl+F5), which runs `alankar run` on the file,
 //   4. adds the Write-with-AI button, which runs `alankar write "..."` and opens the result,
 //   5. starts the Alankar debugger (python -m alankar.debugger) for Run and Debug, breakpoints and the
-//      Debug button, and adds Write Documentation (`alankar docs`) and Open Interactive Alankar.
+//      Debug button, and adds Write Documentation (`alankar docs`) and Open Interactive Alankar,
+//   6. adds Examine a Built Program: the outline, functions or machine instructions of a program you built
+//      (`alankar outline`, `alankar functions`, `alankar instructions`), opened beside the code.
 // Format Document is the language server's (it does what `alankar tidy` does).
 
 'use strict';
@@ -228,6 +230,51 @@ async function writeDocs(uri) {
         });
 }
 
+const EXAMINING = [
+    { label: 'Outline', key: 'outline', description: 'what it does, in plain English' },
+    { label: 'Functions', key: 'functions', description: 'where each function is, how big, what it calls' },
+    { label: 'Machine instructions', key: 'instructions', description: "the program's own code, annotated" },
+];
+
+/**
+ * Examine a Built Program: `alankar outline` (or functions, instructions) on a program you built. The .exe next
+ * to the open .alk file if there is one, otherwise one chosen; the answer opens beside the code. Only your own
+ * programs: one Alankar didn't build is refused unless you confirm it is yours.
+ */
+async function examineProgram(uri) {
+    const editor = vscode.window.activeTextEditor;
+    let exe = uri && uri.fsPath && uri.fsPath.toLowerCase().endsWith('.exe') ? uri.fsPath : undefined;
+    if (!exe && editor && editor.document.languageId === 'alankar') {
+        const beside = editor.document.uri.fsPath.replace(/\.alk$/i, '') + '.exe';
+        if (fs.existsSync(beside)) exe = beside;
+    }
+    if (!exe) {
+        const chosen = await vscode.window.showOpenDialog({ filters: { Programs: ['exe'] }, openLabel: 'Examine' });
+        if (!chosen || !chosen.length) return;
+        exe = chosen[0].fsPath;
+    }
+    const how = await vscode.window.showQuickPick(EXAMINING, { placeHolder: `Examine ${path.basename(exe)}` });
+    if (!how) return;
+    const run = (extra) => new Promise((resolve) => execFile(findPython(editor && editor.document),
+        ['-m', 'alankar', how.key, exe, ...extra], { cwd: path.dirname(exe), maxBuffer: 64 * 1024 * 1024 },
+        (error, stdout, stderr) => resolve({ error, stdout, stderr })));
+    let result = await run([]);
+    if (result.error && /--mine/.test(result.stderr)) {
+        const answer = await vscode.window.showWarningMessage(
+            `${path.basename(exe)} wasn't built by Alankar. These tools are only for programs you own or have ` +
+            'permission to examine. Is it yours?', { modal: true }, 'It is mine');
+        if (answer !== 'It is mine') return;
+        result = await run(['--mine']);
+    }
+    if (result.error) {
+        output.appendLine(result.stderr || result.error.message);
+        vscode.window.showErrorMessage(`Alankar: ${(result.stderr || result.error.message).trim().split(/\r?\n/)[0]}`);
+        return;
+    }
+    const document = await vscode.workspace.openTextDocument({ content: result.stdout, language: 'plaintext' });
+    await vscode.window.showTextDocument(document, vscode.ViewColumn.Beside);
+}
+
 const BOARDS = [
     { label: 'Arduino Uno', key: 'uno', description: 'pins, sensors, I2C, SPI' },
     { label: 'ESP32', key: 'esp32', description: 'also Wi-Fi and Bluetooth' },
@@ -378,6 +425,7 @@ async function activate(context) {
         vscode.commands.registerCommand('alankar.docs', writeDocs),
         vscode.commands.registerCommand('alankar.watchOnBoard', watchOnBoard),
         vscode.commands.registerCommand('alankar.interactive', openInteractive),
+        vscode.commands.registerCommand('alankar.examine', examineProgram),
         vscode.debug.registerDebugAdapterDescriptorFactory('alankar', debugAdapterFactory),
         vscode.debug.registerDebugConfigurationProvider('alankar', debugConfigurationProvider),
         vscode.commands.registerCommand('alankar.restartServer', async () => {

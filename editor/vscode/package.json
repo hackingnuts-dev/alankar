@@ -84,6 +84,12 @@
         "icon": "$(sparkle)"
       },
       {
+        "command": "alankar.examine",
+        "title": "Examine a Built Program (Outline, Functions, Machine Instructions)",
+        "category": "Alankar",
+        "icon": "$(search)"
+      },
+      {
         "command": "alankar.restartServer",
         "title": "Restart Language Server",
         "category": "Alankar"
@@ -140,6 +146,11 @@
         {
           "command": "alankar.write",
           "when": "explorerResourceIsFolder",
+          "group": "navigation@9"
+        },
+        {
+          "command": "alankar.examine",
+          "when": "resourceExtname == .exe",
           "group": "navigation@9"
         }
       ]

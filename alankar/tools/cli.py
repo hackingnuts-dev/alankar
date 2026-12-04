@@ -33,6 +33,9 @@
     alankar install media       get FFmpeg for the media pillar: video and sound in nearly every format (it asks first)
     alankar install design      get OpenCASCADE for the design and 3D pillar, and build it once (it asks first)
     alankar install security    get libsodium for the security and encryption pillar (it asks first)
+    alankar functions app.exe   the functions in a program you built: where each is, how big, what it calls
+    alankar instructions app.exe   its machine instructions (--function main, or an address), names and text shown
+    alankar outline app.exe     a plain-English outline of what a program you built does, from the program alone
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
 """
 
@@ -156,6 +159,22 @@ def make_parser() -> argparse.ArgumentParser:
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
                                        "fixes whatever is missing")
 
+    mine_help = ("say the program is yours, or that you have permission to examine it (needed for a program "
+                 "Alankar didn't build)")
+    p = commands.add_parser("functions", help="list the functions in a program you built (from the program alone)")
+    p.add_argument("program", type=Path)
+    p.add_argument("--all", action="store_true", help="the C runtime's and libraries' functions too")
+    p.add_argument("--mine", action="store_true", help=mine_help)
+    p = commands.add_parser("instructions", help="show the machine instructions of a program you built")
+    p.add_argument("program", type=Path)
+    p.add_argument("--function", metavar="WHICH", help="main, start, or an address such as 0x140001190 (without "
+                                                       "it: the program's own code)")
+    p.add_argument("--mine", action="store_true", help=mine_help)
+    p = commands.add_parser("outline", help="a plain-English outline of what a program you built does, worked out "
+                                            "from the program alone")
+    p.add_argument("program", type=Path)
+    p.add_argument("--mine", action="store_true", help=mine_help)
+
     p = commands.add_parser("parity",help="compare Alankar with Python, Java and Rust, concept by concept")
     p.add_argument("--details", action="store_true", help="say why each concept isn't working")
     p.add_argument("--markdown", type=Path, metavar="FILE", help="also write the table as Markdown (CONCEPTS.md)")
@@ -171,6 +190,25 @@ def command_names() -> set[str]:
     parser = make_parser()
     return {name for action in parser._actions if isinstance(action, argparse._SubParsersAction)
             for name in action.choices} | {f"build for {target}" for target in BUILD_TARGETS}
+
+
+def _understand(args) -> int:
+    """alankar functions / instructions / outline: read a program you built, never changing it."""
+    from ..understand.outline import examine, functions_text, instructions_text, outline_text
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")
+    try:
+        examined = examine(args.program, mine=args.mine)
+        if args.command == "functions":
+            print(functions_text(examined, every=args.all))
+        elif args.command == "instructions":
+            print(instructions_text(examined, args.function))
+        else:
+            print(outline_text(examined))
+        return 0
+    except (AlankarError, BuildError) as problem:
+        print(problem, file=sys.stderr)
+        return 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -221,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "doctor":
         from .doctor import main as doctor
         return doctor(say=lambda *words, **how: print(*words, **how, flush=True))
+    if args.command in ("functions", "instructions", "outline"):
+        return _understand(args)
     if args.command == "parity":
         from .parity import main as parity
         return parity(details=args.details, markdown=args.markdown)

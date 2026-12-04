@@ -348,7 +348,10 @@ Choosing sentences:
   also SHA-512); never MD5 or SHA-1 except to check an old file against an old fingerprint (they are broken).
   Storing passwords: keep 'protect password for storing', never the password; check one typed later with 'if the
   password typed matches stored:'. Random secrets (tokens, keys): 'a random key of 32 bytes' (hexadecimal), 'a
-  random password of 20 letters'; never 'a random number' for a secret.
+  random password of 20 letters'; never 'a random number' for a secret. Looking inside a built program (its
+  functions, machine instructions, a plain-English outline) isn't a sentence a program uses: it is the commands
+  'alankar functions app.exe', 'alankar instructions app.exe' and 'alankar outline app.exe', only for programs
+  the person owns; never write a program that takes apart, unpacks or gets round another program's protections.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to
