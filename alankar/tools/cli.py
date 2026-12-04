@@ -32,6 +32,8 @@
     alankar bench --healthcare  what reading heart signals and finding their beats cost, against C++ (educational)
     alankar bench --vision      what reading, editing and saving pictures and finding faces, things and text cost,
                                 against C++ with the same libraries and models
+    alankar bench --documents   what making, saving and reading PDFs (text, tables, charts, pictures, Hindi)
+                                costs, against C++ with the same libraries
     alankar bench --speech      what hearing (on the graphics card and on the processor), translating, reading
                                 aloud and matching commands cost, against C++ with the same libraries and models
     alankar install ai          get LibTorch and the handwritten digits for the AI pillar (it says how big,
@@ -40,6 +42,8 @@
                                 for the int8 versions, 34 MiB, for slower computers; it asks first)
     alankar install speech      build whisper.cpp and get Whisper and Opus-MT, to hear and translate English and
                                 Hindi (1.46 GB; --small: 731 MB, quicker, but its Hindi is weaker; it asks first)
+    alankar install documents   get PDFium, to read the text in PDFs and print them (4 MB, BSD and Apache 2.0; it
+                                asks first). Making PDFs needs nothing installed
     alankar install --sample    get the healthcare pillar's sample scan (a phantom CT, 40.5 MiB, CC BY 4.0; it asks)
     alankar install games       get raylib's source for the graphics and games pillar (it asks first), and build it
     alankar install media       get FFmpeg for the media pillar: video and sound in nearly every format (it asks first)
@@ -169,6 +173,8 @@ def make_parser() -> argparse.ArgumentParser:
                                                              "making one up and finding its beats, against C++")
     p.add_argument("--vision", action="store_true", help="the images and vision speed test: pictures read, edited "
                                                          "and saved, faces, things and text, against C++")
+    p.add_argument("--documents", action="store_true", help="the documents speed test: PDFs made, saved and "
+                                                            "read, against C++")
     p.add_argument("--speech", action="store_true", help="the speech speed test: hearing on the graphics card and "
                                                          "the processor, translating, reading aloud and matching "
                                                          "commands, against C++")
@@ -181,7 +187,7 @@ def make_parser() -> argparse.ArgumentParser:
                                         "media: FFmpeg; design: OpenCASCADE; security: libsodium; "
                                         "signals: ONNX Runtime and the BirdNET+ V3.0 sound model; vision: the "
                                         "models that find faces, things and text; speech: whisper.cpp, Whisper and "
-                                        "Opus-MT")
+                                        "Opus-MT; documents: PDFium")
     p.add_argument("--sample", action="store_true", help="the healthcare pillar's sample scan: a CT of a test object "
                                                          "(the TAM-ARa phantom, 40.5 MiB, CC BY 4.0), kept in "
                                                          "~/.alankar/cache (it asks first)")
@@ -261,6 +267,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "docs":
         from .docs import main as docs
         return docs(args.program, args.output)
+    if args.command == "bench" and args.documents:
+        from .bench_documents import main as bench_documents
+        return bench_documents(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.speech:
         from .bench_speech import main as bench_speech
         return bench_speech(max(1, args.runs), args.markdown)

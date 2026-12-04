@@ -63,7 +63,11 @@ OWN_FILES = [
     "bridges/security/sealed_records.c",
     "bridges/vision/vision.h", "bridges/vision/vision_bridge.c", "bridges/vision/vision_models.c",
     "toolchain/vision.toml",
+    "bridges/speech/speech.h", "bridges/speech/speech_common.c", "bridges/speech/speech_devices.c",
+    "bridges/speech/speech_hear.c", "bridges/speech/speech_translate.c", "bridges/speech/speech_voice.c",
     "toolchain/speech.toml",
+    "bridges/documents/documents.h", "bridges/documents/documents_common.c", "bridges/documents/documents_fonts.c",
+    "bridges/documents/documents_make.c", "bridges/documents/documents_read.c", "toolchain/documents.toml",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -490,6 +494,87 @@ def check_vision() -> list[Finding]:
     return findings
 
 
+def font_embedding(path: Path) -> int | None:
+    """A font file's embedding permission (the fsType of its OS/2 table; the first font of a .ttc), or None if it
+    can't be read. 0x2: it may not be put in documents; 0x100: only whole, not the letters used; 0x200: only as
+    pictures of its letters."""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            data = f.read(1 << 16)
+            start = 0
+            if data[:4] == b"ttcf":
+                start = struct.unpack(">I", data[12:16])[0]
+            f.seek(start)
+            head = f.read(12)
+            tables = struct.unpack(">H", head[4:6])[0]
+            entries = f.read(16 * tables)
+            for k in range(tables):
+                tag, _, offset, _ = struct.unpack(">4sIII", entries[16 * k: 16 * k + 16])
+                if tag == b"OS/2":
+                    f.seek(offset + 8)
+                    return struct.unpack(">H", f.read(2))[0]
+    except (OSError, struct.error):
+        return None
+    return None
+
+
+def windows_printers() -> tuple[list[str], str]:
+    """The printers Windows knows of, and the default one ("" if there is none)."""
+    import winreg
+    names: list[str] = []
+    default = ""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Devices") as key:
+            for i in range(winreg.QueryInfoKey(key)[1]):
+                names.append(winreg.EnumValue(key, i)[0])
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Windows") as key:
+            default = str(winreg.QueryValueEx(key, "Device")[0]).split(",")[0]
+    except OSError:
+        pass
+    return names, default
+
+
+VIRTUAL_PRINTERS = ("Microsoft Print to PDF", "Microsoft XPS Document Writer", "OneNote", "Fax", "Send To OneNote")
+
+
+def check_documents() -> list[Finding]:
+    """The documents and print pillar: making PDFs (Alankar's own C, with Windows' fonts), the fonts it may put in
+    them, and reading and printing them (PDFium)."""
+    findings = []
+    try:
+        from ..bridges.documents import fonts_object, make_object
+        fonts_object(), make_object()
+        findings.append(Finding("Making PDFs", True, "text, tables, charts and pictures, with Windows' own fonts"))
+    except Exception as problem:  # (the C compiler's own message)
+        findings.append(Finding("Making PDFs", False, str(problem).splitlines()[0][:200], "check the C compiler above"))
+    fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    for what, files in (("English text", ("arial.ttf", "segoeui.ttf", "calibri.ttf")),
+                        ("Hindi text", ("Nirmala.ttc", "Nirmala.ttf", "mangal.ttf", "aparaj.ttf"))):
+        found = [(name, font_embedding(fonts / name)) for name in files if (fonts / name).exists()]
+        usable = [name for name, kind in found if kind is not None and not kind & 0x302]
+        findings.append(Finding(f"A font for {what} in PDFs", bool(usable) or what == "Hindi text",
+                                f"{usable[0]} (its maker allows it to be put in documents; only the letters used are)"
+                                if usable else f"Windows has no font for {what} that may be put in a PDF",
+                                "" if usable else "add the font in Settings: Personalisation, Fonts",
+                                note=not usable and what == "Hindi text"))
+    from .install import pdfium_folder, pdfium_installed
+    ready = pdfium_installed()
+    findings.append(Finding("Reading and printing PDFs", ready,
+                            f"PDFium, in {pdfium_folder()}" if ready else "PDFium (4 MB) isn't installed",
+                            "" if ready else "alankar install documents"))
+    try:
+        names, default = windows_printers()
+    except Exception:  # (not Windows)
+        names, default = [], ""
+    real = [name for name in names if not any(name.startswith(v) for v in VIRTUAL_PRINTERS)]
+    findings.append(Finding("Printers", True,
+                            (f"{', '.join(names)}; the default is {default or 'not set'}" if names else "none") +
+                            ("" if real else ". No printer for paper is connected: 'print the PDF ... to the file "
+                             "...' still works, with Microsoft Print to PDF"), note=not real))
+    return findings
+
+
 def windows_voices() -> list[tuple[str, set[int]]]:
     """Each Windows voice: its name, and the languages it speaks (Windows' language numbers' low 10 bits: English is
     0x09, Hindi 0x39). The newer voices that Settings adds first, then the older desktop ones."""
@@ -691,6 +776,7 @@ SECTIONS = [
     ("The healthcare pillar", check_healthcare),
     ("The images and vision pillar", check_vision),
     ("The speech and language pillar", check_speech),
+    ("The documents and print pillar", check_documents),
     ("The editor", check_editor),
 ]
 

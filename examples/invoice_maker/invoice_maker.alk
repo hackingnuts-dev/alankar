@@ -1,0 +1,59 @@
+note: Invoice Maker: asks for a customer and what they bought, and saves the invoice as a PDF. Written in Alankar.
+note:
+note:   invoice_maker        asks for each detail, then saves invoices/invoice-1.pdf (the next number each time)
+note:
+note: Money is kept in exact decimals, so 0.10 plus 0.20 is exactly 0.30, and tax is rounded to the paisa (or cent)
+note: once, on the total. At the end it offers to print the invoice: nothing is printed unless the answer is yes.
+
+use exact decimals
+
+show "Invoice Maker"
+show ""
+
+ask "Your business's name:" and call it business
+ask "Customer's name:" and call it customer
+ask "Customer's address (one line):" and call it address
+ask "Tax rate in percent (0 for none):" and call it rate as an exact decimal
+
+entries is an empty list
+subtotal is 0
+show ""
+show "What did they buy? Press Enter on an empty line when that's all."
+ask "Item:" and call it what
+while what is not "":
+    ask "  How many?" and call it quantity as a whole number
+    ask "  Price of one:" and call it price as an exact decimal
+    amount is quantity times price
+    add an entry with item what and quantity quantity and price price with 2 decimal places and amount amount with 2 decimal places to the end of entries
+    subtotal is subtotal plus amount
+    ask "Item:" and call it what
+
+if the length of entries is 0:
+    show "No items, so no invoice."
+    stop the program
+
+tax is subtotal times rate divided by 100 rounded to 2 decimal places
+total is subtotal plus tax
+
+make the folder "invoices"
+number is the length of the folder "invoices" plus 1
+file is "invoices/invoice-" joined with number joined with ".pdf"
+
+invoice is a new document
+add the heading business to invoice
+add the text "Invoice " joined with number on the right to invoice
+add the text "Date: " joined with today on the right to invoice
+add the bold text "Bill to" to invoice
+add the text customer joined with a new line joined with address to invoice
+add the table of entries, with the headings "Item", "Quantity", "Price", "Amount" to invoice
+add the text "Subtotal: " joined with subtotal with 2 decimal places on the right to invoice
+if rate is not 0:
+    add the text "Tax at " joined with rate joined with "%: " joined with tax with 2 decimal places on the right to invoice
+add a line across to invoice
+add the bold text "Total due: " joined with total with 2 decimal places on the right to invoice
+add the footer business joined with ", invoice " joined with number to invoice
+save invoice to file
+
+show ""
+show "Saved " joined with file joined with "."
+print the PDF file

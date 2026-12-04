@@ -1,0 +1,48 @@
+# The exact file the documents and print pillar reads and prints PDFs with, pinned so every build, on every computer,
+# uses the same one.
+#
+# 'alankar install documents' downloads it, and refuses it unless its size and SHA-256 match the values here exactly.
+# Nothing is unpacked or used until they do. Making PDFs needs none of this: it is Alankar's own C, with Windows' own
+# fonts and Windows' picture reader.
+#
+# Which file: PDFium, Google's PDF engine (the one in Chrome), as built for 64-bit Windows by a third party, Benoit
+# Blanchon's pdfium-binaries (github.com/bblanchon/pdfium-binaries), release chromium/8193 (30 November 2026), the
+# build without V8 and XFA (args.gn: pdf_enable_v8 = false, pdf_enable_xfa = false). Google doesn't publish built
+# copies of PDFium itself; this project builds PDFium's own source with its own build files, in the open, on GitHub's
+# machines.
+#
+# Its licences (all in the archive's licenses/ folder; docs/documents-licences.md lists them): PDFium's own is BSD
+# 3-clause and Apache 2.0; pdfium-binaries' build scripts are MIT; built into pdfium.dll are FreeType 2.15.0 (the
+# FreeType Project's licence, which asks for a credit), libjpeg-turbo (IJG and BSD 3-clause), libpng (its own,
+# permissive), zlib, OpenJPEG (BSD 2-clause), Little CMS (MIT), Anti-Grain Geometry 2.3 (its own, permissive),
+# Abseil, Highway and LLVM's libc (Apache 2.0, with LLVM's exception), ICU (Unicode licence v3), HarfBuzz (old MIT),
+# simdutf and fast_float (MIT), and dragonbox (Apache 2.0 or Boost). All allow any program to use them, including
+# ones that are sold, as long as their notices go with it: a program that reads or prints PDFs gets them all, in the
+# folder pdfium-licences next to it.
+#
+# Where the SHA-256 value comes from: on 2026-12-04 the file below was downloaded once over HTTPS, and accepted only
+# after:
+#   1. its size and SHA-256 matched what GitHub publishes for it (release chromium/8193, "digest");
+#   2. it opened completely, and its VERSION file says PDFium 160.0.8193.0;
+#   3. every licence in it was read: none is copyleft (no GPL or AGPL) or forbids commercial use;
+#   4. FreeType's version, for its credit, was read from PDFium's DEPS at that branch (freetype_revision
+#      2b01fa2d6723bf12490822268c9627697ed89643, whose freetype.h says 2.15.0, copyright 1996-2026).
+# From now on it is the reference.
+#
+# To move to a newer PDFium, change [pdfium] (all of it, after the same checks).
+
+[pdfium]
+version = "chromium/8193"
+url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8193/pdfium-win-x64.tgz"
+file = "pdfium-win-x64-chromium-8193.tgz"
+size = 4052362
+sha256 = "7af887b8d1644395b5b2f536c67e58c8901e6cd5d3ae78b6d1aa94e6cb92017f"
+pdfium_version = "160.0.8193.0"
+freetype_version = "2.15.0"
+freetype_credit = "Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved."
+licences = ["abseil.txt", "agg23.txt", "dragonbox-Apache2-LLVM.txt", "dragonbox-Boost.txt", "fast_float.txt",
+            "freetype.txt", "harfbuzz.txt", "highway.txt", "icu.txt", "lcms.txt", "libjpeg_turbo.ijg",
+            "libjpeg_turbo.md", "libopenjpeg.txt", "libpng.txt", "llvm-libc.txt", "pdfium.txt", "simdutf.txt",
+            "zlib.txt"]
+downloaded_on = "2026-12-04T13:00:00Z"
+what = "PDFium (BSD 3-clause and Apache 2.0, built by pdfium-binaries, MIT): reading and printing PDFs"

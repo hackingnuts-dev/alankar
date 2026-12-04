@@ -462,6 +462,24 @@ OPERATORS = (
     OperatorHelp("the command in", "Which of a list of commands someone said, allowing for small differences, or "
                  "\"\" if none was: 'the command in the words in clip out of commands'.",
                  "show the command in \"please turn the lights on\" out of commands"),
+    OperatorHelp("a new document", "A document to fill and save as a PDF: A4, upright. 'a new landscape "
+                 "document', 'a new document on letter paper' (A4, A5, A3, letter, legal), 'a new document of 100 by "
+                 "150 millimetres'. 'add' puts things in it: text, a list, a list of records (a table), 'the heading "
+                 "...', 'the table of ...', 'the bar chart of ...', 'the picture \"logo.png\"', 'the footer ...'; "
+                 "'save report to \"report.pdf\"' saves it.", "report is a new document"),
+    OperatorHelp("a new sheet of", "A sheet of labels, 'a new sheet of 3 by 7 labels' (A4, or 'on letter paper'): "
+                 "each 'add' fills the next label, and a list of text fills one, a line for each item.",
+                 "labels is a new sheet of 3 by 7 labels"),
+    OperatorHelp("the heading", "A part of a document, written only in 'add ... to': 'the heading X', 'the "
+                 "subheading X', 'the text X', 'the bold text X' (each may end 'on the right' or 'in the middle'), "
+                 "'the table of rows, with the headings \"Item\", \"Price\"', 'the bar chart of sales, titled "
+                 "\"Sales\"' (line, pie), 'the picture \"logo.png\" 40 millimetres wide', 'the footer X', 'a new "
+                 "page', 'a line across'.", "add the heading \"Invoice\" to report"),
+    OperatorHelp("the text of the PDF", "The text in a PDF, a blank line between its pages; 'the pages of the PDF "
+                 "...' gives a list, a page's text each. Needs 'alankar install documents'.",
+                 "show the text of the PDF \"report.pdf\""),
+    OperatorHelp("the printers on this computer", "A list of the printers' names; 'the default printer' is the one "
+                 "'print the PDF ...' uses unless another is named.", "show the printers on this computer"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -487,7 +505,8 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "sample", "marks", "lung", "bone", "tissue", "brain",
                   "picture", "resized", "cropped", "flipped", "upside", "grey", "gray", "sepia", "blurred",
                   "sharpened", "brightened", "darkened", "edges", "faces", "things", "boxes", "percent",
-                  "clockwise", "anticlockwise", "translated", "speech", "spoken", "voices", "hindi", "english"}
+                  "clockwise", "anticlockwise", "translated", "speech", "spoken", "voices", "hindi", "english",
+                  "landscape", "subheading", "chart", "titled", "footer", "pdf", "printers"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -1090,6 +1109,9 @@ class _Parser:
         from .speech import speech_value
         if (said := speech_value(self, start)) is not None:  # the words in clip, the speech of note
             return said
+        from .documents import documents_value
+        if (made := documents_value(self, start)) is not None:  # a new document, the heading "Invoice"
+            return made
         from .signals import signal_value
         if (heard := signal_value(self, start)) is not None:  # a tone of 440 hertz for 2 seconds, the events in clip
             return heard

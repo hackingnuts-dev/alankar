@@ -152,6 +152,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if _sees(program.sentences):
         from .bridges.vision import place_files as place_vision_models
         place_vision_models(exe)  # onnxruntime.dll, and the folder vision-models (the models and their notices)
+    from .bridges.documents.pillar import reads as _reads_pdfs
+    if _reads_pdfs(program.sentences):
+        from .bridges.documents import place_files as place_pdfium
+        place_pdfium(exe)  # pdfium.dll, and the folder pdfium-licences (every licence that goes with it)
     from .bridges.speech.pillar import hears as _hears, translates as _translates
     if _hears(program.sentences) or _translates(program.sentences):
         from .bridges.speech import place_files as place_speech
@@ -212,6 +216,11 @@ def bridge_objects(program: Program) -> list[Path]:
         from .bridges.vision import link_inputs as vision_inputs
         found += vision_inputs(uses_models(program.sentences))  # pictures (stb_image), and the models that find
         #                                                         faces, things and text (ONNX Runtime)
+    from .bridges.documents.pillar import reads as reads_pdfs, uses_documents
+    if uses_documents(program.sentences):
+        from .bridges.documents import link_inputs as documents_inputs
+        found += documents_inputs(reads_pdfs(program.sentences))  # making PDFs (Windows' fonts and pictures), and
+        #                                                           reading and printing them (PDFium)
     from .bridges.speech.pillar import hears, translates, uses_speech
     if uses_speech(program.sentences):
         from .bridges.speech import link_inputs as speech_inputs

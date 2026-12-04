@@ -543,6 +543,9 @@ class Set:
     constant: bool = field(default=False, kw_only=True)  # 'days is always 7'
     into_set: bool = field(default=False, kw_only=True)  # 'add "green" to colours', where colours is a set
     into_list_box: bool = field(default=False, kw_only=True)  # 'add "Tea" to basket', where basket is a list control
+    into_document: bool = field(default=False, kw_only=True)  # 'add the heading "Invoice" to report' (a document)
+    document_op: str = field(default="", kw_only=True)  # (which part, and what it is given: set by the Checker)
+    document_values: list = field(default_factory=list, kw_only=True)
 
 
 @dataclass
@@ -1206,6 +1209,25 @@ class SpeechValue(Expr):
 class SpeechStep:
     """A sentence of the speech and language pillar: 'read note aloud', 'read note aloud in Hindi' ('play clip' with a sound
     is read as the games pillar's 'play', and becomes this pillar's when clip is a sound)."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class DocumentValue(Expr):
+    """A value of the documents and print pillar (alankar/bridges/documents/pillar.py): 'a new document', 'a new sheet
+    of 3 by 7 labels', 'the text of the PDF "report.pdf"', 'the printers on this computer'; or a part, written only
+    in 'add ... to report': 'the heading "Invoice"', 'the bar chart of sales', 'the picture "logo.png"'. op names the
+    operation; values are what it is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class DocumentStep:
+    """A sentence of the documents and print pillar: 'print the PDF "invoice.pdf"' (on the printer ..., to the file
+    ...), which asks first."""
     line: SourceLine
     op: str
     values: list = field(default_factory=list)

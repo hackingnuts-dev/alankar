@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -411,6 +411,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 shown = self.text_or_value(value)
                 self.out.append(ins.ShowValue(self.as_text(shown) if isinstance(shown.kind, (RecordKind, VariantKind))
                                               else shown))
+            case Set(into_document=True):
+                from .documents import add as add_to_document
+                add_to_document(self, sentence)  # add the heading "Invoice" to report
             case Set(value=BinaryOp(left=target, right=item), kind=kind, into_set=True):
                 self.out.append(ins.ListAdd(self.value(target), self.as_kind(self.owned(self.value(item)), kind.item)))
             case TestThat(condition=condition, line=line):
@@ -854,6 +857,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case AiStep(op="health save") | DesignStep(op="health view"):
                 from .healthcare import step as health_step
                 health_step(self, sentence)  # save ecg to "trace.png", show ecg in a window
+            case AiStep(op="document save", values=values):
+                from .documents import save as document_save
+                document_save(self, values)  # save report to "report.pdf"
             case AiStep(op="picture save", values=values):
                 from .vision import call as vision_call, given as vision_given
                 vision_call(self, "save", vision_given(self, "save", values))  # save photo to "small.jpg"
@@ -869,6 +875,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case SignalStep():
                 from .signals import step as signal_step
                 signal_step(self, sentence)  # stop listening
+            case DocumentStep():
+                from .documents import step as document_step
+                document_step(self, sentence)  # print the PDF "invoice.pdf" (asking first)
             case SpeechStep():
                 from .speech import step as speech_step
                 speech_step(self, sentence)  # read note aloud, read note aloud in Hindi
@@ -1054,6 +1063,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, RobotValue):
             from .robotics import value as robot_value
             return robot_value(self, expr)  # the robot's heading, the red ball was found
+        if isinstance(expr, DocumentValue):
+            from .documents import value as document_value
+            return document_value(self, expr)  # a new document, the text of the PDF "report.pdf"
         if isinstance(expr, SpeechValue):
             from .speech import value as speech_value
             return speech_value(self, expr)  # the words in clip, note translated into Hindi

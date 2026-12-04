@@ -411,3 +411,19 @@ The latest numbers are in [RESULTS_SPEECH.md](RESULTS_SPEECH.md).
 What they say: level with C++ (1.04x for one of each kind). The RTX 5090 hears 13 times as fast as the processor;
 Silero VAD, which keeps noise and silence from being heard as words, about doubled the time on the card (about
 0.37 s for 11 seconds of speech), still about 30 times faster than real time.
+
+## The documents and print pillar
+
+    alankar bench --documents           making and saving PDFs and reading their text, against C++ calling the
+                                        same C functions and the same PDFium, 3 runs each
+
+`documents.alk` makes and saves a seven-page report 20 times (a heading, English and Hindi text, a picture, a bar
+chart and a table of 200 rows), makes and saves three sheets of 21 address labels 20 times, and reads the report's
+text back 20 times. The PDF writer is Alankar's own C, so `documents.cpp` calls the very same C functions with the
+same values (numbers turned into text the same way) and reads with PDFium in the same way; both must make PDFs with
+the same pages and the same text, character for character. Nothing is printed. The latest numbers are in
+[RESULTS_DOCUMENTS.md](RESULTS_DOCUMENTS.md).
+
+What they say: level with C++ (1.00x for one of each kind). The work is in the C: laying out the pages, shaping the
+Hindi, cutting the fonts down to the letters used and compressing, about 8 ms for the seven-page report. What the
+language adds (turning 200 records into rows of text, the calls) doesn't show.

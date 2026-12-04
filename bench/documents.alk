@@ -1,0 +1,42 @@
+note: The documents and print speed test: what each kind of work with documents costs, timed one kind at a time
+note: (bench/documents.cpp does the same work in C++, calling the same C functions and PDFium). It makes and saves a
+note: report (a heading, English and Hindi text, a picture, a bar chart and a table of 200 rows: several pages),
+note: makes and saves three sheets of address labels, and reads the report's text back. It shows each kind's time
+note: for one, in milliseconds, then what the work made, as the C++ does.
+
+entries is an empty list
+for each n from 1 to 200:
+    price is (the remainder of n divided by 9) plus 0.5
+    add an entry with item "Item number " joined with n and quantity the remainder of n divided by 13 and price price with 2 decimal places to the end of entries
+sales is a table of "Jan" to 120, "Feb" to 340, "Mar" to 90, "Apr" to 210, "May" to 280, "Jun" to 160
+
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        report is a new document
+        add the heading "Quarterly report" to report
+        add "Sales went well this quarter. बिक्री इस तिमाही अच्छी रही, धन्यवाद।" to report
+        add the picture "logo.png" 40 millimetres wide on the right to report
+        add the bar chart of sales, titled "Sales by month" to report
+        add the table of entries, with the headings "Item", "Quantity", "Price" to report
+        add the footer "Made by the speed test" to report
+        save report to "report.pdf"
+show "report " joined with seconds times 1000 divided by 20
+
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        labels is a new sheet of 3 by 7 labels
+        for each n from 1 to 63:
+            add a list of "Customer " joined with n, n joined with " Park Road", "Pune 4110" joined with n to labels
+        save labels to "labels.pdf"
+show "labels " joined with seconds times 1000 divided by 20
+
+text is ""
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        change text to the text of the PDF "report.pdf"
+show "read " joined with seconds times 1000 divided by 20
+
+show the length of the pages of the PDF "report.pdf"
+show the length of the pages of the PDF "labels.pdf"
+show the length of text
+show the length of the text of the PDF "labels.pdf"

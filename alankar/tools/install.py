@@ -1446,6 +1446,131 @@ def install_speech(yes: bool = False, say=print, ask=input, small: bool = False)
     return 0
 
 
+# --- the documents and print pillar: PDFium, for reading and printing PDFs -----------------------------------------
+
+DOCUMENTS_PINNED = Path(__file__).parents[1] / "toolchain" / "documents.toml"
+
+
+@cache
+def documents_pinned() -> dict:
+    with open(DOCUMENTS_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def pdfium_download() -> Download:
+    pdfium = documents_pinned()["pdfium"]
+    return Download(pdfium["file"], pdfium["url"], pdfium["size"], pdfium["sha256"], what=pdfium["what"])
+
+
+def pdfium_folder() -> Path:
+    """Where PDFium is unpacked: bin/pdfium.dll, lib/pdfium.dll.lib, include/, licenses/ (ALANKAR_PDFIUM chooses
+    another)."""
+    if os.environ.get("ALANKAR_PDFIUM"):
+        return Path(os.environ["ALANKAR_PDFIUM"])
+    return alankar_home() / "pdfium" / documents_pinned()["pdfium"]["version"].replace("/", "-")
+
+
+def pdfium_installed() -> bool:
+    if os.environ.get("ALANKAR_PDFIUM"):
+        return (pdfium_folder() / "include" / "fpdfview.h").exists()
+    marker = _marker(pdfium_folder())
+    return marker.exists() and marker.read_text().strip() == documents_pinned()["pdfium"]["sha256"]
+
+
+PDFIUM_NOTICE = """PDFium, as used by this program to read and print PDFs
+======================================================
+
+pdfium.dll is PDFium {version} (pdfium.googlesource.com), Google's PDF engine, built for 64-bit Windows by a third
+party: pdfium-binaries (github.com/bblanchon/pdfium-binaries), release {release}. It is not Google's own build.
+
+PDFium: Copyright 2014 The PDFium Authors, under the BSD 3-clause licence and the Apache License 2.0 (pdfium.txt).
+pdfium-binaries' build scripts: Copyright 2014-2025 Benoit Blanchon, MIT licence (pdfium-binaries-LICENSE.txt).
+
+Built into pdfium.dll, each under the licence in this folder:
+  FreeType {freetype} (freetype.txt)          libjpeg-turbo (libjpeg_turbo.md, libjpeg_turbo.ijg)
+  libpng (libpng.txt)                         zlib (zlib.txt)
+  OpenJPEG (libopenjpeg.txt)                  Little CMS (lcms.txt)
+  Anti-Grain Geometry 2.3 (agg23.txt)         Abseil (abseil.txt)
+  Highway (highway.txt)                       LLVM's libc (llvm-libc.txt)
+  ICU (icu.txt)                               HarfBuzz (harfbuzz.txt)
+  simdutf (simdutf.txt)                       fast_float (fast_float.txt)
+  dragonbox (dragonbox-Apache2-LLVM.txt, dragonbox-Boost.txt)
+
+{credit}
+
+This software is based in part on the work of the Independent JPEG Group.
+"""
+
+
+def _unpack_pdfium(download: Download, say) -> None:
+    """bin/pdfium.dll, lib/pdfium.dll.lib, include/, LICENSE and licenses/ (nothing else), then NOTICE.txt."""
+    import tarfile
+    pdfium = documents_pinned()["pdfium"]
+    folder = pdfium_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    wanted = ("bin/pdfium.dll", "lib/pdfium.dll.lib", "LICENSE", "VERSION")
+    with tarfile.open(download.cached, "r:gz") as archive:
+        for entry in archive.getmembers():
+            name = entry.name.removeprefix("./")
+            if not entry.isfile():
+                continue
+            if not (name in wanted or (name.startswith("include/") and name.endswith(".h"))
+                    or name.startswith("licenses/")):
+                continue
+            target = work / name
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"The PDFium archive has an unsafe name in it: {entry.name}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.extractfile(entry) as source, open(target, "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 22)
+    missing = [name for name in (*wanted, "include/fpdfview.h", "include/fpdf_text.h")
+               if not (work / name).exists()]
+    missing += [f"licenses/{name}" for name in pdfium["licences"] if not (work / "licenses" / name).exists()]
+    if missing:
+        raise InstallError(f"The PDFium archive is missing {', '.join(missing)}.")
+    (work / "NOTICE.txt").write_text(PDFIUM_NOTICE.format(version=pdfium["pdfium_version"], release=pdfium["version"],
+                                                          freetype=pdfium["freetype_version"],
+                                                          credit=pdfium["freetype_credit"]), encoding="utf-8")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(pdfium["sha256"])
+
+
+def install_documents(yes: bool = False, say=print, ask=input) -> int:
+    download = pdfium_download()
+    version = documents_pinned()["pdfium"]["version"]
+    if pdfium_installed():
+        say(f"PDFium ({version}) is already installed.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"Reading and printing PDFs needs PDFium, Google's PDF engine, as built by pdfium-binaries ({version}; "
+            f"BSD 3-clause and Apache 2.0, with permissive licences for what is built into it, all listed in "
+            f"docs/documents-licences.md): {download.name} "
+            f"({'already downloaded' if not needed else size_text(download.size)}). Making PDFs needs nothing.")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; it is unpacked into "
+                f"{pdfium_folder()}.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        say(f"  Unpacking PDFium into {pdfium_folder()}...")
+        _unpack_pdfium(download, say)
+    from ..bridges.documents import bridge_object
+    bridge_object()
+    say("The documents and print pillar can read and print PDFs too.")
+    return 0
+
+
 def main(what: str | None, yes: bool = False, sample: bool = False, small: bool = False) -> int:
     if sample and what is None:
         what = "sample"
@@ -1459,11 +1584,11 @@ def main(what: str | None, yes: bool = False, sample: bool = False, small: bool 
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
                   "security": install_security, "signals": install_signals, "sample": install_sample,
                   "vision": lambda yes: install_vision(yes, small=small),
-                  "speech": lambda yes: install_speech(yes, small=small)}
+                  "speech": lambda yes: install_speech(yes, small=small), "documents": install_documents}
     if what not in installers:
         print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games', "
               f"'alankar install media', 'alankar install design', 'alankar install security', 'alankar "
-              f"install signals', 'alankar install vision' or 'alankar install speech'.", file=sys.stderr)
+              f"install signals', 'alankar install vision', 'alankar install speech' or 'alankar install documents'.", file=sys.stderr)
         return 1
     try:
         return installers[what](yes)

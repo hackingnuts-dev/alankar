@@ -438,6 +438,23 @@ Choosing sentences:
   program needs, and never send a recording or what was said anywhere unless the program is asked to. Hearing,
   translating and the voices are best guesses: say so where it matters, and let the person check what was written
   down.
+- Documents (the documents and print pillar; Windows only; making PDFs needs nothing installed; reading and printing
+  them needs 'alankar install documents'). 'report is a new document' (A4, upright; 'a new landscape document', 'a
+  new document on letter paper', A5, A3, legal, 'a new document of 100 by 150 millimetres'); 'labels is a new sheet of
+  3 by 7 labels' (each 'add' fills the next label; a list of text fills one label, a line for each item). Fill it with
+  'add ... to report': text or a number (a paragraph), a list of text (bullets), a list of records (a table: a column
+  for each field), a list of lists or a table (a table without headings), and the parts, which are only written in
+  'add': 'the heading X', 'the subheading X', 'the text X', 'the bold text X' (any of them may end 'on the right' or
+  'in the middle'), 'the table of entries, with the headings "Item", "Price"', 'the bar chart of sales, titled
+  "Sales"' (also line and pie; sales is a table of names to numbers, a list of numbers, or a list of records),
+  'the picture "logo.png" 40 millimetres wide', 'the footer X' (on every page; page numbers are added), 'a new page',
+  'a line across'. Then 'save report to "report.pdf"' (the name must end .pdf). Hindi is written in Devanagari and
+  comes out right. Write money in a table as text with 'with 2 decimal places', and use 'use exact decimals' for
+  money. Don't call a list 'items' when a comma follows it (read as 'items 2 to 5 of ...'): call it entries.
+  'the text of the PDF "a.pdf"' and 'the pages of the PDF "a.pdf"' read text; 'the printers on this computer', 'the
+  default printer'. 'print the PDF "a.pdf"' (or 'on the printer "Office"', or 'to the file "copy.pdf"', which uses
+  Microsoft Print to PDF) always asks the person first and prints only if they type yes: never try to get round that,
+  and only write it when the program should offer to print.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

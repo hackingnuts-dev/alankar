@@ -210,6 +210,15 @@ viewing:
     example: show bracket in a window
     show {value} in a window
 
+printing:
+    means: Prints a PDF (the documents and print pillar; needs 'alankar install documents'), on the default printer unless another is named, at its true size. It always asks first, saying which PDF, how many pages and which printer, and prints only if the answer is yes. "to the file" prints with Windows' own Microsoft Print to PDF into a new PDF file, so nothing goes to paper.
+    example: print the PDF "invoice.pdf"
+    example: print the PDF "labels.pdf" on the printer "Office printer"
+    example: print the PDF "invoice.pdf" to the file "printed.pdf"
+    print the pdf {value} on the printer {value}
+    print the pdf {value} to the file {value}
+    print the pdf {value}
+
 show:
     means: Writes a value on the screen, then moves to a new line.
     example: show "Hello, world"

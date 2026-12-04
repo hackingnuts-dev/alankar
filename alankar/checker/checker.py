@@ -34,7 +34,7 @@ from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, r
 from ..bridges.games.pillar import uses_games
 from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -770,6 +770,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                     self.constant_values[name] = value
             case Set(name=name, line=line) if name in self.constants:
                 raise self._fixed(name, line, sentence.name_span)
+            case Set() if _document_added(self, sentence):
+                pass  # add the heading "Invoice" to report: the documents and print pillar's (checker/documents.py)
             case Set(value=BinaryOp(op="plus", word="add", left=target, right=item), line=line) if self._is_set(target):
                 kind = self.kind_of(target)  # 'add "green" to colours': a set gains an item
                 given = self.kind_of(item)
@@ -1037,6 +1039,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if key is not None:
                     self._text(key, {"file": "the file", "page": "the page at", "ai": "to"}[what])
                 self._text(value, "says" if what != "ai" else "answers")
+            case AiStep() if _document_saved(self, sentence):
+                pass  # save report to "report.pdf": the documents and print pillar's (alankar/checker/documents.py)
             case AiStep() if _picture_saved(self, sentence):
                 pass  # save photo to "small.jpg": the images and vision pillar's (alankar/checker/vision.py)
             case AiStep() if _health_saved(self, sentence):
@@ -1062,6 +1066,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case SignalStep():
                 from .signals import check_step as check_signal_step
                 check_signal_step(self, sentence)  # stop listening
+            case DocumentStep():
+                from .documents import check_step as check_document_step
+                check_document_step(self, sentence)  # print the PDF "invoice.pdf"
             case SpeechStep():
                 from .speech import check_step as check_speech_step
                 check_speech_step(self, sentence)  # read note aloud, read note aloud in Hindi
@@ -2145,6 +2152,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 expr.kind = robot_kind(self, expr)
             case SignalValue(op="part" | "health part") if _health_part(self, expr):
                 pass  # the part of ecg from 10 to 20 seconds: the healthcare pillar's
+            case DocumentValue():
+                from .documents import kind_of_value as document_kind
+                expr.kind = document_kind(self, expr)  # a new document, the text of the PDF "report.pdf"
             case SpeechValue():
                 from .speech import kind_of_value as speech_kind
                 expr.kind = speech_kind(self, expr)  # the words in clip, note translated into Hindi
@@ -3305,6 +3315,16 @@ def _looks_like_number(text: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _document_saved(checker, step) -> bool:
+    from .documents import saved
+    return saved(checker, step)
+
+
+def _document_added(checker, sentence) -> bool:
+    from .documents import added
+    return added(checker, sentence)
 
 
 def _picture_saved(checker, step) -> bool:
