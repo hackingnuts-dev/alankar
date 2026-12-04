@@ -206,6 +206,19 @@ def _delete_file(rt: Runtime, fn: ir.Function) -> None:
     e.ret(e.c(1, BOOL))
 
 
+@_helper("alk_copy_file", BOOL, PTR, PTR)
+def _copy_file(rt: Runtime, fn: ir.Function) -> None:
+    """A copy of a file, made (or put in place of a file already there): its contents, dates and attributes."""
+    e = Emit(rt, fn)
+    source, target = fn.args
+    copied = e.outside("CopyFileW", I32, [PTR, PTR, I32], _wide(e, source), _wide(e, target), e.c(0, I32))
+    with e.when(e.b.icmp_signed("==", copied, e.c(0, I32))):
+        e.fail(e.format("I couldn't copy the file '%s' to '%s': it doesn't exist, or the folder for the copy "
+                        "doesn't.", source, target))
+        e.ret(e.c(0, BOOL))
+    e.ret(e.c(1, BOOL))
+
+
 def _ends(starts: bool):
     def body(rt: Runtime, fn: ir.Function) -> None:
         e = Emit(rt, fn)

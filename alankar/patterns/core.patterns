@@ -579,10 +579,12 @@ listening:
     stop listening
 
 save:
-    means: Saves a network, with everything it has learned, in a file, so a later program can "load the network from" it instead of training it again. With a sound (the signals pillar), it saves the sound as a WAV file: 16 bits, one channel, at the sound's own rate, which any sound program can open.
+    means: Saves a network, with everything it has learned, in a file, so a later program can "load the network from" it instead of training it again. With a sound (the signals pillar), it saves the sound as a WAV file: 16 bits, one channel, at the sound's own rate, which any sound program can open. With a picture (the images and vision pillar), it saves it as a PNG, JPEG or BMP file, as its name's ending says; a changed picture can be saved straight away ("save photo in grey to "grey.jpg"").
     example: save reader to digits.net
     example: save clip to "clip.wav"
+    example: save photo in grey to "grey.jpg"
     save {name} to {file}
+    save {value} to {file}
 
 consult:
     means: Asks a network which answer it gives, as a whole number counted from 0 (for the handwritten digits, the digit itself), called answer unless "and call it" says otherwise. "about the picture "seven.png"" gives it a picture (a PNG, JPEG, BMP or GIF file), made grey and the size the network takes (28 by 28 for 784 numbers); dark writing on light paper is turned round to light on dark, as the handwritten digits are. Otherwise give it a list of numbers, as many as it takes.
@@ -778,11 +780,13 @@ measure:
     measure how long this takes:
 
 folders:
-    means: Makes a new folder (nothing changes if it is there already), or deletes a file. If it can't be done (the file doesn't exist, the folder can't be made), that is a failure (see "try to"). "this folder" is the list of files in the folder the program runs in; 'the folder "data"' lists another; 'the file notes.txt exists' says whether there is one.
+    means: Makes a new folder (nothing changes if it is there already), deletes a file, or copies one (a copy put where a file is already replaces it; the folder it goes in must be there). If it can't be done (the file doesn't exist, the folder can't be made), that is a failure (see "try to"). "this folder" is the list of files in the folder the program runs in; 'the folder "data"' lists another; 'the file notes.txt exists' says whether there is one.
     example: make the folder "reports"
     example: delete the file old.txt
+    example: copy the file "holiday.jpg" to "sorted/holiday.jpg"
     make the folder {file}
     delete the file {file}
+    copy the file {file} to {file}
 
 machine:
     means: Runs processor instructions written directly, x86-64 assembly in Intel's way of writing it, one instruction per line below it, moved in. A whole-number name written in braces ({total}) is given to the instructions in a register, and whatever the instructions leave there is its new value. Every register the instructions mention is saved by the compiler, so they can be used freely. Only for programs built for windows (put them inside "if building for windows:" in a program also built for other computers).

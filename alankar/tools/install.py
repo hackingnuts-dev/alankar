@@ -991,7 +991,154 @@ def install_sample(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
-def main(what: str | None, yes: bool = False, sample: bool = False) -> int:
+# --- the images and vision pillar: faces, things and text (OpenCV Zoo models, run by ONNX Runtime) ---------------
+
+VISION_PINNED = Path(__file__).parents[1] / "toolchain" / "vision.toml"
+VISION_MODELS = ("faces", "things", "text", "reading")
+
+
+@cache
+def vision_pinned() -> dict:
+    with open(VISION_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def vision_downloads(small: bool = False) -> list[Download]:
+    """Each model (its full or its small, int8, version) and its repository's licence, at the pinned commit."""
+    found = []
+    for name in VISION_MODELS:
+        model = vision_pinned()[name]
+        base = f"https://huggingface.co/{model['repository']}/resolve/{model['commit']}"
+        prefix = "small_" if small else ""
+        file = model[prefix + "file"]
+        found.append(Download(f"vision-{file}", f"{base}/{file}", model[prefix + "size"], model[prefix + "sha256"],
+                              what=model["what"]))
+        found.append(Download(f"vision-{name}-LICENSE-{model['commit'][:12]}", f"{base}/LICENSE",
+                              model["licence_size"], model["licence_sha256"], what=f"{model['what']}: its licence"))
+    return found
+
+
+def vision_folder() -> Path:
+    """Where the vision models are kept: faces.onnx, things.onnx, text.onnx, reading.onnx, their licences, the
+    characters the reader knows and a NOTICE (ALANKAR_VISION chooses another folder)."""
+    if os.environ.get("ALANKAR_VISION"):
+        return Path(os.environ["ALANKAR_VISION"])
+    return alankar_home() / "vision"
+
+
+def _vision_fingerprint(small: bool) -> str:
+    prefix = "small_" if small else ""
+    return " ".join(vision_pinned()[name][prefix + "sha256"] for name in VISION_MODELS)
+
+
+def vision_models_installed() -> bool:
+    if os.environ.get("ALANKAR_VISION"):
+        return all((vision_folder() / f"{name}.onnx").exists() for name in VISION_MODELS)
+    marker = _marker(vision_folder())
+    return marker.exists() and marker.read_text().strip() in (_vision_fingerprint(False), _vision_fingerprint(True))
+
+
+def vision_installed() -> bool:
+    return onnxruntime_installed() and vision_models_installed()
+
+
+def vision_is_small() -> bool:
+    marker = _marker(vision_folder())
+    return marker.exists() and marker.read_text().strip() == _vision_fingerprint(True)
+
+
+VISION_NOTICE = """The trained models this program uses to find faces, things and text
+
+They come from the OpenCV Zoo (github.com/opencv/opencv_zoo), unchanged{small}:
+
+faces.onnx    YuNet (2023mar), {faces_file}: MIT licence (faces-LICENSE.txt). It finds faces and says where they
+              are; nothing in Alankar recognises who a person is.
+things.onnx   YOLOX-S (2022nov), {things_file}: Apache License 2.0 (things-LICENSE.txt). It finds and names 80 kinds
+              of everyday thing (the COCO dataset's).
+text.onnx     PP-OCRv3's text detector (2023may, English), {text_file}: Apache License 2.0 (text-LICENSE.txt),
+              copyright the PaddlePaddle Authors.
+reading.onnx  CRNN, {reading_file}: Apache License 2.0 (reading-LICENSE.txt). characters.txt lists the characters
+              it reads, in the order of its scores.
+
+They were trained on public research datasets whose own terms are stricter than the models' licences (YuNet on
+WIDER FACE; YOLOX on COCO, whose pictures carry their Flickr licences). Neither dataset is part of this program.
+
+The models are run by ONNX Runtime {ort_version} (onnxruntime.dll), Copyright (c) Microsoft Corporation, under the MIT
+licence (ONNXRUNTIME-LICENSE.txt, with ONNXRUNTIME-ThirdPartyNotices.txt).
+"""
+
+
+def _make_vision_models(small: bool, say) -> None:
+    folder = vision_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    got = {d.name: d for d in vision_downloads(small)}
+    prefix = "small_" if small else ""
+    names = {}
+    for name in VISION_MODELS:
+        model = vision_pinned()[name]
+        names[f"{name}_file"] = model[prefix + "file"]
+        shutil.copyfile(got[f"vision-{model[prefix + 'file']}"].cached, work / f"{name}.onnx")
+        shutil.copyfile(got[f"vision-{name}-LICENSE-{model['commit'][:12]}"].cached, work / f"{name}-LICENSE.txt")
+    characters = vision_pinned()["reading"]["characters"]
+    if len(characters) != 94:
+        raise InstallError("The text reader's list of characters isn't the 94 it should be.")
+    (work / "characters.txt").write_text(characters, encoding="utf-8", newline="")
+    (work / "NOTICE.txt").write_text(VISION_NOTICE.format(
+        small=" (their smaller int8 versions)" if small else "",
+        ort_version=signals_pinned()["onnxruntime"]["version"], **names), encoding="utf-8")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(_vision_fingerprint(small))
+
+
+def install_vision(yes: bool = False, say=print, ask=input, small: bool = False) -> int:
+    ort = signals_pinned()["onnxruntime"]
+    kind = "smaller (int8) " if small else ""
+    if vision_installed() and vision_is_small() == small:
+        say(f"The {kind}vision models and ONNX Runtime {ort['version']} are already installed.")
+    else:
+        models = vision_downloads(small)
+        downloads = ([] if onnxruntime_installed() else [onnxruntime_download()]) + models
+        needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
+        say("Opening, resizing, cropping, rotating, filtering and saving pictures need nothing more. Finding faces, "
+            f"things and text needs four {kind}trained models from the OpenCV Zoo:")
+        for name in VISION_MODELS:
+            model = vision_pinned()[name]
+            size = model[("small_" if small else "") + "size"]
+            say(f"  {model['what']}: {size_text(size)}, {model['licence']}")
+        if not onnxruntime_installed():
+            say(f"  and ONNX Runtime {ort['version']} (MIT licence, Microsoft), which runs them: only the 64-bit "
+                f"Windows files (about 22 MB) are kept.")
+        say("  (They were trained on public research datasets with stricter terms of their own: see "
+            "docs/vision-licences.md. Faces are only ever found and counted, never recognised.)")
+        if needed:
+            say(f"That is {size_text(sum(d.size for d in needed))} to download into {cache_folder()}.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        for download in downloads:
+            _get(download, say)
+        if not onnxruntime_installed():
+            say(f"  Unpacking ONNX Runtime into {onnxruntime_folder()}...")
+            _unpack_onnxruntime(onnxruntime_download(), say)
+        say(f"  Putting the models in {vision_folder()}...")
+        _make_vision_models(small, say)
+    from ..bridges.vision import models_object
+    models_object()
+    say("The images and vision pillar can find faces, things and text.")
+    return 0
+
+
+def main(what: str | None, yes: bool = False, sample: bool = False, small: bool = False) -> int:
     if sample and what is None:
         what = "sample"
     if what is None:
@@ -1002,11 +1149,12 @@ def main(what: str | None, yes: bool = False, sample: bool = False) -> int:
         code = main(what, yes)
         return code or main("sample", yes)
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
-                  "security": install_security, "signals": install_signals, "sample": install_sample}
+                  "security": install_security, "signals": install_signals, "sample": install_sample,
+                  "vision": lambda yes: install_vision(yes, small=small)}
     if what not in installers:
         print(f"I don't know how to install '{what}'. Write 'alankar install ai', 'alankar install games', "
-              f"'alankar install media', 'alankar install design', 'alankar install security' or 'alankar "
-              f"install signals'.", file=sys.stderr)
+              f"'alankar install media', 'alankar install design', 'alankar install security', 'alankar "
+              f"install signals' or 'alankar install vision'.", file=sys.stderr)
         return 1
     try:
         return installers[what](yes)

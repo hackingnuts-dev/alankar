@@ -34,7 +34,7 @@ from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, r
 from ..bridges.games.pillar import uses_games
 from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -1037,6 +1037,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if key is not None:
                     self._text(key, {"file": "the file", "page": "the page at", "ai": "to"}[what])
                 self._text(value, "says" if what != "ai" else "answers")
+            case AiStep() if _picture_saved(self, sentence):
+                pass  # save photo to "small.jpg": the images and vision pillar's (alankar/checker/vision.py)
             case AiStep() if _health_saved(self, sentence):
                 pass  # save ecg to "trace.png": the healthcare pillar's (alankar/checker/healthcare.py)
             case AiStep() if _shape_saved(self, sentence):
@@ -1106,8 +1108,10 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                     self.give(name, Kind.TEXT, line, span)
                     self.something.add(name)
                     self._asked.discard(name)
-            case FileAction(path=path, action=action):
+            case FileAction(path=path, action=action, target=target):
                 self._text(path, "the folder" if action == "make_folder" else "the file")
+                if target is not None:
+                    self._text(target, "where the copy goes")
             case Measure(name=name, name_span=span, body=body, line=line):
                 self.check_steps(body)
                 if name is not None:
@@ -2138,6 +2142,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 expr.kind = robot_kind(self, expr)
             case SignalValue(op="part" | "health part") if _health_part(self, expr):
                 pass  # the part of ecg from 10 to 20 seconds: the healthcare pillar's
+            case VisionValue():
+                from .vision import kind_of_value as vision_kind
+                expr.kind = vision_kind(self, expr)  # a picture from "photo.jpg", the faces in photo
             case HealthValue():
                 from .healthcare import kind_of_value as health_kind
                 expr.kind = health_kind(self, expr)  # a heart signal from "100.hea", the beats in ecg
@@ -3292,6 +3299,11 @@ def _looks_like_number(text: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _picture_saved(checker, step) -> bool:
+    from .vision import saved
+    return saved(checker, step)
 
 
 def _health_saved(checker, step) -> bool:

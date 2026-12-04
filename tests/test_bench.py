@@ -253,3 +253,29 @@ def test_the_healthcare_speed_test_judges_fairly():
 
 def test_the_healthcare_speed_test_program_has_no_mistakes():
     assert not analyse(read_source(BENCH_DIR / "healthcare.alk")).problems
+
+
+def test_the_vision_speed_test_judges_fairly():
+    from alankar.tools.bench_vision import KINDS, parse, report, same_work
+    printed = ("".join(f"{kind} 0.5\n" for kind in KINDS)
+               + "960\n881\n637\n622\n7\n197\n567\n97\n134\n0.94\n3\ndog\n5\n0.876\nOPEN 24 HOURS\nTea and Coffee\n")
+    times, facts = parse(printed)
+    assert times == {kind: 0.5 for kind in KINDS}
+    assert facts[11] == "dog" and facts[14:] == ["OPEN 24 HOURS", "Tea and Coffee"]
+    assert same_work(facts, [*facts[:9], "0.940", *facts[10:]])
+    assert not same_work(facts, [*facts[:4], "6", *facts[5:]])
+    assert not same_work(facts, [*facts[:11], "cat", *facts[12:]])
+    assert not same_work(facts, [*facts[:14], "OPEN 24 HOURS", "Tea and Toffee"])
+    assert not same_work(facts, facts[:15])
+    none = [*facts[:4], "0", *facts[5:]]
+    assert not same_work(none, none)
+    slower = {kind: 0.6 for kind in KINDS}
+    said = report({"vision": (slower, facts), "vision_cpp": (times, facts), "same picture": True}, 1)
+    assert "1.20 times as long" in said and "NOT met" in said and "Both found the same" in said
+    assert '"OPEN 24 HOURS / Tea and Coffee"' in said
+    said = report({"vision": (times, facts), "vision_cpp": (times, facts), "same picture": False}, 1)
+    assert "PROBLEM" in said and "the edited pictures differ" in said
+
+
+def test_the_vision_speed_test_program_has_no_mistakes():
+    assert not analyse(read_source(BENCH_DIR / "vision.alk")).problems

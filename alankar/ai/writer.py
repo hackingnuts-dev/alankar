@@ -402,6 +402,25 @@ Choosing sentences:
   never write ', unencrypted' for patients' details, and never print or log a password. The
   first run offers a recovery key (shown once, never stored); typed in place of a lost password it opens them
   and sets a new one. Never save the recovery key to a file.
+- Pictures (the images and vision pillar; Windows only; needs 'alankar install games' for reading and saving, and
+  'alankar install vision' to find faces, things or text). 'photo is a picture from "holiday.jpg"' (PNG, JPEG, BMP,
+  GIF; a phone's photo is turned upright; build a path first: 'file is folder joined with "/" joined with name',
+  then 'a picture from file'). Fields: width, height (pixels), file. Each change makes a new picture: 'photo
+  resized to 640 by 480', 'photo scaled to 50 percent', 'photo cropped from 10, 20 to 200, 150' (pixels count from
+  1 at the top left; both corners kept), 'photo rotated 90 degrees clockwise' (or anticlockwise; any angle),
+  'photo flipped', 'photo flipped upside down', 'photo in grey', 'photo in sepia', 'photo blurred' (or 'blurred
+  by 5'), 'photo sharpened', 'photo brightened by 20 percent', 'photo darkened by 20 percent', 'the edges in
+  photo'; they can follow each other: 'photo scaled to 50 percent in grey'. 'save photo to "small.jpg"' (.png, .jpg,
+  .jpeg or .bmp). 'the things in photo' (a list, surest first: name (80 everyday kinds such as person, dog, car,
+  cup), x, y, width, height, confidence from 0 to 1), 'the text in photo' (the writing it reads, English letters,
+  digits and punctuation, a line each), 'the faces in photo' (a list: x, y, width, height, confidence), 'photo with
+  the faces blurred', 'photo with boxes around the faces' (or the things). FACES ARE ONLY FOUND AND COUNTED, NEVER
+  RECOGNISED: Alankar has no way to tell who a person is, and you must never write a program that tries (matching
+  faces against each other or against named photos, guessing a person's identity, age, sex, ethnicity or mood from
+  their face, or tracking a particular person across pictures), not with Python, the AI pillar or anything else;
+  say plainly that Alankar doesn't do that. Blur faces before sharing pictures of people who didn't agree to it.
+  The models' answers are best guesses: say so. Reading a file that isn't a picture, or one that isn't there, is a
+  failure: put it inside 'try to ...; if that fails:'. 'copy the file "a.jpg" to "sorted/a.jpg"' copies a file.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

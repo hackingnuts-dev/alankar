@@ -368,3 +368,30 @@ numbers are in [RESULTS_HEALTHCARE.md](RESULTS_HEALTHCARE.md).
 What they say: level with C++ (0.97x for one of each kind). Finding the beats in half an hour takes about 24 ms in
 both (about 75,000 times faster than real time). Alankar reads the record a little faster, as its bridge reads the
 header with C's own functions where the C++ uses iostreams.
+
+## The images and vision pillar
+
+    alankar bench --vision              what reading, editing and saving pictures and finding faces, things and text
+                                        cost, against C++ with the same libraries and models, 5 runs each
+
+It needs `alankar install games` (stb_image comes with raylib) and `alankar install vision` (the models).
+`vision.alk` works on three pictures from `examples/photos`: two public-domain photos and a sign drawn for the tests.
+It times each kind of work separately:
+- reading a 960 by 881 JPEG (`crew.jpg`) and checking its Exif orientation;
+- making an edited copy: scaled to half (stb_image_resize2, in sRGB), turned 30 degrees (bilinear, onto a larger
+  see-through canvas), in sepia, blurred by 3 (three box blurs each way) and sharpened (an unsharp mask);
+- saving that copy as a JPEG (quality 90);
+- finding the faces in `crew.jpg` (YuNet), the things in `astronaut_and_dogs.jpg` (YOLOX-S) and the text in
+  `sign.png` (PP-OCRv3's detector, then the CRNN reader on each word).
+
+Each model runs once before the timing starts, so loading it isn't counted. `vision.cpp` does the same work in C++
+with the same methods, the same stb_image files and the same ONNX Runtime and models, as a C++ programmer would
+write it: std::vector for pixels and ONNX Runtime's C++ API. Both then print what they found: the photo's and the
+copy's sizes, how many faces and where the first is, how many things and the surest one's name, place and
+confidence, and the sign's words. These must agree exactly, and the copy each saves as a BMP must be the same
+bytes. The two programs run in turn. The latest numbers are in [RESULTS_VISION.md](RESULTS_VISION.md).
+
+What they say: level with C++ (1.03x for one of each kind). The models take most of the time: about 27 ms to find
+the things and 23 ms to read the sign, on the processor. The first version of the bridge gave each model its own
+pool of threads, and with four models those pools fought over the cores: finding the things took 172 ms. This test
+found that. Now all four share one pool, in the bridge and in the C++ alike.

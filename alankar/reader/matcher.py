@@ -149,6 +149,10 @@ def _read(source: str, patterns, found: list[AlankarError], collect: bool, path:
     # (and they are tried after Alankar's others, so 'hide is 3' still names a value)
     patterns = (tuple(p for p in patterns if p.sentence not in _GAME_BUILDERS)
                 + tuple(p for p in patterns if p.sentence in _GAME_BUILDERS))
+    # ('save {value} to {file}', for 'save photo in grey to "grey.jpg"', is tried last of all, so 'save the frame at
+    # 2 seconds of clip to ...' stays the media pillar's)
+    patterns = (tuple(p for p in patterns if not _saves_any_value(p))
+                + tuple(p for p in patterns if _saves_any_value(p)))
     starters = {p.first_word for p in patterns if p.first_word and p.sentence not in EVENT_SENTENCES} - {"to"}
     clashing: set[str] = set()
     for words, (name, _, line_number, _) in list(taught.items()):
@@ -1071,6 +1075,20 @@ def _build_event(line: SourceLine, captured: Captured, patterns) -> WhenEvent:
     return WhenEvent(line, name.value, name.span, event)
 
 
+def _saves_any_value(pattern) -> bool:
+    return pattern.sentence == "save" and len(pattern.parts) > 1 and getattr(pattern.parts[1], "name", "") == "value"
+
+
+def _build_save(line: SourceLine, captured) -> "AiStep":
+    """save reader to digits.net; save photo cropped from 1, 1 to 200, 100 to "crop.jpg" (what is saved may have
+    'to' in it: the file is what comes after the last 'to')."""
+    if "name" in captured:
+        return AiStep(line, "save", [_named(captured, "name", line), read_file_name(captured["file"], line)])
+    tokens = line.tokens[1:]
+    last = max(i for i, t in enumerate(tokens) if t.kind is TokenKind.WORD and t.value == "to")
+    return AiStep(line, "save", [read_value(tokens[:last], line), read_file_name(tokens[last + 1:], line)])
+
+
 def _named(captured, slot: str, line: SourceLine):
     """A {name} slot's name, as a value ('reader' in 'train reader on training 5 times')."""
     return read_value(captured[slot], line)
@@ -1143,8 +1161,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     **_ROBOTICS_BUILDERS,
     "network": _build_network,
     "train": _build_train,
-    "save": lambda line, captured, patterns: AiStep(
-        line, "save", [_named(captured, "name", line), read_file_name(captured["file"], line)]),
+    "save": lambda line, captured, patterns: _build_save(line, captured),
     "consult": _build_ask_network,
     "window": _build_window,
     "control": _build_control,
@@ -1194,8 +1211,9 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, read_value(captured["value"], line), captured["name"][0].value if "name" in captured else None,
         captured["name"][0].span if "name" in captured else None),
     "folders": lambda line, captured, patterns: FileAction(
-        line, "make_folder" if line.tokens[0].value == "make" else "delete_file",
-        read_file_name(captured["file"], line)),
+        line, {"make": "make_folder", "delete": "delete_file", "copy": "copy_file"}[line.tokens[0].value],
+        read_file_name(captured["file"], line),
+        read_file_name(captured["file2"], line) if "file2" in captured else None),
     "measure": lambda line, captured, patterns: Measure(
         line, captured["name"][0].value if "name" in captured else None,
         captured["name"][0].span if "name" in captured else None),

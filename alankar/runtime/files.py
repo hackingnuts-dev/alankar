@@ -167,6 +167,7 @@ def _read_file(rt: Runtime, fn: ir.Function) -> None:
 
 # Everything else that could look at the file: settle it first.
 _SETTLE_FIRST = ("alk_read_file", "alk_folder_files", "alk_path_exists", "alk_make_folder", "alk_delete_file",
+                 "alk_copy_file",
                  "alk_run_program", "alk_log_to")
 
 

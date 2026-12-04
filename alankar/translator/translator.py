@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -71,6 +71,12 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
             raise AlankarError(f"A robot can be driven by a program built for Windows (in the simulator) or for a "
                                f"board, not for {target}, for now.", at=line,
                                fix="Build it for Windows, or for a board: alankar build for esp32 program.alk")
+        from ..bridges.vision.pillar import first_vision_line
+        if (line := first_vision_line(program.sentences)) is not None:
+            raise AlankarError(f"Pictures can only be worked with in a program built for Windows, not for {target}, "
+                               f"for now.", at=line,
+                               why="They are read, changed and looked at by a bridge built for Windows.",
+                               fix="Build it for Windows.") from None
         from ..bridges.healthcare.pillar import first_health_line
         if (line := first_health_line(program.sentences)) is not None:
             raise AlankarError(f"Heart signals and scans can only be read in a program built for Windows, not for "
@@ -848,6 +854,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case AiStep(op="health save") | DesignStep(op="health view"):
                 from .healthcare import step as health_step
                 health_step(self, sentence)  # save ecg to "trace.png", show ecg in a window
+            case AiStep(op="picture save", values=values):
+                from .vision import call as vision_call, given as vision_given
+                vision_call(self, "save", vision_given(self, "save", values))  # save photo to "small.jpg"
             case AiStep(op="sound save", values=values):
                 from .signals import save as sound_save
                 sound_save(self, values)  # save clip to "clip.wav"
@@ -899,8 +908,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 self.after_risky()  # it may not start, or may finish with a code other than 0
                 if name is not None:
                     self.store(name, printed)
-            case FileAction(action=action, path=path):
-                self.text_tool(action, Kind.YES_NO, self.value(path))
+            case FileAction(action=action, path=path, target=target):
+                self.text_tool(action, Kind.YES_NO, self.value(path),
+                               *([] if target is None else [self.value(target)]))
                 self.after_risky()
             case Measure(name=name, body=body):
                 started = self.hidden_name("started")
@@ -1041,6 +1051,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, RobotValue):
             from .robotics import value as robot_value
             return robot_value(self, expr)  # the robot's heading, the red ball was found
+        if isinstance(expr, VisionValue):
+            from .vision import value as vision_value
+            return vision_value(self, expr)  # a picture from "photo.jpg", the faces in photo
         if isinstance(expr, HealthValue) or (isinstance(expr, SignalValue) and expr.op == "health part"):
             from .healthcare import value as health_value
             return health_value(self, expr)  # a heart signal from "100.hea", the beats in ecg

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind
 from .design import DESIGN_WORDS, design_after
+from .vision import VISION_WORDS, vision_after
 from .tree import (CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
@@ -428,6 +429,25 @@ OPERATORS = (
     OperatorHelp("the colour", "A colour for a game, as text: 'the colour 255, 136, 0' (how much red, green and "
                  "blue, each from 0 to 255) is \"#FF8800\"; 'the colour sky blue' is \"sky blue\".",
                  "shade is the colour 255, 136, 0"),
+    OperatorHelp("a picture from", "A picture read from a PNG, JPEG, BMP or GIF file (a phone's photo is turned "
+                 "upright). Its fields: width, height (pixels) and file. 'save photo to \"small.jpg\"' writes one "
+                 "(.png, .jpg or .bmp).", "photo is a picture from \"holiday.jpg\""),
+    OperatorHelp("resized to", "A copy of a picture made another size: 'photo resized to 640 by 480', 'photo scaled "
+                 "to 50 percent', 'photo cropped from 10, 20 to 200, 150' (pixels from 1 at the top left), 'photo "
+                 "rotated 90 degrees clockwise', 'photo flipped', 'photo flipped upside down'.",
+                 "small is photo scaled to 50 percent"),
+    OperatorHelp("in grey", "A copy of a picture with a filter: 'in grey', 'in sepia', 'blurred' (or 'blurred by "
+                 "5'), 'sharpened', 'brightened by 20 percent', 'darkened by 20 percent'; and 'the edges in photo'.",
+                 "save photo in sepia to \"old.jpg\""),
+    OperatorHelp("the things in", "The things a trained model finds in a picture, surest first: each has a name (80 "
+                 "everyday kinds: person, dog, car, cup, ...), x, y, width, height and confidence (0 to 1). Needs "
+                 "'alankar install vision'.", "for each thing in the things in photo"),
+    OperatorHelp("the faces in", "Where the faces in a picture are: each has x, y, width, height and confidence. "
+                 "Faces are only found and counted: nothing in Alankar recognises who a person is. 'photo with the "
+                 "faces blurred' hides them.", "show the length of the faces in photo"),
+    OperatorHelp("the text in", "The writing a trained model reads in a picture (English letters, digits and "
+                 "punctuation), a line for each piece. Needs 'alankar install vision'.",
+                 "show the text in a picture from \"sign.png\""),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -450,7 +470,10 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "recording", "microphone", "tone", "hertz", "sweep", "noise", "silence", "decibels",
                   "strongest", "frequency", "frequencies", "events", "birds", "sounds", "confidence",
                   "heart", "signal", "beats", "irregular", "marked", "made", "scan", "slice", "slices", "contrast",
-                  "sample", "marks", "lung", "bone", "tissue", "brain"}
+                  "sample", "marks", "lung", "bone", "tissue", "brain",
+                  "picture", "resized", "cropped", "flipped", "upside", "grey", "gray", "sepia", "blurred",
+                  "sharpened", "brightened", "darkened", "edges", "faces", "things", "boxes", "percent",
+                  "clockwise", "anticlockwise"}
 YES_NO_WORDS = {"yes": True, "true": True, "no": False, "false": False}
 _COMPARISONS = [  # longest first
     (("before",), "less", "is before"), (("after",), "more", "is after"),
@@ -864,6 +887,8 @@ class _Parser:
                 self.i += 1
                 number = NumberLiteral(self.line, 2 if word == "squared" else 3, span=self.tokens[self.i - 1].span)
                 base = self.binary(start, "power", base, number, word)
+            elif self.word() in VISION_WORDS and (changed := vision_after(self, start, base)) is not None:
+                base = changed  # photo resized to 640 by 480, photo in grey, photo with the faces blurred
             elif self.word() in DESIGN_WORDS and (changed := design_after(self, start, base)) is not None:
                 base = changed  # 2 centimetres (a length, in millimetres)
             else:
@@ -1043,6 +1068,9 @@ class _Parser:
         from .healthcare import health_value
         if (health := health_value(self, start)) is not None:  # a heart signal from "100.hea", the beats in ecg
             return health
+        from .vision import vision_value
+        if (seen := vision_value(self, start)) is not None:  # a picture from "photo.jpg", the faces in photo
+            return seen
         from .signals import signal_value
         if (heard := signal_value(self, start)) is not None:  # a tone of 440 hertz for 2 seconds, the events in clip
             return heard

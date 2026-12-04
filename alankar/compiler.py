@@ -148,6 +148,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if _uses_healthcare(program.sentences):
         from .bridges.healthcare import place_notices
         place_notices(program, exe)  # the licences of the data it reads (examples/heart/mitdb: ODC-By), beside it
+    from .bridges.vision.pillar import uses_models as _sees
+    if _sees(program.sentences):
+        from .bridges.vision import place_files as place_vision_models
+        place_vision_models(exe)  # onnxruntime.dll, and the folder vision-models (the models and their notices)
     from .bridges.design.pillar import uses_design
     from .bridges.signals.pillar import identifies
     if identifies(program.sentences):
@@ -198,6 +202,11 @@ def bridge_objects(program: Program) -> list[Path]:
         from .bridges.healthcare import link_inputs as health_inputs
         found += health_inputs(health_draws(program.sentences), health_scans(program.sentences))  # heart signals and their beats (and raylib, to
         #                                                           show them or save pictures)
+    from .bridges.vision.pillar import uses_models, uses_vision
+    if uses_vision(program.sentences):
+        from .bridges.vision import link_inputs as vision_inputs
+        found += vision_inputs(uses_models(program.sentences))  # pictures (stb_image), and the models that find
+        #                                                         faces, things and text (ONNX Runtime)
     from .bridges.robotics.pillar import shows_simulation, uses_robotics
     if uses_robotics(program.sentences):
         from .bridges.robotics import link_inputs as robotics_inputs

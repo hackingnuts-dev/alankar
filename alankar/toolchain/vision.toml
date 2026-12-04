@@ -1,0 +1,91 @@
+# The exact trained models the images and vision pillar is built on, pinned so every build, on every computer, uses
+# the same ones.
+#
+# 'alankar install vision' downloads them (or, with --small, their int8 versions, for slower computers), and refuses
+# each unless its size and SHA-256 match the values here exactly. Nothing is used until they do. They are kept in
+# ~/.alankar/cache and ~/.alankar/vision, never in the project. (Opening, resizing, cropping, rotating, filtering and
+# saving pictures need none of this: they use stb_image, stb_image_resize2 and stb_image_write, public domain or MIT,
+# which come with raylib: 'alankar install games'.) The models are run by ONNX Runtime, the same one the signals
+# pillar uses (alankar/toolchain/signals.toml), on the processor.
+#
+# All four come from the OpenCV Zoo (github.com/opencv/opencv_zoo), as published on Hugging Face under
+# huggingface.co/opencv, each fetched at a fixed commit of its repository so the files can't change:
+#   faces    YuNet (2023mar), by Shiqi Yu and others: MIT licence. Finds faces and only counts and places them; Alankar
+#            has no sentence that recognises who a person is (docs/vision-licences.md).
+#   things   YOLOX-S (2022nov), by Megvii: Apache License 2.0. Finds and names 80 kinds of everyday thing (the COCO
+#            dataset's: person, bicycle, car, dog, cup, ...).
+#   text     PP-OCRv3's text detector (2023may, English), by the PaddlePaddle authors: Apache License 2.0. Finds where
+#            text is.
+#   reading  CRNN (2023feb fp16, or 2022oct int8 for --small), from OpenCV's deep-text-recognition models: Apache
+#            License 2.0. Reads each piece of text: digits, upper and lower case letters and 32 punctuation marks.
+# Each repository's LICENSE is downloaded with its model and kept beside it.
+#
+# The models' licences allow any use, including in programs that are sold. They were trained on public research
+# datasets whose own terms are stricter (YuNet on WIDER FACE; YOLOX on COCO, whose images carry their Flickr
+# licences): see docs/vision-licences.md.
+#
+# Where the SHA-256 values come from: each model's is the one Hugging Face publishes for it (its Git LFS object id is
+# the file's SHA-256), at the commit below. The LICENSE files' were worked out when they were downloaded on
+# 2026-12-04, and each was read: MIT for YuNet, the Apache License 2.0 for the other three. On 2026-12-04 each model
+# was downloaded once over HTTPS and accepted only after its size and SHA-256 matched, and after ONNX Runtime 1.32.0
+# loaded it with the inputs and outputs the OpenCV Zoo's code expects (faces: 1x3x640x640; things: 1x3x640x640 to
+# 8400 rows of 85 scores; text: any size, to a map of where text is; reading: 32 by 100 pixels, fp16, to 25 steps of
+# 96 scores). The vision bridge prepares pictures as that code does (tests/test_vision.py).
+
+[faces]
+repository = "opencv/face_detection_yunet"
+commit = "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310"
+licence = "MIT licence"
+licence_sha256 = "c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958"
+licence_size = 1085
+what = "YuNet (2023mar): finds faces (only finds and counts them; never says who)"
+file = "face_detection_yunet_2023mar.onnx"
+size = 232589
+sha256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+small_file = "face_detection_yunet_2023mar_int8.onnx"
+small_size = 100416
+small_sha256 = "321aa5a6afabf7ecc46a3d06bfab2b579dc96eb5c3be7edd365fa04502ad9294"
+
+[things]
+repository = "opencv/object_detection_yolox"
+commit = "78c368f74ce73ee28fc7a1be418a598c71b58b52"
+licence = "Apache License 2.0"
+licence_sha256 = "0ec3668d3274bcf29e8a29e9576d5a2cd96fc78d3c5bec4387355a796e5d9088"
+licence_size = 11371
+what = "YOLOX-S (2022nov): finds and names 80 kinds of everyday thing"
+file = "object_detection_yolox_2022nov.onnx"
+size = 35858002
+sha256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+small_file = "object_detection_yolox_2022nov_int8.onnx"
+small_size = 9079452
+small_sha256 = "01a3b0f400b30bc1e45230e991b2e499ab42622485a330021947333fbaf03935"
+
+[text]
+repository = "opencv/text_detection_ppocr"
+commit = "c299e81aedeaf5d4f741fccccea491fb32db005f"
+licence = "Apache License 2.0"
+licence_sha256 = "609aaac97719da6b71cd3ffd08b5de08b75f582e5c50a196fab522b6d5087714"
+licence_size = 11437
+what = "PP-OCRv3's text detector (2023may, English): finds where text is"
+file = "text_detection_en_ppocrv3_2023may.onnx"
+size = 2423490
+sha256 = "03f550c6b406fda8bf54bd8327815f6c7e2edd98cea02348c93d879254366587"
+small_file = "text_detection_en_ppocrv3_2023may_int8.onnx"
+small_size = 705007
+small_sha256 = "5700c6d43bfc022b4bf2905cd0bac1a3d7dc41f4f954e9c171314ae9b4f0e41a"
+
+[reading]
+repository = "opencv/text_recognition_crnn"
+commit = "6487ac545965a2c277aff293e2fdded8b0e6f9b9"
+licence = "Apache License 2.0"
+licence_sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+licence_size = 11358
+what = "CRNN: reads text (digits, letters and punctuation)"
+file = "text_recognition_CRNN_CH_2023feb_fp16.onnx"
+size = 32472394
+sha256 = "cfef028889b3a21771e687d501ac38ccab6d37d199e94f244d60cc21f743526b"
+small_file = "text_recognition_CRNN_CH_2022oct_int8.onnx"
+small_size = 25783320
+small_sha256 = "c2bc75af1998c0b608f86ab875cbdcd109d18b27ff0d9872e7b7429fd1945f3a"
+# what each of its scores after the first (the blank) stands for, in order (OpenCV Zoo's CHARSET_CH_94)
+characters = '''0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~'''

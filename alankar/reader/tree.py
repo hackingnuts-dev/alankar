@@ -826,10 +826,12 @@ class RunProgram:
 
 @dataclass
 class FileAction:
-    """'make the folder "reports"' (action make_folder), 'delete the file old.txt' (delete_file)."""
+    """'make the folder "reports"' (action make_folder), 'delete the file old.txt' (delete_file), 'copy the file
+    "a.jpg" to "sorted/a.jpg"' (copy_file: target is where the copy goes)."""
     line: SourceLine
     action: str
     path: Expr
+    target: Expr | None = None
 
 
 @dataclass
@@ -1178,6 +1180,15 @@ class SignalStep:
 class HealthValue(Expr):
     """A value of the healthcare pillar (alankar/bridges/healthcare/pillar.py): 'a heart signal from "100.hea"',
     'the beats in ecg', 'the heart rate of ecg'. op names the operation; values are what it is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class VisionValue(Expr):
+    """A value of the images and vision pillar (alankar/bridges/vision/pillar.py): 'a picture from "photo.jpg"',
+    'photo resized to 640 by 480', 'the faces in photo', 'the things in photo', 'the text in photo'. op names the
+    operation; values are what it is given."""
     op: str
     values: list = field(default_factory=list)
 

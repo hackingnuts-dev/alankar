@@ -50,7 +50,7 @@ OPERATIONS = {
 }
 
 
-OTHER_PILLARS_SAVES = ("sound save", "shape save", "health save")  # 'save ... to': a sound's, a shape's, a heart
+OTHER_PILLARS_SAVES = ("sound save", "shape save", "health save", "picture save")  # 'save ... to': a sound's, a shape's, a heart
 #                                                                    signal's (they need no network)
 
 

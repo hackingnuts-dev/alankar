@@ -1,0 +1,58 @@
+note: The images and vision speed test: what each kind of work with pictures costs, timed one kind at a time
+note: (bench/vision.cpp does the same work in C++, with the same methods). It reads a 960 by 881 JPEG, makes an
+note: edited copy (scaled to half, turned 30 degrees, in sepia, blurred, sharpened), saves it as a JPEG, and finds
+note: the faces in one photo, the things in another and the text in a sign (examples/photos: public domain, and a
+note: sign drawn for the tests). It shows each kind's time for one, in milliseconds, then what the work found, as
+note: the C++ does; and saves the edited picture as alankar.bmp, which must be the same bytes as the C++'s cpp.bmp.
+
+crew is a picture from "crew.jpg"
+dogs is a picture from "astronaut_and_dogs.jpg"
+sign is a picture from "sign.png"
+faces is the faces in crew
+things is the things in dogs
+words is the text in sign
+
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        change crew to a picture from "crew.jpg"
+show "load " joined with seconds times 50
+done is crew scaled to 50 percent rotated 30 degrees clockwise in sepia blurred by 3 sharpened
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change done to crew scaled to 50 percent rotated 30 degrees clockwise in sepia blurred by 3 sharpened
+show "edit " joined with seconds times 100
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        save done to "edited_alankar.jpg"
+show "save " joined with seconds times 100
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change faces to the faces in crew
+show "faces " joined with seconds times 200
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change things to the things in dogs
+show "things " joined with seconds times 200
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change words to the text in sign
+show "text " joined with seconds times 200
+save done to "alankar.bmp"
+
+show crew's width
+show crew's height
+show done's width
+show done's height
+show the length of faces
+face is item 1 of faces
+show face's x
+show face's y
+show face's width
+show face's height
+show face's confidence
+show the length of things
+thing is item 1 of things
+show thing's name
+show thing's x
+show thing's confidence
+show words

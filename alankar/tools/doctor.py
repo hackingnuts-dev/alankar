@@ -60,6 +60,9 @@ OWN_FILES = [
     "bridges/healthcare/healthcare_view.c", "bridges/healthcare/healthcare_scan.h",
     "bridges/healthcare/healthcare_scan.c", "bridges/healthcare/healthcare_sample.c",
     "bridges/healthcare/healthcare_scan_view.c", "toolchain/healthcare.toml",
+    "bridges/security/sealed_records.c",
+    "bridges/vision/vision.h", "bridges/vision/vision_bridge.c", "bridges/vision/vision_models.c",
+    "toolchain/vision.toml",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -460,6 +463,32 @@ def check_signals() -> list[Finding]:
                     note=not microphones)]
 
 
+def check_vision() -> list[Finding]:
+    """The images and vision pillar: pictures (stb_image, with raylib), and the models that find faces, things and
+    text (ONNX Runtime and the OpenCV Zoo's models)."""
+    findings = []
+    from ..bridges.games import RaylibMissing
+    try:
+        from ..bridges.vision import bridge_object
+        bridge_object()
+        findings.append(Finding("Reading and saving pictures", True, "PNG, JPEG, BMP and more, with stb_image "
+                                "(from raylib's source)"))
+    except RaylibMissing:
+        findings.append(Finding("Reading and saving pictures", False, "pictures are read and written with the "
+                                "stb_image files that come with raylib", "alankar install games"))
+    except Exception as problem:  # (the C compiler's own message)
+        findings.append(Finding("Reading and saving pictures", False, str(problem).splitlines()[0][:200],
+                                "check the C compiler above"))
+    from .install import vision_folder, vision_installed, vision_is_small
+    ready = vision_installed()
+    findings.append(Finding("Finding faces, things and text", ready,
+                            f"the OpenCV Zoo's models{' (the smaller int8 ones)' if ready and vision_is_small() else ''}"
+                            f" and ONNX Runtime, in {vision_folder()}; faces are found and counted, never recognised"
+                            if ready else "the trained models (67.7 MiB, or 34 MiB with --small) aren't installed",
+                            "" if ready else "alankar install vision"))
+    return findings
+
+
 def check_robotics() -> list[Finding]:
     """The robotics pillar: its robots and worlds can be read, and what showing the simulation and a real robot
     need (raylib from the games pillar; the ESP32's tools, checked with the boards)."""
@@ -597,6 +626,7 @@ SECTIONS = [
     ("The signals pillar", check_signals),
     ("The robotics pillar", check_robotics),
     ("The healthcare pillar", check_healthcare),
+    ("The images and vision pillar", check_vision),
     ("The editor", check_editor),
 ]
 

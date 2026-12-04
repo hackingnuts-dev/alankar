@@ -1,0 +1,97 @@
+note: Photo Organiser: sorts a folder of pictures by what is in them. Written in Alankar.
+note:
+note:   organise_photos                       sorts the pictures in the folder "photos" into the folder "sorted"
+note:   organise_photos holiday               sorts the pictures in the folder "holiday" into "sorted"
+note:   organise_photos holiday by_subject    ... into the folder "by_subject"
+note:
+note: Each picture is copied (never moved, never changed) into one of six folders: people, animals, vehicles,
+note: food, documents or other. It looks for 80 everyday kinds of thing with the OpenCV Zoo's YOLOX model, for
+note: faces with YuNet, and for writing with PP-OCR and a CRNN text reader ('alankar install vision' gets them).
+note: Faces are only found and counted: nothing here, or anywhere in Alankar, recognises who someone is.
+note:
+note: The surest thing it finds decides the folder; a picture with no things in it but with writing goes in
+note: documents, and one with faces but nothing else in people.
+
+show "Photo Organiser: sorting pictures by what is in them"
+show ""
+
+to category of a name:
+    animals is split "bird,cat,dog,horse,sheep,cow,elephant,bear,zebra,giraffe" by commas
+    vehicles is split "bicycle,car,motorcycle,airplane,bus,train,truck,boat" by commas
+    food is split "banana,apple,sandwich,orange,broccoli,carrot,hot dog,pizza,donut,cake" by commas
+    if name is "person":
+        give back "people"
+    if name is in animals:
+        give back "animals"
+    if name is in vehicles:
+        give back "vehicles"
+    if name is in food:
+        give back "food"
+    give back "other"
+
+to picture file a name:
+    for each ending in split ".jpg,.jpeg,.png,.bmp,.gif,.JPG,.JPEG,.PNG,.BMP,.GIF" by commas:
+        if name ends with ending:
+            give back yes
+    give back no
+
+words is the words typed after the program's name
+from is "photos"
+into is "sorted"
+if the length of words is more than 0:
+    from is item 1 of words
+if the length of words is more than 1:
+    into is item 2 of words
+
+if not (the folder from exists):
+    show "There is no folder called " joined with from joined with "."
+    stop the program with code 1
+
+make the folder into
+counts is an empty list
+for each group in split "people,animals,vehicles,food,documents,other" by commas:
+    make the folder into joined with "/" joined with group
+
+sorted is 0
+for each name in the folder from:
+    if not (picture file name):
+        skip
+    original is from joined with "/" joined with name
+    photo is a picture from original
+    things is the things in photo
+    faces is the faces in photo
+    group is "other"
+    why is "nothing I know"
+    if the length of things is more than 0:
+        surest is item 1 of things
+        group is category of surest's name
+        why is "a " joined with surest's name
+        if the length of things is more than 1:
+            why is why joined with " and " joined with (the length of things minus 1) joined with " more things"
+    otherwise:
+        if the length of faces is more than 0:
+            group is "people"
+            why is the length of faces joined with " faces"
+        otherwise:
+            writing is the text in photo
+            if the length of writing is more than 5:
+                group is "documents"
+                why is "writing"
+    destination is into joined with "/" joined with group joined with "/" joined with name
+    copy the file original to destination
+    add group to the end of counts
+    sorted is sorted plus 1
+    show "  " joined with name joined with " -> " joined with group joined with " (" joined with why joined with ")"
+
+show ""
+if sorted is 0:
+    show "There are no pictures in " joined with from joined with "."
+otherwise:
+    show "Sorted " joined with sorted joined with " pictures into " joined with into joined with ":"
+    for each group in split "people,animals,vehicles,food,documents,other" by commas:
+        many is 0
+        for each one in counts:
+            if one is group:
+                many is many plus 1
+        if many is more than 0:
+            show "  " joined with group joined with ": " joined with many
