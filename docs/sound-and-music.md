@@ -47,7 +47,11 @@ music) and the program shows a note saying so once. Plain `a recording of 0.5 se
 the clean-up, which helps speech. Switching from one to the other in a program turns the microphone off and on
 again, so a little is missed in between.
 
-The tuner example asks the
-person before it listens, keeps what it hears only in memory while working out its pitch, saves nothing, and turns
-the microphone off at the end (`stop listening`). Programs that record should do the same: ask first, and keep a
-recording only if the person wants it.
+Tried on a real laptop (4 December 2026; a Windows 11 laptop's built-in SoundWire microphone array): through plain
+`a recording`, the tuner heard a sung note for about 2 seconds, then the clean-up faded it to near silence (-97
+decibels) for the rest. Through `a raw recording` the microphone accepted raw mode (no note shown), the tuner heard
+the sung note continuously for about 12 seconds (A#2, then C#3), and the room's own noise gave no false notes.
+
+The tuner example asks the person before it listens, keeps what it hears only in memory while working out its
+pitch, saves nothing, and turns the microphone off at the end (`stop listening`). Programs that record should do
+the same: ask first, and keep a recording only if the person wants it.
