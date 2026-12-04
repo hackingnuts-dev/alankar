@@ -535,6 +535,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "strongest", "frequency", "frequencies", "events", "birds", "sounds", "confidence",
                   "heart", "signal", "beats", "irregular", "marked", "made", "scan", "slice", "slices", "contrast",
                   "sample", "marks", "lung", "bone", "tissue", "brain",
+                  "latitude", "longitude", "distance", "route", "miles", "kilometres", "kilometers",
                   "picture", "resized", "cropped", "flipped", "upside", "grey", "gray", "sepia", "blurred",
                   "sharpened", "brightened", "darkened", "edges", "faces", "things", "boxes", "percent",
                   "clockwise", "anticlockwise", "translated", "speech", "spoken", "voices", "hindi", "english",
