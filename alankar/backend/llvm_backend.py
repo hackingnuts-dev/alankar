@@ -8,6 +8,7 @@ native object file (.obj) for this machine.
 from __future__ import annotations
 
 import re
+import threading
 
 from llvmlite import binding as llvm
 from llvmlite import ir
@@ -31,7 +32,22 @@ _SHOW_HELPER = {Kind.TEXT: "alk_show_text", Kind.WHOLE: "alk_show_whole", Kind.D
 # How each comparison is asked of the machine: signed whole numbers, ordered decimals, and
 # text (by comparing what strcmp gives back with 0).
 _COMPARE = {"is": "==", "is not": "!=", "more": ">", "less": "<", "at least": ">=", "at most": "<="}
-_MODE = {"exact": False}  # set while a program with 'use exact decimals' is built
+class _ThisBuild(threading.local):
+    """How the program being built on this thread works: each thread its own, so programs can be built side by
+    side (the speed tests and tests/test_linux.py build several at once; a shared one let a program built with
+    'use exact decimals' be made with ordinary decimals, or the other way round)."""
+
+    def __init__(self):
+        self.modes = {"exact": False}
+
+    def __getitem__(self, name):
+        return self.modes[name]
+
+    def __setitem__(self, name, value):
+        self.modes[name] = value
+
+
+_MODE = _ThisBuild()  # _MODE["exact"]: set while a program with 'use exact decimals' is built
 
 
 def machine_type(kind: AnyKind) -> ir.Type:

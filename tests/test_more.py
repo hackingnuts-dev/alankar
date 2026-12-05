@@ -493,3 +493,16 @@ def test_huge_numbers_agree_with_python(tmp_path):
         expected += [a + b, a - b, a * b, quotient, a - quotient * divisor, "yes" if a < b else "no"]
     result = run("\n".join(lines) + "\n", tmp_path)
     assert result.stdout.decode().split() == [str(x) for x in expected]
+
+
+def test_programs_built_side_by_side_keep_their_own_decimals(tmp_path):
+    """Exact and ordinary decimals, built at the same time on several threads: each program is made its own way
+    (the backend's mode is per thread: a shared one mixed them up)."""
+    from concurrent.futures import ThreadPoolExecutor
+    exact, ordinary = "use exact decimals\nshow 0.1 plus 0.2 is 0.3\n", "show 0.1 plus 0.2 is 0.3\n"
+    jobs = [(i, exact if i % 2 else ordinary) for i in range(24)]
+    with ThreadPoolExecutor(8) as pool:
+        made = list(pool.map(lambda job: build(job[1], tmp_path / f"p{job[0]}.exe").exe, jobs))
+    for (i, _), exe in zip(jobs, made):
+        shown = subprocess.run([str(exe)], capture_output=True, timeout=30).stdout.decode().strip()
+        assert shown == ("yes" if i % 2 else "no"), f"program {i}"
