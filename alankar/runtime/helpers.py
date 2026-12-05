@@ -46,7 +46,7 @@ class Runtime:
     def __init__(self, module: ir.Module):
         self.module = module
         self._texts: dict[str, ir.GlobalVariable] = {}
-        self.target = "windows"  # or "web" (see web.py), or "bare metal" (bare_metal.py)
+        self.target = "windows"  # or "linux" (linux.py), "web" (web.py), or "bare metal" (bare_metal.py)
 
     def helper(self, name: str) -> ir.Function:
         if name in self.module.globals:
@@ -70,6 +70,9 @@ class Runtime:
         if self.target == "bare metal":
             from .bare_metal import outside_function as on_bare_metal
             return on_bare_metal(self, name, returns, params, var_arg)
+        if self.target == "linux":
+            from .linux import check_outside
+            check_outside(name)  # (windows_api.c has the rest: see linux.py)
         if name in _OWN:
             return self.helper(_OWN[name])
         return self.c_function(name, returns, params, var_arg)

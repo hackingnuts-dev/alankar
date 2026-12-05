@@ -325,11 +325,17 @@ def _printf(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)
     va_start = rt.c_function("llvm.va_start.p0", VOID, [PTR])
     va_end = rt.c_function("llvm.va_end.p0", VOID, [PTR])
-    values = e.var(PTR)
+    if rt.target == "linux":  # (x86-64's System V va_list: a structure of 24 bytes, given by where it is)
+        values = e.b.alloca(ir.ArrayType(ir.LiteralStructType([I32, I32, PTR, PTR]), 1))
+        given = values
+    else:  # (Windows' va_list: a pointer to the values)
+        values = e.var(PTR)
+        given = None
     e.b.call(va_start, [values])
     size = 8192
     text = e.helper("alk_alloc", e.c(size))
-    made = _c(e, "vsnprintf", I32, [PTR, I64, PTR, PTR], text, e.c(size), fn.args[0], e.get(values))
+    made = _c(e, "vsnprintf", I32, [PTR, I64, PTR, PTR], text, e.c(size), fn.args[0],
+              given if given is not None else e.get(values))
     e.b.call(va_end, [values])
     length = e.b.select(e.b.icmp_signed(">", made, e.c(size - 1, I32)), e.c(size - 1), e.b.sext(made, I64))
     e.helper("alk_out_write", text, e.b.select(e.b.icmp_signed("<", length, e.c(0)), e.c(0), length), e.c(0, BOOL))

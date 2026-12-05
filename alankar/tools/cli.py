@@ -69,7 +69,7 @@ import sys
 from pathlib import Path
 
 from .. import __version__
-from ..compiler import analyse, build, read_source
+from ..compiler import analyse, build, read_source, this_system
 from ..errors import AlankarError, BuildError
 from ..reader.tree import TestThat
 
@@ -248,7 +248,7 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
-BUILD_TARGETS = ("web", "arduino", "uno", "esp32", "pico", "bare metal")  # 'alankar build for web'
+BUILD_TARGETS = ("linux", "web", "arduino", "uno", "esp32", "pico", "bare metal")  # 'alankar build for web'
 
 
 def command_names() -> set[str]:
@@ -378,8 +378,11 @@ def main(argv: list[str] | None = None) -> int:
             target, words = "bare metal", words[3:]
         elif len(words) == 3 and words[0].lower() == "for":
             target, words = words[1].lower(), words[2:]
+        elif len(words) == 1:
+            target = this_system()  # (no 'for': a program for the computer Alankar runs on)
         if len(words) != 1 or target not in ("windows", *BUILD_TARGETS):
-            print("Write 'alankar build hello.alk', 'alankar build for web hello.alk', "
+            print("Write 'alankar build hello.alk', 'alankar build for linux hello.alk', "
+                  "'alankar build for web hello.alk', "
                   "'alankar build for esp32 hello.alk' (or uno, pico, arduino) or "
                   "'alankar build for bare metal hello.alk'.", file=sys.stderr)
             return 1
@@ -414,10 +417,15 @@ def main(argv: list[str] | None = None) -> int:
         if target == "bare metal":
             return _bare_metal(source, args.program, args.command == "run", getattr(args, "output", None))
 
-        if (args.command == "build" and target != "windows" and target != "web") or args.command == "simulate":
+        if args.command == "build" and target == "windows" and this_system() != "windows":
+            raise AlankarError("Programs for Windows can only be built on Windows, for now.",
+                               why="They are linked by Microsoft's linker, which runs on Windows.",
+                               fix=f"Build it for this computer: alankar build {args.program}")
+
+        if (args.command == "build" and target not in ("windows", "linux", "web")) or args.command == "simulate":
             from ..backend.arduino import DEFAULT_BOARD, build_for_arduino
             from ..backend.wokwi import simulate, usage_text, write_project
-            board = args.board or (target if target not in ("arduino", "windows") else DEFAULT_BOARD)
+            board = args.board or (target if target not in ("arduino", "windows", "linux") else DEFAULT_BOARD)
             made = build_for_arduino(source, args.program.resolve(), args.output, board,
                                      getattr(args, "port", None))
             folder = write_project(made, args.program.resolve())
@@ -449,12 +457,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "build":
             from ..backend.version_info import About
             about = About(args.name, args.company, args.program_version, args.description)
-            result = build(source, args.output or args.program.with_suffix(".exe"), path=args.program,
-                           for_this_computer=args.for_this_computer, about=about)
+            result = build(source, args.output or program_file(args.program, target), path=args.program,
+                           for_this_computer=args.for_this_computer, about=about, target=target)
             _warn(result.warnings)
             if args.show_ir:
                 print(result.llvm_ir)
-            print(f"Built {result.exe}")
+            if target == "linux" and this_system() != "linux":
+                print(f"Built {result.exe}: a program for Linux (x86-64), one file that needs nothing installed. "
+                      f"Run it on a Linux computer, or in WSL: ./{result.exe.name}")
+            else:
+                print(f"Built {result.exe}")
             return 0
 
         if args.command == "run":
@@ -482,6 +494,11 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def program_file(program: Path, target: str | None = None) -> Path:
+    """Where a built program goes: hello.alk -> hello.exe for Windows, hello for Linux (which has no .exe)."""
+    return program.with_suffix(".exe" if (target or this_system()) == "windows" else "")
+
+
 def _warn(warnings) -> None:
     """Likely mistakes that don't stop the build, such as steps that can never run."""
     for warning in warnings:
@@ -499,7 +516,7 @@ def _run(source: str, program: Path, testing: bool = False, words: list[str] | N
     """Build into a work folder (see workfolders.py) and run it here, so the person can answer its questions."""
     from ..workfolders import work_folder
     with work_folder("alankar-run-") as work:
-        result = build(source, work / program.with_suffix(".exe").name, testing=testing, path=program)
+        result = build(source, work / program_file(program).name, testing=testing, path=program)
         _warn(result.warnings)
         sys.stdout.flush()
         return subprocess.run([str(result.exe), *(words or [])]).returncode
@@ -552,7 +569,7 @@ def _debug(source: str, program: Path, stop_at: list[int], step: bool) -> int:
     import os
     from ..workfolders import work_folder
     with work_folder("alankar-debug-") as work:
-        result = build(source, work / program.with_suffix(".exe").name, path=program, debugging=True)
+        result = build(source, work / program_file(program).name, path=program, debugging=True)
         _warn(result.warnings)
         where = f"line {', '.join(map(str, stop_at))}" if stop_at else "'pause here' lines"
         print(f"Debugging {program.name}. It pauses at {'its first line and ' if step else ''}{where}; "

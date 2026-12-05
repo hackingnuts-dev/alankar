@@ -2181,7 +2181,7 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
     def machine_code(self, instructions, line) -> None:
         import re
         from ..errors import AlankarError
-        if self.target not in ("windows", "bare metal"):  # (both are x86-64 computers)
+        if self.target not in ("windows", "linux", "bare metal"):  # (all x86-64 computers)
             raise AlankarError(
                 f"These machine instructions are for x86-64 computers, so they can't be built for {self.target}.",
                 at=line, why="Each kind of processor has its own instructions.",

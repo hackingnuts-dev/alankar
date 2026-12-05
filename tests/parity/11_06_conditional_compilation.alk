@@ -8,3 +8,5 @@ note: source: [Rust reference: Conditional compilation](https://doc.rust-lang.or
 
 if building for windows:
     show "windows"
+if building for linux:
+    show "linux"

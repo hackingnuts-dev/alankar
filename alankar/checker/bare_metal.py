@@ -141,37 +141,37 @@ def _is_node(value) -> bool:
     return type(value).__module__ == tree.__name__ and hasattr(value, "__dataclass_fields__")
 
 
-def _nodes(node):
+def _nodes(node, target: str = "bare metal"):
     """Every sentence and value, in taught sentences too, but not in the steps of 'if building for X:' where X
-    isn't bare metal (those are left out of a bare-metal build), or in 'test that' (only 'alankar test' runs
-    those, on Windows)."""
+    isn't the target (those are left out of its build), or in 'test that' (only 'alankar test' runs those, on
+    Windows and Linux)."""
     if isinstance(node, (list, tuple)):
         for item in node:
-            yield from _nodes(item)
+            yield from _nodes(item, target)
         return
     if isinstance(node, dict):
         for item in node.values():
-            yield from _nodes(item)
+            yield from _nodes(item, target)
         return
     if not _is_node(node):
         return
-    if isinstance(node, tree.If) and _building_for_something_else(node.condition):
-        yield from _nodes(node.otherwise)
+    if isinstance(node, tree.If) and _building_for_something_else(node.condition, target):
+        yield from _nodes(node.otherwise, target)
         return
     if (isinstance(node, tree.If) and isinstance(node.condition, tree.Not)
-            and _building_for_something_else(node.condition.operand)):
-        yield from _nodes(node.body)
+            and _building_for_something_else(node.condition.operand, target)):
+        yield from _nodes(node.body, target)
         return
     yield node
-    if isinstance(node, tree.TestThat):
+    if isinstance(node, tree.TestThat) and target == "bare metal":
         return
     for field in node.__dataclass_fields__:
         if field != "line":
-            yield from _nodes(getattr(node, field, None))
+            yield from _nodes(getattr(node, field, None), target)
 
 
-def _building_for_something_else(condition) -> bool:
-    return isinstance(condition, tree.BuildingFor) and condition.target != "bare metal"
+def _building_for_something_else(condition, target: str = "bare metal") -> bool:
+    return isinstance(condition, tree.BuildingFor) and condition.target != target
 
 
 def needs_an_operating_system(node) -> bool:

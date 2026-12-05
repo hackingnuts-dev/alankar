@@ -111,14 +111,23 @@ class BuildResult:
     warnings: list[AlankarError] = field(default_factory=list)
 
 
+def this_system() -> str:
+    """The kind of computer Alankar is running on, which is what a build is for unless it says otherwise."""
+    return "linux" if sys.platform.startswith("linux") else "windows"
+
+
 @_guarded
 def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path: Path | None = None,
-          debugging: bool = False, target: str = "windows", for_this_computer: bool = False,
+          debugging: bool = False, target: str | None = None, for_this_computer: bool = False,
           about: "About | None" = None) -> BuildResult:
     """All stages: text -> tree -> checked tree -> instructions -> LLVM -> .obj -> .exe
     testing: for 'alankar test', where the 'test that' sentences run. path: where the program is.
     debugging: for 'alankar debug', where each line may pause (see alankar/runtime/debug.py).
+    target: "windows" or "linux" (x86-64 both); left out, the system Alankar is running on.
     about: the program's name, company, version and description (see backend/version_info.py)."""
+    target = target or this_system()
+    if target == "linux":
+        return _build_for_linux(source, exe, optimise, testing, path, debugging, for_this_computer)
     from .backend.version_info import About, version_numbers
     about = about or About()
     version_numbers(about.version)  # (a version Windows can't keep is a mistake before anything is built)
@@ -181,6 +190,32 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if uses_design(program.sentences):
         from .bridges.design import place_libraries as place_occt
         place_occt(exe)  # alankar_design.dll, the OpenCASCADE DLLs it needs and the C++ runtime, next to the program
+    return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)
+                       + bridge_notes(program))
+
+
+def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path: Path | None, debugging: bool,
+                     for_this_computer: bool) -> BuildResult:
+    """The same program for Linux (x86-64): one file, linked statically by Zig (see alankar/bridges/linux). Each
+    pillar that needs a bridge built for Windows says so, by its line, when the program is translated."""
+    from .bridges.linux import TRIPLE, link as link_for_linux
+    program = check_source(source, path)
+    if program.packages is not None:
+        program.packages.write_lock()
+    instructions = translate(program, testing, debugging, "linux")
+    check_machine_code(instructions)
+    from .runtime.linux import NotOnLinuxYet, with_its_line
+    try:
+        module = build_module(instructions, triple=TRIPLE)
+    except NotOnLinuxYet as mistake:
+        raise with_its_line(mistake, program) from None
+    object_code, optimised_ir = compile_to_object(module, optimise, for_this_computer)
+    exe = Path(exe).resolve()
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="alankar-") as work:
+        obj = Path(work) / (exe.stem + ".o")
+        obj.write_bytes(object_code)
+        link_for_linux(obj, exe, program.c_files)
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)
                        + bridge_notes(program))
 

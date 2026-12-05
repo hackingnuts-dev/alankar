@@ -1672,12 +1672,14 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
         made.linkage = "internal"
         functions[f.name] = made
 
-    # (the WASI C library calls a main that is given nothing __main_void)
-    main = "__main_void" if module.triple.startswith("wasm") else "main"
+    # (the WASI C library calls a main that is given nothing __main_void; on Linux, windows_api.c's main runs the
+    # program on a thread with as much stack as Windows gives it)
+    main = ("__main_void" if module.triple.startswith("wasm") else "alk_program_main" if program.target == "linux"
+            else "main")
     m = _FunctionBuilder(rt, ir.Function(module, ir.FunctionType(I32, []), name=main), functions, program.shared)
     if program.target == "windows" and _needs_utf8_console(program):
         m.call("alk_use_utf8_console")
-    if program.target == "windows" and program.functions:  # (only a taught sentence can use itself)
+    if program.target in ("windows", "linux") and program.functions:  # (only a taught sentence can use itself)
         m.call("alk_guard_stack")
     for instruction in program.instructions:
         m.step(instruction)

@@ -1,9 +1,9 @@
 note: concept: Running other programs
 note: means: Starting another program and reading what it prints.
 note: languages: Python, Java, Rust
-note: alankar: run the program "cmd /c echo hi"
+note: alankar: run the program "echo hi"
 note: wording: proposed
 note: source: [Checklist part 1: 16. Input, output and the system](https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS)
 
-run the program "cmd /c echo hi" and call it printed
+run the program "echo hi" and call it printed
 show printed

@@ -18,6 +18,8 @@ next to what the program must do:
     NAME.err   or: the exact mistake the compiler must report instead
     NAME.warn  optional, with NAME.out: the exact warning the compiler must give (it still builds)
     NAME.in    optional: what the person types
+    NAME.linux.out  optional: what it prints on Linux instead, where that is different by design (a program
+                    about the kind of computer it is built for)
 
 The status is never written by hand. Each program is checked, built and run:
   working              it does exactly what NAME.out / NAME.err say
@@ -107,6 +109,13 @@ def read_concept(path: Path) -> Concept:
     return concept
 
 
+def expected_output(path: Path) -> Path:
+    """NAME.out, or on Linux NAME.linux.out if there is one (what it prints there instead, by design)."""
+    if sys.platform.startswith("linux") and (on_linux := path.parent / f"{path.stem}.linux.out").exists():
+        return on_linux
+    return path.with_suffix(".out")
+
+
 def load_concepts(directory: Path = PARITY_DIR) -> list[Concept]:
     return [read_concept(p) for p in sorted(directory.glob("*.alk"))]
 
@@ -143,7 +152,7 @@ def try_concept(concept: Concept, work: Path, commands: set[str]) -> Concept:
             run = subprocess.run([str(exe)], input=typed.read_bytes() if typed.exists() else b"",
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, cwd=work)
             printed = run.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
-            expected = concept.path.with_suffix(".out").read_text(encoding="utf-8")
+            expected = expected_output(concept.path).read_text(encoding="utf-8")
             if printed != expected:
                 concept.why_not = f"prints {printed!r}, expected {expected!r}"
         except (AlankarError, BuildError, subprocess.TimeoutExpired) as problem:

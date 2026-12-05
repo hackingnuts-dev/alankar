@@ -82,7 +82,7 @@ class BuildingFor(Expr):
     target: str
 
 
-TARGETS = ("windows", "web", "arduino", "bare metal")
+TARGETS = ("windows", "linux", "web", "arduino", "bare metal")
 
 
 @dataclass
