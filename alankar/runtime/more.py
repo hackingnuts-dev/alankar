@@ -118,6 +118,107 @@ def _typed_words(rt: Runtime, fn: ir.Function) -> None:
     e.ret(made)
 
 
+# The keys a Windows console reports with two codes (0 or 224, then this one), by their second code.
+_CONSOLE_KEYS = {72: "up", 80: "down", 75: "left", 77: "right", 71: "home", 79: "end", 73: "page up",
+                 81: "page down", 82: "insert", 83: "delete", 133: "f11", 134: "f12",
+                 **{59 + n: f"f{n + 1}" for n in range(10)}}
+# Keys that type a control letter, by that letter.
+_CONTROL_KEYS = {13: "enter", 10: "enter", 8: "backspace", 127: "backspace", 9: "tab", 27: "escape"}
+
+
+@_helper("alk_next_key", PTR)
+def _next_key(rt: Runtime, fn: ir.Function) -> None:
+    """'the next key pressed': waits for a key, and gives the letter it typed as text, or the key's name ("enter",
+    "up", "f1"). Nothing is shown. In a console, each key is read as it is pressed (_getwch, which doesn't show it);
+    when what is typed comes from a file or another program instead, it is the next letter there, and the end of a
+    line is "enter". (Bare metal has its own, in the kernel.)"""
+    e = Emit(rt, fn)
+    b = e.b
+    from .helpers import _flush_all, _stream
+    _flush_all(rt, b)
+
+    def give(name: str) -> None:  # a copy, as the program's own text
+        made = e.malloc(len(name) + 1)
+        e.outside("memcpy", PTR, [PTR, PTR, I64], made, e.text(name), e.c(len(name) + 1))
+        e.ret(made)
+
+    def control(letter: ir.Value) -> None:
+        for code, name in _CONTROL_KEYS.items():
+            with e.when(b.icmp_unsigned("==", letter, e.c(code, I32))):
+                give(name)
+
+    names = ir.ArrayType(PTR, 256)
+    table = ir.GlobalVariable(rt.module, names, name=rt.module.get_unique_name("console_keys"))
+    table.global_constant, table.linkage = True, "private"
+    table.initializer = ir.Constant(names, [e.text(_CONSOLE_KEYS[n]) if n in _CONSOLE_KEYS else ir.Constant(PTR, None)
+                                            for n in range(256)])
+
+    if rt.target == "web":
+        console = e.c(0, ir.IntType(1))
+    else:
+        mode = e.var(I32, 0)
+        handle = e.outside("GetStdHandle", PTR, [I32], e.c(-10, I32))
+        console = b.icmp_unsigned("!=", e.outside("GetConsoleMode", I32, [PTR, PTR], handle, mode), e.c(0, I32))
+
+    def from_the_console() -> None:
+        getwch = rt.outside_function("_getwch", I32, [])
+        letter = b.and_(b.call(getwch, []), e.c(0xFFFF, I32))
+        two_codes = b.or_(b.icmp_unsigned("==", letter, e.c(0, I32)), b.icmp_unsigned("==", letter, e.c(0xE0, I32)))
+
+        def named_key() -> None:
+            second = b.and_(b.call(getwch, []), e.c(0xFF, I32))
+            name = e.load(table, b.zext(second, I64), PTR)
+            with e.when(b.icmp_unsigned("!=", name, ir.Constant(PTR, None))):
+                size = b.add(e.outside("strlen", I64, [PTR], name), e.c(1))
+                made = e.malloc(size)
+                e.outside("memcpy", PTR, [PTR, PTR, I64], made, name, size)
+                e.ret(made)
+            # (any other: waited past)
+
+        def letter_key() -> None:
+            with e.when(b.icmp_unsigned("==", letter, e.c(3, I32))):  # Ctrl+C stops the program, as it usually does
+                e.outside("exit", VOID, [I32], e.c(130, I32))
+                b.unreachable()
+            control(letter)
+            with e.when(b.icmp_unsigned(">=", letter, e.c(32, I32))):
+                wide = e.malloc(8)
+                e.store(b.trunc(letter, ir.IntType(16)), wide, 0, ir.IntType(16))
+                e.store(e.c(0, ir.IntType(16)), wide, 1, ir.IntType(16))
+                high = b.and_(b.icmp_unsigned(">=", letter, e.c(0xD800, I32)), b.icmp_unsigned("<", letter, e.c(0xDC00, I32)))
+                with e.when(high):  # a letter beyond the first 65,536 comes in two halves
+                    low = b.and_(b.call(getwch, []), e.c(0xFFFF, I32))
+                    e.store(b.trunc(low, ir.IntType(16)), wide, 1, ir.IntType(16))
+                    e.store(e.c(0, ir.IntType(16)), wide, 2, ir.IntType(16))
+                e.ret(_utf8(e, wide))
+            # (another control letter: waited past)
+
+        e.choose(two_codes, named_key, letter_key)
+
+    def from_a_stream() -> None:
+        fgetc = rt.outside_function("fgetc", I32, [PTR])
+        letter = b.call(fgetc, [_stream(rt, b, 0)])
+        with e.when(b.icmp_signed("<", letter, e.c(0, I32))):
+            e.stop(e.text("\nThe program waited for a key, but there was nothing more to read. "
+                          "Run it in a terminal so you can press keys."))
+        with e.when(b.icmp_unsigned("!=", letter, e.c(13, I32))):  # (a Windows line ending's \r: the \n is enter)
+            control(letter)
+            with e.when(b.icmp_unsigned(">=", letter, e.c(32, I32))):
+                more = e.var(I32, 0)  # the bytes after the first, in UTF-8
+                e.choose(b.icmp_unsigned(">=", letter, e.c(0xF0, I32)), lambda: e.set(more, e.c(3, I32)), lambda: e.choose(
+                    b.icmp_unsigned(">=", letter, e.c(0xE0, I32)), lambda: e.set(more, e.c(2, I32)), lambda: e.choose(
+                        b.icmp_unsigned(">=", letter, e.c(0xC0, I32)), lambda: e.set(more, e.c(1, I32)), lambda: None)))
+                made = e.malloc(5)
+                e.store(b.trunc(letter, I8), made, 0, I8)
+                count = b.zext(e.get(more), I64)
+                with e.counting(1, b.add(count, e.c(1))) as at:
+                    e.store(b.trunc(b.call(fgetc, [_stream(rt, b, 0)]), I8), made, at, I8)
+                e.store(e.c(0, I8), made, b.add(count, e.c(1)), I8)
+                e.ret(made)
+
+    e.loop(lambda: e.c(1, ir.IntType(1)), lambda: e.choose(console, from_the_console, from_a_stream))
+    e.finish()
+
+
 @_helper("alk_bytes_of", PTR, PTR)
 def _bytes_of(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)

@@ -297,6 +297,14 @@ printing:
     print the pdf {value} to the file {value}
     print the pdf {value}
 
+same_line:
+    means: Writes a value on the screen and stays on that line, so what is shown next comes straight after it (with no space between). "rub out the last letter shown" takes back the letter just before where the next one will go, as Backspace does when typing; it can't go back past the start of the line.
+    example: show key without a new line
+    example: rub out the last letter shown
+    show {value} without a new line
+    show {value} without a newline
+    rub out the last letter shown
+
 show:
     means: Writes a value on the screen, then moves to a new line.
     example: show "Hello, world"

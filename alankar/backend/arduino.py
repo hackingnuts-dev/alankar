@@ -84,6 +84,13 @@ static void alk_print(const String &text) {
 #endif
 }
 
+static void alk_print_on_the_line(const String &text) {
+  Serial.print(text);
+#if ALK_ALSO_SERIAL1
+  Serial1.print(text);
+#endif
+}
+
 static void alk_print_flush() {
   Serial.flush();
 #if ALK_ALSO_SERIAL1
@@ -140,7 +147,7 @@ _WHAT = {"AskFor": "asking questions (a board has no keyboard)", "StartWork": "d
          "MachineCode": "machine instructions", "PatternMatch": "patterns", "ToJson": "JSON",
          "TestResult": "tests", "TestSummary": "tests"}
 _TOOLS = {"read_file": "files", "write_file": "files", "get_page": "the internet", "ask_ai": "the AI",
-          "run_program": "running other programs", "random_whole": "random numbers"}
+          "run_program": "running other programs", "random_whole": "random numbers", "next_key": "the keyboard"}
 
 
 @dataclass
@@ -276,6 +283,8 @@ class _Sketch:
                 self.names.setdefault(name, operand.kind)
                 self.kind(operand.kind)
                 self.code.append(f"  {_c_name(name)} = {v(operand)};")
+            case ins.ShowValue(operand=operand, new_line=False):
+                self.code.append(f"  alk_print_on_the_line(alk_text({v(operand)}));")
             case ins.ShowValue(operand=operand):
                 self.code.append(f"  alk_print(alk_text({v(operand)}));")
             case ins.Calculate(target=target, op=op, left=left, right=right, stop_message=stop):

@@ -429,6 +429,8 @@ class _FunctionBuilder:
         match instruction:
             case StoreName(name=name, operand=operand):
                 self.b.store(self.value(operand), self.slot(name, operand.kind))
+            case ShowValue(operand=operand, new_line=False):  # (text: the translator made it so)
+                self.call("alk_out_text", self.value(operand))
             case ShowValue(operand=operand) if isinstance(operand.kind, ChoiceKind):
                 self.call("alk_show_text", self.value(operand))
             case ShowValue(operand=operand) if isinstance(operand.kind, (ListKind, RecordKind, TableKind, VariantKind, OutsideKind,
@@ -1703,7 +1705,7 @@ def _build_module(program: InstructionList, triple: str | None = None) -> ir.Mod
 def _needs_utf8_console(program: InstructionList) -> bool:
     """Text in other languages, or answers typed by a person (which could be in any language)."""
     every = program.instructions + [i for f in program.functions for i in f.instructions]
-    outside = {"typed_words", "setting", "run_program", "get_page", "folder_files", "read_file", "ask_ai"}  # text from outside
+    outside = {"typed_words", "setting", "run_program", "get_page", "folder_files", "read_file", "ask_ai", "next_key"}  # text from outside
     return any(isinstance(i, AskFor) or (isinstance(i, ins.TextTool) and i.tool in outside) for i in every) or any(
         c.kind is Kind.TEXT and not str(c.value).isascii() for c in program.constants())
 

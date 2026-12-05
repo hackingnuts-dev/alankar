@@ -26,6 +26,7 @@ from alankar.tools.qemu import Machine, find_qemu, screen_has_text
 ROOT = Path(__file__).resolve().parents[1]
 KERNEL = ROOT / "alankar" / "bridges" / "bare_metal"
 PARITY = ROOT / "tests" / "parity"
+EXAMPLES = ROOT / "examples" / "alankar_os"
 
 needs_qemu = pytest.mark.skipif(
     find_qemu() is None,
@@ -322,7 +323,7 @@ def test_doctor_says_how_to_install_qemu(monkeypatch):
 
 @needs_qemu
 def test_milestone_a_it_boots_and_says_hello_on_the_screen(tmp_path):
-    efi = build(tmp_path, 'show "Hello from Alankar OS"\n', "hello")
+    efi = build(tmp_path, (EXAMPLES / "hello.alk").read_text(encoding="utf-8"), "hello")
     with Machine(efi) as machine:
         machine.read_until(STARTED, 120)
         assert machine.read_until("Hello from Alankar OS", 60) == "Hello from Alankar OS"
@@ -385,3 +386,99 @@ def test_every_parity_program_that_builds_shows_what_it_shows_on_windows(tmp_pat
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         different = [(name, shown, want) for name, shown, want in pool.map(compare, built) if shown != want]
     assert not different, different[:5]
+
+
+# --- milestone (b): the keyboard -------------------------------------------------------------------------------
+
+ECHO = '''show "Type, and Escape to stop:"
+repeat forever:
+    key is the next key pressed
+    if key is "escape":
+        stop
+    if key is "enter":
+        show ""
+    otherwise if key is "backspace":
+        rub out the last letter shown
+    otherwise if key is "up":
+        show "(up)" without a new line
+    otherwise:
+        show key without a new line
+show ""
+show "Done."
+'''
+
+
+def test_keys_on_windows_come_one_at_a_time(tmp_path):
+    from alankar.compiler import build as build_for_windows
+    exe = build_for_windows(ECHO, tmp_path / "echo.exe").exe
+    done = subprocess.run([str(exe)], input="hé\r\nab\bc\x1b".encode(), capture_output=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.decode().replace("\r\n", "\n") == "Type, and Escape to stop:\nhé\nab\b \bc\nDone.\n"
+
+
+def test_waiting_for_a_key_when_there_are_none_left_stops_saying_why(tmp_path):
+    from alankar.compiler import build as build_for_windows
+    exe = build_for_windows('key is the next key pressed\nshow key\n', tmp_path / "waits.exe").exe
+    done = subprocess.run([str(exe)], input=b"", capture_output=True, timeout=30)
+    assert done.returncode != 0
+    assert "waited for a key, but there was nothing more to read" in done.stderr.decode()
+
+
+def test_the_next_key_pressed_is_text():
+    from alankar.compiler import check_source
+    program = check_source('key is the next key pressed\nshow key joined with "!"\n')
+    assert program is not None
+    with pytest.raises(AlankarError) as caught:
+        check_source('key is the next key pressed\nshow key plus 1\n')
+    assert "text" in str(caught.value)
+
+
+def test_a_board_has_no_keyboard_but_shows_on_one_line(tmp_path):
+    from alankar.backend.arduino import build_for_arduino
+    with pytest.raises(AlankarError) as caught:
+        build_for_arduino('key is the next key pressed\nshow key\n', tmp_path / "board.alk", compile_it=False)
+    assert "The keyboard can't be built for a board" in str(caught.value)
+    sketch = build_for_arduino('show "a" without a new line\nshow "b"\n', tmp_path / "board.alk", compile_it=False)
+    assert "alk_print_on_the_line(" in sketch.sketch.read_text(encoding="utf-8")
+
+
+@needs_qemu
+def test_milestone_b_it_reads_the_keyboard_and_shows_what_is_typed(tmp_path):
+    efi = build(tmp_path, ECHO, "echo")
+    with Machine(efi) as machine:
+        machine.read_until("Escape to stop:", 120)
+        machine.type("Hello, Alankar OS!\nab\bc")
+        machine.press("up", "f1", "esc")
+        machine.read_until(FINISHED, 60)
+        shown = machine.output[machine.output.index("Type,"):]
+        assert shown.startswith("Type, and Escape to stop:\nHello, Alankar OS!\nab\b \bc(up)f1\nDone.\n")
+        machine.press("ret")
+        assert machine.wait_until_off(30) == "guest-shutdown"
+
+
+@needs_qemu
+def test_the_keyboard_example(tmp_path):
+    efi = build(tmp_path, (EXAMPLES / "keyboard.alk").read_text(encoding="utf-8"), "keyboard")
+    shown, ending = run(efi, "Hi\ba there\n\x1bAsha\n")
+    assert ending == FINISHED
+    assert shown == ("Hello from Alankar OS. Type anything; press Escape to stop.\n\nHi\b \ba there\n\n"
+                     "You typed 8 letters and spaces.\nname? Asha\nGoodbye, Asha.\n")
+
+
+def test_the_keyboard_example_on_windows(tmp_path):
+    from alankar.compiler import build as build_for_windows
+    exe = build_for_windows((EXAMPLES / "keyboard.alk").read_text(encoding="utf-8"), tmp_path / "keyboard.exe").exe
+    done = subprocess.run([str(exe)], input=b"Hi\x08a there\n\x1bAsha\n", capture_output=True, timeout=30)
+    assert done.stdout.decode().replace("\r\n", "\n") == (
+        "Hello from Alankar OS. Type anything; press Escape to stop.\n\nHi\b \ba there\n\n"
+        "You typed 8 letters and spaces.\nname? Goodbye, Asha.\n")
+
+
+@needs_qemu
+def test_asking_shows_each_letter_as_it_is_typed(tmp_path):
+    efi = build(tmp_path, 'ask for name\nshow "Hello, " joined with name joined with "."\n'
+                          'ask for age as a whole number\nshow age plus 1\n')
+    shown, ending = run(efi, "Asha\b\ba\n41\n")
+    assert ending == FINISHED
+    # each letter is shown as it is typed, and Backspace takes one back
+    assert shown == "name? Asha\b \b\b \ba\nHello, Asa.\nage? 41\n42\n"

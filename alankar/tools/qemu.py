@@ -270,7 +270,7 @@ class Machine:
 _KEYS = {" ": "spc", "\n": "ret", "-": "minus", "=": "equal", ".": "dot", ",": "comma", "/": "slash",
          ";": "semicolon", "'": "apostrophe", "!": "shift-1", "?": "shift-slash", ":": "shift-semicolon",
          "\b": "backspace", "\"": "shift-apostrophe", "(": "shift-9", ")": "shift-0", "_": "shift-minus",
-         "+": "shift-equal", "*": "shift-8"}
+         "+": "shift-equal", "*": "shift-8", "\x1b": "esc"}
 
 
 def _connect(port: int, process: subprocess.Popen) -> socket.socket:

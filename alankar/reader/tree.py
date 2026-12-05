@@ -71,6 +71,11 @@ class NextMessage(Expr):
 
 
 @dataclass
+class NextKey(Expr):
+    """'the next key pressed': waits for a key, and gives the letter typed, or the key's name ("enter", "up")."""
+
+
+@dataclass
 class BuildingFor(Expr):
     """'building for arduino': yes when the program is being built for that kind of computer. It is decided while
     building, so 'if building for windows:' leaves the other steps out of the program altogether."""
@@ -530,6 +535,7 @@ class Not(Expr):
 class Show:
     line: SourceLine
     value: Expr
+    new_line: bool = True  # (no: 'show key without a new line', or 'rub out the last letter shown')
 
 
 @dataclass

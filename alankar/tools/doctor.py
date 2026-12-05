@@ -39,6 +39,8 @@ PACKAGE = Path(__file__).parents[1]                   # where the alankar packag
 # Every file that isn't Python which Alankar reads while it runs, by where it is in the package. pyproject.toml
 # ships each one; tests/test_packaging.py keeps the two lists in step.
 OWN_FILES = [
+    "bridges/bare_metal/efi.h", "bridges/bare_metal/kernel.h", "bridges/bare_metal/kernel.c",
+    "bridges/bare_metal/memory.c", "bridges/bare_metal/libc.c", "bridges/bare_metal/maths.c",
     "patterns/core.patterns", "boards/uno.toml", "boards/esp32.toml", "boards/pico.toml", "toolchain/ai.toml",
     "toolchain/games.toml", "toolchain/media.toml", "toolchain/design.toml", "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
     "bridges/torch/gpu_check.cpp", "bridges/torch/card.h", "bridges/games/games_bridge.c",

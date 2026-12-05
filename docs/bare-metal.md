@@ -15,6 +15,28 @@ show "Hello from Alankar OS"
 When the program ends, Alankar OS says so, waits for a key, and switches the computer off. A problem that stops the
 program is shown in red, then it does the same.
 
+The milestones are in [examples/alankar_os](../examples/alankar_os): `hello.alk` boots and says hello, and
+`keyboard.alk` reads the keyboard and shows what is typed.
+
+## The keyboard
+
+```
+key is the next key pressed           waits for a key, and gives it as text
+show key without a new line           shows it, and stays on the line
+rub out the last letter shown         takes back the letter before the cursor, as Backspace does
+ask for name                          shows each letter as it is typed; Backspace takes one back; Enter ends it
+```
+
+`the next key pressed` is the letter typed (`"a"`, `"A"`, `"7"`, `"é"`), or the key's name for a key that types no
+letter: `"enter"`, `"backspace"`, `"tab"`, `"escape"`, `"up"`, `"down"`, `"left"`, `"right"`, `"home"`, `"end"`,
+`"page up"`, `"page down"`, `"insert"`, `"delete"`, `"f1"` to `"f12"`. The space bar gives `" "`. Nothing is
+shown until the program shows it. On bare metal, keys come from the firmware's keyboard driver (UEFI's simple text
+input), which reads the PC's keyboard.
+
+The same sentences work on Windows. In a console each key is read as it is pressed. When what is typed comes from
+a file or another program instead, the key is the next letter there, and the end of a line is `"enter"`. A board
+has no keyboard, so `the next key pressed` is refused there.
+
 ## Where it runs: only in a virtual machine
 
 `alankar run for bare metal` only ever starts the program inside QEMU, a virtual machine, with OVMF as its UEFI
@@ -99,7 +121,7 @@ The kernel is in [alankar/bridges/bare_metal](../alankar/bridges/bare_metal):
 | File | What it does |
 |------|--------------|
 | `efi.h` | The parts of the UEFI specification the kernel uses |
-| `kernel.c` | Starting, the screen, the keyboard, the clock, random numbers, stopping with a problem, ending |
+| `kernel.c` | Starting, the screen, the keyboard (keys and lines), the clock, random numbers, stopping with a problem, ending |
 | `memory.c` | The memory manager: 32 MB taken from the firmware at the start |
 | `libc.c` | Alankar's own versions of the few C functions the runtime uses. Decimals become exactly the same text as on Windows. |
 | `maths.c` | The maths functions, from the processor's x87 instructions, which work in 80 bits |

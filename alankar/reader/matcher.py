@@ -814,6 +814,12 @@ def _build_show(line: SourceLine, captured: Captured, patterns) -> Show:
     return Show(line, read_value(captured["value"], line))
 
 
+def _build_show_on_the_line(line: SourceLine, captured: Captured, patterns) -> Show:
+    if "value" not in captured:  # rub out the last letter shown: back, a space over it, and back again
+        return Show(line, TextLiteral(line, "\b \b", span=(0, len(line.text))), new_line=False)
+    return Show(line, read_value(captured["value"], line), new_line=False)
+
+
 def _is_target(tokens: list[Token]) -> bool:
     kinds = [t.kind for t in tokens]
     return (len(kinds) % 2 == 1 and all(k is TokenKind.WORD for k in kinds[::2])
@@ -1185,6 +1191,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     "windows": lambda line, captured, patterns: WindowAction(
         line, line.tokens[0].value, captured["name"][0].value, captured["name"][0].span),
     "show": _build_show,
+    "same_line": _build_show_on_the_line,
     "set": _build_set,
     "ask": _build_ask,
     "add": _build_add,

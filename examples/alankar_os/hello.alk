@@ -1,0 +1,3 @@
+note: Alankar OS, milestone (a): it boots and says hello.
+note: try it: alankar run for bare metal hello.alk
+show "Hello from Alankar OS"

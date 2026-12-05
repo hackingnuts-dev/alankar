@@ -64,8 +64,9 @@ class StoreName:
 
 @dataclass(frozen=True)
 class ShowValue:
-    """Write one value to the screen, followed by a new line."""
+    """Write one value to the screen, followed by a new line (unless new_line is no: then it is text)."""
     operand: Operand
+    new_line: bool = True
 
 
 @dataclass(frozen=True)

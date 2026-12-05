@@ -1,0 +1,25 @@
+note: Alankar OS, milestone (b): it reads the keyboard and shows what is typed.
+note: try it: alankar run for bare metal keyboard.alk
+note: (It works on Windows too: alankar run keyboard.alk)
+show "Hello from Alankar OS. Type anything; press Escape to stop."
+show ""
+count is 0
+repeat forever:
+    key is the next key pressed
+    if key is "escape":
+        stop
+    if key is "enter":
+        show ""
+    otherwise if key is "backspace":
+        rub out the last letter shown
+        if count is more than 0:
+            subtract 1 from count
+    otherwise if the length of key is 1:
+        show key without a new line
+        add 1 to count
+    otherwise:
+        show "[" joined with key joined with "]" without a new line
+show ""
+show "You typed " joined with count joined with " letters and spaces."
+ask for name
+show "Goodbye, " joined with name joined with "."

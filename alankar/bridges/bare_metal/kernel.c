@@ -134,6 +134,47 @@ static efi_input_key next_key(void) {
     }
 }
 
+/* UEFI's scan codes, for the keys that type no letter (UEFI specification, "EFI Scan Codes"). */
+static const char *const KEY_NAMES[] = {
+    0, "up", "down", "right", "left", "home", "end", "insert", "delete", "page up", "page down",
+    "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "escape",
+};
+
+static char *copy_of(const char *text) {
+    usize size = strlen(text) + 1;
+    char *made = alk_alloc((i64)size);
+    memcpy(made, text, size);
+    return made;
+}
+
+/* 'the next key pressed': the letter typed, as UTF-8 text, or the key's name. A key that is neither (Shift on
+   its own, say, where the firmware reports it) is waited past. Nothing is shown. */
+char *alk_next_key(void) {
+    alk_os_system->con_out->enable_cursor(alk_os_system->con_out, 1);
+    for (;;) {
+        efi_input_key key = next_key();
+        u32 letter = key.letter;
+        if (letter == 0) {
+            if (key.scan_code < sizeof KEY_NAMES / sizeof KEY_NAMES[0] && KEY_NAMES[key.scan_code])
+                return copy_of(KEY_NAMES[key.scan_code]);
+            continue;
+        }
+        if (letter == '\r' || letter == '\n') return copy_of("enter");
+        if (letter == 8) return copy_of("backspace");
+        if (letter == 9) return copy_of("tab");
+        if (letter == 27) return copy_of("escape");
+        if (letter < 32 || (letter >= 0xD800 && letter < 0xE000)) continue;
+        char *made = alk_alloc(4);
+        usize count = 0;
+        if (letter < 0x80) made[count++] = (char)letter;
+        else if (letter < 0x800) { made[count++] = (char)(0xC0 | (letter >> 6)); made[count++] = (char)(0x80 | (letter & 0x3F)); }
+        else { made[count++] = (char)(0xE0 | (letter >> 12)); made[count++] = (char)(0x80 | ((letter >> 6) & 0x3F));
+               made[count++] = (char)(0x80 | (letter & 0x3F)); }
+        made[count] = 0;
+        return made;
+    }
+}
+
 /* What the person types, shown as they type it, up to Enter (the runtime's 'ask'). Backspace takes back a letter. */
 char *alk_read_line(const char *prompt) {
     usize room = 256, used = 0;

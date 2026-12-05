@@ -1,0 +1,25 @@
+# Alankar OS
+
+The operating systems pillar's milestones: programs written in Alankar that run with no operating system under them.
+Each one is a UEFI program that a PC's firmware starts directly. Here they only ever run in a virtual machine (QEMU,
+with OVMF as its firmware): see [docs/bare-metal.md](../../docs/bare-metal.md).
+
+```
+alankar run for bare metal hello.alk         opens it in a QEMU window
+alankar build for bare metal hello.alk       makes hello.efi
+```
+
+| Program | Milestone |
+|---------|-----------|
+| [hello.alk](hello.alk) | (a) It boots and writes "Hello from Alankar OS" on the screen. |
+| [keyboard.alk](keyboard.alk) | (b) It reads the keyboard, and shows each key as it is pressed: letters as they are, Backspace rubs one out, Enter starts a new line, other keys by their names (`[up]`, `[f1]`). Escape stops it, and it asks for a name the usual way. |
+
+When a program ends, Alankar OS says so and waits for a key, then switches the virtual computer off.
+
+`keyboard.alk` runs on Windows too (`alankar run keyboard.alk`). It uses the same three sentences there:
+
+```
+key is the next key pressed           waits for a key: "a", "A", "é", or a name: "enter", "backspace", "up", "f1", ...
+show key without a new line           shows it, and stays on the line
+rub out the last letter shown         takes back the letter before the cursor, as Backspace does
+```

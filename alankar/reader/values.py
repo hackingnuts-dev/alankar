@@ -29,7 +29,7 @@ from .lexer import SourceLine, Token, TokenKind
 from .design import DESIGN_WORDS, design_after
 from .vision import VISION_WORDS, vision_after
 from .speech import SPEECH_WORDS, speech_after
-from .tree import (CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
+from .tree import (NextKey, CopyOf, GameValue, AiValue, BoardPin, FreeMemory, PinReading, PinIsOn, TARGETS, BuildingFor, CCall, ListTotal, ChannelLiteral, NextMessage, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, FolderFiles, PathExists, Bytes, TypedWords, Setting, InBase, OrIfNothing, OptionLiteral, SentenceRef, Take, KindOf, FieldsOf, BinaryOp, Call, ChoiceLiteral, Choose, WholePart, KeysOf, Lookup, TableLiteral, SetLiteral, Slice, Every, Sort, Position, BuildList, CountEach, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, AsJson,
                    DaysBetween, RandomItem, RandomWhole, Compare, DecimalPlaces, Expr, NumberIn, Replace, Split, TextChange, FieldRef, RecordLiteral, Item, Length, ListLiteral, Logic, Negate, NameRef, Not, NothingLiteral,
                    NumberLiteral, TextLiteral,
                    YesNoLiteral)
@@ -534,6 +534,13 @@ OPERATORS = (
                  "box is never read.", 'show the text in the box "Total" of form'),
     OperatorHelp("the controls in", "A list of what a program window has to click and type into, each like "
                  "'button \"Save\"' or 'box \"Name\"', to find the names to use.", "show the controls in form"),
+    OperatorHelp("the next key pressed", "Waits for a key to be pressed, and gives it as text: the letter typed "
+                 "(\"a\", \"A\", \"7\", \"?\", \"é\"), or the key's name: \"enter\", \"backspace\", \"tab\", "
+                 "\"escape\", \"space\" is \" \", \"up\", \"down\", \"left\", \"right\", \"home\", \"end\", "
+                 "\"page up\", \"page down\", \"insert\", \"delete\", \"f1\" to \"f12\". Nothing is shown: "
+                 "'show key without a new line' shows it. When what is typed comes from a file instead of the "
+                 "keyboard, it is the next letter of the file, and the end of a line is \"enter\".",
+                 "key is the next key pressed"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -544,7 +551,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
-                  "channel", "next", "average", "same", "building", "windows", "arduino", "web", "bare", "metal",
+                  "channel", "next", "average", "same", "building", "windows", "arduino", "web", "bare", "metal", "pressed",
                   "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over",
                   "box", "cube", "cylinder", "sphere", "cone", "radius", "diameter", "volume", "surface", "area",
                   "overlap", "print", "check", "naca", "aerofoil", "airfoil", "chord", "extruded", "loft", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
@@ -1452,6 +1459,9 @@ class _Parser:
                     self.i + 1 == len(self.tokens) or self.word(1) not in ("of",)):
                 self.i += 1
                 return ChannelLiteral(self.line, span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("next", "key", "pressed"):
+                self.i += 3  # the next key pressed
+                return NextKey(self.line, span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("next", "message", "from"):
                 self.i += 3
                 return NextMessage(self.line, self.unary(), span=self.span(start))
