@@ -1182,6 +1182,23 @@ class MapValue(Expr):
 
 
 @dataclass
+class CloudValue(Expr):
+    """A value of the cloud pillar (alankar/bridges/cloud/pillar.py): 'a cloud copy of "notes.txt"', 'the cloud
+    files', 'everything Alankar made in the cloud'. op names the operation; values are what it is given."""
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
+class CloudStep:
+    """A sentence of the cloud pillar: 'clean up the cloud' ('save f to "copy.txt"' is read as the AI pillar's
+    'save', and becomes this pillar's when f is a cloud file)."""
+    line: SourceLine
+    op: str
+    values: list = field(default_factory=list)
+
+
+@dataclass
 class MusicValue(Expr):
     """A value of the sound and music pillar (alankar/bridges/music/pillar.py): 'a note "A4" for 2 beats', 'a tune
     "C4 D4 E4:2"', 'clip faded out over 2 seconds', 'the pitch of clip'. op names the operation; values are what it

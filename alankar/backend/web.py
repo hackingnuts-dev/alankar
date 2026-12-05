@@ -364,6 +364,12 @@ def build_for_web(source: str, path: Path, folder: Path | None = None) -> WebBui
     from ..compiler import check_source
     from ..translator import translate
     program = check_source(source, path)
+    from ..bridges.cloud.pillar import uses_cloud
+    if uses_cloud(program.sentences):
+        from ..runtime.web import NotOnTheWeb
+        raise NotOnTheWeb("This program uses the cloud (files in S3), which a web page can't do.",
+                          why="It signs in to AWS with the AWS CLI on this computer, which a browser can't reach.",
+                          fix="Build it for Windows, or put those steps inside 'if building for windows:'.")
     module = build_module(translate(program, target="web"), triple=TRIPLE)
     object_code, _ = compile_to_object(module)
     folder = folder or path.with_name(path.stem + "_web")

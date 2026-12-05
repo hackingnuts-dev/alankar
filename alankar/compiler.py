@@ -208,6 +208,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_security(program.sentences):
         from .bridges.security import link_inputs as security_inputs
         found += security_inputs()  # encryption, signatures and stored passwords, through libsodium
+    from .bridges.cloud.pillar import uses_cloud
+    if uses_cloud(program.sentences):
+        from .bridges.cloud import link_inputs as cloud_inputs
+        found += cloud_inputs()  # files in S3, functions in Lambda (Windows' own WinHTTP and CNG)
     from .bridges.maps.pillar import needs_data as needs_map_data, uses_maps
     if uses_maps(program.sentences):
         from .bridges.maps import link_inputs as maps_inputs

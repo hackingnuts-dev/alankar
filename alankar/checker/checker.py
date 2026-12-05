@@ -34,7 +34,7 @@ from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, r
 from ..bridges.games.pillar import uses_games
 from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
-from ..reader.tree import (MapValue, MusicValue, AutoStep, AutoValue, FileMove, Plan, Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
+from ..reader.tree import (CloudValue, CloudStep, MapValue, MusicValue, AutoStep, AutoValue, FileMove, Plan, Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
                            NothingLiteral, Repeat, Skip, Stop, While, NameRef, Negate, Not, NumberLiteral, Program, Sentence,
                            Set, Show, TextLiteral, YesNoLiteral, Call, CallSentence, GiveBack, Teach, FieldRef,
                            RecordLiteral, ChoiceLiteral, Choices, Depending, When, FailWith, Try,
@@ -1045,6 +1045,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if key is not None:
                     self._text(key, {"file": "the file", "page": "the page at", "ai": "to"}[what])
                 self._text(value, "says" if what != "ai" else "answers")
+            case AiStep() if _cloud_saved(self, sentence):
+                pass  # save f to "copy.txt": the cloud pillar's (alankar/checker/cloud.py)
             case AiStep() if _map_saved(self, sentence):
                 pass  # save trip to "trip.gpx": the maps and location pillar's (alankar/checker/maps.py)
             case AiStep() if _calendar_saved(self, sentence):
@@ -1075,6 +1077,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case RobotStep():
                 from .robotics import check_step as check_robot_step
                 check_robot_step(self, sentence)  # move forward 2 metres, when something is closer than ...:
+            case CloudStep():
+                from .cloud import check_step as check_cloud_step
+                check_cloud_step(self, sentence)  # clean up the cloud
             case SignalStep():
                 from .signals import check_step as check_signal_step
                 check_signal_step(self, sentence)  # stop listening
@@ -2199,6 +2204,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case HealthValue():
                 from .healthcare import kind_of_value as health_kind
                 expr.kind = health_kind(self, expr)  # a heart signal from "100.hea", the beats in ecg
+            case CloudValue():
+                from .cloud import kind_of_value as cloud_kind
+                expr.kind = cloud_kind(self, expr)  # a cloud copy of "notes.txt", the result of counter on f
             case MapValue():
                 from .maps import kind_of_value as map_kind
                 expr.kind = map_kind(self, expr)  # the place "Paris", the route from a to b
@@ -3383,6 +3391,11 @@ def _picture_saved(checker, step) -> bool:
 
 def _health_saved(checker, step) -> bool:
     from .healthcare import saved
+    return saved(checker, step)
+
+
+def _cloud_saved(checker, step) -> bool:
+    from .cloud import saved
     return saved(checker, step)
 
 

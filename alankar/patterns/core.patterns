@@ -668,6 +668,11 @@ speaking:
     read {value} aloud in english
     read {value} aloud
 
+cleaning:
+    means: Deletes everything Alankar made in the cloud (the cloud pillar): its storage (the S3 bucket and every file in it) and its cloud functions. It first shows what it would delete and asks, with the program's own "ask"; only yes deletes anything. Only things Alankar made, tagged created-by=alankar, are ever deleted. "alankar cloud cleanup" does the same from a terminal.
+    example: clean up the cloud
+    clean up the cloud
+
 listening:
     means: Turns the microphone off (the signals pillar). It is turned on by the first "a recording of ... seconds from the microphone", and stays on until this or the end of the program, so each recording carries on where the last stopped and nothing is missed between them. The next recording turns it on again.
     example: stop listening

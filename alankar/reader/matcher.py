@@ -1156,6 +1156,7 @@ from .scheduling import BUILDERS as _SCHEDULING_BUILDERS  # (the time and schedu
 from .automation import BUILDERS as _AUTOMATION_BUILDERS  # (the automation pillar's)
 from .robotics import BUILDERS as _ROBOTICS_BUILDERS  # (the robotics pillar's)
 from .healthcare import BUILDERS as _HEALTH_BUILDERS  # (the healthcare pillar's)
+from .cloud import BUILDERS as _CLOUD_BUILDERS  # (the cloud pillar's)
 
 _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sentence]] = {
     **_GAME_BUILDERS,
@@ -1171,6 +1172,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
     **_AUTOMATION_BUILDERS,
     **_HEALTH_BUILDERS,
     **_ROBOTICS_BUILDERS,
+    **_CLOUD_BUILDERS,
     "network": _build_network,
     "train": _build_train,
     "save": lambda line, captured, patterns: _build_save(line, captured),

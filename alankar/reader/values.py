@@ -1145,6 +1145,9 @@ class _Parser:
         from .music import music_value
         if (music := music_value(self, start)) is not None:  # a note "A4" for 2 beats, the pitch of clip
             return music
+        from .cloud import cloud_value
+        if (cloud := cloud_value(self, start)) is not None:  # a cloud copy of "notes.txt", the result of f on x
+            return cloud
         from .maps import map_value
         if (mapped := map_value(self, start)) is not None:  # the place "Paris", the route from a to b (before
             #                                                 healthcare's 'the distance from X, Y to X, Y on scan')
