@@ -681,12 +681,22 @@ DWORD GetActiveProcessorCount(uint16_t group) {
     return n > 0 ? (DWORD)n : 1;
 }
 
+/* --- memory -------------------------------------------------------------------------------------------------------
+   The runtime hands memory out in order from 1 MB blocks and never gives it back while the program runs
+   (runtime/output.py). Linux makes a block's pages one at a time, the first time each is touched: 256 page faults
+   for every block, which was most of the time a program that makes many small texts took. MAP_POPULATE makes
+   them all in one call. */
+
+void *alk_arena_block(size_t size) {
+    void *block = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_POPULATE, -1, 0);
+    return block == MAP_FAILED ? NULL : block;
+}
+
 /* --- finding text in text --------------------------------------------------------------------------------------
    Zig 0.17's C library (lib/c/string.zig, which replaced musl's) measures the whole text before strstr, strchr or
    strcspn look in it, so finding something near the start of a long text costs as much as reading all of it.
-   Splitting 100,000 lines took 8 seconds. These stop where the answer is, as musl's and Windows' do, and strlen
-   reads eight bytes at a time, as musl's and glibc's do: the runtime uses them on Linux (runtime/linux.py's
-   RENAMED). */
+   Splitting 100,000 lines took 8 seconds. These stop where the answer is, as musl's and Windows' do: the runtime
+   uses them on Linux (runtime/linux.py's RENAMED). alk_strlen, eight bytes at a time, is for them. */
 
 typedef uint64_t __attribute__((__may_alias__)) word_t;
 #define ONES ((uint64_t)0x0101010101010101ULL)

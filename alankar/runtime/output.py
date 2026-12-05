@@ -74,7 +74,10 @@ def _alloc(rt: Runtime, fn: ir.Function) -> None:
     room = e.b.sub(e.b.ptrtoint(e.b.load(end, typ=PTR), I64), e.b.ptrtoint(here, I64))
     with e.when(e.b.or_(e.b.icmp_unsigned("==", here, ir.Constant(PTR, None)), e.b.icmp_signed("<", room, need))):
         def new_block():
-            block = _c(e, "malloc", PTR, [I64], e.c(BLOCK + 64))
+            if rt.target == "linux":  # (its pages made at once: see alk_arena_block in bridges/linux/windows_api.c)
+                block = e.b.call(rt.c_function("alk_arena_block", PTR, [I64]), [e.c(BLOCK + 64)])
+            else:
+                block = _c(e, "malloc", PTR, [I64], e.c(BLOCK + 64))
             start = e.b.sub(e.b.and_(e.b.add(e.b.ptrtoint(block, I64), e.c(HEADER + 31)), e.c(-32)), e.c(HEADER))
             e.b.store(e.b.inttoptr(start, PTR), next_)
             e.b.store(e.at(block, BLOCK, I8), end)

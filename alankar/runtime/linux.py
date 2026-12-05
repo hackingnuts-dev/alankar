@@ -17,8 +17,9 @@ NOT_ON_LINUX_YET = {name: "internet" for name in (
 
 # C library functions that windows_api.c has its own of, on Linux: Zig's C library measures the whole text before
 # strstr and strcspn look in it (see windows_api.c), so finding each line of a long text took as long as reading
-# all of it; and its strlen goes a byte at a time.
-RENAMED = {"strstr": "alk_strstr", "strcspn": "alk_strcspn", "strlen": "alk_strlen"}
+# all of it. (Not strlen, though Zig's is slower than glibc's: LLVM knows what strlen does, and works out the
+# length of fixed text itself, which made the text speed test 10% faster than calling windows_api.c's.)
+RENAMED = {"strstr": "alk_strstr", "strcspn": "alk_strcspn"}
 
 NotOnLinuxYet = WindowsOnlyForNow
 
