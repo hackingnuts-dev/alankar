@@ -49,6 +49,7 @@ class FakeAws:
         self.server.handle_error = lambda request, address: None  # (a connection closed as a program ends)
         self.server.daemon_threads = True
         self.expired = False  # (every request is refused: the sign-in has ended)
+        self.tagging_denied = False  # (the tagging API is refused, as an AWS Free plan account's organization does)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
     @property
@@ -140,6 +141,9 @@ class FakeAws:
         if service == "lambda":
             return self._lambda(method, "/" + "/".join(parts[2:]), body)
         if service == "tagging":
+            if self.tagging_denied:
+                return _lambda_error(400, "AccessDeniedException", "not authorized to perform: tag:GetResources "
+                                     "with an explicit deny in a service control policy")
             return self._tagging(json.loads(body or b"{}"))
         if service == "sts":
             return 200, {}, (f"<GetCallerIdentityResponse><GetCallerIdentityResult><Account>{ACCOUNT}</Account>"

@@ -749,6 +749,9 @@ static void remembered(const char *kind, Text *names) {
 /* --- what AWS lists with Alankar's tag ------------------------------------------------------------------------------ */
 
 /* the names of everything of this type ("s3:bucket", "lambda:function") tagged created-by=alankar: "name\n" each */
+/* (Some accounts may not use the tagging API at all: an AWS Free plan account's own organization denies it to every
+   role. Then the record in made.txt is what counts, which is still safe, as each thing is checked for the tag before
+   it is listed or deleted; only what was made on another computer can't be found that way.) */
 static int tagged(const char *type, Text *names) {
     char body[300];
     snprintf(body, sizeof body,
@@ -758,6 +761,11 @@ static int tagged(const char *type, Text *names) {
               "ResourceGroupsTaggingAPI_20170126.GetResources", body, strlen(body)};
     Answer a;
     if (send_call(&c, &a)) return 1;
+    if ((a.status == 400 || a.status == 403) &&
+        (strstr(a.error_type, "AccessDenied") || strstr(of(&a.body), "AccessDenied"))) {
+        done(&a);  /* (not allowed here: go by the record alone) */
+        return 0;
+    }
     if (a.status != 200) {
         int r = refused(&a, "listing what Alankar made");
         done(&a);

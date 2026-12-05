@@ -436,3 +436,17 @@ def test_the_milestone_puts_a_file_in_the_cloud_counts_it_there_and_cleans_up(aw
     assert "Deleted the Lambda function alankar-word-count-" in said and shown[-1].startswith("Deleted the S3 bucket")
     assert aws.buckets == {} and aws.functions == {} and record(tmp_path) == ""
     assert aws.refused_signatures == 0
+
+
+def test_without_the_tagging_api_the_record_still_finds_and_cleans_up_everything(aws, tmp_path):
+    # (an AWS Free plan account's own organization denies the tagging API to every role)
+    aws.tagging_denied = True
+    (tmp_path / "notes.txt").write_text("hello", encoding="utf-8")
+    source = UPLOAD + '''for each thing in everything Alankar made in the cloud:
+    show thing
+clean up the cloud
+'''
+    shown = run(made("denied", source, tmp_path), typed="yes\nyes\n")
+    assert any(line.startswith("the S3 bucket alankar-files-") for line in shown)
+    assert any("Deleted the S3 bucket alankar-files-" in line for line in shown)
+    assert aws.buckets == {} and record(tmp_path) == ""

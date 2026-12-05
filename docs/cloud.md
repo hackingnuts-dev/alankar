@@ -28,7 +28,8 @@ From a terminal, `alankar cloud list` shows the same list, and `alankar cloud cl
   `alankar-...`, and is tagged `created-by=alankar`.
 - **Everything made is written down** in `~/.alankar/cloud/made.txt` (names only, never a secret). Listing and
   cleaning up use that record and AWS's own list of tagged things, so even something made on another computer is
-  found.
+  found. (An account on AWS's Free plan isn't allowed to use that list: there the record is what counts, and
+  something made on another computer is cleaned up from that computer.)
 - **Only what carries the tag is deleted.** Something named like Alankar's that lacks the tag is left alone.
 - **No long-term key, anywhere.** Alankar asks the AWS CLI for the profile's short-lived credentials (at most an
   hour) each time it needs them. It keeps them in memory only, and never writes them to a file, the screen or the
