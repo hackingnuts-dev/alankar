@@ -46,12 +46,16 @@ class Runtime:
     def __init__(self, module: ir.Module):
         self.module = module
         self._texts: dict[str, ir.GlobalVariable] = {}
-        self.target = "windows"  # or "web" (see web.py)
+        self.target = "windows"  # or "web" (see web.py), or "bare metal" (bare_metal.py)
 
     def helper(self, name: str) -> ir.Function:
         if name in self.module.globals:
             return self.module.globals[name]
         signature, body = _HELPERS[name]
+        if self.target == "bare metal":  # (the usual helpers are switched off: the kernel's own take their place)
+            from .bare_metal import is_kernel_helper, kernel_helper
+            if is_kernel_helper(self, name):
+                return kernel_helper(self, name, signature)
         fn = ir.Function(self.module, signature, name)
         fn.linkage = "internal"
         body(self, fn)
@@ -63,12 +67,20 @@ class Runtime:
         if self.target == "web":
             from .web import outside_function
             return outside_function(self, name, returns, params, var_arg)
+        if self.target == "bare metal":
+            from .bare_metal import outside_function as on_bare_metal
+            return on_bare_metal(self, name, returns, params, var_arg)
         if name in _OWN:
             return self.helper(_OWN[name])
         return self.c_function(name, returns, params, var_arg)
 
-    def c_function(self, name: str, returns: ir.Type, params: list[ir.Type], var_arg=False) -> ir.Function:
-        """Declare a function of the operating system or the C library itself."""
+    def c_function(self, name: str, returns: ir.Type, params: list[ir.Type], var_arg=False,
+                   routed: bool = False) -> ir.Function:
+        """Declare a function of the operating system or the C library itself. (On bare metal there is neither:
+        the name goes through the kernel's list first, unless it already has: routed.)"""
+        if self.target == "bare metal" and not routed:
+            from .bare_metal import outside_function as on_bare_metal
+            return on_bare_metal(self, name, returns, params, var_arg)
         if name in self.module.globals:
             return self.module.globals[name]
         return ir.Function(self.module, ir.FunctionType(returns, params, var_arg=var_arg), name)
@@ -79,7 +91,7 @@ class Runtime:
             return self.module.globals[name]
         gv = ir.GlobalVariable(self.module, kind, name=name)
         gv.linkage = "internal"
-        if per_thread:
+        if per_thread and self.target != "bare metal":  # (on bare metal one thing runs at a time)
             gv.storage_class = "thread_local"
         gv.initializer = ir.Constant(kind, None)
         return gv

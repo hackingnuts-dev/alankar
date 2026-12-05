@@ -378,9 +378,10 @@ OPERATORS = (
                  "items are shared out among the computer's cores and worked out side by side; the new list is "
                  "still in order.", "show apply double to each number in numbers at the same time"),
     OperatorHelp("building for arduino", "Yes when the program is being built for that kind of computer: windows "
-                 "(alankar build or run), web (alankar build for web) or arduino (alankar build for arduino). "
-                 "'if building for arduino:' is decided while building, so the steps for other computers are left "
-                 "out of the program altogether.", "if building for windows:"),
+                 "(alankar build or run), web (alankar build for web), arduino (alankar build for arduino) or bare "
+                 "metal (alankar build for bare metal: no operating system). 'if building for arduino:' is decided "
+                 "while building, so the steps for other computers are left out of the program altogether.",
+                 "if building for windows:"),
     OperatorHelp("pin 2 is on", "On a board: yes if pin 2 is getting a signal ('pin 2 is off' for the opposite). "
                  "On a computer it is always no.", "if pin 2 is on:"),
     OperatorHelp("a channel", "A new channel: a queue that steps running at the same time pass values through. "
@@ -543,7 +544,7 @@ OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remaind
                   "degrees", "radians", "json", "kind", "fields", "take", "first", "last", "apply", "each", "hexadecimal", "binary", "octal", "bitwise", "xor", "shifted", "left", "right", "setting",
                   "environment", "typed", "bytes", "folder", "exists", "ends", "starts", "matches",
                   "match", "pattern", "regular", "expression", "real", "imaginary", "matrix", "huge",
-                  "channel", "next", "average", "same", "building", "windows", "arduino", "web",
+                  "channel", "next", "average", "same", "building", "windows", "arduino", "web", "bare", "metal",
                   "handwritten", "accuracy", "networks", "frame", "frames", "since", "started", "screen", "mouse", "controller", "key", "stick", "touches", "over",
                   "box", "cube", "cylinder", "sphere", "cone", "radius", "diameter", "volume", "surface", "area",
                   "overlap", "print", "check", "naca", "aerofoil", "airfoil", "chord", "extruded", "loft", "moved", "rotated", "scaled", "repeated", "apart", "along", "axis", "millimetre", "millimetres", "millimeter", "millimeters", "mm", "centimetre", "centimetres",
@@ -1211,12 +1212,16 @@ class _Parser:
             return PinIsOn(self.line, pin, on, span=self.span(start))
         if self.at("building", "for") and self.word(2) is not None:
             target = self.word(2)
+            words = 3
+            if target == "bare" and self.word(3) == "metal":  # (a computer with no operating system)
+                target, words = "bare metal", 4
             if target not in TARGETS:
                 raise AlankarError(f"Alankar can't build for '{target}'.", at=self.line,
-                                   why="It builds for windows, web (a page in a browser) and arduino (a board).",
+                                   why="It builds for windows, web (a page in a browser), arduino (a board) and bare "
+                                       "metal (a computer with no operating system).",
                                    fix="Use one of those: 'if building for arduino:'.",
                                    span=self.tokens[self.i + 2].span)
-            self.i += 3
+            self.i += words
             return BuildingFor(self.line, target, span=self.span(start))
         if self.word() in _BASES and self.i + 1 < len(self.tokens):
             return self.based(start)

@@ -1,0 +1,130 @@
+# Bare metal: Alankar OS
+
+Alankar can build a program with no operating system under it. The computer's firmware starts it directly, and
+nothing else runs. This is the first step of the operating systems pillar: Alankar OS.
+
+```
+alankar build for bare metal hello.alk      makes hello.efi: a UEFI program for x86-64 computers
+alankar run for bare metal hello.alk        builds it, then opens it in a virtual machine (QEMU), in a window
+```
+
+```
+show "Hello from Alankar OS"
+```
+
+When the program ends, Alankar OS says so, waits for a key, and switches the computer off. A problem that stops the
+program is shown in red, then it does the same.
+
+## Where it runs: only in a virtual machine
+
+`alankar run for bare metal` only ever starts the program inside QEMU, a virtual machine, with OVMF as its UEFI
+firmware. It never runs on this computer's own hardware.
+
+- **No real disks.** The virtual machine's only disk is a read-only view of a temporary folder that holds the program
+  (`EFI/BOOT/BOOTX64.EFI`, where UEFI firmware looks for a program to start).
+- **No real boot settings.** The firmware's settings are a temporary copy, thrown away afterwards.
+- **No network.** The virtual machine has no network card.
+- **The kernel can't reach a disk or a boot setting at all.** Its UEFI definitions (`efi.h`) leave out the services
+  that write to disks (block I/O, file systems) and the one that changes boot settings (SetVariable). A test checks
+  the kernel never names them.
+
+`alankar build for bare metal` only makes the `.efi` file next to the program. Alankar never copies it to a disk,
+a USB stick or a boot partition.
+
+QEMU is a separate tool, used only to try programs and in the tests. Nothing from it is ever part of a program
+Alankar builds. See [bare-metal-licences.md](bare-metal-licences.md) for the versions and licences, and
+`alankar doctor` to check it is installed.
+
+## What a bare-metal program can use
+
+The core of the language works as it does on Windows. In the tests, every concept program that builds for bare metal
+shows exactly what it shows on Windows, booted in QEMU (176 of them, plus two that differ on purpose).
+
+That core is:
+
+- maths: whole numbers, decimals, exact decimals, huge numbers, complex numbers and the maths functions
+- text, lists, records, tables, sets, choices and patterns
+- decisions, loops, taught sentences and `try`
+- waiting, dates and the time (from the computer's clock)
+- random numbers (the processor's own, `RDRAND`)
+- `run these machine instructions:` (bare metal is an x86-64 computer, like Windows)
+- `if building for bare metal:` and `if building for windows:`
+
+Every sentence that needs an operating system is refused before anything is built, by its line, saying why:
+
+| Uses | Why it needs an operating system |
+|------|----------------------------------|
+| files and folders, `remember` | Files are looked after by an operating system: it knows where each one is kept on a disk. Alankar OS never reads or writes a disk. |
+| the internet, websites, the cloud, the AI | Reaching the internet needs a driver for the network card and the internet's rules (TCP/IP). |
+| windows, pictures, games | They are drawn by an operating system's graphics system. Alankar OS shows text only. |
+| other programs | Starting a program is an operating system's job: it loads it from a disk and keeps it apart from the others. |
+| doing things at the same time | Threads are made and switched between by an operating system. |
+| the words typed after the program's name, settings | Nothing starts the program with them: the firmware starts it, with nothing at all. |
+| C functions, Python | They come from a C library and from Python, which are built to run on an operating system. |
+| the other pillars' libraries (speech, vision, music, ...) | They are built for Windows and its drivers. |
+
+For example:
+
+```
+Line 1: 'write "x" to the file notes.txt'. This sentence uses files and folders, which needs an operating system, so
+it can't be built for bare metal. Files are looked after by an operating system: it is what knows where each one is
+kept on a disk. On bare metal there is none, and Alankar OS never reads or writes a disk. Leave it out of the
+bare-metal program, or put it inside 'if building for windows:' so the bare-metal build skips it.
+```
+
+The check is an allowlist (`alankar/checker/bare_metal.py`). A sentence added to the language later is refused on
+bare metal until someone has made sure it works there.
+
+## No hidden helpers
+
+On Windows, an Alankar program carries some helpers you never wrote. They are switched off on bare metal, so the
+program is only what you wrote, standing on Alankar OS's small kernel:
+
+- **No automatic memory handling.** On Windows, memory for text and lists is handed out from blocks a C library gives,
+  one set for each thread. On bare metal every piece comes from the kernel's memory manager, and nothing is given back
+  automatically.
+- **No C library and no Windows.** The program is joined with nothing but the kernel: the `.efi` file imports nothing,
+  and has no thread-local storage. A test checks both.
+- **No output buffer, console set-up or stack guard.** What the program shows goes straight to the screen.
+
+## How it is built
+
+The program's code is the same LLVM IR as for Windows, made for the x86-64 UEFI computer. That computer calls
+functions the way Windows does, and keeps programs in PE files. The kernel is joined in by Zig's copy of LLVM's
+linker (`lld-link`), from the `ziglang` pip package that `alankar build for web` already uses. Nothing is downloaded
+to build.
+
+The kernel is in [alankar/bridges/bare_metal](../alankar/bridges/bare_metal):
+
+| File | What it does |
+|------|--------------|
+| `efi.h` | The parts of the UEFI specification the kernel uses |
+| `kernel.c` | Starting, the screen, the keyboard, the clock, random numbers, stopping with a problem, ending |
+| `memory.c` | The memory manager: 32 MB taken from the firmware at the start |
+| `libc.c` | Alankar's own versions of the few C functions the runtime uses. Decimals become exactly the same text as on Windows. |
+| `maths.c` | The maths functions, from the processor's x87 instructions, which work in 80 bits |
+
+The firmware's boot services stay as the kernel's drivers for the screen, the keyboard and the clock, the way an
+operating system's loader uses them. Everything above them is Alankar OS's own.
+
+## Limits
+
+- **The screen shows text, in the firmware's standard font.** That font has the English alphabet, Western European
+  letters (`café`, `£`), arrows, and lines and blocks for drawing boxes. Other letters, such as Hindi or Japanese, are
+  shown as `?`.
+- **Huge angles lose some precision.** The sine of an angle in the hundreds of thousands of radians is right to about
+  1 part in 10^16 as an amount, not to the last digit. The processor places such an angle in its turn with a 66-bit pi.
+- **Numbers typed in with more than 15 significant digits** are read to within a few parts in 10^16.
+
+## Trying it
+
+```
+alankar run for bare metal hello.alk
+```
+
+A QEMU window opens. The firmware starts in about 2 seconds, then the program runs. Type in the window to answer it.
+Close the window, or let the program end and press a key, to stop it.
+
+The tests (`tests/test_bare_metal.py`) boot each program in QEMU with no window. What it shows comes back through the
+virtual computer's serial port (the firmware sends what is on the screen there too). Keys are pressed, and pictures
+of the screen taken, through QEMU's control channel (QMP). Without QEMU, those tests are skipped, saying so.

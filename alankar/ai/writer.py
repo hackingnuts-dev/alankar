@@ -559,6 +559,12 @@ Choosing sentences:
   windows:'. Never write a robot program meant to hurt people or animals or to get round a machine's safety stops.
 - 'alankar build for web' makes a game a page too (a canvas; its pictures and sounds, named as text in the
   program, are held in the page). It needs a recent Chrome, Edge or Firefox.
+- 'alankar build for bare metal' (Alankar OS) makes a program with no operating system under it: a UEFI program a
+  PC's firmware starts directly, tried in a virtual machine with 'alankar run for bare metal'. It has the screen
+  (text only: English and Western European letters), the keyboard, the clock and its own memory, and nothing else:
+  no files, internet, windows, other programs, things at the same time, words typed after the program's name, C
+  functions or Python, and no other pillar. For a program also built for another computer, put those parts inside
+  'if building for windows:' and the bare-metal parts inside 'if building for bare metal:'.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to
   serve the files in that folder too; only this computer can reach it unless the description asks for other
   computers, then end it with 'to the whole network'), then the program's setup, then, each at the left edge with its steps

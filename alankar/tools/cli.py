@@ -8,6 +8,9 @@
                                           arduino' is an Uno, or --board arduino:avr:nano), with wokwi.toml and
                                           diagram.json to watch it in VS Code; --port COM3 puts it on the board
     alankar simulate blink.alk --board esp32   run it on a simulated board (Wokwi) and show what it sends
+    alankar build for bare metal os.alk   make os.efi: the program with no operating system under it, which a
+                                          PC's UEFI firmware starts directly (Alankar OS's kernel is built in)
+    alankar run for bare metal os.alk     build it, then try it in a virtual machine (QEMU) in a window
     alankar run hello.alk       build, then run it straight away
     alankar write "..."         describe a program in English; the AI writes it,
                                 the compiler checks it, and it is saved as a .alk file
@@ -81,8 +84,9 @@ def make_parser() -> argparse.ArgumentParser:
 
     p = commands.add_parser("build", help="make a program you can run ('build for web' or 'build for arduino' "
                                           "for other computers)")
-    p.add_argument("program", nargs="+", metavar="[for web|esp32|uno|pico|arduino] program",
-                   help="the program, after 'for web' or 'for esp32' (uno, pico) to build it for that computer")
+    p.add_argument("program", nargs="+", metavar="[for web|esp32|uno|pico|arduino|bare metal] program",
+                   help="the program, after 'for web', 'for esp32' (uno, pico) or 'for bare metal' to build it for "
+                        "that computer")
     p.add_argument("-o", "--output", type=Path, help="where to put the .exe (default: next to the program; "
                                                      "for the web, a folder)")
     p.add_argument("--show-ir", action="store_true", help="also print the optimised LLVM IR")
@@ -111,8 +115,8 @@ def make_parser() -> argparse.ArgumentParser:
                         "(default: twice --seconds, and at least 30): the plan's minutes are counted by the clock")
     p.set_defaults(output=None, port=None)
 
-    p = commands.add_parser("run", help="build the program and run it")
-    p.add_argument("program", type=Path)
+    p = commands.add_parser("run", help="build the program and run it ('run for bare metal': in a virtual machine)")
+    p.add_argument("program", type=Path, metavar="[for bare metal] program")
     p.add_argument("words", nargs=argparse.REMAINDER,
                    help="words to type after the program's name (it sees them as 'the words typed after the "
                         "program's name')")
@@ -244,14 +248,15 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
-BUILD_TARGETS = ("web", "arduino", "uno", "esp32", "pico")  # 'alankar build for web'
+BUILD_TARGETS = ("web", "arduino", "uno", "esp32", "pico", "bare metal")  # 'alankar build for web'
 
 
 def command_names() -> set[str]:
     """Every command that exists, e.g. {'check', 'build', 'build for web', ...}."""
     parser = make_parser()
     return {name for action in parser._actions if isinstance(action, argparse._SubParsersAction)
-            for name in action.choices} | {f"build for {target}" for target in BUILD_TARGETS}
+            for name in action.choices} | {f"build for {target}" for target in BUILD_TARGETS} | {
+        "run for bare metal"}
 
 
 def _understand(args) -> int:
@@ -369,13 +374,27 @@ def main(argv: list[str] | None = None) -> int:
     target = "windows"
     if args.command == "build":
         words = args.program
-        if len(words) == 3 and words[0].lower() == "for":
+        if len(words) == 4 and words[0].lower() == "for" and [w.lower() for w in words[1:3]] == ["bare", "metal"]:
+            target, words = "bare metal", words[3:]
+        elif len(words) == 3 and words[0].lower() == "for":
             target, words = words[1].lower(), words[2:]
         if len(words) != 1 or target not in ("windows", *BUILD_TARGETS):
-            print("Write 'alankar build hello.alk', 'alankar build for web hello.alk' or "
-                  "'alankar build for esp32 hello.alk' (or uno, pico, arduino).", file=sys.stderr)
+            print("Write 'alankar build hello.alk', 'alankar build for web hello.alk', "
+                  "'alankar build for esp32 hello.alk' (or uno, pico, arduino) or "
+                  "'alankar build for bare metal hello.alk'.", file=sys.stderr)
             return 1
         args.program = Path(words[0])
+    if args.command == "run" and str(args.program).lower() == "for":
+        words = args.words or []
+        if len(words) < 3 or [w.lower() for w in words[:2]] != ["bare", "metal"]:
+            print("Write 'alankar run hello.alk', or 'alankar run for bare metal hello.alk' to try a program built "
+                  "for bare metal in a virtual machine.", file=sys.stderr)
+            return 1
+        if len(words) > 3:
+            print("A program built for bare metal can't be given words after its name: the computer's firmware "
+                  "starts it, with nothing at all.", file=sys.stderr)
+            return 1
+        target, args.program, args.words = "bare metal", Path(words[2]), []
     try:
         if not args.program.exists():
             raise AlankarError(f"I can't find the file '{args.program}'.",
@@ -391,6 +410,9 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(f"{args.program.name}: no mistakes found.")
             return 0
+
+        if target == "bare metal":
+            return _bare_metal(source, args.program, args.command == "run", getattr(args, "output", None))
 
         if (args.command == "build" and target != "windows" and target != "web") or args.command == "simulate":
             from ..backend.arduino import DEFAULT_BOARD, build_for_arduino
@@ -481,6 +503,27 @@ def _run(source: str, program: Path, testing: bool = False, words: list[str] | N
         _warn(result.warnings)
         sys.stdout.flush()
         return subprocess.run([str(result.exe), *(words or [])]).returncode
+
+
+def _bare_metal(source: str, program: Path, run: bool, output: Path | None) -> int:
+    """'alankar build for bare metal' (and 'run for bare metal': then it opens in QEMU, in a window)."""
+    from ..backend.bare_metal import build_for_bare_metal
+    if not run:
+        made = build_for_bare_metal(source, program.resolve(), output)
+        _warn(made.warnings)
+        print(f"Built {made.efi}: a UEFI program for x86-64 computers, with no operating system under it. Try it "
+              f"in a virtual machine with 'alankar run for bare metal {program}'.")
+        return 0
+    from ..tools.qemu import need_qemu, run_in_window
+    from ..workfolders import work_folder
+    need_qemu()  # (before building: say what's missing first)
+    with work_folder("alankar-os-run-") as work:
+        made = build_for_bare_metal(source, program.resolve(), work / program.with_suffix(".efi").name)
+        _warn(made.warnings)
+        print(f"Starting {program.name} in a virtual machine (QEMU), in a window. Nothing runs on this computer's "
+              f"own hardware; close the window to stop it.", flush=True)
+        run_in_window(made.efi, f"Alankar OS: {program.stem}")
+    return 0
 
 
 def _update(source: str, program: Path) -> int:

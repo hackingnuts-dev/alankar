@@ -296,7 +296,28 @@ def check_zig() -> list[Finding]:
     if ran.returncode != 0:
         return [Finding(f"Zig's linker (ziglang {have})", False, "it is installed but doesn't run: "
                         + (ran.stderr or ran.stdout).strip(), f"{fix} --force-reinstall")]
-    return [Finding(f"Zig's linker (ziglang {have})", True, "for 'alankar build for web'")]
+    return [Finding(f"Zig's linker (ziglang {have})", True, "for 'alankar build for web' and 'build for bare metal'")]
+
+
+QEMU_INSTALL = ("winget install SoftwareFreedomConservancy.QEMU   (or the installer from https://qemu.weilnetz.de/w64/; "
+                "either asks for administrator rights)")
+
+
+def check_qemu() -> list[Finding]:
+    """QEMU and its OVMF firmware, which 'alankar run for bare metal' and the bare-metal tests start programs in."""
+    from .qemu import find_qemu
+    found = find_qemu()
+    if found is None:
+        return [Finding("QEMU with OVMF (UEFI firmware)", False,
+                        "for 'alankar run for bare metal', which tries a program built for bare metal in a virtual "
+                        "machine; it isn't installed", QEMU_INSTALL)]
+    try:
+        version = found.version()
+    except (OSError, subprocess.SubprocessError) as problem:
+        return [Finding("QEMU with OVMF (UEFI firmware)", False, f"it is installed but doesn't run: {problem}",
+                        QEMU_INSTALL)]
+    return [Finding(f"QEMU {version} with OVMF (UEFI firmware)", True,
+                    f"for 'alankar run for bare metal', in {found.program.parent}")]
 
 
 def _requirements_or_empty() -> list[Requirement]:
@@ -878,7 +899,7 @@ SECTIONS = [
     ("Python", check_python),
     ("Alankar's files", check_own_files),
     ("Windows programs", check_microsoft),
-    ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi()]),
+    ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi(), *check_qemu()]),
     ("The AI pillar", check_ai),
     ("The games pillar", check_games),
     ("The design and 3D pillar", check_design),
