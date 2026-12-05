@@ -27,6 +27,7 @@ def built_example(name: str, tmp_path: Path) -> Path:
     return exe
 
 
+@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
 def test_milestone_a_readable_outline_of_an_example_with_its_source_removed(tmp_path):
     exe = built_example("point_of_sale", tmp_path)
     assert not list(tmp_path.glob("*.alk"))
@@ -48,6 +49,7 @@ def test_milestone_a_readable_outline_of_an_example_with_its_source_removed(tmp_
     assert hashlib.sha256(exe.read_bytes()).hexdigest() == before  # (read, never changed)
 
 
+@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
 def test_an_outline_says_what_is_asked_and_shown(tmp_path):
     outline = outline_text(examine(built_example("ask_my_name_age", tmp_path)))
     assert '1. It sets the console to show text in any language (UTF-8).' in outline
@@ -57,6 +59,7 @@ def test_an_outline_says_what_is_asked_and_shown(tmp_path):
     assert outline.index("What is your name") < outline.index("What is your age") < outline.index("Hello, ")
 
 
+@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
 def test_the_functions_and_their_machine_instructions(tmp_path):
     examined = examine(built_example("ask_my_name_age", tmp_path))
     listing = functions_text(examined)
@@ -76,6 +79,7 @@ def test_the_functions_and_their_machine_instructions(tmp_path):
         instructions_text(examined, "0x10")
 
 
+@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
 def test_the_commands(tmp_path, capsys):
     exe = built_example("ask_my_name_age", tmp_path)
     assert cli(["outline", str(exe)]) == 0
@@ -101,6 +105,7 @@ def test_a_program_alankar_did_not_build_needs_mine(tmp_path, capsys):
     assert "wasn't built by Alankar, so I don't know where its own steps start" in outline_text(examined)
 
 
+@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
 def test_a_packed_program_is_refused_even_with_mine(tmp_path):
     exe = built_example("ask_my_name_age", tmp_path)
     data = bytearray(exe.read_bytes())

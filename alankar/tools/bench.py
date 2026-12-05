@@ -9,8 +9,12 @@ The programs are in bench/: NAME.alk and NAME.cpp do the same work with the same
 the same answers (the table says so if they don't). The C++ is built twice: by Microsoft's compiler (cl /O2,
 the static C runtime, like Alankar) and by clang++ -O3 -march=native (the clang that comes with Zig, from the
 ziglang package; -march=native lets it use every instruction this processor has). Alankar is built by LLVM at
-its highest level (3), for this computer too (--for-this-computer), so it is compared with clang like for like. Each program is timed as a whole, from starting to finishing,
-as a person running it would see it.
+its highest level (3), for this computer too (--for-this-computer), so it is compared with clang like for like.
+Each program is timed as a whole, from starting to finishing, as a person running it would see it.
+
+On Linux there is no Microsoft compiler: the C++ is built by the same clang++ twice, statically with musl (as
+Alankar's programs for Linux are: like for like) and with the system's glibc, linked as clang usually links (what
+a C++ programmer on Linux gets).
 
 The plan's target: Alankar within 10% of C++ on every task.
 """
@@ -21,6 +25,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -41,15 +46,24 @@ TASKS = [  # (file name, what it is), in the plan's order
 ]
 
 
+ON_LINUX = sys.platform.startswith("linux")
+SUFFIX = "" if ON_LINUX else ".exe"
+# The two C++ builds: (the table's heading, the summary's words). On Linux both are clang (see above).
+FIRST = (("clang C++ (glibc)", "clang C++ with glibc (-O3 -march=native)") if ON_LINUX else
+         ("MSVC C++", "Microsoft C++ (cl /O2)"))
+SECOND = (("clang C++ (musl)", "clang C++ with musl, static like Alankar (-O3 -march=native)") if ON_LINUX else
+          ("clang C++", "clang C++ (-O3 -march=native)"))
+
+
 @dataclass
 class Timing:
     task: str
     name: str
-    cpp: float | None = None       # Microsoft C++
+    cpp: float | None = None       # Microsoft C++ (on Linux: clang with glibc)
     alankar: float | None = None
     same_answers: bool = True
     problem: str = ""
-    clang: float | None = None     # clang C++
+    clang: float | None = None     # clang C++ (on Linux: static, with musl)
 
     @property
     def ratio(self) -> float | None:
@@ -67,6 +81,12 @@ def _msvc_environment():
 
 
 def build_cpp(source: Path, exe: Path) -> None:
+    if ON_LINUX:  # (clang, linked with glibc as usual)
+        done = subprocess.run([*clang(), *CLANG_FLAGS, "-o", str(exe), str(source)], capture_output=True, text=True,
+                              cwd=exe.parent)
+        if done.returncode != 0:
+            raise BuildError(f"clang++ couldn't build {source.name}:\n{done.stdout}{done.stderr}".strip())
+        return
     cl, env = _msvc_environment()
     done = subprocess.run([str(cl), "/nologo", "/O2", "/EHsc", "/std:c++17", "/MT", str(source), f"/Fe:{exe}",
                            f"/Fo:{exe.with_suffix('.obj')}"], capture_output=True, text=True, env=env,
@@ -76,6 +96,7 @@ def build_cpp(source: Path, exe: Path) -> None:
 
 
 CLANG_FLAGS = ["-O3", "-march=native", "-std=c++17"]
+STATIC_MUSL = ["-target", "x86_64-linux-musl", "-static"]  # (on Linux: as Alankar's programs are made)
 
 
 def clang() -> list[str] | None:
@@ -84,12 +105,12 @@ def clang() -> list[str] | None:
         import ziglang  # noqa: F401
     except ImportError:
         return None
-    import sys
     return [sys.executable, "-m", "ziglang", "c++"]
 
 
 def build_clang(source: Path, exe: Path, libraries: tuple[str, ...] = ()) -> None:
-    done = subprocess.run([*clang(), *CLANG_FLAGS, "-o", str(exe), str(source), *(f"-l{l}" for l in libraries)],
+    done = subprocess.run([*clang(), *CLANG_FLAGS, *(STATIC_MUSL if ON_LINUX else []), "-o", str(exe), str(source),
+                           *(f"-l{l}" for l in libraries)],
                           capture_output=True, text=True,
                           cwd=exe.parent)
     if done.returncode != 0:
@@ -143,18 +164,19 @@ def run(runs: int = 5, only: str | None = None, progress=print) -> list[Timing]:
             timing = Timing(task, name)
             try:
                 progress(f"{task}: building...")
-                build_cpp(BENCH_DIR / f"{name}.cpp", work / f"{name}_cpp.exe")
+                cpp, clang_exe, alankar = (work / f"{name}_{kind}{SUFFIX}" for kind in ("cpp", "clang", "alk"))
+                build_cpp(BENCH_DIR / f"{name}.cpp", cpp)
                 if clang():
-                    build_clang(BENCH_DIR / f"{name}.cpp", work / f"{name}_clang.exe")
-                build_alankar(BENCH_DIR / f"{name}.alk", work / f"{name}_alk.exe")
+                    build_clang(BENCH_DIR / f"{name}.cpp", clang_exe)
+                build_alankar(BENCH_DIR / f"{name}.alk", alankar)
                 progress(f"{task}: timing ({runs} runs each)...")
-                timing.cpp, cpp_said = time_program(work / f"{name}_cpp.exe", runs, work)
+                timing.cpp, cpp_said = time_program(cpp, runs, work)
                 if clang():
-                    timing.clang, clang_said = time_program(work / f"{name}_clang.exe", runs, work)
+                    timing.clang, clang_said = time_program(clang_exe, runs, work)
                     if clang_said != cpp_said:
-                        timing.problem = (f"clang's answers differ from Microsoft's: {clang_said.split()} and "
-                                          f"{cpp_said.split()}")
-                timing.alankar, alankar_said = time_program(work / f"{name}_alk.exe", runs, work)
+                        timing.problem = (f"{SECOND[0]}'s answers differ from {FIRST[0]}'s: {clang_said.split()} "
+                                          f"and {cpp_said.split()}")
+                timing.alankar, alankar_said = time_program(alankar, runs, work)
                 timing.same_answers = cpp_said == alankar_said
                 if not timing.same_answers:
                     timing.problem = f"different answers: C++ {cpp_said.split()} Alankar {alankar_said.split()}"
@@ -179,7 +201,8 @@ def difference(timing: Timing, ratio: float | None = None) -> str:
     return said + (" *" if not timing.same_answers else "")
 
 
-HEADER = ("Task", "MSVC C++", "clang C++", "Alankar", "Alankar vs MSVC", "Alankar vs clang")
+HEADER = ("Task", FIRST[0], SECOND[0], "Alankar", "Alankar vs " + FIRST[0].replace(" C++", ""),
+          "Alankar vs " + SECOND[0].replace(" C++", ""))
 
 
 def rows(results: list[Timing]) -> list[tuple]:
@@ -206,8 +229,8 @@ def table(results: list[Timing]) -> str:
     line = lambda r: "  ".join(c.ljust(w) if i in (0, 4, 5) else c.rjust(w)
                                for i, (c, w) in enumerate(zip(r, widths))).rstrip()
     out = [line(lines[0]), "  ".join("-" * w for w in widths)] + [line(r) for r in lines[1:]]
-    said = [s for s in (_summary(results, lambda t: t.ratio, "Microsoft C++ (cl /O2)"),
-                        _summary(results, lambda t: t.clang_ratio, "clang C++ (-O3 -march=native)")) if s]
+    said = [s for s in (_summary(results, lambda t: t.ratio, FIRST[1]),
+                        _summary(results, lambda t: t.clang_ratio, SECOND[1])) if s]
     if said:
         out += [""] + said
     for t in results:
@@ -218,6 +241,15 @@ def table(results: list[Timing]) -> str:
 
 def machine() -> str:
     cpu = platform.processor() or platform.machine()
+    if ON_LINUX:
+        try:
+            names = [l.split(":", 1)[1].strip() for l in Path("/proc/cpuinfo").read_text().splitlines()
+                     if l.startswith("model name")]
+            cpu = names[0] if names else cpu
+        except OSError:
+            pass
+        wsl = " (WSL 2)" if "microsoft" in platform.release().lower() else ""
+        return f"{cpu}, Linux {platform.release()}{wsl}"
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
@@ -227,20 +259,25 @@ def machine() -> str:
     return f"{cpu}, {platform.system()} {platform.release()}"
 
 
+def compilers() -> str:
+    if ON_LINUX:
+        return (f"C++: clang++ {' '.join(CLANG_FLAGS)}, with glibc, and statically with musl. Alankar: LLVM, "
+                "optimisation level 3, --for-this-computer, statically with musl.")
+    return (f"C++: Microsoft cl /O2, and clang++ {' '.join(CLANG_FLAGS)}. Alankar: LLVM, optimisation level 3, "
+            "--for-this-computer.")
+
+
 def main(runs: int = 5, only: str | None = None, markdown: Path | None = None) -> int:
-    import sys
     results = run(runs, only, progress=lambda m: print(m, file=sys.stderr, flush=True))
     print(f"Speed test on {machine()}: the fastest of {runs} runs each.")
-    print("C++: Microsoft cl /O2, and clang++ " + " ".join(CLANG_FLAGS) + ". Alankar: LLVM, optimisation level 3, "
-          "--for-this-computer. Times include starting the program.")
+    print(compilers() + " Times include starting the program.")
     print()
     print(table(results))
     if markdown:
         lines = ["| " + " | ".join(HEADER) + " |", "| --- | ---: | ---: | ---: | --- | --- |"]
         lines += ["| " + " | ".join(r) + " |" for r in rows(results)]
         markdown.write_text(f"# Speed test: Alankar and C++\n\nOn {machine()}, the fastest of {runs} runs each. "
-                            f"C++: Microsoft cl /O2, and clang++ {' '.join(CLANG_FLAGS)}; Alankar: LLVM level 3, "
-                            f"--for-this-computer.\n\n" + "\n".join(lines) + "\n\n"
+                            f"{compilers()}\n\n" + "\n".join(lines) + "\n\n"
                             + "\n".join(l for l in table(results).splitlines()[len(results) + 2:]) + "\n",
                             encoding="utf-8", newline="\n")
     return 1 if any(t.problem for t in results) else 0

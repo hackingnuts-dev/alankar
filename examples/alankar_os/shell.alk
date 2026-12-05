@@ -28,6 +28,8 @@ repeat forever:
             show "In use: " joined with (the used memory divided by 1024) rounded joined with " KB"
         if building for windows:
             show "Windows looks after this program's memory."
+        if building for linux:
+            show "Linux looks after this program's memory."
     otherwise if first is "echo":
         said is ""
         for each word in items 2 to (the length of words) of words:

@@ -57,7 +57,8 @@ def test_alankar_build_for_linux_makes_a_program_with_no_ending(tmp_path):
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "hello").is_file() and not (tmp_path / "hello.exe").exists()
     assert elf_facts(tmp_path / "hello")["machine"] == 62
-    assert "for Linux" in done.stdout
+    if not sys.platform.startswith("linux"):  # (from Windows, it says how to run it there)
+        assert "for Linux" in done.stdout
 
 
 def test_the_internet_is_refused_by_its_line_on_linux(tmp_path):
@@ -237,3 +238,10 @@ def test_a_deleted_file_goes_to_the_trash(linux, tmp_path):
     assert (tmp_path / "data" / "Trash" / "files" / "note.txt").read_text() == "keep me\n"
     info = (tmp_path / "data" / "Trash" / "info" / "note.txt.trashinfo").read_text()
     assert info.startswith("[Trash Info]\nPath=/") and "note.txt\nDeletionDate=" in info
+
+
+def test_the_status_page_lists_exactly_what_is_windows_only():
+    """docs/linux-status.md's table comes from alankar/platforms.py: change that, then the page."""
+    from alankar.platforms import markdown_table
+    page = (ROOT / "docs" / "linux-status.md").read_text(encoding="utf-8")
+    assert markdown_table() in page, "docs/linux-status.md's table is out of date: paste alankar.platforms.markdown_table()"

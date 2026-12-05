@@ -20,22 +20,46 @@ def pytest_configure(config):
     os.environ["ALANKAR_WORK_FOLDER"] = str(Path(config.option.basetemp).resolve() / "builds")
 
 
+class WindowsOnlyFile(pytest.File):
+    """On Linux, the test file of a pillar that is Windows only for now: not even imported (it may load Windows'
+    own libraries as it starts), but one test that is skipped, saying which pillar and what Linux would use."""
+
+    def collect(self):
+        yield WindowsOnlyTests.from_parent(self, name="Windows only, for now")
+
+
+class WindowsOnlyTests(pytest.Item):
+    def runtest(self):
+        from alankar.platforms import BY_TEST, reason
+        pytest.skip(reason(BY_TEST[self.path.name]))
+
+    def reportinfo(self):
+        return self.path, 0, self.name
+
+
+def pytest_pycollect_makemodule(module_path, parent):
+    from alankar.platforms import BY_TEST, on_linux
+    if on_linux() and module_path.name in BY_TEST:
+        return WindowsOnlyFile.from_parent(parent, path=module_path)
+    return None
+
+
 def pytest_collection_modifyitems(config, items):
     """Timing tests (marked 'timing': they measure how fast something runs, so a busy computer can fail them) run
     on their own, after the rest: 'pytest -m timing'. A run that doesn't ask for them leaves them out.
 
-    On Linux, the tests of a pillar that is Windows only for now (alankar/platforms.py) are skipped, saying which
-    and what Linux would use; so are the tests marked windows_only (they are about Windows itself)."""
-    from alankar.platforms import BY_TEST, on_linux, reason
+    On Linux, the tests marked windows_only are skipped: windows_only("internet") names a pillar that is Windows only
+    for now (alankar/platforms.py), used by a test in a file about something else; windows_only("why") is a test
+    about Windows itself, such as its Recycle Bin or its programs' version details. (A whole file about such a
+    pillar is skipped above.)"""
+    from alankar.platforms import BY_KEY, on_linux, reason
     if on_linux():
         for item in items:
-            entry = BY_TEST.get(Path(str(item.fspath)).name)
             marked = item.get_closest_marker("windows_only")
-            if entry is not None:
-                item.add_marker(pytest.mark.skip(reason=reason(entry)))
-            elif marked is not None:
-                item.add_marker(pytest.mark.skip(reason="Windows only: " + (marked.args[0] if marked.args else
-                                                                          "it is about Windows itself.")))
+            if marked is not None:
+                why = marked.args[0] if marked.args else "it is about Windows itself."
+                item.add_marker(pytest.mark.skip(reason=reason(BY_KEY[why]) if why in BY_KEY else
+                                                 "About Windows itself: " + why))
     if "timing" in (config.option.markexpr or ""):
         return
     timing = [item for item in items if item.get_closest_marker("timing")]

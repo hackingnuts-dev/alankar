@@ -1,6 +1,6 @@
-run the program "cmd /c echo one& echo two" and call it printed
+run the program "echo one&& echo two" and call it printed
 show "Lines: " joined with split printed by lines
-run the program "cmd /c echo shown by the other program"
-try to run the program "cmd /c exit 3"; if that fails:
+run the program "echo shown by the other program"
+try to run the program "exit 3"; if that fails:
     show "It finished with a code other than 0"
 show "Carrying on"

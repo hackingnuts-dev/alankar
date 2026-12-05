@@ -8,7 +8,8 @@ working (or starts working) can't go unnoticed.
 from pathlib import Path
 
 from alankar.tools import cli
-from alankar.tools.parity import BY_DESIGN, PARITY_DIR, STATUSES, load_concepts, render_markdown, survey
+from alankar.tools.parity import (BY_DESIGN, PARITY_DIR, STATUSES, WINDOWS_ONLY, WORKING, load_concepts,
+                                   render_markdown, survey)
 
 ROOT = Path(__file__).parent.parent
 
@@ -23,8 +24,14 @@ def test_every_parity_test_is_complete():
 
 
 def test_concepts_md_matches_a_fresh_run():
+    """CONCEPTS.md is made on Windows. On Linux, the same table, except that a concept that uses a pillar that is
+    Windows only for now can't be run there: it must be one that works (on Windows), and is taken as that."""
     committed = (ROOT / "CONCEPTS.md").read_text(encoding="utf-8")
-    assert committed == render_markdown(survey()), (
+    fresh = survey()
+    for concept in fresh:
+        if concept.status == WINDOWS_ONLY:
+            concept.status = WORKING
+    assert committed == render_markdown(fresh), (
         "CONCEPTS.md is out of date (a concept changed status, or tests/parity/ changed). Regenerate it with:\n"
         "  alankar parity --markdown CONCEPTS.md")
 
@@ -39,6 +46,6 @@ def test_parity_command_prints_the_table_and_total(capsys):
     assert cli.main(["parity"]) == 0
     printed = capsys.readouterr().out
     assert printed.splitlines()[0].split()[:2] == ["Concept", "Languages"]
-    assert "Total:" in printed and all(s in printed for s in STATUSES)
+    assert "Total:" in printed and all(s in printed for s in STATUSES if s != WINDOWS_ONLY)  # (that one: Linux's)
     assert BY_DESIGN in printed
     assert (PARITY_DIR / "lib" / "shapes.alk").exists()

@@ -20,9 +20,13 @@
    This file is portable C apart from where its memory comes from, so the tests also build it for Windows and
    check it against a model (tests/test_bare_metal.py). */
 
-#ifdef ALANKAR_TESTING  /* (built for the tests on Windows: the functions get their own names) */
+#ifdef ALANKAR_TESTING  /* (built for the tests on Windows or Linux: the functions get their own names) */
 #define NAME(name) alk_test_##name
+#ifdef _WIN32
 #define EXPORT __declspec(dllexport)
+#else  /* (on Linux, a .so) */
+#define EXPORT __attribute__((visibility("default")))
+#endif
 typedef unsigned char u8;
 typedef unsigned long long u64;
 typedef signed long long i64;

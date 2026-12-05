@@ -5,6 +5,8 @@ test takes its file back out of the bin afterwards, so nothing is left there."""
 import subprocess
 import uuid
 
+import pytest
+
 from alankar.compiler import analyse, build
 
 
@@ -41,6 +43,7 @@ def _in_the_bin(folder, name: str, restore: bool) -> bool:
     return done.stdout.strip().endswith("yes")
 
 
+@pytest.mark.windows_only("Windows' Recycle Bin (on Linux a deleted file goes to the desktop's Trash: tests/test_linux.py)")
 def test_deleting_puts_a_file_in_the_recycle_bin(tmp_path):
     name = f"keep me {uuid.uuid4().hex[:8]}.txt"
     (tmp_path / name).write_text("still here", encoding="utf-8")
@@ -50,6 +53,7 @@ def test_deleting_puts_a_file_in_the_recycle_bin(tmp_path):
     assert (tmp_path / name).read_text(encoding="utf-8") == "still here"  # (restored from the bin)
 
 
+@pytest.mark.windows_only("Windows' Recycle Bin (on Linux a deleted file goes to the desktop's Trash: tests/test_linux.py)")
 def test_deleting_permanently_removes_it_for_good(tmp_path):
     name = f"gone {uuid.uuid4().hex[:8]}.txt"
     (tmp_path / name).write_text("bye", encoding="utf-8")

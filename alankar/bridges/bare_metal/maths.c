@@ -10,7 +10,11 @@
 
 #ifdef ALANKAR_TESTING
 #define NAME(name) alk_test_##name
+#ifdef _WIN32
 #define EXPORT __declspec(dllexport)
+#else  /* (on Linux, a .so) */
+#define EXPORT __attribute__((visibility("default")))
+#endif
 typedef unsigned long long u64;
 typedef signed long long i64;
 /* Windows starts the x87 unit in 53 bits: the tests put it in 80, as the firmware does */

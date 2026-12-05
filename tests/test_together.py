@@ -1,6 +1,8 @@
 """Doing several things at once: generators ('give each'), threads, 'start ..., and meanwhile', channels and
 parallel work over lists."""
 
+import pytest
+
 from test_more import run
 
 COUNT_UP_TO = """to count up to a limit:
@@ -82,6 +84,7 @@ def test_start_and_meanwhile_waits_for_the_sentence_after_the_steps(tmp_path):
     assert run(source, tmp_path).stdout.decode().split() == ["working", "done", "asking", "42"]
 
 
+@pytest.mark.windows_only("internet")
 def test_a_failure_while_meanwhile_steps_run_still_waits_and_stops(tmp_path):
     source = ('start getting the page at "http://127.0.0.1:1/", and meanwhile:\n    show "asked"\n')
     result = run(source, tmp_path)

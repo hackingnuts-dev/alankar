@@ -190,12 +190,16 @@ def test_machine_instructions_can_be_used(tmp_path):
     assert efi.exists()
 
 
-# --- the kernel's own C library, checked on Windows -------------------------------------------------------------
+# --- the kernel's own C library, checked on this computer ---------------------------------------------------------
 
 def windows_copy(tmp_path: Path, name: str) -> ctypes.CDLL:
-    """The kernel's libc.c or maths.c, built for Windows, with each function named alk_test_..."""
-    dll = tmp_path / f"{name}_test.dll"
-    done = subprocess.run([sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-windows-gnu", "-O2", "-shared",
+    """The kernel's libc.c or maths.c, built for this computer (Windows, or Linux), with each function named
+    alk_test_..."""
+    if sys.platform.startswith("linux"):
+        dll, target = tmp_path / f"{name}_test.so", ["-fPIC"]
+    else:
+        dll, target = tmp_path / f"{name}_test.dll", ["-target", "x86_64-windows-gnu"]
+    done = subprocess.run([sys.executable, "-m", "ziglang", "cc", *target, "-O2", "-shared",
                            "-DALANKAR_TESTING", "-fno-sanitize=all", "-o", str(dll), str(KERNEL / f"{name}.c")],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
@@ -321,7 +325,8 @@ def test_doctor_says_how_to_install_qemu(monkeypatch):
     monkeypatch.setattr(qemu, "find_qemu", lambda: None)
     [finding] = doctor.check_qemu()
     assert not finding.ok
-    assert finding.fix.startswith("winget install SoftwareFreedomConservancy.QEMU")
+    assert finding.fix.startswith("sudo apt install qemu-system-x86 ovmf" if sys.platform.startswith("linux") else
+                                  "winget install SoftwareFreedomConservancy.QEMU")
 
 
 # --- booted in a virtual machine -------------------------------------------------------------------------------
@@ -771,14 +776,16 @@ def test_milestone_e_a_tiny_command_shell(tmp_path, last, reason, said):
             "Type help to see the commands.\nalankar> \nalankar> " + last + "\n\n" + said + "\n") in shown
 
 
-def test_the_shell_on_windows(tmp_path):
-    from alankar.compiler import build as build_for_windows
-    exe = build_for_windows((EXAMPLES / "shell.alk").read_text(encoding="utf-8"), tmp_path / "shell.exe").exe
+def test_the_shell_on_this_computer(tmp_path):
+    """The same shell, built for this computer (Windows, or Linux), whose system looks after its memory."""
+    from alankar.compiler import build as build_for_this_computer
+    system = "Linux" if sys.platform.startswith("linux") else "Windows"
+    exe = build_for_this_computer((EXAMPLES / "shell.alk").read_text(encoding="utf-8"), tmp_path / "shell.exe").exe
     done = subprocess.run([str(exe)], input=(SHELL_TYPED + "reboot\n").encode(), capture_output=True, timeout=30)
     shown = done.stdout.decode().replace("\r\n", "\n")
     assert shown.startswith("Alankar OS shell. Type help to see the commands.\nalankar> " + SHELL_HELP)
     close_to_now(shown)
-    assert "alankar> Windows looks after this program's memory.\n" in shown
+    assert f"alankar> {system} looks after this program's memory.\n" in shown
     assert shown.endswith("alankar> Hello from Alankar OS\nalankar> I don't know the command 'fly'. Type help to see the "
                           "commands.\nalankar> alankar> Restarting is only for Alankar OS.\nGoodbye.\n")
 

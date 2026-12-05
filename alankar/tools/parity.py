@@ -42,6 +42,7 @@ from pathlib import Path
 
 from ..compiler import analyse, build, read_source
 from ..errors import AlankarError, BuildError
+from ..platforms import WindowsOnlyForNow, reason
 
 PARITY_DIR = Path(__file__).resolve().parents[2] / "tests" / "parity"
 PLAN_URL = "https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS"
@@ -49,7 +50,8 @@ PLAN_URL = "https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS"
 WORKING = "working"
 NOT_BUILT = "not built yet"
 BY_DESIGN = "different by design"
-STATUSES = (WORKING, NOT_BUILT, BY_DESIGN)
+WINDOWS_ONLY = "Windows only, for now"  # (on Linux: it uses a pillar built for Windows only, so far: platforms.py)
+STATUSES = (WORKING, NOT_BUILT, BY_DESIGN, WINDOWS_ONLY)
 _FIELDS = {"concept": "name", "means": "means", "languages": "languages", "alankar": "alankar",
            "wording": "wording", "by design": "by_design", "command": "command"}
 
@@ -67,6 +69,7 @@ class Concept:
     command: str = ""
     status: str = ""
     why_not: str = ""  # when it doesn't do what it should: the first mistake, or what differed
+    windows_only: str = ""  # on Linux, when it uses a pillar that is Windows only for now: which, and Linux's way
 
     @property
     def does_what_it_should(self) -> bool:
@@ -161,11 +164,14 @@ def try_concept(concept: Concept, work: Path, commands: set[str]) -> Concept:
             expected = expected_output(concept.path).read_text(encoding="utf-8")
             if printed != expected:
                 concept.why_not = f"prints {printed!r}, expected {expected!r}"
+        except WindowsOnlyForNow as refused:
+            concept.windows_only = reason(refused.entry)
         except (AlankarError, BuildError, subprocess.TimeoutExpired) as problem:
             concept.why_not = f"could not build or run it: {problem}"
     if concept.command and concept.command not in commands:
         concept.why_not = (concept.why_not + "; " if concept.why_not else "") + f"no command '{concept.command}' yet"
-    concept.status = BY_DESIGN if concept.by_design else (WORKING if concept.does_what_it_should else NOT_BUILT)
+    concept.status = (BY_DESIGN if concept.by_design else NOT_BUILT if not concept.does_what_it_should else
+                      WINDOWS_ONLY if concept.windows_only else WORKING)
     return concept
 
 
@@ -181,7 +187,8 @@ def totals(concepts: list[Concept]) -> str:
     counts = {s: sum(c.status == s for c in concepts) for s in STATUSES}
     share = round(100 * counts[WORKING] / len(concepts)) if concepts else 0
     return (f"Total: {len(concepts)} concepts. {counts[WORKING]} working ({share}%), "
-            f"{counts[NOT_BUILT]} not built yet, {counts[BY_DESIGN]} different by design.")
+            f"{counts[NOT_BUILT]} not built yet, {counts[BY_DESIGN]} different by design"
+            + (f", {counts[WINDOWS_ONLY]} Windows only for now." if counts[WINDOWS_ONLY] else "."))
 
 
 PROPOSED_NOTE = "* proposed wording: the plan has no sentence for this yet."
@@ -209,6 +216,8 @@ def render_table(concepts: list[Concept], details: bool = False, width: int = 0)
             out.append(f"    by design: {concept.by_design}")
         if details and not concept.does_what_it_should:
             out.append(f"    not yet: {concept.why_not}")
+        if details and concept.windows_only:
+            out.append(f"    {concept.windows_only}")
     out += ["", totals(concepts), PROPOSED_NOTE]
     return "\n".join(out)
 

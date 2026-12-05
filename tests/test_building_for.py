@@ -2,6 +2,8 @@
 
 import subprocess
 
+import pytest
+
 from alankar.compiler import build, check_source
 from alankar.translator import translate
 from alankar.translator.instructions import Constant, ShowValue
@@ -22,6 +24,7 @@ def test_only_the_steps_for_the_computer_being_built_for_are_kept():
     assert _shown("arduino") == ["board", "not windows", False]
 
 
+@pytest.mark.windows_only("it builds a program for Windows and runs it (building for windows is only on Windows)")
 def test_a_windows_build_runs_the_windows_steps(tmp_path):
     exe = build(PROGRAM, tmp_path / "program.exe").exe
     assert subprocess.run([str(exe)], capture_output=True).stdout.decode().split() == ["computer", "yes"]

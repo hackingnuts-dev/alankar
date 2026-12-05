@@ -4,7 +4,7 @@ import pytest
 
 from alankar.compiler import analyse, read_source
 from alankar.errors import BuildError
-from alankar.tools.bench import BENCH_DIR, TASKS, Timing, difference, run, table
+from alankar.tools.bench import BENCH_DIR, ON_LINUX, TASKS, Timing, difference, run, table
 
 
 def test_every_task_has_both_programs_and_the_alankar_one_has_no_mistakes():
@@ -21,10 +21,17 @@ def test_the_table_says_how_much_slower_or_faster():
     results[0].clang = 0.075
     assert difference(results[0], results[0].clang_ratio) == "2.00x slower (+100%)"
     shown = table(results)
-    assert shown.splitlines()[0].split() == ["Task", "MSVC", "C++", "clang", "C++", "Alankar", "Alankar", "vs", "MSVC",
-                                             "Alankar", "vs", "clang"]
-    assert "Against Microsoft C++ (cl /O2): within the plan's 10% target on 1 of 3 tasks" in shown
-    assert "Against clang C++ (-O3 -march=native): within the plan's 10% target on 0 of 1 tasks" in shown
+    if ON_LINUX:  # (both are clang: with glibc, and static with musl)
+        assert shown.splitlines()[0].split() == ["Task", "clang", "C++", "(glibc)", "clang", "C++", "(musl)", "Alankar",
+                                                 "Alankar", "vs", "clang", "(glibc)", "Alankar", "vs", "clang", "(musl)"]
+        first, second = "clang C++ with glibc (-O3 -march=native)", ("clang C++ with musl, static like Alankar (-O3 "
+                                                                       "-march=native)")
+    else:
+        assert shown.splitlines()[0].split() == ["Task", "MSVC", "C++", "clang", "C++", "Alankar", "Alankar", "vs",
+                                                 "MSVC", "Alankar", "vs", "clang"]
+        first, second = "Microsoft C++ (cl /O2)", "clang C++ (-O3 -march=native)"
+    assert f"Against {first}: within the plan's 10% target on 1 of 3 tasks" in shown
+    assert f"Against {second}: within the plan's 10% target on 0 of 1 tasks" in shown
     assert "* Text: different answers" in shown
 
 

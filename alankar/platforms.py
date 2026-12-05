@@ -137,3 +137,10 @@ def windows_only_for_now(entry: WindowsOnly, line=None):
         at=line, why=f"On Windows it is made with {entry.windows}; on Linux it will be made with {entry.linux}.",
         fix="Build it for Windows, or put those steps inside 'if building for windows:', so they are left out of "
             "the Linux build.", entry=entry)
+
+
+def markdown_table() -> str:
+    """The table in docs/linux-status.md (tests/test_linux.py checks the document has exactly this)."""
+    rows = ["| Pillar | On Windows | On Linux it would use |", "| --- | --- | --- |"]
+    rows += [f"| {entry.what[0].upper() + entry.what[1:]} | {entry.windows} | {entry.linux} |" for entry in WINDOWS_ONLY]
+    return "\n".join(rows) + "\n"

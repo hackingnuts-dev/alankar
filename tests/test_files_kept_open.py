@@ -1,6 +1,7 @@
 """Adding to a file many times keeps it open behind the scenes; nothing a program can see changes."""
 
 import subprocess
+import sys
 
 from alankar.compiler import build
 
@@ -34,8 +35,11 @@ def test_everything_is_written_when_the_program_ends_or_stops(tmp_path):
     assert result.returncode == 1 and (tmp_path / "stop.txt").read_text() == "kept\n"
 
 
+SHOW_FILE = "cat" if sys.platform.startswith("linux") else "type"  # (sh's, or cmd's)
+
+
 def test_another_program_and_delete_see_the_lines(tmp_path):
     source = ('add "hello" to the end of the file out.txt\n'
-              'run the program "cmd /c type out.txt" and call it printed\nshow printed\n'
+              f'run the program "{SHOW_FILE} out.txt" and call it printed\nshow printed\n'
               'delete the file out.txt\nshow the file out.txt exists\n')
     assert _run(source, tmp_path).stdout.decode().split() == ["hello", "no"]

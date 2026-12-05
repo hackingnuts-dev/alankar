@@ -34,6 +34,7 @@ def version_info(exe: Path) -> dict[str, str]:
     return found
 
 
+@pytest.mark.windows_only("a program's name and version are kept in Windows programs (a version resource, which Explorer shows); Linux programs have no such place")
 def test_a_program_says_its_name_and_version_by_default(tmp_path):
     exe = build(HELLO, tmp_path / "greeter.exe").exe
     info = version_info(exe)
@@ -45,6 +46,7 @@ def test_a_program_says_its_name_and_version_by_default(tmp_path):
     assert subprocess.run([str(exe)], capture_output=True).stdout.decode().strip() == "hello"
 
 
+@pytest.mark.windows_only("a program's name and version are kept in Windows programs (a version resource, which Explorer shows); Linux programs have no such place")
 def test_a_program_says_what_it_was_told(tmp_path):
     about = About(name='Space "Rocks"', company="Asha's Games", version="2.1",
                   description="A game of rocks — très rapide \\ fast")
@@ -54,6 +56,7 @@ def test_a_program_says_what_it_was_told(tmp_path):
     assert info["FileVersion"] == info["ProductVersion"] == "2.1.0.0"
 
 
+@pytest.mark.windows_only("a program's name and version are kept in Windows programs (a version resource, which Explorer shows); Linux programs have no such place")
 def test_the_command_line_sets_it(tmp_path):
     program = tmp_path / "tool.alk"
     program.write_text(HELLO, encoding="utf-8")
@@ -66,6 +69,7 @@ def test_the_command_line_sets_it(tmp_path):
         ("Tool", "Example Ltd", "3.0.7.0", "A small tool")
 
 
+@pytest.mark.windows_only("a program's name and version are kept in Windows programs (a version resource, which Explorer shows); Linux programs have no such place")
 def test_a_version_windows_cant_keep_is_a_mistake(tmp_path):
     assert version_numbers("1") == (1, 0, 0, 0) and version_numbers("1.2.3.4") == (1, 2, 3, 4)
     for wrong in ("1.x", "1.2.3.4.5", "70000", "", "v1"):

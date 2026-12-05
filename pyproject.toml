@@ -38,5 +38,5 @@ alankar = ["patterns/*.patterns", "boards/*.toml", "toolchain/*.toml", "bridges/
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["timing: measures how fast something runs; left out of a plain run, run alone with 'pytest -m timing'",
-           "windows_only(why): about Windows itself (skipped on Linux, saying why)"]
+           "windows_only(why): about Windows itself, or a pillar that is Windows only for now, by its key in alankar/platforms.py (skipped on Linux, saying why)"]
 filterwarnings = ["ignore:.asyncio.iscoroutinefunction. is deprecated:DeprecationWarning:pygls"]
