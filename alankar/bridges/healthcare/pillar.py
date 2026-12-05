@@ -148,6 +148,12 @@ def draws(sentences) -> bool:
                or (isinstance(n, HealthStep) and n.op == "save slice") for n in health_nodes(sentences))
 
 
+def uses_sample(sentences) -> bool:
+    """Does the program use the sample scan (downloaded the first time, so it reaches the internet)?"""
+    from ...reader.tree import HealthValue
+    return any(isinstance(n, HealthValue) and n.op == "sample scan" for n in health_nodes(sentences))
+
+
 def scans(sentences) -> bool:
     """Does the program use scans (so it needs the scan files, and for the sample, Windows' download and
     cryptography libraries)?"""

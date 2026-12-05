@@ -516,6 +516,19 @@ def _get_page(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)
     address = fn.args[0]
     null = ir.Constant(PTR, None)
+    if rt.target == "linux":  # Alankar's own HTTPS client (alankar/bridges/internet)
+        code, page = e.var(I64, 0), e.var(PTR, null)
+        request = rt.c_function("alk_net_request", I32, [PTR, PTR, PTR, PTR, PTR, PTR])
+        failed = e.b.call(request, [e.text("GET"), address, null, null, code, page])
+        with e.when(e.b.icmp_signed("!=", failed, e.c(0, I32))):
+            e.fail(e.format("I couldn't get the page at '%s': %s.", address, e.get(page), size=5300))
+            e.ret(e.text(""))
+        with e.when(e.b.icmp_signed(">=", e.get(code), e.c(400))):
+            e.fail(e.format("The page at '%s' answered with code %d.", address, e.b.trunc(e.get(code), I32),
+                            size=4200))
+            e.ret(e.text(""))
+        e.ret(e.get(page))
+        return
     session = e.outside("InternetOpenA", PTR, [PTR, I32, PTR, PTR, I32], e.text("Alankar"), e.c(0, I32), null, null,
                         e.c(0, I32))
     with e.when(e.b.icmp_unsigned("==", session, null)):

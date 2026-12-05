@@ -1,0 +1,30 @@
+# The exact files the internet is built on in programs for Linux, pinned so every build, on every computer, uses the
+# same ones. (On Windows, programs use Windows' own WinINet and WinHTTP: nothing to pin.)
+#
+# 'alankar install internet' (on Linux; 'alankar install internet-for-linux' on Windows, to build for Linux there)
+# downloads Mbed TLS's source release, refuses it unless its size and SHA-256 match the values here exactly, and
+# builds it by Zig into one static library, libmbedtls.a, in ALANKAR_HOME/mbedtls/3.6.8-linux. Alankar's own HTTPS
+# client (alankar/bridges/internet) is built on it, and both are built into a program that uses the internet, so it
+# needs nothing from the system but the certificates it already trusts (/etc/ssl/certs).
+#
+# Which Mbed TLS: 3.6.8, of the 3.6 long-term-support line (16 November 2026). It has no TLS 1.0 or 1.1 at all;
+# Alankar's client asks for TLS 1.2 or newer as well. Its licence is the Apache License 2.0 (a permissive one: any
+# program may use it, including ones that are sold, keeping its notice; or, at the user's choice, GPL-2.0-or-later).
+#
+# Where the SHA-256 value comes from: on 2026-12-05 the file below was downloaded once over HTTPS, and accepted only
+# after its size and SHA-256 matched both what GitHub publishes for it (release mbedtls-3.6.8, "digest") and the
+# SHA-256 in the release's own notes.
+#
+# To move to a newer Mbed TLS, change [mbedtls] (all of it, after the same checks).
+
+[mbedtls]
+version = "3.6.8"
+url = "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2"
+file = "mbedtls-3.6.8.tar.bz2"
+size = 5558127
+sha256 = "bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b"
+library = "mbedtls-3.6.8/library"
+include = "mbedtls-3.6.8/include"
+licence = "Apache License 2.0 (or GPL-2.0-or-later): any program may use it, keeping its notice"
+downloaded_on = "2026-12-05T15:42:00Z"
+what = "Mbed TLS 3.6.8 (Apache-2.0), built into programs for Linux"

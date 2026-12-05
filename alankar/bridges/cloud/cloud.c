@@ -18,16 +18,30 @@
    profile's short-lived credentials ('aws configure export-credentials --profile alankar'; the profile switches
    from the person's own 'aws login' into the limited role alankar-cli) and keeps them in memory until they are
    about to end. Requests are signed with Signature Version 4 (SHA-256 and HMAC from Windows' CNG) and sent with
-   WinHTTP over HTTPS.
+   WinHTTP over HTTPS. On Linux: SHA-256 and HMAC from Mbed TLS, sent with Alankar's own HTTPS client
+   (alankar/bridges/internet), whose certificates are always checked.
 
    Tests: ALANKAR_CLOUD_ENDPOINT (http://127.0.0.1:port) sends everything to a fake AWS instead, path-style
    (/s3/bucket/key, /lambda/..., /tagging/, /sts/), with made-up keys from ALANKAR_CLOUD_TEST_KEYS (id:secret) and
    the region ALANKAR_CLOUD_REGION. The AWS CLI isn't used then. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
 #include <bcrypt.h>
+typedef wchar_t PathChar;  /* (file names: UTF-16 on Windows, UTF-8 on Linux) */
+#else
+#include <sys/random.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "mbedtls/md.h"
+#include "mbedtls/md5.h"
+#include "mbedtls/sha256.h"
+#include "net.h"
+typedef char PathChar;
+#endif
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -145,8 +159,9 @@ static void size_words(int64_t bytes, char *out, size_t room) {
     else snprintf(out, room, "%.1f MB", bytes / (1024.0 * 1024.0));
 }
 
-/* --- hashing (Windows' CNG) -------------------------------------------------------------------------------------- */
+/* --- hashing (Windows' CNG; on Linux, Mbed TLS) ------------------------------------------------------------------ */
 
+#ifdef _WIN32
 static int digest(LPCWSTR algorithm, const void *key, size_t key_length, const void *data, size_t length,
                   unsigned char *out, ULONG out_length) {
     BCRYPT_ALG_HANDLE alg = NULL;
@@ -167,6 +182,45 @@ static void sha256(const void *data, size_t length, unsigned char out[32]) {
 static void hmac(const void *key, size_t key_length, const char *data, unsigned char out[32]) {
     digest(BCRYPT_SHA256_ALGORITHM, key, key_length, data, strlen(data), out, 32);
 }
+
+static void random_bytes(unsigned char *out, size_t n) {
+    BCryptGenRandom(NULL, out, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+}
+
+/* (S3's Content-MD5: a checksum it asks for, not security) */
+static void md5_of(const void *data, size_t length, unsigned char out[16]) {
+    digest(BCRYPT_MD5_ALGORITHM, NULL, 0, data, length, out, 16);
+}
+#else
+#define SecureZeroMemory explicit_bzero  /* (a wipe the compiler can't leave out) */
+
+static void Sleep(unsigned milliseconds) {
+    struct timespec t = {milliseconds / 1000, (long)(milliseconds % 1000) * 1000000L};
+    while (nanosleep(&t, &t) != 0) {}
+}
+
+static void md5_of(const void *data, size_t length, unsigned char out[16]) {
+    mbedtls_md5((const unsigned char *)data, length, out);
+}
+
+static void sha256(const void *data, size_t length, unsigned char out[32]) {
+    mbedtls_sha256((const unsigned char *)data, length, out, 0);
+}
+
+static void hmac(const void *key, size_t key_length, const char *data, unsigned char out[32]) {
+    mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), (const unsigned char *)key, key_length,
+                    (const unsigned char *)data, strlen(data), out);
+}
+
+static void random_bytes(unsigned char *out, size_t n) {
+    while (n) {
+        ssize_t got = getrandom(out, n, 0);
+        if (got <= 0) continue;
+        out += got;
+        n -= (size_t)got;
+    }
+}
+#endif
 
 static void hex(const unsigned char *bytes, size_t n, char *out) {
     static const char digits[] = "0123456789abcdef";
@@ -284,7 +338,11 @@ static int fake(void) {
     return using_fake;
 }
 
-/* Run the AWS CLI with these words after 'aws'; what it printed (both streams) goes into out. */
+
+
+/* Run the AWS CLI with these words after 'aws'; what it printed (both streams) goes into out: its exit code, or -2
+   if it isn't installed. */
+#ifdef _WIN32
 static int run_aws(const char *words, Text *out) {
     SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
     HANDLE reading, writing;
@@ -323,6 +381,22 @@ static int run_aws(const char *words, Text *out) {
     CloseHandle(pi.hThread);
     return (int)code;
 }
+#else
+static int run_aws(const char *words, Text *out) {
+    /* (words are Alankar's own, with a profile name of only letters, digits, - and _: nothing for the shell to read
+       differently; never the program's own input, as on Windows) */
+    char command[900];
+    snprintf(command, sizeof command, "command -v aws > /dev/null || exit 127; aws %s < /dev/null 2>&1", words);
+    FILE *f = popen(command, "r");
+    if (!f) return -1;
+    char buffer[4096];
+    size_t got;
+    while ((got = fread(buffer, 1, sizeof buffer, f)) > 0) put(out, buffer, got);
+    int status = pclose(f);
+    if (status == -1 || !WIFEXITED(status)) return 1;
+    return WEXITSTATUS(status) == 127 ? -2 : WEXITSTATUS(status);
+}
+#endif
 
 /* the next line of a text, cut off where it ends (each walk keeps its own place, so walks can be inside walks) */
 static char *next_line(char **at) {
@@ -486,6 +560,7 @@ typedef struct {
     char error_type[200];       /* (x-amzn-ErrorType) */
 } Answer;
 
+#ifdef _WIN32
 static HINTERNET session;
 
 static wchar_t *wide(const char *s) {
@@ -503,6 +578,25 @@ static void header_value(HINTERNET request, const wchar_t *name, char *out, size
         WideCharToMultiByte(CP_UTF8, 0, value, -1, out, (int)room, NULL, NULL);
 }
 
+#define path_of wide  /* (a file's name, for the functions below) */
+#else
+static char *path_of(const char *s) { return _strdup(s); }
+
+/* one header's value, from an answer's head (its name in any case): "" if it has none */
+static void header_value(const char *head, const char *name, char *out, size_t room) {
+    out[0] = 0;
+    size_t n = strlen(name);
+    for (const char *line = head; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+        if (_strnicmp(line, name, n) || line[n] != ':') continue;
+        const char *v = line + n + 1;
+        while (*v == ' ' || *v == '\t') v++;
+        size_t length = strcspn(v, "\r\n");
+        snprintf(out, room, "%.*s", (int)length, v);
+        return;
+    }
+}
+#endif
+
 typedef struct {
     const char *method;
     const char *service;       /* s3, lambda, tagging, sts */
@@ -518,7 +612,7 @@ static int send_call(const Call *c, Answer *a) {
     memset(a, 0, sizeof *a);
     if (signed_in()) return 1;
     char host[300], path_prefix[300] = "";
-    int port = INTERNET_DEFAULT_HTTPS_PORT, secure = 1;
+    int port = 443, secure = 1;
     char connect_host[300];
     if (fake()) {
         snprintf(host, sizeof host, "127.0.0.1:%d", endpoint_port);
@@ -538,10 +632,18 @@ static int send_call(const Call *c, Answer *a) {
     puts_(&path, path_prefix);
     puts_(&path, c->path);
     char amz_date[17], payload_hash[65];
+#ifdef _WIN32
     SYSTEMTIME now;
     GetSystemTime(&now);
     snprintf(amz_date, sizeof amz_date, "%04d%02d%02dT%02d%02d%02dZ", now.wYear, now.wMonth, now.wDay, now.wHour,
              now.wMinute, now.wSecond);
+#else
+    time_t seconds = time(NULL);
+    struct tm now;
+    gmtime_r(&seconds, &now);
+    snprintf(amz_date, sizeof amz_date, "%04d%02d%02dT%02d%02d%02dZ", now.tm_year + 1900, now.tm_mon + 1,
+             now.tm_mday, now.tm_hour, now.tm_min, now.tm_sec);
+#endif
     sha256_hex(c->body ? c->body : "", c->body ? c->body_length : 0, payload_hash);
     Header headers[8];
     int count = 0;
@@ -565,6 +667,7 @@ static int send_call(const Call *c, Answer *a) {
     if (c->query[0]) putf(&target, "?%s", c->query);
     free(path.data);
 
+#ifdef _WIN32
     if (!session)
         session = WinHttpOpen(L"Alankar", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                               WINHTTP_NO_PROXY_BYPASS, 0);
@@ -602,6 +705,26 @@ static int send_call(const Call *c, Answer *a) {
     if (request) WinHttpCloseHandle(request);
     if (link) WinHttpCloseHandle(link);
     free(w_host), free(w_method), free(w_target), free(w_headers);
+#else
+    (void)port;
+    Text address = {0};
+    putf(&address, "%s://%s%s", secure ? "https" : "http", host, of(&target));
+    char *got = NULL, *head = NULL;
+    int64_t status = 0, length = 0;
+    int result = alk_net_request_head(c->method, of(&address), of(&sent), (const char *)c->body, c->body_length,
+                                      &status, &got, &length, &head);
+    if (result) {
+        failed("Alankar couldn't reach AWS (%s): %s.", connect_host, got);
+    } else {
+        a->status = (int)status;
+        put(&a->body, got, (size_t)length);
+        header_value(head, "X-Amz-Function-Error", a->function_error, sizeof a->function_error);
+        header_value(head, "x-amzn-ErrorType", a->error_type, sizeof a->error_type);
+    }
+    free(got);
+    free(head);
+    free(address.data);
+#endif
     free(target.data);
     free(sent.data);
     return result;
@@ -666,6 +789,7 @@ static int refused(const Answer *a, const char *doing) {
 
 /* --- what Alankar has made: ~/.alankar/cloud/made.txt ----------------------------------------------------------- */
 
+#ifdef _WIN32
 static void made_file(wchar_t *out, size_t room) {
     wchar_t home[MAX_PATH] = L"";
     if (!GetEnvironmentVariableW(L"ALANKAR_HOME", home, MAX_PATH) || !home[0]) {
@@ -697,21 +821,83 @@ static char *read_all(const wchar_t *name, size_t *length) {
     return all;
 }
 
+/* the whole of a file is data (or, adding: data goes at its end): 1 if it was written */
+static int write_file(const wchar_t *name, const char *data, size_t length, int adding) {
+    HANDLE f = CreateFileW(name, adding ? FILE_APPEND_DATA : GENERIC_WRITE, adding ? FILE_SHARE_READ : 0, NULL,
+                           adding ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    DWORD wrote = 0;
+    BOOL ok = WriteFile(f, data, (DWORD)length, &wrote, NULL);
+    CloseHandle(f);
+    return ok && wrote == length;
+}
+
+/* the size of a file (not a folder): 1 if there is one */
+static int file_size(const char *path, int64_t *size) {
+    wchar_t *w = wide(path);
+    WIN32_FILE_ATTRIBUTE_DATA about;
+    int found = GetFileAttributesExW(w, GetFileExInfoStandard, &about) && !(about.dwFileAttributes &
+                                                                             FILE_ATTRIBUTE_DIRECTORY);
+    free(w);
+    if (found) *size = (int64_t)about.nFileSizeHigh << 32 | about.nFileSizeLow;
+    return found;
+}
+#else
+static void made_file(char *out, size_t room) {
+    const char *home = getenv("ALANKAR_HOME");
+    char folder[MAX_PATH];
+    if (home && *home) snprintf(folder, sizeof folder, "%s", home);
+    else snprintf(folder, sizeof folder, "%s/.alankar", getenv("HOME") ? getenv("HOME") : ".");
+    mkdir(folder, 0755);
+    snprintf(out, room, "%s/cloud", folder);
+    mkdir(out, 0755);
+    size_t used = strlen(out);
+    snprintf(out + used, room - used, "/made.txt");
+}
+
+static char *read_all(const char *name, size_t *length) {
+    FILE *f = fopen(name, "rb");
+    if (!f) return NULL;
+    struct stat about;
+    if (fstat(fileno(f), &about) != 0 || about.st_size > LARGEST_FILE) {
+        fclose(f);
+        if (length) *length = (size_t)-1;
+        return NULL;
+    }
+    char *all = (char *)malloc((size_t)about.st_size + 1);
+    size_t got = fread(all, 1, (size_t)about.st_size, f);
+    fclose(f);
+    all[got] = 0;
+    if (length) *length = got;
+    return all;
+}
+
+static int write_file(const char *name, const char *data, size_t length, int adding) {
+    FILE *f = fopen(name, adding ? "ab" : "wb");
+    if (!f) return 0;
+    int ok = fwrite(data, 1, length, f) == length;
+    return fclose(f) == 0 && ok;
+}
+
+static int file_size(const char *path, int64_t *size) {
+    struct stat about;
+    if (stat(path, &about) != 0 || S_ISDIR(about.st_mode)) return 0;
+    *size = (int64_t)about.st_size;
+    return 1;
+}
+#endif
+
 /* each line of made.txt: "bucket NAME REGION" or "function NAME REGION" */
 static void remember(const char *kind, const char *name) {
-    wchar_t path[MAX_PATH];
+    PathChar path[MAX_PATH];
     made_file(path, MAX_PATH);
-    HANDLE f = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
-    if (f == INVALID_HANDLE_VALUE) return;
     char line[400];
     int n = snprintf(line, sizeof line, "%s %s %s\n", kind, name, region);
-    DWORD wrote;
-    WriteFile(f, line, (DWORD)n, &wrote, NULL);
-    CloseHandle(f);
+    write_file(path, line, (size_t)n, 1);
 }
 
 static void forget(const char *kind, const char *name) {
-    wchar_t path[MAX_PATH];
+    PathChar path[MAX_PATH];
     made_file(path, MAX_PATH);
     char *all = read_all(path, NULL);
     if (!all) return;
@@ -722,18 +908,13 @@ static void forget(const char *kind, const char *name) {
     for (char *line; (line = next_line(&walk)) != NULL;)
         if (strcmp(line, wanted)) putf(&kept, "%s\n", line);
     free(all);
-    HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-    if (f != INVALID_HANDLE_VALUE) {
-        DWORD wrote;
-        WriteFile(f, of(&kept), (DWORD)kept.length, &wrote, NULL);
-        CloseHandle(f);
-    }
+    write_file(path, of(&kept), kept.length, 0);
     free(kept.data);
 }
 
 /* the names of this kind in made.txt, for this region: "name\n" each */
 static void remembered(const char *kind, Text *names) {
-    wchar_t path[MAX_PATH];
+    PathChar path[MAX_PATH];
     made_file(path, MAX_PATH);
     char *all = read_all(path, NULL);
     if (!all) return;
@@ -840,7 +1021,7 @@ static int find_bucket(char *out, size_t room) {
 
 static int make_bucket(char *out, size_t room) {
     unsigned char random[4];
-    BCryptGenRandom(NULL, random, sizeof random, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+    random_bytes(random, sizeof random);
     char suffix[9];
     hex(random, 4, suffix);
     snprintf(out, room, "alankar-files-%s", suffix);
@@ -864,7 +1045,7 @@ static int make_bucket(char *out, size_t room) {
                        "<Tag><Key>created-by</Key><Value>alankar</Value></Tag>"
                        "<Tag><Key>alankar-use</Key><Value>files</Value></Tag></TagSet></Tagging>";
     unsigned char md5[16];
-    digest(BCRYPT_MD5_ALGORITHM, NULL, 0, tags, strlen(tags), md5, 16);
+    md5_of(tags, strlen(tags), md5);
     Text md5_text = {0};
     base64(md5, 16, &md5_text);
     Call t = {"PUT", "s3", out, "/", "tagging=", "application/xml", of(&md5_text), NULL, tags, strlen(tags)};
@@ -922,13 +1103,8 @@ static int agreed(const char *answer) {
 /* the question before putting a file in the cloud */
 EXPORT int alk_cloud_upload_question(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     const char *path = text_of(values[0]);
-    wchar_t *w = wide(path);
-    WIN32_FILE_ATTRIBUTE_DATA about;
-    int found = GetFileAttributesExW(w, GetFileExInfoStandard, &about) && !(about.dwFileAttributes &
-                                                                             FILE_ATTRIBUTE_DIRECTORY);
-    free(w);
-    if (!found) return fail(problem, alloc, "There is no file \"%s\" to put in the cloud.", path);
-    int64_t size = (int64_t)about.nFileSizeHigh << 32 | about.nFileSizeLow;
+    int64_t size = 0;
+    if (!file_size(path, &size)) return fail(problem, alloc, "There is no file \"%s\" to put in the cloud.", path);
     if (size > LARGEST_FILE)
         return fail(problem, alloc, "\"%s\" is too big to put in the cloud from Alankar (at most 100 MB).", path);
     char bucket[100];
@@ -954,7 +1130,7 @@ EXPORT int alk_cloud_upload(const int64_t *values, int64_t *answer, char **probl
     const char *path = text_of(values[0]);
     if (!agreed(text_of(values[1])))
         return fail(problem, alloc, "Nothing was put in the cloud: the answer wasn't yes.");
-    wchar_t *w = wide(path);
+    PathChar *w = path_of(path);
     size_t length = 0;
     char *bytes = read_all(w, &length);
     free(w);
@@ -1032,14 +1208,10 @@ EXPORT int alk_cloud_files(const int64_t *values, int64_t *answer, char **proble
 }
 
 static int write_all(const char *path, const void *data, size_t length) {
-    wchar_t *w = wide(path);
-    HANDLE f = CreateFileW(w, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    PathChar *w = path_of(path);
+    int ok = write_file(w, (const char *)data, length, 0);
     free(w);
-    if (f == INVALID_HANDLE_VALUE) return 0;
-    DWORD wrote = 0;
-    BOOL ok = WriteFile(f, data, (DWORD)length, &wrote, NULL);
-    CloseHandle(f);
-    return ok && wrote == length;
+    return ok;
 }
 
 /* save f to "copy.txt": the cloud file, fetched */
@@ -1090,22 +1262,35 @@ static int find_account(void) {
 }
 
 /* the folder the program is in */
+#ifdef _WIN32
 static void program_folder(wchar_t *out, size_t room) {
     GetModuleFileNameW(NULL, out, (DWORD)room);
     wchar_t *slash = wcsrchr(out, L'\\');
     if (slash) slash[1] = 0;
 }
+#else
+static void program_folder(char *out, size_t room) {
+    ssize_t n = readlink("/proc/self/exe", out, room - 1);
+    out[n > 0 ? n : 0] = 0;
+    char *slash = strrchr(out, '/');
+    if (slash) slash[1] = 0;
+}
+#endif
 
 /* a function's package (built with the program: name.function.zip), and the cloud function's name for it:
    alankar-<program>-<its fingerprint>, so the same program is made only once and a changed one is made anew */
 static char *package(const char *program, size_t *length, char *name, size_t room) {
-    wchar_t folder[MAX_PATH], path[MAX_PATH];
+    PathChar folder[MAX_PATH], path[MAX_PATH];
     program_folder(folder, MAX_PATH);
     char stem[200];
     snprintf(stem, sizeof stem, "%s", base_name(program));
     char *dot = strrchr(stem, '.');
     if (dot) *dot = 0;
+#ifdef _WIN32
     swprintf(path, MAX_PATH, L"%s%hs.function.zip", folder, stem);
+#else
+    snprintf(path, MAX_PATH, "%s%s.function.zip", folder, stem);
+#endif
     char *bytes = read_all(path, length);
     if (!bytes) return NULL;
     unsigned char d[32];

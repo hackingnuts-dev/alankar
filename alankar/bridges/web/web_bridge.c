@@ -31,16 +31,19 @@
 #include <bcrypt.h>
 #include <winhttp.h>
 #define SEP '\\'
-#else  /* Linux: the same server on POSIX sockets and threads (the program's own live connections, which WinHTTP
-          makes on Windows, aren't there yet: alankar/platforms.py) */
+#else  /* Linux: the same server on POSIX sockets and threads. The program's own live connections, and sending to
+          pages, which WinHTTP does on Windows, go through Alankar's own HTTPS client (alankar/bridges/internet),
+          built in when the program uses them (ALANKAR_INTERNET). */
 #include "windows_threads.h"
 #include "old_hashes.h"
+#ifdef ALANKAR_INTERNET
+#include "net.h"
+#include <sys/random.h>
+#endif
 #define SEP '/'
 #define SD_SEND SHUT_WR
 typedef void *HINTERNET;
 #define WinHttpCloseHandle(h) ((void)(h))
-#define WinHttpWebSocketSend(h, type, text, length) ((void)(h))
-#define WinHttpWebSocketShutdown(h, status, why, length) ((void)(h))
 #define PostThreadMessageW(thread, message, w, l) ((void)(thread))
 #define GetCurrentThreadId() 0  /* (no windows on Linux yet: nothing to wake) */
 #define STACK_SIZE_PARAM_IS_A_RESERVATION 0
@@ -682,6 +685,11 @@ typedef struct Live {
     int client;                       /* the program opened it (WinHTTP); otherwise someone connected to the website */
     SOCKET socket;                    /* (to the website) */
     HINTERNET session, link, socket_handle;  /* (the program's own) */
+#if !defined(_WIN32) && defined(ALANKAR_INTERNET)
+    Net *net;                         /* (the program's own, on Linux) */
+    char *early;                      /* what came after the handshake's answer, before the first read */
+    size_t early_length;
+#endif
     char path[512];                   /* the website's address it came to (/chat) */
     SRWLOCK sending;
     volatile LONG open, uses;         /* uses: the table's, and each step using it just now */
@@ -723,6 +731,10 @@ static void live_put(Live *l) {
         if (l->socket_handle) WinHttpCloseHandle(l->socket_handle);
         if (l->link) WinHttpCloseHandle(l->link);
         if (l->session) WinHttpCloseHandle(l->session);
+#if !defined(_WIN32) && defined(ALANKAR_INTERNET)
+        if (l->net) alk_net_close(l->net);
+        free(l->early);
+#endif
         free(l);
     }
 }
@@ -1043,14 +1055,187 @@ void *alkw_live_open(const char *address) {
     return (void *)(intptr_t)id;
 }
 
+#elif defined(ALANKAR_INTERNET)
+/* One frame to the server (a client's frames are masked, with 4 random bytes each). */
+static int client_frame(Net *n, int opcode, const char *data, size_t length) {
+    unsigned char head[14], mask[4];
+    size_t used = 2;
+    if (getrandom(mask, sizeof mask, 0) != (ssize_t)sizeof mask) return 0;
+    head[0] = (unsigned char)(0x80 | opcode);
+    if (length < 126) head[1] = (unsigned char)(0x80 | length);
+    else if (length < 65536) {
+        head[1] = 0x80 | 126;
+        head[2] = (unsigned char)(length >> 8);
+        head[3] = (unsigned char)length;
+        used = 4;
+    } else {
+        head[1] = 0x80 | 127;
+        for (int i = 0; i < 8; i++) head[2 + i] = (unsigned char)((uint64_t)length >> (56 - 8 * i));
+        used = 10;
+    }
+    memcpy(head + used, mask, 4);
+    used += 4;
+    char *masked = room(length ? length : 1);
+    for (size_t i = 0; i < length; i++) masked[i] = (char)(data[i] ^ mask[i & 3]);
+    int sent = alk_net_write(n, (const char *)head, used) == 0 && (length == 0 || alk_net_write(n, masked, length) == 0);
+    free(masked);
+    return sent;
+}
+
+typedef struct { Net *n; const char *early; size_t early_length, early_at; } NetReader;
+
+static int net_take(NetReader *r, void *into, size_t length) {
+    char *to = into;
+    while (length && r->early_at < r->early_length) {
+        *to++ = r->early[r->early_at++];
+        length--;
+    }
+    while (length) {
+        int64_t got = alk_net_read(r->n, to, length > 0x10000000 ? 0x10000000 : length);
+        if (got <= 0) return 0;
+        to += got;
+        length -= (size_t)got;
+    }
+    return 1;
+}
+
+static DWORD WINAPI live_receiving(void *given) {
+    Live *l = given;
+    NetReader reader = {l->net, l->early, l->early_length, 0};
+    Buffer message = {0};
+    int kind = 0;
+    for (;;) {
+        unsigned char head[2];
+        if (!net_take(&reader, head, 2)) break;
+        int last = head[0] & 0x80, opcode = head[0] & 0x0F;
+        uint64_t length = head[1] & 0x7F;
+        if (length == 126) {
+            unsigned char b[2];
+            if (!net_take(&reader, b, 2)) break;
+            length = (uint64_t)b[0] << 8 | b[1];
+        } else if (length == 127) {
+            unsigned char b[8];
+            if (!net_take(&reader, b, 8)) break;
+            length = 0;
+            for (int i = 0; i < 8; i++) length = length << 8 | b[i];
+        }
+        if (head[1] & 0x80) break;  /* (a server's frames aren't masked) */
+        if (length > MAX_MESSAGE || message.length + length > MAX_MESSAGE) {
+            AcquireSRWLockExclusive(&l->sending);
+            client_frame(l->net, 8, "\x03\xF1", 2);  /* 1009: too big */
+            ReleaseSRWLockExclusive(&l->sending);
+            break;
+        }
+        char *payload = room((size_t)length + 1);
+        if (!net_take(&reader, payload, (size_t)length)) { free(payload); break; }
+        if (opcode == 8) {  /* closing: say so back (unless the program closed it first, and this is the reply) */
+            AcquireSRWLockExclusive(&l->sending);
+            if (l->open) client_frame(l->net, 8, payload, length >= 2 ? 2 : 0);
+            ReleaseSRWLockExclusive(&l->sending);
+            free(payload);
+            break;
+        }
+        if (opcode == 9) {  /* ping: pong */
+            AcquireSRWLockExclusive(&l->sending);
+            client_frame(l->net, 10, payload, (size_t)length);
+            ReleaseSRWLockExclusive(&l->sending);
+            free(payload);
+            continue;
+        }
+        if (opcode == 10) { free(payload); continue; }
+        if (opcode == 1 || opcode == 2) { message.length = 0; kind = opcode; }
+        else if (opcode != 0) { free(payload); break; }
+        add(&message, payload, (size_t)length);
+        free(payload);
+        if (!last) continue;
+        if (kind == 1) {  /* (only text is read) */
+            char *text = room(message.length + 1);
+            memcpy(text, message.text, message.length);
+            text[message.length] = 0;
+            live_event(l->id, text);
+        }
+        message.length = 0;
+    }
+    free(message.text);
+    InterlockedDecrement(&clients_open);
+    live_event(l->id, NULL);
+    live_gone(l);
+    live_put(l);  /* (the thread's own) */
+    return 0;
+}
+
+static void *live_failed(const char *form, const char *address) {
+    snprintf(live_problem, sizeof live_problem, form, address);
+    return NULL;
+}
+
+/* open a live connection to "ws://localhost:8000/chat" (or wss://): its number, or 0 (alkw_live_problem says why) */
+void *alkw_live_open(const char *address) {
+    char web[2048];
+    if (_strnicmp(address, "ws://", 5) == 0) snprintf(web, sizeof web, "http://%s", address + 5);
+    else if (_strnicmp(address, "wss://", 6) == 0) snprintf(web, sizeof web, "https://%s", address + 6);
+    else if (_strnicmp(address, "http://", 7) == 0 || _strnicmp(address, "https://", 8) == 0)
+        snprintf(web, sizeof web, "%s", address);
+    else return live_failed("'%s' isn't the address of a live connection: it starts with ws:// (or wss://), as "
+                            "in \"ws://localhost:8000/chat\".", address);
+    unsigned char nonce[16];
+    if (getrandom(nonce, sizeof nonce, 0) != (ssize_t)sizeof nonce)
+        return live_failed("I couldn't open a live connection to '%s': this computer gave no randomness.", address);
+    char key[32];
+    size_t o = 0;
+    for (int i = 0; i < 16; i += 3) {
+        unsigned v = nonce[i] << 16 | (i + 1 < 16 ? nonce[i + 1] << 8 : 0) | (i + 2 < 16 ? nonce[i + 2] : 0);
+        key[o++] = base64_letters[v >> 18 & 63];
+        key[o++] = base64_letters[v >> 12 & 63];
+        key[o++] = i + 1 < 16 ? base64_letters[v >> 6 & 63] : '=';
+        key[o++] = i + 2 < 16 ? base64_letters[v & 63] : '=';
+    }
+    key[o] = 0;
+    char headers[256];
+    snprintf(headers, sizeof headers, "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
+             "Sec-WebSocket-Version: 13\r\n", key);
+    HttpHead head;
+    char *early = NULL, why[1024], expected[64];
+    int64_t early_length = 0;
+    Net *n = alk_net_exchange(web, headers, &head, &early, &early_length, why, sizeof why);
+    if (!n) {
+        snprintf(live_problem, sizeof live_problem, "I couldn't open a live connection to '%.500s': %s.", address,
+                 why);
+        return NULL;
+    }
+    if (head.status != 101 || !head.upgrade || !live_accept_key(key, expected, sizeof expected) ||
+        strcmp(expected, head.accept) != 0) {
+        alk_net_close(n);
+        free(early);
+        if (head.status != 101)
+            snprintf(live_problem, sizeof live_problem, "I couldn't open a live connection to '%.500s': it answered "
+                     "with code %d, not as a live connection.", address, head.status);
+        else
+            snprintf(live_problem, sizeof live_problem, "I couldn't open a live connection to '%.500s': its answer "
+                     "wasn't a proper live connection's.", address);
+        return NULL;
+    }
+    Live *l = live_new(1);
+    l->net = n;
+    l->early = early;
+    l->early_length = (size_t)early_length;
+    InterlockedIncrement(&clients_open);
+    InterlockedIncrement(&l->uses);  /* (the receiving thread's; the table has its own until it closes) */
+    int64_t id = l->id;
+    HANDLE thread = CreateThread(NULL, 0, live_receiving, l, 0, NULL);
+    if (!thread) stop("Linux couldn't start receiving a live connection's messages.");
+    CloseHandle(thread);
+    return (void *)(intptr_t)id;
+}
 #else
 static void *live_failed(const char *form, const char *address) {
     snprintf(live_problem, sizeof live_problem, form, address);
     return NULL;
 }
 
-void *alkw_live_open(const char *address) {
-    return live_failed("A program built for Linux can't open a live connection ('%s') yet.", address);
+void *alkw_live_open(const char *address) {  /* (not reached: a program that opens one is built with the client) */
+    return live_failed("This program was built without its internet client, so it can't open a live connection "
+                       "('%s').", address);
 }
 #endif
 
@@ -1124,9 +1309,26 @@ char *alkw_send_page(const char *address, const char *body, int64_t json) {
     if (!sent) return send_failed("I couldn't send to the page at '%s': there was no answer.", address, 0);
     if (status >= 400) return send_failed("The page at '%s' answered with code %lu.", address, status);
     return answer;
+#elif defined(ALANKAR_INTERNET)
+    int64_t status = 0;
+    char *answer = NULL;
+    int failed = alk_net_request("POST", address, json ? "Content-Type: application/json; charset=utf-8\r\n"
+                                                       : "Content-Type: text/plain; charset=utf-8\r\n",
+                                 body, &status, &answer);
+    if (failed) {
+        snprintf(send_problem, sizeof send_problem, "I couldn't send to the page at '%.500s': %s.", address, answer);
+        free(answer);
+        return NULL;
+    }
+    if (status >= 400) {
+        free(answer);
+        return send_failed("The page at '%s' answered with code %lu.", address, (unsigned long)status);
+    }
+    return answer;
 #else
     (void)body, (void)json;
-    return send_failed("A program built for Linux can't send to the page at '%s' yet.", address, 0);
+    return send_failed("This program was built without its internet client, so it can't send to the page at "
+                       "'%s'.", address, 0);
 #endif
 }
 
@@ -1172,8 +1374,14 @@ void alkw_live_send(void *connection, const char *text) {
     AcquireSRWLockExclusive(&l->sending);
     if (l->open) {
         if (l->client)
+#ifdef _WIN32
             WinHttpWebSocketSend(l->socket_handle, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE, (void *)text,
                                  (DWORD)strlen(text));
+#elif defined(ALANKAR_INTERNET)
+            client_frame(l->net, 1, text, strlen(text));
+#else
+            ;
+#endif
         else
             live_frame(l->socket, 1, text, strlen(text));
     }
@@ -1210,8 +1418,13 @@ void alkw_live_close(void *connection) {
     if (!l) return;
     AcquireSRWLockExclusive(&l->sending);
     if (InterlockedExchange(&l->open, 0)) {
-        if (l->client) WinHttpWebSocketShutdown(l->socket_handle, WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, NULL, 0);
-        else {
+        if (l->client) {
+#ifdef _WIN32
+            WinHttpWebSocketShutdown(l->socket_handle, WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, NULL, 0);
+#elif defined(ALANKAR_INTERNET)
+            client_frame(l->net, 8, "\x03\xE8", 2);  /* 1000: done (the server's reply ends the receiving) */
+#endif
+        } else {
             live_frame(l->socket, 8, "\x03\xE8", 2);  /* 1000: done */
             shutdown(l->socket, SD_SEND);
         }

@@ -158,32 +158,10 @@ def _value_of_key(e: Emit, text: ir.Value, key: str) -> ir.Value:
     return e.get(result)
 
 
-@_helper("alk_ask_ai", PTR, PTR)
-def _ask_ai(rt: Runtime, fn: ir.Function) -> None:
-    """The AI's answer to a question (see the top of this file). Anything that goes wrong: fail."""
-    e = Emit(rt, fn)
-    question = fn.args[0]
-    from ..ai.openrouter import FREE_MODEL, KEY_VARIABLE, URL  # here, not at the top: alankar.ai uses the compiler
+def _ask_over_wininet(e: Emit, address, headers, body):
+    """Send the question with WinINet: (its answer's code, as a variable; its text)."""
     null = ir.Constant(PTR, None)
-    key = _setting_or(e, KEY_VARIABLE, "")
-    with e.when(e.b.icmp_unsigned("==", e.b.load(key, typ=I8), e.c(0, I8))):
-        e.fail(e.text(f"I can't find an OpenRouter key to ask the AI with. Put it in the {KEY_VARIABLE} setting "
-                      f"(an environment variable), then run the program again."))
-        e.ret(e.text(""))
-    model = _setting_or(e, "ALANKAR_AI_MODEL", FREE_MODEL)
-    address = _setting_or(e, "ALANKAR_AI_ADDRESS", URL)
-
-    # what is sent: the question as JSON, and the key in the headers
-    asked, named = e.helper("alk_json_text", question), e.helper("alk_json_text", model)
     strlen = lambda t: e.outside("strlen", I64, [PTR], t)
-    body = e.malloc(e.b.add(e.b.add(strlen(asked), strlen(named)), e.c(128)))
-    e.outside("sprintf", I32, [PTR, PTR], body,
-              e.text('{"model":%s,"messages":[{"role":"user","content":%s}]}'), named, asked, var_arg=True)
-    headers = e.malloc(e.b.add(strlen(key), e.c(160)))
-    e.outside("sprintf", I32, [PTR, PTR], headers,
-              e.text("Content-Type: application/json\r\nAuthorization: Bearer %s\r\nX-Title: Alankar\r\n"), key,
-              var_arg=True)
-
     # where it is sent
     parts = e.outside("calloc", PTR, [I64, I64], e.c(1), e.c(URL_COMPONENTS_SIZE))
     for offset, value in ((U_SIZE, URL_COMPONENTS_SIZE), (U_SCHEME_LENGTH, 1), (U_HOST_LENGTH, 1),
@@ -242,6 +220,52 @@ def _ask_ai(rt: Runtime, fn: ir.Function) -> None:
     close()
     e.store(e.c(0, I8), e.get(reply), e.get(used), I8)
     text = e.get(reply)
+    return status, text
+
+def _ask_over_https(rt: Runtime, e: Emit, address, headers, body):
+    """Send the question with Alankar's own HTTPS client (programs for Linux: alankar/bridges/internet)."""
+    null = ir.Constant(PTR, None)
+    code, reply = e.var(I64, 0), e.var(PTR, null)
+    request = rt.c_function("alk_net_request", I32, [PTR, PTR, PTR, PTR, PTR, PTR])
+    failed = e.b.call(request, [e.text("POST"), address, headers, body, code, reply])
+    with e.when(e.b.icmp_signed("!=", failed, e.c(0, I32))):
+        e.fail(e.format("I couldn't reach the AI: %s.", e.get(reply), size=1200))
+        e.ret(e.text(""))
+    status = e.var(I32, 0)
+    e.set(status, e.b.trunc(e.get(code), I32))
+    return status, e.get(reply)
+
+
+@_helper("alk_ask_ai", PTR, PTR)
+def _ask_ai(rt: Runtime, fn: ir.Function) -> None:
+    """The AI's answer to a question (see the top of this file). Anything that goes wrong: fail."""
+    e = Emit(rt, fn)
+    question = fn.args[0]
+    from ..ai.openrouter import FREE_MODEL, KEY_VARIABLE, URL  # here, not at the top: alankar.ai uses the compiler
+    null = ir.Constant(PTR, None)
+    key = _setting_or(e, KEY_VARIABLE, "")
+    with e.when(e.b.icmp_unsigned("==", e.b.load(key, typ=I8), e.c(0, I8))):
+        e.fail(e.text(f"I can't find an OpenRouter key to ask the AI with. Put it in the {KEY_VARIABLE} setting "
+                      f"(an environment variable), then run the program again."))
+        e.ret(e.text(""))
+    model = _setting_or(e, "ALANKAR_AI_MODEL", FREE_MODEL)
+    address = _setting_or(e, "ALANKAR_AI_ADDRESS", URL)
+
+    # what is sent: the question as JSON, and the key in the headers
+    asked, named = e.helper("alk_json_text", question), e.helper("alk_json_text", model)
+    strlen = lambda t: e.outside("strlen", I64, [PTR], t)
+    body = e.malloc(e.b.add(e.b.add(strlen(asked), strlen(named)), e.c(128)))
+    e.outside("sprintf", I32, [PTR, PTR], body,
+              e.text('{"model":%s,"messages":[{"role":"user","content":%s}]}'), named, asked, var_arg=True)
+    headers = e.malloc(e.b.add(strlen(key), e.c(160)))
+    e.outside("sprintf", I32, [PTR, PTR], headers,
+              e.text("Content-Type: application/json\r\nAuthorization: Bearer %s\r\nX-Title: Alankar\r\n"), key,
+              var_arg=True)
+
+    if rt.target == "linux":
+        status, text = _ask_over_https(rt, e, address, headers, body)
+    else:
+        status, text = _ask_over_wininet(e, address, headers, body)
 
     # a refusal: say why, in the service's own words when it gives them
     reason = _value_of_key(e, text, "message")

@@ -218,7 +218,7 @@ def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path:
         obj = Path(work) / (exe.stem + ".o")
         obj.write_bytes(object_code)
         link_for_linux(obj, exe, [*program.c_files, *linux_bridge_objects(program)])
-    place_linux_files(program, exe)
+    place_linux_files(program, exe, path)
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)
                        + bridge_notes(program))
 
@@ -247,18 +247,28 @@ def linux_bridge_objects(program: Program) -> list[Path]:
     if uses_robotics(program.sentences):
         from .bridges.robotics import linux_inputs as robotics_inputs
         found += robotics_inputs()  # a robot's core, and the simulator it is driven in
-    from .bridges.healthcare.pillar import scans, uses_healthcare
+    from .bridges.healthcare.pillar import scans, uses_healthcare, uses_sample
     if uses_healthcare(program.sentences):
         from .bridges.healthcare import linux_inputs as health_inputs
-        found += health_inputs(scans(program.sentences))  # heart signals, their beats and rhythms, and CT scans
+        found += health_inputs(scans(program.sentences), uses_sample(program.sentences))  # heart signals, their
+        #                                       beats and rhythms, CT scans, and the sample scan's first download
     from .bridges.security.pillar import uses_security
     if uses_security(program.sentences):
         from .bridges.security import linux_inputs as security_inputs
         found += security_inputs()  # encryption, signatures and stored passwords, through libsodium
-    from .bridges.web.pillar import serves_a_website
-    if serves_a_website(program.sentences):
+    from .bridges.web.pillar import opens_live_connections, serves_a_website
+    opens = opens_live_connections(program.sentences)
+    if serves_a_website(program.sentences) or opens:
         from .bridges.web import linux_inputs as web_inputs
-        found += web_inputs()  # the website's server and its live connections, on POSIX sockets
+        found += web_inputs(internet=opens)  # the website's server and live connections, on POSIX sockets
+    from .bridges.cloud.pillar import uses_cloud
+    if uses_cloud(program.sentences):
+        from .bridges.cloud import linux_inputs as cloud_inputs
+        found += cloud_inputs()  # files in S3, functions in Lambda (over the HTTPS client, signed with Mbed TLS)
+    from .bridges.internet import uses_internet
+    if uses_internet(program.sentences):
+        from .bridges.internet import linux_inputs as internet_inputs
+        found += internet_inputs()  # Alankar's own HTTPS client, on Mbed TLS
     from .bridges.database import keeps_records
     if keeps_records(program.sentences):
         from .bridges.database import linux_inputs as database_inputs
@@ -270,8 +280,12 @@ def linux_bridge_objects(program: Program) -> list[Path]:
     return found
 
 
-def place_linux_files(program: Program, exe: Path) -> None:
+def place_linux_files(program: Program, exe: Path, path: Path | None = None) -> None:
     """What a program for Linux needs next to it, as on Windows (see _build)."""
+    from .bridges.cloud.pillar import functions as _cloud_functions
+    if made := _cloud_functions(program.sentences):
+        from .bridges.cloud import place_functions
+        place_functions(exe, made, path)  # each cloud function's package (its program, for WebAssembly), beside it
     from .bridges.maps.pillar import needs_data as _needs_map_data, uses_maps as _maps
     if _maps(program.sentences):
         from .bridges.maps import place_files as place_map_data

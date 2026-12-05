@@ -6,6 +6,7 @@ answers to the programs' questions are typed in."""
 import hashlib
 import hmac
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,11 +20,23 @@ from alankar.bridges.cloud.fake import FakeAws
 HERE = Path(__file__).resolve().parent
 
 
+# (the fake AWS runs a cloud function as AWS Lambda does: with Node.js)
+needs_node = pytest.mark.skipif(shutil.which("node") is None,
+                                reason="the fake AWS runs cloud functions with Node.js, which isn't installed")
+
+
+def _keep_mbedtls(monkeypatch):
+    """A home of the test's own (for made.txt) still builds programs for Linux with the Mbed TLS already built."""
+    from alankar.tools.install import mbedtls_folder
+    monkeypatch.setenv("ALANKAR_MBEDTLS", str(mbedtls_folder()))
+
+
 @pytest.fixture
 def aws(tmp_path, monkeypatch):
     fake = FakeAws().start()
     for name, value in fake.environment().items():
         monkeypatch.setenv(name, value)
+    _keep_mbedtls(monkeypatch)
     monkeypatch.setenv("ALANKAR_HOME", str(tmp_path / "home"))
     yield fake
     fake.stop()
@@ -74,7 +87,7 @@ def _signed(method, host, path, query, date, secret, region, service, payload) -
 
 def _bridge_signature(*values) -> str:
     from alankar.bridges import cloud
-    said = cloud.text_at(cloud.call("alk_cloud_signature_for_test", *values))
+    said = cloud.ask_text("alk_cloud_signature_for_test", *values)
     return said.rsplit("Signature=", 1)[1]
 
 
@@ -181,6 +194,7 @@ def test_a_profile_that_cannot_sign_in_says_how_without_showing_any_secret(tmp_p
         pytest.skip("the AWS CLI isn't installed")
     monkeypatch.delenv("ALANKAR_CLOUD_ENDPOINT", raising=False)
     monkeypatch.setenv("ALANKAR_CLOUD_PROFILE", "alankar-test-no-such-profile")
+    _keep_mbedtls(monkeypatch)
     monkeypatch.setenv("ALANKAR_HOME", str(tmp_path / "home"))
     (tmp_path / "notes.txt").write_text("hello", encoding="utf-8")
     shown = run(made("profile", UPLOAD, tmp_path), ok=False)
@@ -216,6 +230,7 @@ def _function_folder(tmp_path) -> Path:
     return tmp_path
 
 
+@needs_node
 def test_a_program_runs_in_the_cloud_on_a_file_and_on_text(aws, tmp_path):
     exe = made("run", RUN, _function_folder(tmp_path))
     assert (tmp_path / "counter.function.zip").exists()  # (built with the program, beside it)
@@ -236,6 +251,7 @@ def test_a_program_runs_in_the_cloud_on_a_file_and_on_text(aws, tmp_path):
     assert aws.refused_signatures == 0
 
 
+@needs_node
 def test_a_function_is_made_once_and_made_anew_when_its_program_changes(aws, tmp_path):
     exe = made("run", RUN, _function_folder(tmp_path))
     run(exe, typed="yes\nyes\n")
@@ -253,12 +269,14 @@ def test_no_function_is_made_unless_the_answer_is_yes(aws, tmp_path):
     assert aws.functions == {}
 
 
+@needs_node
 def test_a_role_made_a_moment_ago_is_waited_for(aws, tmp_path):
     aws.role_ready_after = 2  # (AWS says the role can't be assumed yet, twice)
     shown = run(made("run", RUN, _function_folder(tmp_path)), typed="yes\nyes\n")
     assert shown[-1] == "words: 4" and len(aws.functions) == 1
 
 
+@needs_node
 def test_a_function_that_stops_says_why(aws, tmp_path):
     (tmp_path / "broken.alk").write_text('x is item 5 of the words typed after the program\'s name\n',
                                          encoding="utf-8")
@@ -267,6 +285,7 @@ def test_a_function_that_stops_says_why(aws, tmp_path):
     assert any("The cloud function alankar-broken-" in line and "stopped:" in line for line in shown)
 
 
+@needs_node
 def test_everything_made_includes_functions_and_cleanup_deletes_them(aws, tmp_path):
     source = RUN + '''for each thing in everything Alankar made in the cloud:
     show thing
@@ -422,6 +441,7 @@ def test_alankar_cloud_says_what_went_wrong(aws):
 
 # --- the milestone ----------------------------------------------------------------------------------------------------
 
+@needs_node
 def test_the_milestone_puts_a_file_in_the_cloud_counts_it_there_and_cleans_up(aws, tmp_path):
     import shutil
     from alankar.compiler import read_source

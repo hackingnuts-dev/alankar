@@ -46,6 +46,9 @@ OWN_FILES = [
     "bridges/bare_metal/efi.h", "bridges/bare_metal/kernel.h", "bridges/bare_metal/kernel.c",
     "bridges/bare_metal/memory.c", "bridges/bare_metal/tasks.c", "bridges/bare_metal/libc.c", "bridges/bare_metal/maths.c",
     "bridges/linux/windows_api.c", "bridges/linux/msvc_names.h", "bridges/linux/windows_threads.h",
+    "bridges/internet/https.c", "bridges/internet/http_answer.c", "bridges/internet/http_answer.h",
+    "bridges/internet/net.h", "bridges/internet/alankar_mbedtls.h", "toolchain/internet.toml",
+    "bridges/cloud/cloud_tool.c",
     "patterns/core.patterns", "boards/uno.toml", "boards/esp32.toml", "boards/pico.toml", "toolchain/ai.toml",
     "toolchain/games.toml", "toolchain/media.toml", "toolchain/design.toml", "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
     "bridges/torch/gpu_check.cpp", "bridges/torch/card.h", "bridges/games/games_bridge.c",
@@ -545,6 +548,23 @@ def check_security_linux() -> list[Finding]:
     return [Finding(f"libsodium {version}, built for Linux", installed,
                     f"for encryption, signatures and stored passwords; {'in' if installed else 'not yet in'} "
                     f"{sodium_linux_folder()}", "alankar install security")]
+
+
+def check_internet_linux() -> list[Finding]:
+    """On Linux: Mbed TLS, built into programs that reach the internet (alankar install internet), and the
+    certificates this computer trusts, which they check every server against."""
+    from ..bridges.internet import TRUST_STORES
+    from .install import internet_pinned, mbedtls_folder, mbedtls_installed
+    version = internet_pinned()["mbedtls"]["version"]
+    installed = mbedtls_installed()
+    store = next((Path(p) for p in TRUST_STORES if Path(p).is_file()), None)
+    return [Finding(f"Mbed TLS {version}, built into programs", installed,
+                    f"for getting pages, asking the AI, live connections and the cloud; "
+                    f"{'in' if installed else 'not yet in'} {mbedtls_folder()}", "alankar install internet"),
+            Finding("The certificates this computer trusts", store is not None,
+                    f"every HTTPS server is checked against them: {store}" if store else
+                    "none were found, so no HTTPS server can be checked (and none is trusted)",
+                    "sudo apt install ca-certificates")]
 
 
 def check_records_linux() -> list[Finding]:
@@ -1052,6 +1072,7 @@ LINUX_SECTIONS = [
     ("Linux programs", check_linux_programs),
     ("Security and encryption", check_security_linux),
     ("Remembered records", check_records_linux),
+    ("The internet", check_internet_linux),
     ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi(), *check_qemu()]),
     ("Windows only, for now (see docs/linux-status.md)", windows_only_notes),
     ("The editor", check_editor),

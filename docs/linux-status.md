@@ -7,9 +7,8 @@ Alankar builds programs for Linux (x86-64): from Linux itself (`alankar build`, 
 
 The whole core language, the same as on Windows:
 
-- every parity concept that works on Windows works on Linux, except the one that uses the internet:
-  `alankar parity` on Linux says 123 working, 85 different by design (as on Windows), 0 not built yet, and 1
-  Windows only for now (16_09, network sockets and HTTP)
+- every parity concept that works on Windows works on Linux: `alankar parity` on Linux says 124 working, 85
+  different by design (as on Windows) and 0 not built yet
 - every edge program shows exactly what it shows on Windows, with the same exit code, except where Linux differs
   by design (below)
 - numbers and decimals are written the same way to the last digit (Alankar formats them itself, and works out
@@ -23,12 +22,16 @@ The whole core language, the same as on Windows:
   distances, routes, GPX and GeoJSON; and encryption, signatures, stored passwords and fingerprints, through
   libsodium built from its source release by Zig (`alankar install security`; MD5 and SHA-1, which Windows' own
   cryptography gives on Windows, are written from their standards and checked against their test vectors). Only
-  what needs a screen, a speaker, a microphone or the internet is still Windows only (the table below)
+  what needs a screen, a speaker or a microphone is still Windows only (the table below)
 - websites and live connections (step 2): the same HTTP/1.1 server, on POSIX sockets and threads, serving pages,
   forms, files and templates, and live connections (WebSocket) from browsers, listening only on this computer
   (127.0.0.1 and ::1) unless told 'to the whole network'
 - remembered records (step 2): in a file beside the program, or in SQLite (`ALANKAR_DATABASE=sqlite:PATH`), which
   is built into the program from SQLite's own C (`alankar install records`), and patients' records kept encrypted
+- the internet and the cloud (step 3): getting pages, asking the AI, sending to pages, live connections the program
+  opens (`ws://` and `wss://`), files and functions in the cloud (AWS), and the sample scan's first download, all
+  through Alankar's own HTTP/1.1 client on Mbed TLS 3.6 (Apache-2.0), built into the program from Mbed TLS's
+  source release by Zig (`alankar install internet`). See [The HTTPS client](#the-https-client), below
 - the test suite runs on Linux: the tests of what is still Windows only are skipped there, each saying why and what
   Linux would use (a test stopped by a part of a pillar that is Windows only is skipped the same way)
 - `alankar doctor` on Linux says exactly what is missing, with the command that fixes each, and never uses
@@ -53,6 +56,36 @@ Within the plan's 10% on all six tasks against clang with musl (overall, Alankar
 five of six against clang with glibc (0.95x overall; processing text is 10% behind). What it took is in
 [bench/README.md](../bench/README.md#on-linux).
 
+### The HTTPS client
+
+On Windows, programs reach the internet through Windows' own WinINet and WinHTTP. On Linux they use Alankar's own
+client ([alankar/bridges/internet](../alankar/bridges/internet)), with these rules, which nothing in a program can
+change:
+
+- Every HTTPS server's certificate is checked, and its name against the address asked for, with the certificates
+  this computer trusts (Ubuntu's `/etc/ssl/certs/ca-certificates.crt`; `sudo apt install ca-certificates` if it is
+  missing). There is no way to turn the check off. `ALANKAR_CA_FILE` can name another file of trusted certificates
+  instead (for a test server of one's own), and a program that uses it says so on its error output each time it
+  starts, so it is never silent.
+- TLS 1.2 or newer only (Mbed TLS 3.6 has nothing older in it at all).
+- A redirect from https to http is never followed; the program is told why. A redirect to another computer is
+  followed without the program's own headers (an AI key is never sent on).
+- Every answer has limits: 30 seconds to connect, 60 seconds with nothing arriving (`ALANKAR_NET_QUIET_SECONDS` can
+  make that shorter, never longer), 5 minutes for the whole answer, 64 KB of headers, 256 MB of answer, and 10
+  redirects. A live connection waits for its next message as long as it takes, but a message that starts arriving
+  must keep arriving.
+- Anything refused is said in plain English: "localhost's identity couldn't be checked: its certificate has expired.
+  Nothing was sent to it, as anyone could be pretending to be it."
+
+[tests/test_https.py](../tests/test_https.py) checks each rule against servers on this computer, with certificates it
+makes with `openssl`: an expired certificate, one for another name, a self-signed one, a redirect to http, a server
+that only speaks TLS 1.1, an answer too big and one that stops coming. The reader of answers (headers and chunked
+bodies) is fuzzed by itself ([tests/http_answer_fuzz.c](../tests/http_answer_fuzz.c)), with Zig's checks for
+undefined behaviour on, and with each answer placed just before memory that can't be read.
+
+Possible later additions: proxies (`HTTPS_PROXY`, and the system's proxy settings, which WinHTTP uses on Windows),
+and HTTP/2 (HTTP/1.1 is enough for what programs ask for today, and is simpler to make safe).
+
 ### Different on Linux by design
 
 - Deleting a file sends it to the desktop's Trash (`~/.local/share/Trash`, the freedesktop.org way), as it goes to
@@ -72,12 +105,10 @@ left out of a Linux build, so a program can have both. The table is generated fr
 | Pillar | On Windows | On Linux it would use |
 | --- | --- | --- |
 | Windows, buttons, text boxes and menus | Windows' own controls (user32, common controls) | GTK 4 |
-| The internet (getting web pages, asking the AI) | WinINet | libcurl, with the system's certificates |
 | Python functions inside a program | the Python bridge and python3.dll | the same bridge, built with Zig, embedding libpython3 |
 | C functions from .obj and .lib files | Microsoft's object files (COFF) | .o and .a files built for Linux |
 | Networks (training and using them) | LibTorch for Windows (CUDA) | LibTorch for Linux (CUDA or the processor) |
 | Games, sounds and videos | raylib and FFmpeg, built for Windows | raylib for Linux (X11 or Wayland) and FFmpeg's Linux libraries |
-| Live connections the program opens (to another website) | WinHTTP | a WebSocket client over the HTTPS client |
 | Shapes and 3D (design) | OpenCASCADE, built for Windows | OpenCASCADE built for Linux |
 | Readings of the computer and its settings | Windows' own functions (PDH, WMI, the registry) | /proc and /sys |
 | Recording from the microphone | waveIn and WASAPI | PipeWire or ALSA |
@@ -85,14 +116,12 @@ left out of a Linux build, so a program can have both. The table is generated fr
 | Playing sounds | WASAPI (the speech pillar's) | PipeWire or ALSA |
 | The robot simulator shown in 3D | raylib, built for Windows | raylib for Linux |
 | Heart signals and scans shown in a window, or saved as pictures | raylib, built for Windows | raylib for Linux |
-| The sample scan (downloaded the first time) | URLMon and Windows' cryptography | an HTTPS client, and libsodium for its hash |
 | Pictures, and finding faces, things and text in them | stb_image and ONNX Runtime for Windows | the same, with ONNX Runtime for Linux |
 | Reading aloud, and hearing and translating speech | Windows' voices (SAPI), whisper.cpp and ONNX Runtime for Windows | speech-dispatcher or Piper for voices, and whisper.cpp and ONNX Runtime for Linux |
 | Making, reading and printing PDFs | Windows' fonts and pictures (WIC), PDFium for Windows, and Windows' printing | fontconfig and FreeType, PDFium for Linux, and CUPS |
 | Schedules, notifications, Task Scheduler and calendars | Task Scheduler, Windows' notifications and its ICU | systemd user timers (or cron), desktop notifications over D-Bus, and libicu |
 | Planned file changes, and working other programs | UI Automation | AT-SPI (Linux desktops' accessibility bus) |
 | Maps shown in a window, or saved as pictures | Windows' drawing (GDI and WIC) | cairo |
-| Files and functions in the cloud (AWS) | WinHTTP and Windows' cryptography (CNG) | libcurl and libsodium |
 
 Also Windows only for now, chosen when a program runs rather than when it is built (so it says so when it runs):
 
@@ -113,12 +142,11 @@ Each pillar comes over on its own, in this order (the easiest first, and the one
 Linux's desktop last):
 
 1. **Alankar's own C and C++, built with Zig** (algebra and astronomy, music, robots, healthcare, maps, and
-   libsodium for security): done. Their windows, pictures and sound devices are step 4; the sample scan's download
-   is step 3.
-2. **Websites, live connections and records**: done (live connections the program opens itself come with the
-   HTTPS client in step 3; PostgreSQL with step 4).
-3. **The internet and the cloud**: an HTTPS client (libcurl, or a small one over POSIX sockets with a TLS library
-   built with Zig), using the system's certificates.
+   libsodium for security): done. Their windows, pictures and sound devices are step 4.
+2. **Websites, live connections and records**: done (PostgreSQL comes with step 4).
+3. **The internet and the cloud**: done. Alankar's own HTTP/1.1 client on Mbed TLS, built with Zig, checking
+   every server against the system's certificates; live connections the program opens, the cloud, and the sample
+   scan's download use it too.
 4. **Pillars that use Linux's own libraries** (GTK 4 windows, PipeWire or ALSA sound, CUPS printing, D-Bus
    notifications, AT-SPI for working other programs, ONNX Runtime and LibTorch): these libraries come with the
    system and use glibc, which a static musl program can't load. Programs that use them will be linked

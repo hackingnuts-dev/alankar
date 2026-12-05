@@ -8,12 +8,27 @@
    that they do). It is unpacked with Windows' own tar into ALANKAR_HOME/cache (~/.alankar/cache), with a NOTICE.txt
    that gives the licence and the citation, which a scan's About box shows. Nothing is kept in a program's folder.
 
+   On Linux: downloaded with Alankar's own HTTPS client (alankar/bridges/internet: Zenodo's certificate is checked
+   against this computer's own trust), checked with Mbed TLS's MD5 and SHA-256, and unpacked with Python's zipfile
+   (python3, which Ubuntu has; GNU tar doesn't read .zip files).
+
    An educational tool, not a medical device. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
 #include <urlmon.h>
+#else
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "mbedtls/md5.h"
+#include "mbedtls/sha256.h"
+#include "net.h"
+#endif
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -26,7 +41,8 @@
 #include "healthcare_scan.h"
 
 #define SAMPLE_NAME "TAM-ARa-CT-Supine"
-#define SAMPLE_URL L"https://zenodo.org/api/records/18927128/files/TAM-ARa-CT-Supine.zip/content"
+#define SAMPLE_ADDRESS "https://zenodo.org/api/records/18927128/files/TAM-ARa-CT-Supine.zip/content"
+#define SAMPLE_URL L"" SAMPLE_ADDRESS
 #define SAMPLE_SIZE 42462485LL
 #define SAMPLE_MD5 "f35aa1b22fbe8bf6601f79a416079ba0"
 #define SAMPLE_SHA256 "c3716effb84b619c68c4ef75f935c02887dbb726ee07c1755712aa7483173d54"
@@ -67,6 +83,25 @@ static int fail(char **problem, Alloc alloc, const char *format, ...) {
     return 1;
 }
 
+/* The question before the download (shown: where it is kept): 1 if the answer is yes. */
+static int asked(const char *shown) {
+    printf("This program uses a sample CT scan of a test object: the TAM-ARa phantom, a model of a body made for\n"
+           "testing scanners (not a person).\n"
+           "  Size:    40.5 MiB (42,462,485 bytes), from Zenodo: https://doi.org/10.5281/zenodo.18927128\n"
+           "  Licence: Creative Commons Attribution 4.0 (CC BY 4.0)\n"
+           "It is downloaded once, checked, and kept in %s; after that it works offline.\n"
+           "Download it now? (yes or no) ", shown);
+    fflush(stdout);
+    char said[64] = "";
+    if (!fgets(said, sizeof said, stdin)) said[0] = 0;
+    for (char *c = said; *c; c++) *c = (char)tolower((unsigned char)*c);
+    return strncmp(said, "yes", 3) == 0 || strncmp(said, "y\n", 2) == 0 || strcmp(said, "y") == 0;
+}
+
+static const char *NOT_DOWNLOADED = "The sample scan wasn't downloaded. To get it later, run 'alankar install --sample', "
+                                    "or run this program again and answer yes.";
+
+#ifdef _WIN32
 /* ALANKAR_HOME, or ~/.alankar */
 static void home(wchar_t *out, size_t size) {
     DWORD n = GetEnvironmentVariableW(L"ALANKAR_HOME", out, (DWORD)size);
@@ -223,19 +258,7 @@ __declspec(dllexport) int alk_hc_sample_scan(const int64_t *values, int64_t *ans
     char shown[2200];
     narrow(cache, shown, sizeof shown);
     if (!installed(folder)) {
-        printf("This program uses a sample CT scan of a test object: the TAM-ARa phantom, a model of a body made for\n"
-               "testing scanners (not a person).\n"
-               "  Size:    40.5 MiB (42,462,485 bytes), from Zenodo: https://doi.org/10.5281/zenodo.18927128\n"
-               "  Licence: Creative Commons Attribution 4.0 (CC BY 4.0)\n"
-               "It is downloaded once, checked, and kept in %s; after that it works offline.\n"
-               "Download it now? (yes or no) ", shown);
-        fflush(stdout);
-        char said[64] = "";
-        if (!fgets(said, sizeof said, stdin)) said[0] = 0;
-        for (char *c = said; *c; c++) *c = (char)tolower((unsigned char)*c);
-        if (strncmp(said, "yes", 3) != 0 && strncmp(said, "y\n", 2) != 0 && strcmp(said, "y") != 0)
-            return fail(problem, alloc, "The sample scan wasn't downloaded. To get it later, run 'alankar install "
-                        "--sample', or run this program again and answer yes.");
+        if (!asked(shown)) return fail(problem, alloc, "%s", NOT_DOWNLOADED);
         if (fetch(cache, folder, problem, alloc)) return 1;
         printf("The sample scan is ready.\n");
         fflush(stdout);
@@ -247,3 +270,177 @@ __declspec(dllexport) int alk_hc_sample_scan(const int64_t *values, int64_t *ans
     *answer = (int64_t)(intptr_t)hc_scan_answer(scan, alloc);
     return 0;
 }
+
+#else
+/* ALANKAR_HOME, or ~/.alankar */
+static void home(char *out, size_t size) {
+    const char *chosen = getenv("ALANKAR_HOME");
+    if (chosen && *chosen) snprintf(out, size, "%s", chosen);
+    else snprintf(out, size, "%s/.alankar", getenv("HOME") ? getenv("HOME") : ".");
+}
+
+/* A file's MD5 (md5 1) or SHA-256, in hexadecimal (Mbed TLS). */
+static int fingerprint(const char *path, int md5, char *hex) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    static unsigned char part[1 << 20];
+    unsigned char digest[32];
+    size_t n, length = md5 ? 16 : 32;
+    int ok = 1;
+    if (md5) {
+        mbedtls_md5_context c;
+        mbedtls_md5_init(&c);
+        ok = mbedtls_md5_starts(&c) == 0;
+        while (ok && (n = fread(part, 1, sizeof part, f)) > 0) ok = mbedtls_md5_update(&c, part, n) == 0;
+        ok = ok && mbedtls_md5_finish(&c, digest) == 0;
+        mbedtls_md5_free(&c);
+    } else {
+        mbedtls_sha256_context c;
+        mbedtls_sha256_init(&c);
+        ok = mbedtls_sha256_starts(&c, 0) == 0;
+        while (ok && (n = fread(part, 1, sizeof part, f)) > 0) ok = mbedtls_sha256_update(&c, part, n) == 0;
+        ok = ok && mbedtls_sha256_finish(&c, digest) == 0;
+        mbedtls_sha256_free(&c);
+    }
+    fclose(f);
+    if (ok)
+        for (size_t i = 0; i < length; i++) sprintf(hex + 2 * i, "%02x", digest[i]);
+    return ok;
+}
+
+static int installed(const char *folder) {
+    char marker[1100];
+    snprintf(marker, sizeof marker, "%s/.alankar-installed", folder);
+    FILE *f = fopen(marker, "rb");
+    if (!f) return 0;
+    char kept[80] = "";
+    size_t n = fread(kept, 1, sizeof kept - 1, f);
+    fclose(f);
+    kept[n] = 0;
+    return strncmp(kept, SAMPLE_SHA256, 64) == 0;
+}
+
+static int64_t file_size(const char *path) {
+    struct stat about;
+    return stat(path, &about) == 0 ? (int64_t)about.st_size : -1;
+}
+
+/* a folder and everything in it (links are removed, never followed) */
+static void remove_folder(const char *folder) {
+    DIR *d = opendir(folder);
+    if (d) {
+        for (struct dirent *e; (e = readdir(d)) != NULL;) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            char path[1100];
+            snprintf(path, sizeof path, "%s/%s", folder, e->d_name);
+            struct stat about;
+            if (lstat(path, &about) == 0 && S_ISDIR(about.st_mode)) remove_folder(path);
+            else unlink(path);
+        }
+        closedir(d);
+    }
+    rmdir(folder);
+}
+
+/* The archive, checked (size, MD5, SHA-256), then unpacked into folder, with its notice and the marker last. */
+static int fetch(const char *cache, const char *folder, char **problem, Alloc alloc) {
+    char archive[1100], part[1100], unpacking[1100], inner[1100], notice[1100], marker[1100];
+    snprintf(archive, sizeof archive, "%s/" SAMPLE_NAME ".zip", cache);
+    snprintf(part, sizeof part, "%s.part", archive);
+    mkdir(cache, 0755);
+    if (file_size(archive) != SAMPLE_SIZE) {
+        printf("Downloading 40.5 MiB...\n");
+        fflush(stdout);
+        int64_t status = 0, length = 0;
+        char *got = NULL;
+        if (alk_net_request_bytes("GET", SAMPLE_ADDRESS, NULL, NULL, 0, &status, &got, &length)) {
+            int failed = fail(problem, alloc, "The sample scan couldn't be downloaded: %s.", got);
+            free(got);
+            return failed;
+        }
+        if (status != 200) {
+            free(got);
+            return fail(problem, alloc, "The sample scan couldn't be downloaded: Zenodo answered with code %lld.",
+                        (long long)status);
+        }
+        FILE *f = fopen(part, "wb");
+        int kept = f && fwrite(got, 1, (size_t)length, f) == (size_t)length;
+        if (f && fclose(f) != 0) kept = 0;
+        free(got);
+        if (!kept || rename(part, archive) != 0) {
+            unlink(part);
+            return fail(problem, alloc, "The sample scan was downloaded, but couldn't be kept in the cache.");
+        }
+    }
+    char md5[65] = "", sha256[65] = "";
+    int64_t size = file_size(archive);
+    if (size != SAMPLE_SIZE || !fingerprint(archive, 1, md5) || !fingerprint(archive, 0, sha256) ||
+        strcmp(md5, SAMPLE_MD5) != 0 || strcmp(sha256, SAMPLE_SHA256) != 0) {
+        unlink(archive);
+        return fail(problem, alloc, "The sample scan that was downloaded isn't the one expected (%lld bytes, MD5 %s, "
+                    "SHA-256 %s), so it was deleted, unused. Try again later.", (long long)size, md5, sha256);
+    }
+    printf("Checked: MD5 and SHA-256 match. Unpacking...\n");
+    fflush(stdout);
+    snprintf(unpacking, sizeof unpacking, "%s.unpacking", folder);
+    remove_folder(unpacking);
+    mkdir(unpacking, 0755);
+    /* (Python's zipfile keeps every file inside the folder it unpacks into) */
+    pid_t child = fork();
+    if (child == 0) {
+        int nothing = open("/dev/null", O_RDONLY);
+        if (nothing >= 0) dup2(nothing, 0);
+        execlp("python3", "python3", "-I", "-m", "zipfile", "-e", archive, unpacking, (char *)NULL);
+        _exit(127);
+    }
+    int status = 0;
+    if (child < 0 || waitpid(child, &status, 0) < 0) status = -1;
+    int code = child < 0 ? -1 : WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    if (code == 127) {
+        remove_folder(unpacking);
+        return fail(problem, alloc, "The sample scan couldn't be unpacked: python3 isn't there (Ubuntu has it; "
+                    "'sudo apt install python3' puts it back). 'alankar install --sample' can unpack it instead.");
+    }
+    snprintf(inner, sizeof inner, "%s/" SAMPLE_NAME, unpacking);
+    struct stat about;
+    if (code != 0 || stat(inner, &about) != 0 || !S_ISDIR(about.st_mode)) {
+        remove_folder(unpacking);
+        return fail(problem, alloc, "The sample scan couldn't be unpacked (Python's zipfile said %d).", code);
+    }
+    remove_folder(folder);
+    if (rename(inner, folder) != 0) {
+        remove_folder(unpacking);
+        return fail(problem, alloc, "The sample scan was unpacked, but couldn't be put in the cache.");
+    }
+    remove_folder(unpacking);
+    snprintf(notice, sizeof notice, "%s/NOTICE.txt", folder);
+    FILE *f = fopen(notice, "wb");
+    if (f) fputs(SAMPLE_NOTICE, f), fclose(f);
+    snprintf(marker, sizeof marker, "%s/.alankar-installed", folder);
+    f = fopen(marker, "wb");
+    if (!f) return fail(problem, alloc, "The sample scan was unpacked, but its marker couldn't be written.");
+    fputs(SAMPLE_SHA256 "\n", f);
+    fclose(f);
+    return 0;
+}
+
+/* the sample scan */
+int alk_hc_sample_scan(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
+    (void)values;
+    char base[1000], cache[1100], folder[1100];
+    home(base, sizeof base);
+    mkdir(base, 0755);
+    snprintf(cache, sizeof cache, "%s/cache", base);
+    snprintf(folder, sizeof folder, "%s/" SAMPLE_NAME, cache);
+    if (!installed(folder)) {
+        if (!asked(cache)) return fail(problem, alloc, "%s", NOT_DOWNLOADED);
+        if (fetch(cache, folder, problem, alloc)) return 1;
+        printf("The sample scan is ready.\n");
+        fflush(stdout);
+    }
+    HcScan *scan;
+    if (hc_load_scan(folder, &scan, problem, alloc)) return 1;
+    *answer = (int64_t)(intptr_t)hc_scan_answer(scan, alloc);
+    return 0;
+}
+#endif

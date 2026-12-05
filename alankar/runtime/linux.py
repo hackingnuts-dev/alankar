@@ -11,9 +11,7 @@ from __future__ import annotations
 from ..platforms import BY_KEY, WindowsOnlyForNow, windows_only_for_now
 
 # Windows functions that windows_api.c doesn't have (yet), by the pillar that uses them.
-NOT_ON_LINUX_YET = {name: "internet" for name in (
-    "InternetOpenA", "InternetOpenUrlA", "InternetReadFile", "InternetCloseHandle", "InternetCrackUrlA",
-    "InternetConnectA", "HttpOpenRequestA", "HttpSendRequestA", "HttpQueryInfoA")}
+NOT_ON_LINUX_YET: dict[str, str] = {}  # (Windows' own functions a program for Linux can't call: none left)
 
 # C library functions that windows_api.c has its own of, on Linux: Zig's C library measures the whole text before
 # strstr and strcspn look in it (see windows_api.c), so finding each line of a long text took as long as reading

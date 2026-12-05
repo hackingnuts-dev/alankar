@@ -1,6 +1,9 @@
-note: a tiny web server on this computer (loopback only), started with PowerShell; it answers five requests
+note: a tiny web server on this computer (loopback only), started with PowerShell (on Linux, Python's own); it answers five requests
 note: /unicode: text in several languages; /empty: nothing; /lines: two lines; /big: a million letters; /missing: 404
 server is "powershell -NoProfile -Command $l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,47913);$l.Start();$n=[string][char]13+[char]10;for($i=0;$i -lt 5;$i++){$w=$l.AcceptTcpClientAsync();if(-not $w.Wait(30000)){break};$c=$w.Result;$s=$c.GetStream();$r=New-Object IO.StreamReader($s);$q=$r.ReadLine();while($r.ReadLine()){};$code='200 OK';$t='';if($q -match '/unicode'){$t='h'+[char]0xE9+'llo '+[char]0x4E2D+[char]0x6587+' '+[char]::ConvertFromUtf32(0x1F600)}elseif($q -match '/missing'){$code='404 Not Found';$t='gone'}elseif($q -match '/big'){$t='x'*1000000}elseif($q -match '/lines'){$t='one'+$n+'two'+$n};$b=[Text.Encoding]::UTF8.GetBytes('HTTP/1.0 '+$code+$n+'Content-Type: text/plain; charset=utf-8'+$n+'Connection: close'+$n+$n+$t);$s.Write($b,0,$b.Length);$s.Flush();$c.Close()};$l.Stop()"
+if building for linux:
+    note: the same five answers, from files, served by Ubuntu's python3 (a missing file is a 404)
+    set server to "mkdir -p web16 && cd web16 && printf 'h\303\251llo \344\270\255\346\226\207 \360\237\230\200' > unicode && printf 'one\r\ntwo\r\n' > lines && : > empty && head -c 1000000 /dev/zero | tr '\0' x > big && python3 -c 'import http.server as h; s = h.HTTPServer((h.socket.inet_ntoa(bytes([127, 0, 0, 1])), 47913), h.SimpleHTTPRequestHandler); [s.handle_request() for i in range(5)]' 2> /dev/null"
 address is "http://127.0.0.1:47913"
 unicode is ""
 empty is "not yet"

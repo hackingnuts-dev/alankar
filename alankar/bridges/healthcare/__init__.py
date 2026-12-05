@@ -65,12 +65,21 @@ def link_inputs(draws: bool = False, scans: bool = False) -> list:
     return found
 
 
-def linux_inputs(scans: bool = False) -> list:
-    """The heart signals' bridge (and the scans', if it uses them), built for Linux by Zig. Showing them, saving
-    them as pictures and the sample scan are still Windows only (alankar/platforms.py)."""
+def linux_inputs(scans: bool = False, sample: bool = False) -> list:
+    """The heart signals' bridge (and the scans', if it uses them), built for Linux by Zig, and the sample scan's
+    download (over Alankar's own HTTPS client, which alankar/bridges/internet links in; checked with Mbed TLS's MD5
+    and SHA-256). Showing them and saving them as pictures are still Windows only (alankar/platforms.py)."""
     from ..linux import compile_bridge
-    return [compile_bridge(source, flags=[f"-I{HERE}"], parts=[HEADER, SCAN_HEADER])
-            for source in ((BRIDGE, SCAN) if scans else (BRIDGE,))]
+    found = [compile_bridge(source, flags=[f"-I{HERE}"], parts=[HEADER, SCAN_HEADER])
+             for source in ((BRIDGE, SCAN) if scans else (BRIDGE,))]
+    if sample:
+        from ...tools.install import mbedtls_flags
+        from ..internet import HERE as INTERNET, mbedtls
+        include = mbedtls() / "include"
+        found.append(compile_bridge(SAMPLE, flags=[f"-I{HERE}", *mbedtls_flags(), f"-I{include}"],
+                                    parts=[HEADER, SCAN_HEADER, INTERNET / "net.h", INTERNET / "http_answer.h",
+                                           INTERNET / "alankar_mbedtls.h", include / "mbedtls" / "build_info.h"]))
+    return found
 
 
 NOTICE_FOLDER = "data-notices"

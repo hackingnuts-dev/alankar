@@ -36,9 +36,11 @@ for one system can be left out of the other's program.
 
 Each of these is refused while the program is built, by its line, saying what Linux has for it:
 
-- the internet (getting web pages, asking the AI): Windows' WinINet; on Linux, libcurl with the system's
-  certificates
 - the pillars with bridges built for Windows: see [the Linux status report](linux-status.md)
+
+The internet works on Linux through Alankar's own HTTPS client, on Mbed TLS built from its source by Zig (`alankar
+install internet`: 5.6 MB to download, Apache-2.0, checked against its pinned SHA-256). It always checks servers'
+certificates against the ones this computer trusts; its rules are in [the Linux status report](linux-status.md#the-https-client).
 
 ## Setting up Alankar's source on Linux
 

@@ -936,6 +936,137 @@ def install_records(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
+# --- the internet, for Linux: Mbed TLS, built into the program -------------------------------------------------
+
+INTERNET_PINNED = Path(__file__).parents[1] / "toolchain" / "internet.toml"
+
+
+@cache
+def internet_pinned() -> dict:
+    with open(INTERNET_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def mbedtls_download() -> Download:
+    tls = internet_pinned()["mbedtls"]
+    return Download(tls["file"], tls["url"], tls["size"], tls["sha256"], what=tls["what"])
+
+
+def mbedtls_folder() -> Path:
+    """Where Mbed TLS built for Linux is: include/ and lib/libmbedtls.a (ALANKAR_MBEDTLS chooses another)."""
+    if os.environ.get("ALANKAR_MBEDTLS"):
+        return Path(os.environ["ALANKAR_MBEDTLS"])
+    return alankar_home() / "mbedtls" / (internet_pinned()["mbedtls"]["version"] + "-linux")
+
+
+def mbedtls_installed() -> bool:
+    if os.environ.get("ALANKAR_MBEDTLS"):
+        return (mbedtls_folder() / "lib" / "libmbedtls.a").exists()
+    marker = _marker(mbedtls_folder())
+    return marker.exists() and marker.read_text().strip() == internet_pinned()["mbedtls"]["sha256"]
+
+
+def mbedtls_flags() -> list[str]:
+    """How Mbed TLS (and anything that includes its headers) is built: with Alankar's settings on top of its own."""
+    from ..bridges.internet import HERE as INTERNET
+    return ["-O2", "-fno-sanitize=all", f"-I{INTERNET}", '-DMBEDTLS_USER_CONFIG_FILE="alankar_mbedtls.h"']
+
+
+def _build_mbedtls_for_linux(download: Download, say) -> None:
+    """library/ and include/ from the archive, each library .c built by Zig for x86-64 Linux, and all of them put
+    into lib/libmbedtls.a (TLS, X.509 and the cryptography together), with include/ beside it."""
+    import tarfile
+    from concurrent.futures import ThreadPoolExecutor
+    from ..bridges.linux import ZIG_TARGET, zig
+    tls = internet_pinned()["mbedtls"]
+    folder = mbedtls_folder()
+    work = folder.with_name(folder.name + ".building")
+    if work.exists():
+        shutil.rmtree(work)
+    source = work / "source"
+    source.mkdir(parents=True)
+    wanted = {tls["library"] + "/": source / "library", tls["include"] + "/": source / "include"}
+    with tarfile.open(download.cached, "r:bz2") as archive:
+        for entry in archive.getmembers():
+            for prefix, into in wanted.items():
+                if entry.name.startswith(prefix) and entry.isfile():
+                    target = into / entry.name[len(prefix):]
+                    if not target.resolve().is_relative_to(source.resolve()):  # (a name that would climb out)
+                        raise InstallError(f"The Mbed TLS archive has an unsafe name in it: {entry.name}.")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.extractfile(entry) as data, open(target, "wb") as out:
+                        shutil.copyfileobj(data, out, 1 << 22)
+    pieces = sorted((source / "library").glob("*.c"))
+    if not pieces or not (source / "include" / "mbedtls" / "ssl.h").exists():
+        raise InstallError("The Mbed TLS archive doesn't have its source where it should be.")
+    say(f"  Building Mbed TLS for Linux with Zig ({len(pieces)} files)...")
+    objects = work / "objects"
+    objects.mkdir()
+    flags = ["-target", ZIG_TARGET, *mbedtls_flags(), f"-I{source / 'include'}", f"-I{source / 'library'}"]
+
+    def build(piece):
+        made = objects / (piece.stem + ".o")
+        done = subprocess.run([*zig(), "cc", *flags, "-c", str(piece), "-o", str(made)], capture_output=True,
+                              text=True)
+        if done.returncode != 0:
+            raise InstallError(f"Zig couldn't build Mbed TLS's {piece.name}:\n{done.stdout}{done.stderr}".strip())
+        return made
+
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        made = list(pool.map(build, pieces))
+    (work / "lib").mkdir()
+    done = subprocess.run([*zig(), "ar", "rcs", str(work / "lib" / "libmbedtls.a"), *map(str, made)],
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        raise InstallError(f"Zig couldn't put Mbed TLS together: {done.stdout}{done.stderr}".strip())
+    shutil.copytree(source / "include", work / "include")
+    shutil.rmtree(source)
+    shutil.rmtree(objects)
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(tls["sha256"])
+
+
+def install_internet_for_linux(yes: bool = False, say=print, ask=input) -> int:
+    """Mbed TLS for programs built for Linux that use the internet: its source release, built by Zig (on Linux, or
+    on Windows for 'alankar build for linux'). On Windows, programs use Windows' own WinINet and WinHTTP."""
+    download = mbedtls_download()
+    version = internet_pinned()["mbedtls"]["version"]
+    if mbedtls_installed():
+        say(f"Mbed TLS {version} for Linux is already built.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"Programs built for Linux reach the internet through Mbed TLS {version} (Apache-2.0), built in from "
+            f"its source: {download.name} ({'already downloaded' if not needed else size_text(download.size)}).")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; it is built by Zig into one "
+                f"library (about 3 MB), in {mbedtls_folder()}. Nothing is installed anywhere else.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        _build_mbedtls_for_linux(download, say)
+    from ..bridges.internet import linux_inputs
+    linux_inputs()
+    say("The internet is ready for programs built for Linux.")
+    return 0
+
+
+def install_internet(yes: bool = False, say=print, ask=input) -> int:
+    from ..platforms import on_linux
+    if not on_linux():
+        say("On Windows, programs reach the internet through Windows itself: there is nothing to install. (To build "
+            "programs for Linux here, run 'alankar install internet-for-linux'.)")
+        return 0
+    return install_internet_for_linux(yes, say, ask)
+
+
 # --- the signals pillar: ONNX Runtime and the BirdNET+ V3.0 sound model ---------------------------------------------
 
 SIGNALS_PINNED = Path(__file__).parents[1] / "toolchain" / "signals.toml"
@@ -1908,7 +2039,8 @@ def main(what: str | None, yes: bool = False, sample: bool = False, small: bool 
         return code or main("sample", yes)
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
                   "security": install_security, "security-for-linux": install_security_for_linux,
-                  "records": install_records,
+                  "records": install_records, "internet": install_internet,
+                  "internet-for-linux": install_internet_for_linux,
                   "signals": install_signals, "sample": install_sample,
                   "vision": lambda yes: install_vision(yes, small=small),
                   "speech": lambda yes: install_speech(yes, small=small), "documents": install_documents,

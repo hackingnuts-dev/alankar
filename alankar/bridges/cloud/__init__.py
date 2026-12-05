@@ -1,11 +1,13 @@
 """The cloud pillar's bridge (cloud.c): files in Amazon S3, small functions in AWS Lambda, and everything Alankar made
-there, listed and cleaned up. It reaches AWS with Windows' own WinHTTP, signs requests itself (Signature Version 4,
-with Windows' CNG), and gets short-lived credentials from the AWS CLI's profile (ALANKAR_CLOUD_PROFILE, usually
-"alankar"). It never stores a credential.
+there, listed and cleaned up. It reaches AWS with Windows' own WinHTTP (on Linux, Alankar's own HTTPS client,
+alankar/bridges/internet), signs requests itself (Signature Version 4, with Windows' CNG; on Linux, Mbed TLS), and
+gets short-lived credentials from the AWS CLI's profile (ALANKAR_CLOUD_PROFILE, usually "alankar"). It never stores
+a credential.
 
-The same C is built two ways: as an object linked into programs that use the pillar, and as a library
-(alankar_cloud.dll) that 'alankar cloud list' and 'alankar cloud cleanup' call through ctypes, so there is one
-implementation of signing, listing and deleting.
+The same C is built two ways: as an object linked into programs that use the pillar, and for 'alankar cloud list'
+and 'alankar cloud cleanup': on Windows a library (alankar_cloud.dll) called through ctypes, on Linux a small
+program of its own (cloud_tool.c, run by ask_text and ask_texts), so there is one implementation of signing,
+listing and deleting.
 
 A cloud function is an Alankar program built for WebAssembly (alankar/backend/web.py) and packed, with a small
 Node.js runner (function_runner.mjs) and Alankar's WASI shim, into <name>.function.zip next to the program.
@@ -46,6 +48,65 @@ def library() -> ctypes.CDLL:
 
 class CloudProblem(Exception):
     pass
+
+
+def linux_inputs() -> list:
+    """cloud.c built for Linux by Zig, with Mbed TLS's headers (the HTTPS client and Mbed TLS itself are linked in
+    by alankar/bridges/internet, as a program that uses the cloud uses the internet)."""
+    from ...tools.install import mbedtls_flags
+    from ..internet import HERE as INTERNET, mbedtls
+    from ..linux import compile_bridge
+    include = mbedtls() / "include"
+    return [compile_bridge(SOURCE, flags=[*mbedtls_flags(), f"-I{include}"],
+                           parts=[INTERNET / "net.h", INTERNET / "http_answer.h", INTERNET / "alankar_mbedtls.h",
+                                  include / "mbedtls" / "build_info.h"])]
+
+
+@functools.cache
+def linux_tool() -> Path:
+    """'alankar cloud' on Linux: cloud.c's calls in a program of their own (cloud_tool.c), built once."""
+    import hashlib
+    import subprocess
+    from ...errors import BuildError
+    from ..internet import linux_inputs as internet_inputs
+    from ..linux import LINK_FLAGS, compile_bridge, zig
+    pieces = [*linux_inputs(), compile_bridge(HERE / "cloud_tool.c"), *internet_inputs()]
+    made = hashlib.sha256("\0".join(str(p) for p in pieces).encode())
+    for piece in pieces:
+        made.update(piece.read_bytes() if piece.suffix != ".a" else str(piece.stat().st_size).encode())
+    tool = pieces[0].parent / f"alankar-cloud-{made.hexdigest()[:16]}"
+    if not tool.exists():
+        done = subprocess.run([*zig(), "cc", *LINK_FLAGS, "-o", str(tool), *map(str, pieces)], capture_output=True,
+                              text=True)
+        if done.returncode != 0:
+            raise BuildError(f"Zig couldn't build 'alankar cloud' for Linux:\n{done.stdout}{done.stderr}".strip())
+        tool.chmod(0o755)
+    return tool
+
+
+def ask_text(name: str, *values: str) -> str:
+    """The text one bridge call gives back (values are text). A problem becomes CloudProblem."""
+    from ...platforms import on_linux
+    if not on_linux():
+        return text_at(call(name, *values))
+    return _ask_tool("text", name, values)
+
+
+def ask_texts(name: str, *values: str) -> list[str]:
+    """The list of texts one bridge call gives back."""
+    from ...platforms import on_linux
+    if not on_linux():
+        return texts_at(call(name, *values))
+    said = _ask_tool("texts", name, values)
+    return said.split("\0")[:-1] if said else []
+
+
+def _ask_tool(kind: str, name: str, values) -> str:
+    import subprocess
+    done = subprocess.run([str(linux_tool()), kind, name, *values], capture_output=True)
+    if done.returncode != 0:
+        raise CloudProblem(done.stderr.decode("utf-8", "replace") or "the cloud call failed")
+    return done.stdout.decode("utf-8", "replace")
 
 
 def call(name: str, *values) -> int:

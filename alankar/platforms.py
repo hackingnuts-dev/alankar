@@ -37,8 +37,6 @@ WINDOWS_ONLY = [
     WindowsOnly("windows", "windows, buttons, text boxes and menus", "Windows' own controls (user32, common controls)",
                 "GTK 4", ("CreateWindow", "AddControl", "WhenEvent", "WindowAction"),
                 ("test_windows.py", "test_booking.py")),
-    WindowsOnly("internet", "the internet (getting web pages, asking the AI)", "WinINet",
-                "libcurl, with the system's certificates", ("GetPage", "AskAI"), ("test_ask_ai.py",)),
     WindowsOnly("python", "Python functions inside a program", "the Python bridge and python3.dll",
                 "the same bridge, built with Zig, embedding libpython3", (), ("test_python_bridge.py",)),
     WindowsOnly("c", "C functions from .obj and .lib files", "Microsoft's object files (COFF)",
@@ -49,8 +47,6 @@ WINDOWS_ONLY = [
     WindowsOnly("games", "games, sounds and videos", "raylib and FFmpeg, built for Windows",
                 "raylib for Linux (X11 or Wayland) and FFmpeg's Linux libraries",
                 ("GameValue", "GameStep", "GameEvent"), ("test_games.py", "test_media.py")),
-    WindowsOnly("opening live", "live connections the program opens (to another website)", "WinHTTP",
-                "a WebSocket client over the HTTPS client", ("OpenLive",)),
     WindowsOnly("design", "shapes and 3D (design)", "OpenCASCADE, built for Windows", "OpenCASCADE built for Linux",
                 ("DesignValue", "DesignStep"), ("test_design.py",), not_ops=("map view", "health view"),
                 also=(("AiStep", "shape save"),)),
@@ -67,8 +63,6 @@ WINDOWS_ONLY = [
     WindowsOnly("health views", "heart signals and scans shown in a window, or saved as pictures",
                 "raylib, built for Windows", "raylib for Linux", ("HealthStep",), ops=("save slice",),
                 also=(("AiStep", "health save"), ("DesignStep", "health view"))),
-    WindowsOnly("sample scan", "the sample scan (downloaded the first time)", "URLMon and Windows' cryptography",
-                "an HTTPS client, and libsodium for its hash", ("HealthValue",), ops=("sample scan",)),
     WindowsOnly("vision", "pictures, and finding faces, things and text in them",
                 "stb_image and ONNX Runtime for Windows", "the same, with ONNX Runtime for Linux", ("VisionValue",),
                 ("test_vision.py",), also=(("AiStep", "picture save"),)),
@@ -90,9 +84,6 @@ WINDOWS_ONLY = [
                 ("test_automation.py",)),
     WindowsOnly("map windows", "maps shown in a window, or saved as pictures", "Windows' drawing (GDI and WIC)",
                 "cairo", also=(("DesignStep", "map view"),)),
-    WindowsOnly("cloud", "files and functions in the cloud (AWS)", "WinHTTP and Windows' cryptography (CNG)",
-                "libcurl and libsodium", ("CloudValue", "CloudStep"), ("test_cloud.py",),
-                also=(("AiStep", "cloud save"),)),
 ]
 
 class WindowsOnlyForNow(AlankarError):
@@ -115,6 +106,8 @@ BY_TEST = {test: entry for entry in WINDOWS_ONLY for test in entry.tests}
 def entry_for(node) -> WindowsOnly | None:
     """The Windows-only pillar (or part of one) this sentence or value uses, if any."""
     name, op = type(node).__name__, getattr(node, "op", None)
+    if name == "WindowAction" and getattr(node, "live", False):
+        return None  # ('close chat': a live connection, which the checker marked, not a window)
     for entry in BY_NODE.get(name, ()):
         if (name, op) in entry.also:
             return entry

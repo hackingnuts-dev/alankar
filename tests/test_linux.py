@@ -61,13 +61,13 @@ def test_alankar_build_for_linux_makes_a_program_with_no_ending(tmp_path):
         assert "for Linux" in done.stdout
 
 
-def test_the_internet_is_refused_by_its_line_on_linux(tmp_path):
-    source = 'show "start"\ntry to get the page at "http://example.com/"; if that fails:\n    show "no connection"\n'
+def test_a_windows_only_pillar_is_refused_by_its_line_on_linux(tmp_path):
+    source = 'show "start"\ncreate a window called Talk\nadd a button called go showing "Go"\n'
     with pytest.raises(AlankarError) as refused:
-        build(source, tmp_path / "net", target="linux")
+        build(source, tmp_path / "window", target="linux")
     assert refused.value.line == 2
-    assert "the internet" in refused.value.what and "Linux" in refused.value.what
-    assert "libcurl" in refused.value.why
+    assert "windows, buttons" in refused.value.what and "Linux" in refused.value.what
+    assert "GTK 4" in refused.value.why
 
 
 def test_steps_for_windows_only_are_left_out_of_a_linux_build(tmp_path):
