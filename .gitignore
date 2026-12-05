@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 build/
 *.exe
+*.efi
 *.obj
 *.ll
 node_modules/
