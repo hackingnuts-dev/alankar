@@ -30,9 +30,9 @@ alankar = ["patterns/*.patterns", "boards/*.toml", "toolchain/*.toml", "bridges/
            "bridges/media/*.c", "bridges/page/*.js", "bridges/web/*.c", "bridges/database/*.c",
            "bridges/science/*.c", "bridges/science/*.h", "bridges/science/*.cpp", "bridges/science/sgp4/*",
            "bridges/design/*.cpp", "bridges/design/*.c", "bridges/system/*.c",
-           "bridges/security/*.c", "bridges/security/LICENSE-libsodium",
+           "bridges/security/*.c", "bridges/security/*.h", "bridges/security/LICENSE-libsodium",
            "bridges/signals/*.c", "bridges/robotics/*.c", "bridges/robotics/*.h", "bridges/robotics/*.cpp",
-           "bridges/healthcare/*.c", "bridges/healthcare/*.h", "bridges/vision/*.c", "bridges/vision/*.h", "bridges/speech/*.c", "bridges/speech/*.h", "bridges/documents/*.c", "bridges/documents/*.h", "bridges/scheduling/*.c", "bridges/scheduling/*.h", "bridges/automation/*.c", "bridges/automation/*.h", "bridges/music/*.c", "bridges/maps/*.c", "bridges/cloud/*.c", "bridges/cloud/*.mjs", "bridges/bare_metal/*.c", "bridges/bare_metal/*.h", "bridges/linux/*.c", "toolchain/maps.toml",
+           "bridges/healthcare/*.c", "bridges/healthcare/*.h", "bridges/vision/*.c", "bridges/vision/*.h", "bridges/speech/*.c", "bridges/speech/*.h", "bridges/documents/*.c", "bridges/documents/*.h", "bridges/scheduling/*.c", "bridges/scheduling/*.h", "bridges/automation/*.c", "bridges/automation/*.h", "bridges/music/*.c", "bridges/maps/*.c", "bridges/cloud/*.c", "bridges/cloud/*.mjs", "bridges/bare_metal/*.c", "bridges/bare_metal/*.h", "bridges/linux/*.c", "bridges/linux/*.h", "toolchain/maps.toml",
            "robots/*.toml", "robots/worlds/*.toml"]
 
 [tool.pytest.ini_options]

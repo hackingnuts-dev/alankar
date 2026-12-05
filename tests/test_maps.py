@@ -315,6 +315,7 @@ def png_size(path: Path) -> tuple[int, int]:
     return struct.unpack(">II", data[16:24])
 
 
+@pytest.mark.windows_only("map windows")
 def test_a_picture_of_the_map(tmp_path, sample):
     run('trip is the route from the place "Alpha" to the place "Gamma"\n'
         'save trip to "trip.png"\n'
@@ -325,12 +326,14 @@ def test_a_picture_of_the_map(tmp_path, sample):
         assert (tmp_path / name).stat().st_size > 5000
 
 
+@pytest.mark.windows_only("map windows")
 def test_a_map_without_the_map_data_is_still_drawn(tmp_path, no_data):
     run('home is a place "Home" at latitude 51.5 and longitude minus 0.12\n'
         'save home to "home.png"\n', tmp_path)
     assert png_size(tmp_path / "home.png") == (1200, 800)
 
 
+@pytest.mark.windows_only("map windows")
 def test_the_map_window(tmp_path, sample):
     from window_driver import start
     source = ('trip is the route from the place "Alpha" to the place "Gamma"\n'

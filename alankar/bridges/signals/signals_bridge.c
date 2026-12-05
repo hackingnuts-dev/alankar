@@ -16,12 +16,14 @@
    where the last one stopped, so nothing is missed between them) until 'stop listening' or the end of the program.
    Nothing it hears is kept anywhere but in the program's own memory. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
 #include <mmsystem.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
+#endif  /* (on Linux, everything but the microphone: see its section) */
 
 #include <errno.h>
 #include <math.h>
@@ -156,9 +158,17 @@ __declspec(dllexport) char *alk_sig_samples_text(void *value, Alloc alloc) {
 /* --- files ---------------------------------------------------------------------------------------------------- */
 
 static FILE *open_file(const char *name, const wchar_t *how) {
+#ifdef _WIN32
     wchar_t wide[MAX_PATH * 2];
     if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, MAX_PATH * 2)) return NULL;
     return _wfopen(wide, how);
+#else  /* (Linux's file names are UTF-8 already) */
+    char narrow[8];
+    int i = 0;
+    for (; how[i] && i < 7; i++) narrow[i] = (char)how[i];
+    narrow[i] = 0;
+    return fopen(name, narrow);
+#endif
 }
 
 static uint32_t u32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -638,6 +648,8 @@ __declspec(dllexport) int alk_sig_events(const int64_t *values, int64_t *answer,
     return 0;
 }
 
+#ifdef _WIN32
+
 /* --- the microphone ------------------------------------------------------------------------------------------- */
 
 /* Two ways in, both feeding one ring of samples:
@@ -941,6 +953,23 @@ __declspec(dllexport) int alk_sig_stop_listening(const int64_t *values, int64_t 
     stop_listening();
     return 0;
 }
+
+#else
+
+/* On Linux the microphone isn't there yet (PipeWire or ALSA will be): a program that records is refused while it is
+   built (alankar/platforms.py), so these are only here to be linked. */
+__declspec(dllexport) int alk_sig_record(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
+    (void)values; (void)answer;
+    return fail(problem, alloc, "The microphone can't be used on Linux yet.");
+}
+
+__declspec(dllexport) int alk_sig_stop_listening(const int64_t *values, int64_t *answer, char **problem,
+                                                 Alloc alloc) {
+    (void)values; (void)answer; (void)problem; (void)alloc;
+    return 0;
+}
+
+#endif
 
 /* --- for the classifier (signals_classify.c) ------------------------------------------------------------------ */
 

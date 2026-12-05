@@ -25,6 +25,12 @@ class WindowsOnly:
     linux: str                # what it would be made with on Linux
     nodes: tuple = ()         # the sentences and values that use it (alankar/reader/tree.py's class names)
     tests: tuple = ()         # the test files about it (skipped on Linux)
+    ops: tuple = ()           # only these of the nodes' operations (their 'op'), when the rest of the pillar is on
+    #                           Linux already; left out, all of them
+    not_ops: tuple = ()       # all of the nodes' operations but these (another pillar's, read with this one's words)
+    also: tuple = ()          # (node, op) pairs of another pillar's nodes that are this one's: the checker gives a
+    #                           sentence to the pillar its value belongs to ('save clip to ...' is the AI pillar's
+    #                           'save' until clip is found to be a sound, then 'sound save'; checker/*.py)
 
 
 WINDOWS_ONLY = [
@@ -38,7 +44,8 @@ WINDOWS_ONLY = [
     WindowsOnly("c", "C functions from .obj and .lib files", "Microsoft's object files (COFF)",
                 ".o and .a files built for Linux", (), ("test_c_functions.py",)),
     WindowsOnly("ai", "networks (training and using them)", "LibTorch for Windows (CUDA)",
-                "LibTorch for Linux (CUDA or the processor)", ("AiValue", "AiStep"), ("test_ai.py",)),
+                "LibTorch for Linux (CUDA or the processor)", ("AiValue", "AiStep"), ("test_ai.py",),
+                not_ops=("sound save", "map save", "health save", "shape save", "document save", "calendar save", "cloud save", "picture save")),
     WindowsOnly("games", "games, sounds and videos", "raylib and FFmpeg, built for Windows",
                 "raylib for Linux (X11 or Wayland) and FFmpeg's Linux libraries",
                 ("GameValue", "GameStep", "GameEvent"), ("test_games.py", "test_media.py")),
@@ -48,30 +55,29 @@ WINDOWS_ONLY = [
                  "SendEveryone", "LiveEvent", "StopWebsite"), ("test_website.py", "test_live.py")),
     WindowsOnly("records", "keeping remembered records (in a file, SQLite or PostgreSQL)",
                 "Windows' own SQLite (winsqlite3.dll) and PostgreSQL's libpq.dll",
-                "SQLite built in (its C, with Zig) and libpq.so", ("KeepRemembered",), ("test_database.py",)),
+                "SQLite built in (its C, with Zig) and libpq.so", ("KeepRemembered",),
+                ("test_database.py", "test_healthcare_records.py")),
     WindowsOnly("design", "shapes and 3D (design)", "OpenCASCADE, built for Windows", "OpenCASCADE built for Linux",
-                ("DesignValue", "DesignStep"), ("test_design.py",)),
-    WindowsOnly("security", "encryption, signatures and stored passwords", "libsodium, built for Windows",
-                "libsodium built with Zig", ("SecurityValue", "SecurityStep"),
-                ("test_security.py", "test_healthcare_records.py")),
-    WindowsOnly("science", "algebra, calculus and astronomy", "Alankar's C and C++ bridge, built with Microsoft's compiler",
-                "the same C and C++, built with Zig", ("ScienceValue", "UseSymbols"), ("test_science.py",)),
+                ("DesignValue", "DesignStep"), ("test_design.py",), not_ops=("map view", "health view"),
+                also=(("AiStep", "shape save"),)),
     WindowsOnly("system", "readings of the computer and its settings", "Windows' own functions (PDH, WMI, the registry)",
                 "/proc and /sys", ("SystemValue", "SystemStep", "AllowHardware"), ("test_system.py",)),
-    WindowsOnly("signals", "sounds: the microphone, WAV files, and naming what is heard",
-                "WASAPI and ONNX Runtime for Windows", "PipeWire or ALSA, and ONNX Runtime for Linux",
-                ("SignalValue", "SignalStep"), ("test_signals.py", "test_signals_identify.py", "test_dawn_chorus.py")),
-    WindowsOnly("music", "notes, tunes, pitch and tempo", "Alankar's C, built with Microsoft's compiler, and WASAPI",
-                "the same C built with Zig, and PipeWire or ALSA", ("MusicValue",), ("test_music.py",)),
-    WindowsOnly("robotics", "robots and the simulator", "Alankar's robot core and simulator, built with Microsoft's "
-                "compiler, and raylib", "the same C built with Zig, and raylib for Linux",
-                ("RobotValue", "RobotStep"), ("test_robotics.py",)),
-    WindowsOnly("healthcare", "heart signals and scans", "Alankar's C, built with Microsoft's compiler, and raylib",
-                "the same C built with Zig, and raylib for Linux", ("HealthValue", "HealthStep"),
-                ("test_healthcare.py", "test_healthcare_scans.py")),
+    WindowsOnly("microphone", "recording from the microphone", "waveIn and WASAPI", "PipeWire or ALSA",
+                ("SignalValue", "SignalStep"), ops=("record", "stop listening")),
+    WindowsOnly("identify", "naming what is heard (the bird-sound model)", "ONNX Runtime for Windows",
+                "ONNX Runtime for Linux", ("SignalValue",), ("test_signals_identify.py",), ops=("identify",)),
+    WindowsOnly("playing", "playing sounds", "WASAPI (the speech pillar's)", "PipeWire or ALSA", ("GameStep",),
+                ops=("play sound",)),
+    WindowsOnly("robot view", "the robot simulator shown in 3D", "raylib, built for Windows", "raylib for Linux",
+                ("RobotStep",), ops=("show",)),
+    WindowsOnly("health views", "heart signals and scans shown in a window, or saved as pictures",
+                "raylib, built for Windows", "raylib for Linux", ("HealthStep",), ops=("save slice",),
+                also=(("AiStep", "health save"), ("DesignStep", "health view"))),
+    WindowsOnly("sample scan", "the sample scan (downloaded the first time)", "URLMon and Windows' cryptography",
+                "an HTTPS client, and libsodium for its hash", ("HealthValue",), ops=("sample scan",)),
     WindowsOnly("vision", "pictures, and finding faces, things and text in them",
                 "stb_image and ONNX Runtime for Windows", "the same, with ONNX Runtime for Linux", ("VisionValue",),
-                ("test_vision.py",)),
+                ("test_vision.py",), also=(("AiStep", "picture save"),)),
     WindowsOnly("speech", "reading aloud, and hearing and translating speech",
                 "Windows' voices (SAPI), whisper.cpp and ONNX Runtime for Windows",
                 "speech-dispatcher or Piper for voices, and whisper.cpp and ONNX Runtime for Linux",
@@ -79,18 +85,20 @@ WINDOWS_ONLY = [
     WindowsOnly("documents", "making, reading and printing PDFs",
                 "Windows' fonts and pictures (WIC), PDFium for Windows, and Windows' printing",
                 "fontconfig and FreeType, PDFium for Linux, and CUPS", ("DocumentValue", "DocumentStep"),
-                ("test_documents.py",)),
+                ("test_documents.py",), also=(("AiStep", "document save"),)),
     WindowsOnly("scheduling", "schedules, notifications, Task Scheduler and calendars",
                 "Task Scheduler, Windows' notifications and its ICU",
                 "systemd user timers (or cron), desktop notifications over D-Bus, and libicu",
-                ("TimeValue", "TimeStep", "Schedule"), ("test_scheduling.py",)),
+                ("TimeValue", "TimeStep", "Schedule"), ("test_scheduling.py",),
+                also=(("AiStep", "calendar save"),)),
     WindowsOnly("automation", "planned file changes, and working other programs", "UI Automation",
                 "AT-SPI (Linux desktops' accessibility bus)", ("AutoValue", "AutoStep", "Plan"),
                 ("test_automation.py",)),
-    WindowsOnly("maps", "places, distances, routes and maps", "Alankar's C, and Windows' drawing (GDI+)",
-                "the same C built with Zig, and cairo for drawing", ("MapValue",), ("test_maps.py",)),
+    WindowsOnly("map windows", "maps shown in a window, or saved as pictures", "Windows' drawing (GDI and WIC)",
+                "cairo", also=(("DesignStep", "map view"),)),
     WindowsOnly("cloud", "files and functions in the cloud (AWS)", "WinHTTP and Windows' cryptography (CNG)",
-                "libcurl and libsodium", ("CloudValue", "CloudStep"), ("test_cloud.py",)),
+                "libcurl and libsodium", ("CloudValue", "CloudStep"), ("test_cloud.py",),
+                also=(("AiStep", "cloud save"),)),
 ]
 
 class WindowsOnlyForNow(AlankarError):
@@ -102,8 +110,23 @@ class WindowsOnlyForNow(AlankarError):
 
 
 BY_KEY = {entry.key: entry for entry in WINDOWS_ONLY}
-BY_NODE = {node: entry for entry in WINDOWS_ONLY for node in entry.nodes}
+BY_NODE: dict[str, list[WindowsOnly]] = {}
+for _entry in sorted(WINDOWS_ONLY, key=lambda entry: not (entry.ops or entry.also)):  # (parts are looked for first)
+    for _node in (*_entry.nodes, *(node for node, _ in _entry.also)):
+        if _entry not in BY_NODE.get(_node, []):
+            BY_NODE.setdefault(_node, []).append(_entry)
 BY_TEST = {test: entry for entry in WINDOWS_ONLY for test in entry.tests}
+
+
+def entry_for(node) -> WindowsOnly | None:
+    """The Windows-only pillar (or part of one) this sentence or value uses, if any."""
+    name, op = type(node).__name__, getattr(node, "op", None)
+    for entry in BY_NODE.get(name, ()):
+        if (name, op) in entry.also:
+            return entry
+        if name in entry.nodes and (not entry.ops or op in entry.ops) and op not in entry.not_ops:
+            return entry
+    return None
 
 
 def on_linux() -> bool:
@@ -122,7 +145,7 @@ def refuse_for_linux(program) -> None:
     from .checker.bare_metal import _nodes
     from .reader.tree import UseC
     for node in _nodes(program.sentences, "linux"):
-        entry = BY_NODE.get(type(node).__name__)
+        entry = entry_for(node)
         if entry is None and isinstance(node, UseC):
             function = getattr(node, "function", None)
             entry = BY_KEY["python"] if function is not None and getattr(function, "bridged", False) else None

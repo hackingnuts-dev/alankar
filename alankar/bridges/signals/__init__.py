@@ -65,6 +65,13 @@ def link_inputs(classifies: bool = False) -> list:
     return found
 
 
+def linux_inputs() -> list:
+    """signals_bridge.c built for Linux by Zig: everything but the microphone and naming what is heard, which are
+    still Windows only (alankar/platforms.py)."""
+    from ..linux import compile_bridge
+    return [compile_bridge(BRIDGE)]
+
+
 def _place(source: Path, there: Path) -> Path:
     """One file at there: a hard link where the disk allows it, otherwise a copy; one already there and the same
     size is left alone."""

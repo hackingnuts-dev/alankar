@@ -29,7 +29,9 @@
      wide        its QRS complex lasts more than 1.3 times as long as the usual beat's, and over 100 milliseconds */
 
 #define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <ctype.h>
 #include <math.h>

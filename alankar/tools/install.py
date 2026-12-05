@@ -683,7 +683,147 @@ def _unpack_sodium(download: Download, say) -> None:
     _marker(folder).write_text(sodium["sha256"])
 
 
+def sodium_source_download() -> Download:
+    sodium = security_pinned()["libsodium_source"]
+    return Download(sodium["file"], sodium["url"], sodium["size"], sodium["sha256"], what=sodium["what"])
+
+
+def sodium_linux_folder() -> Path:
+    """Where libsodium built for Linux is: include/ and lib/libsodium.a (ALANKAR_SODIUM_LINUX chooses another)."""
+    if os.environ.get("ALANKAR_SODIUM_LINUX"):
+        return Path(os.environ["ALANKAR_SODIUM_LINUX"])
+    return alankar_home() / "libsodium" / (security_pinned()["libsodium_source"]["version"] + "-linux")
+
+
+def sodium_linux_installed() -> bool:
+    if os.environ.get("ALANKAR_SODIUM_LINUX"):
+        return (sodium_linux_folder() / "lib" / "libsodium.a").exists()
+    marker = _marker(sodium_linux_folder())
+    return marker.exists() and marker.read_text().strip() == security_pinned()["libsodium_source"]["sha256"]
+
+
+# libsodium's own build.zig, for x86-64 Linux: what it defines, and the flags each file is built with
+SODIUM_DEFINES = [
+    "_GNU_SOURCE=1", "CONFIGURED=1", "DEV_MODE=1", "HAVE_ATOMIC_OPS=1", "HAVE_C11_MEMORY_FENCES=1", "HAVE_CET_H=1",
+    "HAVE_GCC_MEMORY_FENCES=1", "HAVE_INLINE_ASM=1", "HAVE_INTTYPES_H=1", "HAVE_STDINT_H=1", "HAVE_TI_MODE=1",
+    "NATIVE_LITTLE_ENDIAN=1", "ASM_HIDE_SYMBOL=.hidden", "TLS=_Thread_local", "HAVE_CATCHABLE_ABRT=1",
+    "HAVE_CATCHABLE_SEGV=1", "HAVE_CLOCK_GETTIME=1", "HAVE_GETPID=1", "HAVE_MADVISE=1", "HAVE_MLOCK=1",
+    "HAVE_MMAP=1", "HAVE_MPROTECT=1", "HAVE_NANOSLEEP=1", "HAVE_POSIX_MEMALIGN=1", "HAVE_PTHREAD_PRIO_INHERIT=1",
+    "HAVE_PTHREAD=1", "HAVE_RAISE=1", "HAVE_SYSCONF=1", "HAVE_SYS_AUXV_H=1", "HAVE_SYS_MMAN_H=1",
+    "HAVE_SYS_PARAM_H=1", "HAVE_SYS_RANDOM_H=1", "HAVE_WEAK_SYMBOLS=1", "HAVE_AMD64_ASM=1", "HAVE_AVX_ASM=1",
+    "HAVE_CPUID=1", "HAVE_MMINTRIN_H=1", "HAVE_EMMINTRIN_H=1", "HAVE_PMMINTRIN_H=1", "HAVE_TMMINTRIN_H=1",
+    "HAVE_SMMINTRIN_H=1", "HAVE_AVXINTRIN_H=1", "HAVE_AVX2INTRIN_H=1", "HAVE_AVX512FINTRIN_H=1",
+    "HAVE_WMMINTRIN_H=1", "HAVE_RDRAND=1"]
+SODIUM_FLAGS = ["-O3", "-fno-sanitize=all", "-fvisibility=hidden", "-fno-strict-aliasing", "-fno-strict-overflow",
+                "-fwrapv", "-flax-vector-conversions", "-Werror=vla"]
+
+
+def _build_sodium_for_linux(download: Download, say) -> None:
+    """src/libsodium from the archive (and the version header libsodium's build.zig uses), each .c and .S built by
+    Zig for x86-64 Linux, and all of them put into lib/libsodium.a, with include/ beside it."""
+    import subprocess
+    import tarfile
+    from concurrent.futures import ThreadPoolExecutor
+    from ..bridges.linux import ZIG_TARGET, zig
+    sodium = security_pinned()["libsodium_source"]
+    folder = sodium_linux_folder()
+    work = folder.with_name(folder.name + ".building")
+    if work.exists():
+        shutil.rmtree(work)
+    source = work / "source"
+    source.mkdir(parents=True)
+    prefix = sodium["folder"] + "/"
+    with tarfile.open(download.cached, "r:gz") as archive:
+        for entry in archive.getmembers():
+            if entry.name == sodium["version_header"]:
+                target = source / "include" / "sodium" / "version.h"
+            elif entry.name.startswith(prefix):
+                target = source / entry.name[len(prefix):]
+            else:
+                continue
+            if not entry.isfile():
+                continue
+            if not target.resolve().is_relative_to(source.resolve()):  # (a name that would climb out)
+                raise InstallError(f"The libsodium archive has an unsafe name in it: {entry.name}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.extractfile(entry) as data, open(target, "wb") as out:
+                shutil.copyfileobj(data, out, 1 << 22)
+    pieces = sorted(p for p in source.rglob("*") if p.suffix in (".c", ".S"))
+    if not pieces or not (source / "include" / "sodium.h").exists():
+        raise InstallError("The libsodium archive doesn't have its source where it should be.")
+    say(f"  Building libsodium for Linux with Zig ({len(pieces)} files)...")
+    objects = work / "objects"
+    objects.mkdir()
+    flags = ["-target", ZIG_TARGET, *SODIUM_FLAGS, *(f"-D{d}" for d in SODIUM_DEFINES),
+             f"-I{source / 'include' / 'sodium'}", f"-I{source / 'include'}"]
+
+    def build(numbered):
+        number, piece = numbered
+        made = objects / f"{number:04d}-{piece.stem}.o"
+        done = subprocess.run([*zig(), "cc", *flags, "-c", str(piece), "-o", str(made)], capture_output=True,
+                              text=True)
+        if done.returncode != 0:
+            raise InstallError(f"Zig couldn't build libsodium's {piece.relative_to(source)}:\n"
+                               f"{done.stdout}{done.stderr}".strip())
+        return made
+
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        made = list(pool.map(build, enumerate(pieces)))
+    (work / "lib").mkdir()
+    done = subprocess.run([*zig(), "ar", "rcs", str(work / "lib" / "libsodium.a"), *map(str, made)],
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        raise InstallError(f"Zig couldn't put libsodium together: {done.stdout}{done.stderr}".strip())
+    shutil.copytree(source / "include", work / "include")
+    shutil.rmtree(source)
+    shutil.rmtree(objects)
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(sodium["sha256"])
+
+
+def security_ready() -> bool:
+    """Is libsodium ready for programs built on this computer (the MSVC build on Windows, the one built from source
+    on Linux)?"""
+    from ..platforms import on_linux
+    return sodium_linux_installed() if on_linux() else sodium_installed()
+
+
+def install_security_for_linux(yes: bool = False, say=print, ask=input) -> int:
+    """libsodium for programs built for Linux: its source release, built by Zig (on Linux, or on Windows for
+    'alankar build for linux')."""
+    download = sodium_source_download()
+    version = security_pinned()["libsodium_source"]["version"]
+    if sodium_linux_installed():
+        say(f"libsodium {version} for Linux is already built.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"The security and encryption pillar needs libsodium {version} (ISC licence), built for Linux from its "
+            f"source: {download.name} ({'already downloaded' if not needed else size_text(download.size)}).")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; it is built by Zig into one "
+                f"library (about 1 MB), in {sodium_linux_folder()}. Nothing is installed anywhere else.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        _build_sodium_for_linux(download, say)
+    from ..bridges.security import linux_inputs
+    linux_inputs()
+    say("The security and encryption pillar is ready for Linux.")
+    return 0
+
+
 def install_security(yes: bool = False, say=print, ask=input) -> int:
+    from ..platforms import on_linux
+    if on_linux():
+        return install_security_for_linux(yes, say, ask)
     download = sodium_download()
     version = security_pinned()["libsodium"]["version"]
     if sodium_installed():
@@ -1683,7 +1823,8 @@ def main(what: str | None, yes: bool = False, sample: bool = False, small: bool 
         code = main(what, yes)
         return code or main("sample", yes)
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
-                  "security": install_security, "signals": install_signals, "sample": install_sample,
+                  "security": install_security, "security-for-linux": install_security_for_linux,
+                  "signals": install_signals, "sample": install_sample,
                   "vision": lambda yes: install_vision(yes, small=small),
                   "speech": lambda yes: install_speech(yes, small=small), "documents": install_documents,
                   "maps": install_maps}

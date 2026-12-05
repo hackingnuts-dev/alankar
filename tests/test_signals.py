@@ -219,6 +219,7 @@ FAKE_MODES = {
 }
 
 
+@pytest.mark.windows_only("microphone")
 @pytest.mark.parametrize("mode", list(FAKE_MODES))
 def test_every_recording_from_a_fake_microphone_has_its_sound_in_order(mode):
     """The bridge's microphone code against a fake microphone (tests/fake_microphone.c; no real one): half seconds

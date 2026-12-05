@@ -28,8 +28,12 @@
 
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#else
+#include "old_hashes.h"  /* (MD5 and SHA-1, which Windows' BCrypt gives the bridge built for Windows) */
+#endif
 
 #include <stdarg.h>
 #include <stdint.h>
@@ -147,6 +151,7 @@ static int sink_write(Sink *s, const void *data, size_t n) {
     return bytes_add(s->bytes, data, n);
 }
 
+#ifdef _WIN32
 static FILE *open_file(const char *name, const wchar_t *how) {
     wchar_t wide[MAX_PATH * 2];
     if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, MAX_PATH * 2)) return NULL;
@@ -164,6 +169,19 @@ static void remove_file(const char *name) {
     wchar_t wide[MAX_PATH * 2];
     if (MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, MAX_PATH * 2)) DeleteFileW(wide);
 }
+#else  /* (Linux's file names are UTF-8 already, and rename replaces the old file in one step) */
+static FILE *open_file(const char *name, const wchar_t *how) {
+    char mode[8];
+    int i = 0;
+    for (; how[i] && i < 7; i++) mode[i] = (char)how[i];
+    mode[i] = 0;
+    return fopen(name, mode);
+}
+
+static int replace_file(const char *from, const char *to) { return rename(from, to) == 0; }
+
+static void remove_file(const char *name) { remove(name); }
+#endif
 
 static void put_u64(unsigned char *at, uint64_t v) {
     for (int i = 0; i < 8; i++) at[i] = (unsigned char)(v >> (8 * i));
@@ -733,8 +751,12 @@ typedef struct {
     int which;
     crypto_hash_sha256_state sha256;
     crypto_hash_sha512_state sha512;
+#ifdef _WIN32
     BCRYPT_ALG_HANDLE algorithm;
     BCRYPT_HASH_HANDLE hash;
+#else
+    OldHash old;
+#endif
 } Hashing;
 
 static int hash_start(Hashing *h, int which, char **problem, Alloc alloc) {
@@ -742,17 +764,26 @@ static int hash_start(Hashing *h, int which, char **problem, Alloc alloc) {
     h->which = which;
     if (which == SHA256) return crypto_hash_sha256_init(&h->sha256), 0;
     if (which == SHA512) return crypto_hash_sha512_init(&h->sha512), 0;
+#ifdef _WIN32
     if (BCryptOpenAlgorithmProvider(&h->algorithm, which == SHA1 ? BCRYPT_SHA1_ALGORITHM : BCRYPT_MD5_ALGORITHM,
                                     NULL, 0) != 0 ||
         BCryptCreateHash(h->algorithm, &h->hash, NULL, 0, NULL, 0, 0) != 0)
         return fail(problem, alloc, "Windows' cryptography wouldn't work out an %s.", which == SHA1 ? "SHA-1" : "MD5");
+#else
+    (void)problem, (void)alloc;
+    old_hash_start(&h->old, which == SHA1);
+#endif
     return 0;
 }
 
 static void hash_add(Hashing *h, const unsigned char *data, size_t n) {
     if (h->which == SHA256) crypto_hash_sha256_update(&h->sha256, data, n);
     else if (h->which == SHA512) crypto_hash_sha512_update(&h->sha512, data, n);
+#ifdef _WIN32
     else BCryptHashData(h->hash, (PUCHAR)data, (ULONG)n, 0);
+#else
+    else old_hash_add(&h->old, data, n);
+#endif
 }
 
 static char *hash_end(Hashing *h, Alloc alloc) {
@@ -761,9 +792,13 @@ static char *hash_end(Hashing *h, Alloc alloc) {
     if (h->which == SHA256) crypto_hash_sha256_final(&h->sha256, digest);
     else if (h->which == SHA512) crypto_hash_sha512_final(&h->sha512, digest);
     else {
+#ifdef _WIN32
         BCryptFinishHash(h->hash, digest, (ULONG)n, 0);
         BCryptDestroyHash(h->hash);
         BCryptCloseAlgorithmProvider(h->algorithm, 0);
+#else
+        old_hash_end(&h->old, digest);
+#endif
     }
     char *made = (char *)alloc((int64_t)n * 2 + 1);
     sodium_bin2hex(made, n * 2 + 1, digest, n);

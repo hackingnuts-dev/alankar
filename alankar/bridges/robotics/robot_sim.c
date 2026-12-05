@@ -17,8 +17,12 @@
    writes them). Noise comes from a generator that starts the same every time, so a simulation always gives the
    same answers. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <time.h>
+#endif
 
 #include "robot_core.h"
 #include "robot_sim.h"
@@ -52,7 +56,11 @@ static struct {
     uint64_t random;
     double radius;                    /* the robot's footprint */
     double next_view;
+#ifdef _WIN32
     LARGE_INTEGER frequency, began;
+#else
+    struct timespec began;
+#endif
     uint8_t picture[160 * 120 * 3];
     int started, on_stand;            /* a balancing robot is held up while it measures itself */
     double top;
@@ -295,8 +303,12 @@ void hw_start(const char *description) {
     W.s[2] = scene.tilt;
     W.on_stand = 1;
     W.top = rob_setting("wheels_top_speed", scene.kind == ROB_BALANCING ? 0.3 : 0.5);
+#ifdef _WIN32
     QueryPerformanceFrequency(&W.frequency);
     QueryPerformanceCounter(&W.began);
+#else
+    clock_gettime(CLOCK_MONOTONIC, &W.began);
+#endif
     if (!W.started) atexit(finish);
     W.started = 1;
 }
@@ -306,9 +318,15 @@ void hw_started(void) { W.on_stand = 0; }
 double hw_now(void) { return scene.time; }
 
 double hw_wall_clock(void) {
+#ifdef _WIN32
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     return (double)(now.QuadPart - W.began.QuadPart) / (double)W.frequency.QuadPart;
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)(now.tv_sec - W.began.tv_sec) + (double)(now.tv_nsec - W.began.tv_nsec) / 1e9;
+#endif
 }
 
 static void wheeled_step(double dt) {

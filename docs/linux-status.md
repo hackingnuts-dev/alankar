@@ -17,8 +17,15 @@ The whole core language, the same as on Windows:
 - files and folders, reading what a person types, the words after the program's name, running other programs,
   the time, random numbers, steps at the same time (threads, locks, channels), a sentence that goes too deep
   (the same message; the stack is 256 MB, as on Windows)
-- the test suite runs on Linux: the tests of the pillars below are skipped there, each saying why and what Linux
-  would use
+- the pillars whose bridges are Alankar's own C and C++ (step 1 of the plan, below), built by Zig into the
+  program as on Windows: algebra, calculus and astronomy (with SGP4); notes, tunes, pitch and tempo; sounds (WAV
+  files, made-up sounds, their frequencies and events); robots and the simulator; heart signals and CT scans; places,
+  distances, routes, GPX and GeoJSON; and encryption, signatures, stored passwords and fingerprints, through
+  libsodium built from its source release by Zig (`alankar install security`; MD5 and SHA-1, which Windows' own
+  cryptography gives on Windows, are written from their standards and checked against their test vectors). Only
+  what needs a screen, a speaker, a microphone or the internet is still Windows only (the table below)
+- the test suite runs on Linux: the tests of what is still Windows only are skipped there, each saying why and what
+  Linux would use (a test stopped by a part of a pillar that is Windows only is skipped the same way)
 - `alankar doctor` on Linux says exactly what is missing, with the command that fixes each, and never uses
   `sudo` itself
 
@@ -52,8 +59,8 @@ five of six against clang with glibc (0.95x overall; processing text is 10% behi
 
 ## Windows only, for now
 
-These pillars' bridges are built for Windows only so far. A program for Linux that uses one is refused while it
-is built, by its first line that does, naming what Linux would use; steps inside `if building for windows:` are
+These pillars, and these parts of pillars, are built for Windows only so far. A program for Linux that uses one is
+refused while it is built, by its first line that does, naming what Linux would use; steps inside `if building for windows:` are
 left out of a Linux build, so a program can have both. The table is generated from
 [alankar/platforms.py](../alankar/platforms.py), the one place that says so (a test keeps this page in step).
 
@@ -68,19 +75,19 @@ left out of a Linux build, so a program can have both. The table is generated fr
 | Websites and live connections | Winsock, WinHTTP and Windows' cryptography (BCrypt) | POSIX sockets (nearly the same code), and libsodium for hashes |
 | Keeping remembered records (in a file, SQLite or PostgreSQL) | Windows' own SQLite (winsqlite3.dll) and PostgreSQL's libpq.dll | SQLite built in (its C, with Zig) and libpq.so |
 | Shapes and 3D (design) | OpenCASCADE, built for Windows | OpenCASCADE built for Linux |
-| Encryption, signatures and stored passwords | libsodium, built for Windows | libsodium built with Zig |
-| Algebra, calculus and astronomy | Alankar's C and C++ bridge, built with Microsoft's compiler | the same C and C++, built with Zig |
 | Readings of the computer and its settings | Windows' own functions (PDH, WMI, the registry) | /proc and /sys |
-| Sounds: the microphone, WAV files, and naming what is heard | WASAPI and ONNX Runtime for Windows | PipeWire or ALSA, and ONNX Runtime for Linux |
-| Notes, tunes, pitch and tempo | Alankar's C, built with Microsoft's compiler, and WASAPI | the same C built with Zig, and PipeWire or ALSA |
-| Robots and the simulator | Alankar's robot core and simulator, built with Microsoft's compiler, and raylib | the same C built with Zig, and raylib for Linux |
-| Heart signals and scans | Alankar's C, built with Microsoft's compiler, and raylib | the same C built with Zig, and raylib for Linux |
+| Recording from the microphone | waveIn and WASAPI | PipeWire or ALSA |
+| Naming what is heard (the bird-sound model) | ONNX Runtime for Windows | ONNX Runtime for Linux |
+| Playing sounds | WASAPI (the speech pillar's) | PipeWire or ALSA |
+| The robot simulator shown in 3D | raylib, built for Windows | raylib for Linux |
+| Heart signals and scans shown in a window, or saved as pictures | raylib, built for Windows | raylib for Linux |
+| The sample scan (downloaded the first time) | URLMon and Windows' cryptography | an HTTPS client, and libsodium for its hash |
 | Pictures, and finding faces, things and text in them | stb_image and ONNX Runtime for Windows | the same, with ONNX Runtime for Linux |
 | Reading aloud, and hearing and translating speech | Windows' voices (SAPI), whisper.cpp and ONNX Runtime for Windows | speech-dispatcher or Piper for voices, and whisper.cpp and ONNX Runtime for Linux |
 | Making, reading and printing PDFs | Windows' fonts and pictures (WIC), PDFium for Windows, and Windows' printing | fontconfig and FreeType, PDFium for Linux, and CUPS |
 | Schedules, notifications, Task Scheduler and calendars | Task Scheduler, Windows' notifications and its ICU | systemd user timers (or cron), desktop notifications over D-Bus, and libicu |
 | Planned file changes, and working other programs | UI Automation | AT-SPI (Linux desktops' accessibility bus) |
-| Places, distances, routes and maps | Alankar's C, and Windows' drawing (GDI+) | the same C built with Zig, and cairo for drawing |
+| Maps shown in a window, or saved as pictures | Windows' drawing (GDI and WIC) | cairo |
 | Files and functions in the cloud (AWS) | WinHTTP and Windows' cryptography (CNG) | libcurl and libsodium |
 
 Also Windows only, being about Windows programs themselves:
@@ -97,8 +104,8 @@ Each pillar comes over on its own, in this order (the easiest first, and the one
 Linux's desktop last):
 
 1. **Alankar's own C and C++, built with Zig** (algebra and astronomy, music, robots, healthcare, maps, and
-   libsodium for security): the bridges are portable C, already built with Zig for the web and bare metal. They
-   need building for `x86_64-linux-musl`, and their few Windows calls (drawing, sound) replaced.
+   libsodium for security): done. Their windows, pictures and sound devices are step 4; the sample scan's download
+   is step 3.
 2. **Websites, live connections and records**: Winsock becomes POSIX sockets (nearly the same calls), BCrypt's
    hashes become libsodium's, and SQLite is built in from its C.
 3. **The internet and the cloud**: an HTTPS client (libcurl, or a small one over POSIX sockets with a TLS library

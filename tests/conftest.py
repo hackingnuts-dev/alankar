@@ -44,6 +44,21 @@ def pytest_pycollect_makemodule(module_path, parent):
     return None
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """On Linux, a test stopped by a pillar (or part of one) that is Windows only for now is skipped, saying which
+    and what Linux would use: alankar/platforms.py says what is, and the build refuses it by its line, so a test
+    file needs no marks of its own as a pillar comes over part by part."""
+    outcome = yield
+    report = outcome.get_result()
+    if call.excinfo is None or not report.failed:
+        return
+    from alankar.platforms import WindowsOnlyForNow, on_linux, reason
+    if on_linux() and call.excinfo.errisinstance(WindowsOnlyForNow):
+        report.outcome = "skipped"
+        report.longrepr = (str(item.path), item.location[1] or 0, "Skipped: " + reason(call.excinfo.value.entry))
+
+
 def pytest_collection_modifyitems(config, items):
     """Timing tests (marked 'timing': they measure how fast something runs, so a busy computer can fail them) run
     on their own, after the rest: 'pytest -m timing'. A run that doesn't ask for them leaves them out.

@@ -217,9 +217,57 @@ def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path:
     with tempfile.TemporaryDirectory(prefix="alankar-") as work:
         obj = Path(work) / (exe.stem + ".o")
         obj.write_bytes(object_code)
-        link_for_linux(obj, exe, program.c_files)
+        link_for_linux(obj, exe, [*program.c_files, *linux_bridge_objects(program)])
+    place_linux_files(program, exe)
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)
                        + bridge_notes(program))
+
+
+def linux_bridge_objects(program: Program) -> list[Path]:
+    """The bridges a program for Linux needs built in: each pillar's own C and C++, built by Zig. (A pillar, or a
+    part of one, that is still Windows only was refused before this: alankar/platforms.py.)"""
+    found = []
+    from .bridges.science.pillar import uses_science
+    if uses_science(program.sentences):
+        from .bridges.science import linux_inputs as science_inputs
+        found += science_inputs()  # algebra, calculus and astronomy (with Vallado's SGP4)
+    from .bridges.music.pillar import uses_music
+    from .bridges.signals.pillar import uses_signals
+    if uses_music(program.sentences):
+        from .bridges.music import linux_inputs as music_inputs
+        found += music_inputs()  # notes, chords, tunes, rhythms, fades, and pitch and tempo heard
+    if uses_signals(program.sentences) or uses_music(program.sentences):  # (music's sounds are the signals pillar's)
+        from .bridges.signals import linux_inputs as signals_inputs
+        found += signals_inputs()  # sounds: WAV files, made-up sounds, frequencies and events
+    from .bridges.maps.pillar import needs_data as _needs_map_data, uses_maps as _maps
+    if _maps(program.sentences):
+        from .bridges.maps import linux_inputs as maps_inputs
+        found += maps_inputs(_needs_map_data(program.sentences))  # places, distances, routes, GPX and GeoJSON
+    from .bridges.robotics.pillar import uses_robotics
+    if uses_robotics(program.sentences):
+        from .bridges.robotics import linux_inputs as robotics_inputs
+        found += robotics_inputs()  # a robot's core, and the simulator it is driven in
+    from .bridges.healthcare.pillar import scans, uses_healthcare
+    if uses_healthcare(program.sentences):
+        from .bridges.healthcare import linux_inputs as health_inputs
+        found += health_inputs(scans(program.sentences))  # heart signals, their beats and rhythms, and CT scans
+    from .bridges.security.pillar import uses_security
+    if uses_security(program.sentences):
+        from .bridges.security import linux_inputs as security_inputs
+        found += security_inputs()  # encryption, signatures and stored passwords, through libsodium
+    return found
+
+
+def place_linux_files(program: Program, exe: Path) -> None:
+    """What a program for Linux needs next to it, as on Windows (see _build)."""
+    from .bridges.maps.pillar import needs_data as _needs_map_data, uses_maps as _maps
+    if _maps(program.sentences):
+        from .bridges.maps import place_files as place_map_data
+        place_map_data(exe, _needs_map_data(program.sentences))  # the folder map-data (places, roads, outlines)
+    from .bridges.healthcare.pillar import uses_healthcare
+    if uses_healthcare(program.sentences):
+        from .bridges.healthcare import place_notices
+        place_notices(program, exe)  # the licences of the data it reads, beside it
 
 
 def bridge_objects(program: Program) -> list[Path]:

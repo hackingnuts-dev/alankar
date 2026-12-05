@@ -39,3 +39,24 @@ entries = 161
 licence = "ISC licence (alankar/bridges/security/LICENSE-libsodium): any program may use it, keeping the notice"
 downloaded_on = "2026-12-03T23:31:00Z"
 what = "libsodium 1.0.22 (ISC licence): modern, well-tested cryptography"
+
+# For programs built for Linux, libsodium is built from its source release by Zig (as libsodium's own build.zig
+# does: the same settings, every .c and .S file under src/libsodium) into one static library, libsodium.a, in
+# ALANKAR_HOME/libsodium/1.0.22-linux. Its archive was accepted on 2026-12-05 after:
+#   1. its size and SHA-256 matched what GitHub publishes for it (release 1.0.22-RELEASE, "digest");
+#   2. its minisign signature (libsodium-1.0.22.tar.gz.minisig, trusted comment "timestamp:1775774745
+#      file:libsodium-1.0.22.tar.gz hashed") checked out against the same key as above, again with an Ed25519
+#      written separately in Python (and the same file changed by one byte failed);
+#   3. the security bridge built against it, for Linux, passes the same test vectors in tests/test_security.py.
+[libsodium_source]
+version = "1.0.22"
+url = "https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz"
+file = "libsodium-1.0.22.tar.gz"
+size = 2008529
+sha256 = "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349"
+minisign_key = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+folder = "libsodium-1.0.22/src/libsodium"
+version_header = "libsodium-1.0.22/builds/msvc/version.h"
+licence = "ISC licence (alankar/bridges/security/LICENSE-libsodium): any program may use it, keeping the notice"
+downloaded_on = "2026-12-05T14:23:00Z"
+what = "libsodium 1.0.22's source (ISC licence), built for Linux by Zig"

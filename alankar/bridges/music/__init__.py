@@ -21,3 +21,9 @@ def bridge_object() -> Path:
 
 def link_inputs() -> list:
     return [bridge_object()]
+
+
+def linux_inputs() -> list:
+    """The same, built for Linux by Zig."""
+    from ..linux import compile_bridge
+    return [compile_bridge(SOURCE)]

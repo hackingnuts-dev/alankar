@@ -24,7 +24,13 @@
    Every key and password is wiped from memory when it is done with, and the records' key when the program ends. */
 
 #define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/stat.h>
+#include <termios.h>
+#include <unistd.h>
+#endif
 
 #include <ctype.h>
 #include <stdint.h>
@@ -58,15 +64,32 @@ static void forget_key(void) { sodium_memzero(key, sizeof key); }
 
 /* A line typed without being shown (or, from a file or pipe, read as it is). */
 static int read_line(const char *question, char *out, size_t size, int hidden) {
+#ifdef _WIN32
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
     DWORD mode = 0;
     int console = hidden && GetConsoleMode(in, &mode);
+#else
+    struct termios mode;
+    int console = hidden && isatty(0) && tcgetattr(0, &mode) == 0;
+#endif
     printf("%s", question);
     fflush(stdout);
+#ifdef _WIN32
     if (console) SetConsoleMode(in, mode & ~ENABLE_ECHO_INPUT);
+#else
+    if (console) {
+        struct termios quiet = mode;
+        quiet.c_lflag &= ~(tcflag_t)ECHO;
+        tcsetattr(0, TCSAFLUSH, &quiet);
+    }
+#endif
     int got = fgets(out, (int)size, stdin) != NULL;
     if (console) {
+#ifdef _WIN32
         SetConsoleMode(in, mode);
+#else
+        tcsetattr(0, TCSAFLUSH, &mode);
+#endif
         printf("\n");
     }
     if (!got) return 0;
@@ -76,8 +99,16 @@ static int read_line(const char *question, char *out, size_t size, int hidden) {
 }
 
 static int from_environment(const char *name, char *out, size_t size) {
+#ifdef _WIN32
     DWORD n = GetEnvironmentVariableA(name, out, (DWORD)size);
     return n > 0 && n < size;
+#else
+    const char *value = getenv(name);
+    size_t n = value ? strlen(value) : 0;
+    if (!n || n >= size) return 0;
+    memcpy(out, value, n + 1);
+    return 1;
+#endif
 }
 
 /* A new password, typed twice (or from the environment variable named). */
@@ -197,7 +228,12 @@ static void recovery_text(const unsigned char *code, char *out) {  /* out: 8 gro
 }
 
 static int output_goes_to_a_file(void) {
+#ifdef _WIN32
     return GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) == FILE_TYPE_DISK;
+#else
+    struct stat about;
+    return fstat(1, &about) == 0 && S_ISREG(about.st_mode);
+#endif
 }
 
 /* Asked when the records are first made: a recovery key? (ALANKAR_RECORDS_RECOVERY=yes or no answers without

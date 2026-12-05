@@ -69,9 +69,49 @@ def runtime_objects() -> list[Path]:
     return made
 
 
+MSVC_NAMES = HERE / "msvc_names.h"  # (Microsoft's names for standard functions, which the bridges were written with)
+_COMMON = ["-target", ZIG_TARGET, "-O2", "-fno-sanitize=all", "-D_GNU_SOURCE", "-include", str(MSVC_NAMES)]
+BRIDGE_C_FLAGS = [*_COMMON, "-std=gnu11"]
+BRIDGE_CPP_FLAGS = [*_COMMON, "-std=c++17"]
+
+
+def compile_bridge(source: Path, flags: list | tuple = (), parts: list | tuple = (), extra: str = "") -> Path:
+    """A pillar's bridge (C, or C++ for a .cpp), compiled for Linux by Zig once, then kept in Alankar's cache,
+    named by a fingerprint of everything that went into it: the source, the files it includes (parts), the
+    settings and Zig itself. A C++ one is named NAME.cpp.o, so the program is linked with Zig's libc++."""
+    from ..build import cache_folder
+    source = Path(source).resolve()
+    cplusplus = source.suffix == ".cpp"
+    every_flag = [*(BRIDGE_CPP_FLAGS if cplusplus else BRIDGE_C_FLAGS), *map(str, flags)]
+    made = hashlib.sha256()
+    for piece in (source, MSVC_NAMES, *map(Path, parts)):
+        made.update(piece.name.encode() + b"\0" + piece.read_bytes() + b"\1")
+    made.update(("\0".join(every_flag) + "\1" + extra + "\1" + _fingerprint()).encode())
+    folder = cache_folder() / "linux-bridges"
+    folder.mkdir(parents=True, exist_ok=True)
+    result = folder / f"{source.stem}-{made.hexdigest()[:16]}{'.cpp' if cplusplus else ''}.o"
+    if result.exists():
+        return result
+    work = Path(tempfile.mkdtemp(prefix=f"{source.stem}.building-", dir=folder))  # (builds at once: each its own)
+    try:
+        done = subprocess.run([*zig(), "c++" if cplusplus else "cc", *every_flag, "-c", str(source), "-o",
+                               str(work / result.name)], capture_output=True, text=True)
+        if done.returncode != 0:
+            raise BuildError(f"Zig's compiler couldn't build Alankar's {source.name} for Linux:\n"
+                             f"{done.stdout}{done.stderr}".strip())
+        os.replace(work / result.name, result)
+    finally:
+        for piece in work.iterdir():
+            piece.unlink()
+        work.rmdir()
+    return result
+
+
 def link(program_object: Path, exe: Path, extra: list | tuple = ()) -> None:
-    """Join the program with windows_api.c and musl into one Linux program."""
-    done = subprocess.run([*zig(), "cc", *LINK_FLAGS, "-o", str(exe), str(program_object),
+    """Join the program with windows_api.c, its pillars' bridges and musl into one Linux program (with Zig's
+    libc++ too, when a bridge is C++)."""
+    cplusplus = any(str(piece).endswith(".cpp.o") for piece in extra)
+    done = subprocess.run([*zig(), "c++" if cplusplus else "cc", *LINK_FLAGS, "-o", str(exe), str(program_object),
                            *map(str, runtime_objects()), *map(str, extra)], capture_output=True, text=True)
     if done.returncode != 0:
         missing = sorted(set(re.findall(r"undefined symbol: (\S+)", done.stdout + done.stderr)))

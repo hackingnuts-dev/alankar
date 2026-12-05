@@ -10,7 +10,7 @@ show the simulation
 x is 20
 y is 0
 z is 15
-if building for windows:
+if not building for arduino:
     words is the words typed after the program's name
     if the length of words is 3:
         x is the number in item 1 of words

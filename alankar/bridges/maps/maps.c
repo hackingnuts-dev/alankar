@@ -21,11 +21,18 @@
    opposite places where they don't settle). A route is found by A* over the road network, from the road points
    nearest each place (joined to them in a straight line), and is always described as approximate. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
 #include <windowsx.h>
 #include <wincodec.h>
+#define SLASH L"\\"
+#else  /* (on Linux, everything but drawing: see "drawing a map") */
+#include <sys/stat.h>
+#include <unistd.h>
+#define SLASH L"/"
+#endif
 
 #include <ctype.h>
 #include <errno.h>
@@ -218,11 +225,11 @@ static char *read_whole(const wchar_t *path, size_t *size) {
 }
 
 static void data_path(const wchar_t *name, wchar_t *out) {
-    _snwprintf(out, MAX_PATH, L"%ls\\%ls", data.folder, name);
+    _snwprintf(out, MAX_PATH, L"%ls" SLASH L"%ls", data.folder, name);
     out[MAX_PATH - 1] = 0;
 }
 
-static char *dup(const char *s, size_t n) {
+static char *dup_text(const char *s, size_t n) {
     char *t = (char *)malloc(n + 1);
     memcpy(t, s, n);
     t[n] = 0;
@@ -276,7 +283,7 @@ static void read_towns(void) {
             for (int i = 0; i < 4; i++) {
                 size_t n = strlen(field[i]);
                 while (n && (field[i][n - 1] == '\r')) n--;
-                (&t->name)[i] = dup(field[i], n);
+                (&t->name)[i] = dup_text(field[i], n);
             }
             t->latitude = atof(field[4]);
             t->longitude = atof(field[5]);
@@ -390,6 +397,7 @@ static void read_shapes(void) {
 static int map_data(void) {
     if (data.tried) return data.found;
     data.tried = 1;
+#ifdef _WIN32
     wchar_t exe[MAX_PATH];
     DWORD n = GetModuleFileNameW(NULL, exe, MAX_PATH);
     if (!n || n >= MAX_PATH) return 0;
@@ -399,6 +407,19 @@ static int map_data(void) {
     data.folder[MAX_PATH - 1] = 0;
     DWORD kind = GetFileAttributesW(data.folder);
     if (kind == INVALID_FILE_ATTRIBUTES || !(kind & FILE_ATTRIBUTE_DIRECTORY)) return 0;
+#else
+    char exe[MAX_PATH];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n <= 0) return 0;
+    exe[n] = 0;
+    char *slash = strrchr(exe, '/');
+    if (slash) *slash = 0;
+    char folder[MAX_PATH + 16];
+    snprintf(folder, sizeof folder, "%s/map-data", exe);
+    struct stat kind;
+    if (stat(folder, &kind) || !S_ISDIR(kind.st_mode)) return 0;
+    MultiByteToWideChar(CP_UTF8, 0, folder, -1, data.folder, MAX_PATH);
+#endif
     data.found = 1;
     read_about();
     read_towns();
@@ -1150,6 +1171,8 @@ __declspec(dllexport) int alk_map_save_place(const int64_t *values, int64_t *ans
     return save(&s, text_of(values[1]), problem, alloc);
 }
 
+#ifdef _WIN32
+
 /* --- drawing a map -------------------------------------------------------------------------------------------- */
 
 /* Web Mercator: x from the longitude, y from the latitude (both as fractions of a turn) */
@@ -1601,6 +1624,23 @@ static int show(const Shown *s, char **problem, Alloc alloc) {
     canvas_done(&w.drawn);
     return 0;
 }
+
+#else
+
+/* On Linux maps aren't drawn yet (cairo will draw them): a program that shows one in a window is refused while it
+   is built (alankar/platforms.py), and one saved as a picture says so when it is saved. */
+static int save_picture(const Shown *s, const char *name, char **problem, Alloc alloc) {
+    (void)s;
+    return fail(problem, alloc, "\"%s\" couldn't be saved: maps can't be drawn as pictures on Linux yet; save it as "
+                "GPX (.gpx) or GeoJSON (.geojson).", name);
+}
+
+static int show(const Shown *s, char **problem, Alloc alloc) {
+    (void)s;
+    return fail(problem, alloc, "Maps can't be shown in a window on Linux yet.");
+}
+
+#endif
 
 /* show trip in a window (a route, a list of places, or a place): the program waits until the window is closed */
 __declspec(dllexport) int alk_map_show_route(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {

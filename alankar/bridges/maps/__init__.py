@@ -49,6 +49,14 @@ def link_inputs(needs_data: bool = False) -> list:
     return [bridge_object(), *SYSTEM_LIBRARIES]
 
 
+def linux_inputs(needs_data: bool = False) -> list:
+    """maps.c built for Linux by Zig: everything but drawing (still Windows only: alankar/platforms.py)."""
+    if needs_data and data_folder() is None:
+        raise MapDataMissing(NOT_INSTALLED)
+    from ..linux import compile_bridge
+    return [compile_bridge(SOURCE)]
+
+
 def data_folder() -> Path | None:
     """The map data a program is built with: ALANKAR_MAP_DATA's folder, or what 'alankar install maps' made; None if
     there is neither."""

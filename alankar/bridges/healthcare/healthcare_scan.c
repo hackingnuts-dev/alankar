@@ -14,7 +14,14 @@
    Alloc alloc). */
 
 #define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>
+#define SLASH '\\'
+#else
+#include <dirent.h>
+#include <sys/stat.h>
+#define SLASH '/'
+#endif
 
 #include <math.h>
 #include <stdarg.h>
@@ -303,21 +310,78 @@ typedef struct {
     int64_t files;
 } Found;
 
-static void look_in(const char *folder, Found *found, int depth) {
+/* what is at path: -1 nothing, 0 a file (its size in *size), 1 a folder */
+static int what_is_at(const char *path, int64_t *size) {
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA about;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &about)) return -1;
+    if (size) *size = (int64_t)about.nFileSizeHigh << 32 | about.nFileSizeLow;
+    return (about.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+#else
+    struct stat about;
+    if (stat(path, &about)) return -1;
+    if (size) *size = (int64_t)about.st_size;
+    return S_ISDIR(about.st_mode) != 0;
+#endif
+}
+
+/* each name in a folder, in turn ("" when there are no more) */
+typedef struct {
+#ifdef _WIN32
+    HANDLE h;
+    WIN32_FIND_DATAA entry;
+    int first;
+#else
+    DIR *d;
+#endif
+} Names;
+
+static int names_open(Names *n, const char *folder) {
+#ifdef _WIN32
     char pattern[600];
     snprintf(pattern, sizeof pattern, "%s\\*", folder);
-    WIN32_FIND_DATAA entry;
-    HANDLE h = FindFirstFileA(pattern, &entry);
-    if (h == INVALID_HANDLE_VALUE) return;
-    do {
-        if (entry.cFileName[0] == '.') continue;
+    n->h = FindFirstFileA(pattern, &n->entry);
+    n->first = 1;
+    return n->h != INVALID_HANDLE_VALUE;
+#else
+    n->d = opendir(folder);
+    return n->d != NULL;
+#endif
+}
+
+static const char *names_next(Names *n) {
+#ifdef _WIN32
+    if (!n->first && !FindNextFileA(n->h, &n->entry)) return "";
+    n->first = 0;
+    return n->entry.cFileName;
+#else
+    struct dirent *e = readdir(n->d);
+    return e ? e->d_name : "";
+#endif
+}
+
+static void names_close(Names *n) {
+#ifdef _WIN32
+    FindClose(n->h);
+#else
+    closedir(n->d);
+#endif
+}
+
+static void look_in(const char *folder, Found *found, int depth) {
+    Names names;
+    if (!names_open(&names, folder)) return;
+    for (const char *name; (name = names_next(&names))[0];) {
+        if (name[0] == '.') continue;
         char path[600];
-        snprintf(path, sizeof path, "%s\\%s", folder, entry.cFileName);
-        if (entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+        snprintf(path, sizeof path, "%s%c%s", folder, SLASH, name);
+        int64_t bytes = 0;
+        int kind = what_is_at(path, &bytes);
+        if (kind == 1) {
             if (depth < 3) look_in(path, found, depth + 1);
             continue;
         }
-        if (entry.nFileSizeHigh == 0 && entry.nFileSizeLow < 132) continue;
+        if (kind < 0 || bytes < 132) continue;
         /* the header only, at first: the pixels are read later, for the series chosen */
         FILE *f = fopen(path, "rb");
         if (!f) continue;
@@ -344,8 +408,8 @@ static void look_in(const char *folder, Found *found, int depth) {
             found->items = (Slice *)realloc(found->items, (size_t)found->capacity * sizeof(Slice));
         }
         found->items[found->count++] = s;
-    } while (FindNextFileA(h, &entry));
-    FindClose(h);
+    }
+    names_close(&names);
 }
 
 static double where_along(const Slice *s) {
@@ -400,14 +464,14 @@ int hc_load_scan(const char *path, HcScan **made, char **problem, Alloc alloc) {
     char clean[520];
     snprintf(clean, sizeof clean, "%s", path);
     for (char *c = clean; *c; c++)
-        if (*c == '/') *c = '\\';
+        if (*c == '/' || *c == '\\') *c = SLASH;
     size_t n = strlen(clean);
-    while (n > 3 && clean[n - 1] == '\\') clean[--n] = 0;
-    DWORD attributes = GetFileAttributesA(clean);
-    if (attributes == INVALID_FILE_ATTRIBUTES)
+    while (n > (SLASH == '/' ? 1 : 3) && clean[n - 1] == SLASH) clean[--n] = 0;
+    int kind = what_is_at(clean, NULL);
+    if (kind < 0)
         return fail(problem, alloc, "There is no scan \"%s\": no such file or folder.", path);
     Found found = {0};
-    int is_folder = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    int is_folder = kind == 1;
     if (is_folder) {
         look_in(clean, &found, 0);
     } else {

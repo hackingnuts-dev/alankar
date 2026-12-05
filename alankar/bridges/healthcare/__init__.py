@@ -65,6 +65,14 @@ def link_inputs(draws: bool = False, scans: bool = False) -> list:
     return found
 
 
+def linux_inputs(scans: bool = False) -> list:
+    """The heart signals' bridge (and the scans', if it uses them), built for Linux by Zig. Showing them, saving
+    them as pictures and the sample scan are still Windows only (alankar/platforms.py)."""
+    from ..linux import compile_bridge
+    return [compile_bridge(source, flags=[f"-I{HERE}"], parts=[HEADER, SCAN_HEADER])
+            for source in ((BRIDGE, SCAN) if scans else (BRIDGE,))]
+
+
 NOTICE_FOLDER = "data-notices"
 
 

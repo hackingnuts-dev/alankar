@@ -42,3 +42,10 @@ def astronomy_object() -> Path:
 def link_inputs() -> list:
     """What a program that uses the pillar is linked with."""
     return [algebra_object(), astronomy_object()]
+
+
+def linux_inputs() -> list:
+    """The same, built for Linux by Zig (the C++ with Zig's libc++)."""
+    from ..linux import compile_bridge
+    return [compile_bridge(ALGEBRA, parts=[HERE / name for name in ALGEBRA_PARTS]),
+            compile_bridge(ASTRONOMY, parts=[HERE / name for name in ASTRONOMY_PARTS])]

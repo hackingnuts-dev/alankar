@@ -42,7 +42,8 @@ _SCIENCE_FORMS = (ScienceValue, BinaryOp, Negate, MathsFunction, Compare)
 
 
 def _translate(program: Program, testing: bool, debugging: bool, target: str) -> InstructionList:
-    if target != "windows":
+    if target not in ("windows", "linux"):  # (for Linux, alankar/platforms.py says what isn't there yet, part by
+        #                                      part, and the build refused it before this: refuse_for_linux)
         from ..errors import AlankarError
         for used in (s for s in program.sentences if isinstance(s, UseC) and s.function and s.function.bridged):
             raise AlankarError(f"A Python function can only be used in a program built for Windows, not for {target}.",

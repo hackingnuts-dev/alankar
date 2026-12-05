@@ -47,6 +47,26 @@ def link_inputs() -> list:
     return [bridge_object(), sodium() / "lib" / "libsodium.lib", *SYSTEM_LIBRARIES]
 
 
+def sodium_for_linux() -> Path:
+    from ...platforms import on_linux
+    from ...tools.install import sodium_linux_folder, sodium_linux_installed
+    if not sodium_linux_installed():
+        how = "'alankar install security'" if on_linux() else "'alankar install security-for-linux'"
+        raise SodiumMissing(f"This program uses encryption, signatures or stored passwords, through libsodium, which "
+                            f"isn't built for Linux yet. Run {how} (it says how big the download is and asks "
+                            f"first).")
+    return sodium_linux_folder()
+
+
+def linux_inputs() -> list:
+    """security_bridge.c and libsodium, built for Linux by Zig (MD5 and SHA-1 from old_hashes.h there)."""
+    from ..linux import compile_bridge
+    folder = sodium_for_linux()
+    bridge = compile_bridge(BRIDGE, flags=["-DSODIUM_STATIC=1", f"-I{folder / 'include'}", f"-I{HERE}"],
+                            parts=[HERE / "old_hashes.h", folder / "include" / "sodium" / "version.h"])
+    return [bridge, folder / "lib" / "libsodium.a"]
+
+
 SEALED = HERE / "sealed_records.c"
 
 

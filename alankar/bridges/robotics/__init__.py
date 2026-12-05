@@ -50,6 +50,13 @@ def link_inputs(shows: bool = False) -> list:
     return found
 
 
+def linux_inputs() -> list:
+    """The core and the simulator, built for Linux by Zig ('show the simulation' is still Windows only:
+    alankar/platforms.py)."""
+    from ..linux import compile_bridge
+    return [compile_bridge(BRIDGE, flags=[f"-I{HERE}"], parts=CORE)]
+
+
 # --- a real robot, on a board --------------------------------------------------------------------------------------
 
 def wiring_header(robot, board_key: str) -> str:

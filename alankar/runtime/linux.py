@@ -33,7 +33,8 @@ def with_its_line(mistake: WindowsOnlyForNow, program) -> WindowsOnlyForNow:
     """The same mistake, at the first line that uses that pillar (found while the program is made into
     instructions, where the line isn't known)."""
     from ..checker.bare_metal import _nodes
+    from ..platforms import entry_for
     for node in _nodes(program.sentences, "linux"):
-        if type(node).__name__ in mistake.entry.nodes:
+        if entry_for(node) is mistake.entry:
             return windows_only_for_now(mistake.entry, node.line)
     return mistake

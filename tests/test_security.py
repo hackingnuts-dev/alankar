@@ -21,7 +21,7 @@ from alankar.errors import AlankarError
 
 from ed25519_check import verify, verify_prehashed  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not __import__("alankar.tools.install", fromlist=["x"]).sodium_installed(),
+pytestmark = pytest.mark.skipif(not __import__("alankar.tools.install", fromlist=["x"]).security_ready(),
                                 reason="libsodium isn't installed (alankar install security)")
 
 
