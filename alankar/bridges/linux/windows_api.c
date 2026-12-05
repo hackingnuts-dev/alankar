@@ -681,6 +681,50 @@ DWORD GetActiveProcessorCount(uint16_t group) {
     return n > 0 ? (DWORD)n : 1;
 }
 
+/* --- finding text in text --------------------------------------------------------------------------------------
+   Zig 0.17's C library (lib/c/string.zig, which replaced musl's) measures the whole text before strstr, strchr or
+   strcspn look in it, so finding something near the start of a long text costs as much as reading all of it.
+   Splitting 100,000 lines took 8 seconds. These stop where the answer is, as musl's and Windows' do: the runtime
+   uses them on Linux (runtime/linux.py's RENAMED). */
+
+typedef uint64_t __attribute__((__may_alias__)) word_t;
+#define ONES ((uint64_t)0x0101010101010101ULL)
+#define HIGHS ((uint64_t)0x8080808080808080ULL)
+#define HAS_ZERO(w) (((w) - ONES) & ~(w) & HIGHS)
+
+/* The first c in s, or the 0 at its end; eight bytes at a time once s is lined up (an aligned 8-byte read never
+   crosses into another page, so it can't read memory that isn't there). */
+static const char *char_or_end(const char *s, unsigned char c) {
+    for (; (uintptr_t)s % 8; s++)
+        if (*s == 0 || (unsigned char)*s == c) return s;
+    uint64_t all_c = ONES * c;
+    const word_t *w = (const word_t *)s;
+    while (!HAS_ZERO(*w) && !HAS_ZERO(*w ^ all_c)) w++;
+    for (s = (const char *)w; *s != 0 && (unsigned char)*s != c; s++) {}
+    return s;
+}
+
+char *alk_strstr(const char *text, const char *part) {
+    if (part[0] == 0) return (char *)text;
+    size_t length = strlen(part);
+    for (;;) {
+        text = char_or_end(text, (unsigned char)part[0]);
+        if (*text == 0) return NULL;
+        if (strncmp(text, part, length) == 0) return (char *)text;
+        text++;
+    }
+}
+
+size_t alk_strcspn(const char *text, const char *stops) {
+    if (stops[0] == 0) return strlen(text);
+    if (stops[1] == 0) return (size_t)(char_or_end(text, (unsigned char)stops[0]) - text);
+    unsigned char stop[256] = {1};  /* (the 0 at the end stops it too) */
+    for (; *stops; stops++) stop[(unsigned char)*stops] = 1;
+    const char *at = text;
+    while (!stop[(unsigned char)*at]) at++;
+    return (size_t)(at - text);
+}
+
 /* --- locks and waiting: Windows' slim locks and condition variables, on Linux's futexes ------------------------ */
 
 static long futex(atomic_int *at, int op, int value, const struct timespec *timeout) {

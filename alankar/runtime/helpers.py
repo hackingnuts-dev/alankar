@@ -71,8 +71,9 @@ class Runtime:
             from .bare_metal import outside_function as on_bare_metal
             return on_bare_metal(self, name, returns, params, var_arg)
         if self.target == "linux":
-            from .linux import check_outside
+            from .linux import RENAMED, check_outside
             check_outside(name)  # (windows_api.c has the rest: see linux.py)
+            name = RENAMED.get(name, name)
         if name in _OWN:
             return self.helper(_OWN[name])
         return self.c_function(name, returns, params, var_arg)

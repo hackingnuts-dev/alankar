@@ -245,3 +245,28 @@ def test_the_status_page_lists_exactly_what_is_windows_only():
     from alankar.platforms import markdown_table
     page = (ROOT / "docs" / "linux-status.md").read_text(encoding="utf-8")
     assert markdown_table() in page, "docs/linux-status.md's table is out of date: paste alankar.platforms.markdown_table()"
+
+
+def test_finding_text_in_text_is_right(linux, tmp_path):
+    """windows_api.c's own strstr and strcspn (Zig's C library's are slow: see there) give the same answers as
+    the plainest way of finding, for 200,000 random texts and parts at every alignment."""
+    from alankar.bridges.linux import FLAGS, LINK_FLAGS
+    exe = tmp_path / "string_check"
+    done = subprocess.run([sys.executable, "-m", "ziglang", "cc", *FLAGS, *LINK_FLAGS, "-o", str(exe),
+                           str(ROOT / "alankar" / "bridges" / "linux" / "windows_api.c"),
+                           str(ROOT / "tests" / "linux_string_check.c")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    [result] = linux([{"program": exe, "folder": tmp_path / "run"}], tmp_path)
+    assert (result["out"], result["code"]) == ("400000 checks\n", 0), result["err"]
+
+
+@pytest.mark.timing
+def test_splitting_a_long_text_into_lines_is_quick(linux, tmp_path):
+    """100,000 lines, split: each piece is found where it is (it took 8 seconds when finding the next line break
+    read to the end of the text each time; on Windows it takes a few hundredths of a second)."""
+    source = ('write "0" to the file numbers.txt\nfor each n from 1 to 100000:\n'
+              '    add n times 3 to the end of the file numbers.txt\nread the file numbers.txt and call it text\n'
+              'show the length of split text by lines\nshow the length of split text by ","\n')
+    exe = build(source, tmp_path / "lines", target="linux").exe
+    [result] = linux([{"program": exe, "folder": tmp_path / "run", "seconds": 5}], tmp_path)
+    assert (result["out"], result["code"]) == ("100001\n1\n", 0), result["err"]
