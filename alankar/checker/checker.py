@@ -179,6 +179,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             self.teach, self._checked_bodies, self._results, self._current = {}, set(), {}, None
             self._yields: dict[str, list[tuple[Kind, int]]] = {}  # 'give each': what each instance gives
             self.instances, self._locals, self._snapshots, self._parents = {}, {}, {}, {}
+            # a sentence's input given an answer whose kind is still a guess (text, unless it is used as a
+            # number): (instance, input) -> where that answer's facts are learned, and its name there
+            self._fed: dict[tuple[str, str], list[tuple[set, str]]] = {}
             self._parents_of_taught: dict[int, str] = {}  # a sentence taught inside another -> that instance
             self._nested: dict[str, str] = {}  # sentences taught inside others -> the one they are inside
             self.record_types = self._game_records()  # (a game's sprite)
@@ -556,6 +559,15 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                                fix="Use one of its named values." if options else f"Remove 'with {option} ...'.",
                                span=span)
         instance = self._instance(teach, self._signature(teach, tuple(kinds), call))
+        for (input_name, _), value in zip(self._inputs(teach), self._given_values(teach, call)):
+            if not isinstance(value, NameRef):
+                continue
+            if value.name in self._asked:  # an answer here
+                origins = [] if value.name in self.number_answers else [(self.number_answers, value.name)]
+            else:  # this sentence's own input, passed on: wherever its answer came from
+                origins = self._fed.get((self._current, value.name), [])
+            fed = self._fed.setdefault((instance.id, input_name), [])
+            fed += [origin for origin in origins if origin not in fed]
         if id(teach) in self._parents_of_taught:
             self._parents[instance.id] = self._parents_of_taught[id(teach)]
         instance.called = True
@@ -574,6 +586,23 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             return instance, self.result_kinds[instance.id]
         self._answers_guessed.add(instance.id)
         return instance, Kind.WHOLE  # it uses itself before its answer's kind is known; the next read knows it
+
+    @staticmethod
+    def _given_values(teach: Teach, call: Call) -> list:
+        """The values a use of a sentence gives its inputs, in the order of _inputs (None: its default)."""
+        named = {n: value for n, value, _ in call.named}
+        return ([call.argument] if teach.param else []) + [named.get(option) for option, _, _ in teach.options]
+
+    def _learn_number_answer(self, expr: Expr) -> None:
+        """Maths is done with this value, so if it is an answer whose kind was a guess, it is a number: here, or,
+        for a sentence's input, wherever the answer it was given came from (read again, knowing)."""
+        if not isinstance(expr, NameRef):
+            return
+        if expr.name in self._asked:
+            self._learn(self.number_answers, expr.name)
+        for facts, name in self._fed.get((self._current, expr.name), []):
+            if name not in facts and self.names.get(expr.name) is not None and expr.name not in self._asked:
+                self._learn(facts, name)
 
     def _check_given(self, name: str, teach: Teach, call: Call) -> None:
         """A taught sentence works on the real thing it is given: so the same thing can't be given to it twice,
@@ -2591,8 +2620,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
         kind = self.kind_of(expr)
         if kind in NUMBERS:
             return kind
-        if isinstance(expr, NameRef) and expr.name in self._asked:
-            self._learn(self.number_answers, expr.name)  # the answer must be a number
+        self._learn_number_answer(expr)  # an answer used for maths must be a number
         line = expr.line
         written = line.text_at(expr.span)
         fixes: list[Fix] = []
@@ -3018,8 +3046,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 span=expr.span,
             )
         for side, other in ((expr.left, right), (expr.right, left)):  # an answer compared with a number
-            if other in NUMBERS and isinstance(side, NameRef) and side.name in self._asked:
-                self._learn(self.number_answers, side.name)
+            if other in NUMBERS:
+                self._learn_number_answer(side)
         fixes: list[Fix] = []
         fix = "Compare values of the same kind: numbers with numbers, text with text."
         for side in (expr.left, expr.right):

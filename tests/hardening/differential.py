@@ -469,8 +469,9 @@ def check(programs: list[Program], work: Path) -> list[Mismatch]:
     try:
         exe = build(source, work / "differential.exe").exe
     except AlankarError as mistake:
-        return [Mismatch(program, expected, f"(the compiler refused it: {mistake})") for program, expected in
-                wanted.values()][:1]
+        return refused(list(wanted.values())) or [
+            Mismatch(program, expected, f"(the compiler refused them together, but none on its own: {mistake})")
+            for program, expected in wanted.values()][:1]
     done = subprocess.run([str(exe)], capture_output=True, timeout=120)
     shown = done.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
     parts = {}
@@ -482,6 +483,19 @@ def check(programs: list[Program], work: Path) -> list[Mismatch]:
         got = parts.get(prefix, "(not reached: " + done.stderr.decode("utf-8", "replace").strip() + ")")
         if got != expected:
             found.append(Mismatch(program, expected, got))
+    return found
+
+
+def refused(wanted: list[tuple[Program, str]]) -> list[Mismatch]:
+    """Every program the compiler refuses on its own (when it refused a group of them: which ones it was)."""
+    from alankar.compiler import check_source
+    from alankar.errors import AlankarError
+    found = []
+    for program, expected in wanted:
+        try:
+            check_source("use strict mode\n" + "\n".join(program.alankar) + "\n")
+        except AlankarError as mistake:
+            found.append(Mismatch(program, expected, f"(the compiler refused it: {mistake})"))
     return found
 
 
@@ -506,12 +520,13 @@ def main() -> int:
     checked, found = run(args.programs, args.seed)
     for mismatch in found[:10]:
         print("=" * 70)
+        print(f"(program {mismatch.program.prefix} of seed {args.seed})")
         print("\n".join(mismatch.program.alankar))
         print("--- expected (Python) ---")
         print(mismatch.expected)
         print("--- Alankar showed ---")
         print(mismatch.got)
-    print(f"{checked} programs checked, {len(found)} different.")
+    print(f"{checked} programs checked, {len(found)} different (seed {args.seed}).")
     return 1 if found else 0
 
 
