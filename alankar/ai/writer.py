@@ -520,6 +520,17 @@ Choosing sentences:
   which says it is approximate, rather than its kilometres alone, and never call it exact. A route fails when no
   road joins the places (an island, the sea): use 'try to ...; if that fails:'. Nothing is sent over the network;
   never send someone's location anywhere unless the program asks them first.
+- The cloud (Amazon S3 and AWS Lambda; Windows only, through the AWS profile "alankar", which docs/cloud.md sets
+  up). 'notes is a cloud copy of "notes.txt"' puts a file in Alankar's cloud storage (a cloud file: name, size,
+  address "s3://..."); 'the cloud files' lists them; 'save notes to "copy.txt"' fetches one. 'counter is a cloud
+  function from "word_count.alk"' makes an Alankar program, written out as a .alk file next to this one, a cloud
+  function (name, program, address); in that program 'item 1 of the words typed after the program's name' is the
+  text it is given, and what it shows is the result. 'the result of counter on notes' runs it in the cloud on a
+  cloud file, 'the result of counter on "some text"' on text. 'everything Alankar made in the cloud' is a list of
+  text, one line for each thing; 'clean up the cloud' deletes it all. Each of these asks the person before making
+  or deleting anything (the program's own 'ask', yes to go ahead): never try to skip or answer the question for
+  them. A program that makes things in the cloud should end with 'clean up the cloud' unless the person wants to
+  keep them. Never put a password, key or secret in a program or a cloud file.
 - Robots (the robotics pillar; built for Windows the robot is simulated, nothing to install; 'alankar build for
   esp32' drives a real one): 'use the robot "rover"' first, at the left edge (built in: "rover" with wheels, a
   distance sensor, three line sensors and a camera; "camera rover" (an ESP32-CAM); "arm" (base, shoulder, elbow);

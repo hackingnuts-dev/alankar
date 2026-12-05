@@ -1,0 +1,15 @@
+note: The cloud pillar's milestone: puts a file in the cloud (Amazon S3), runs a cloud function on it there (AWS
+note: Lambda), shows what it found, then cleans everything up. It asks before making anything, and before deleting.
+name is "notes.txt"
+if the length of the words typed after the program's name is more than 0:
+    name is item 1 of the words typed after the program's name
+notes is a cloud copy of name
+show "Put in the cloud: " joined with notes's address joined with " (" joined with notes's size joined with " bytes)"
+counter is a cloud function from "word_count.alk"
+show "Counted in the cloud by " joined with counter's name joined with ":"
+show the result of counter on notes
+show ""
+show "Alankar made these in the cloud:"
+for each thing in everything Alankar made in the cloud:
+    show "  " joined with thing
+clean up the cloud

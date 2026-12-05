@@ -1,5 +1,5 @@
-"""A fake AWS for the cloud pillar's tests: S3, Lambda, the tagging API and STS, path-style on 127.0.0.1 (the bridge
-sends everything here when ALANKAR_CLOUD_ENDPOINT is set). It checks every request's Signature Version 4 signature
+"""A fake AWS for the cloud pillar's tests and its speed test ('alankar bench --cloud'): S3, Lambda, the tagging API
+and STS, path-style on 127.0.0.1 (the bridge sends everything here when ALANKAR_CLOUD_ENDPOINT is set). It checks every request's Signature Version 4 signature
 with the test keys, as AWS does, and refuses what the alankar-cli role's policy refuses (anything not named
 alankar-..., another region). Cloud functions really run: the package is unpacked and its index.mjs run with Node,
 with the cloud file's text read here (the runner's {bucket, key} becomes {text, name})."""

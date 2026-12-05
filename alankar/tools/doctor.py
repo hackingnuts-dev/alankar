@@ -73,7 +73,7 @@ OWN_FILES = [
     "bridges/scheduling/scheduling_launcher.c",
     "bridges/automation/automation.h", "bridges/automation/automation_common.c",
     "bridges/automation/automation_files.c", "bridges/automation/automation_ui.c",
-    "bridges/music/music.c", "bridges/maps/maps.c",
+    "bridges/music/music.c", "bridges/maps/maps.c", "toolchain/maps.toml", "bridges/cloud/cloud.c", "bridges/cloud/function_runner.mjs",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
@@ -617,6 +617,39 @@ def check_maps() -> list[Finding]:
     return found
 
 
+def check_cloud() -> list[Finding]:
+    """The cloud pillar: its C, the AWS CLI it gets short-lived credentials through, and the alankar profile. Nothing
+    here signs in or reaches AWS."""
+    found = []
+    try:
+        from ..bridges.cloud import bridge_object
+        bridge_object()
+        found.append(Finding("Files and functions in the cloud", True, "Alankar's own C, with Windows' WinHTTP"))
+    except Exception as problem:  # (the C compiler's own message)
+        found.append(Finding("Files and functions in the cloud", False, str(problem).splitlines()[0][:200],
+                             "check the C compiler above"))
+    aws = shutil.which("aws") or next((str(p) for p in [Path(os.environ.get("ProgramFiles", ""), "Amazon", "AWSCLIV2",
+                                                                 "aws.exe")] if p.exists()), None)
+    if aws is None:
+        found.append(Finding("The AWS CLI", False, "needed only by programs that use the cloud",
+                             "install it from https://aws.amazon.com/cli/, then follow docs/cloud.md"))
+        return found
+    found.append(Finding("The AWS CLI", True, f"at {aws}"))
+    profile = os.environ.get("ALANKAR_CLOUD_PROFILE") or "alankar"
+    try:
+        region = subprocess.run([aws, "configure", "get", "region", "--profile", profile], capture_output=True,
+                                text=True, timeout=60).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        region = ""
+    if region:
+        found.append(Finding(f"The AWS profile \"{profile}\"", True, f"in {region} (Alankar signs in through it "
+                             "with 'aws login'; it never stores a key)"))
+    else:
+        found.append(Finding(f"The AWS profile \"{profile}\"", False, "not set up: needed only by programs that use "
+                             "the cloud", "follow docs/cloud.md (it gives Alankar only what the cloud pillar needs)"))
+    return found
+
+
 def check_documents() -> list[Finding]:
     """The documents and print pillar: making PDFs (Alankar's own C, with Windows' fonts), the fonts it may put in
     them, and reading and printing them (PDFium)."""
@@ -860,6 +893,7 @@ SECTIONS = [
     ("The automation pillar", check_automation),
     ("The sound and music pillar", check_music),
     ("The maps and location pillar", check_maps),
+    ("The cloud pillar", check_cloud),
     ("The editor", check_editor),
 ]
 

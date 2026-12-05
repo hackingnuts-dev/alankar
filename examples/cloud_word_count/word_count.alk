@@ -1,0 +1,18 @@
+note: A cloud function: it is given a file's text (the first word typed after its name), and shows how many lines,
+note: words and characters the text has. 'cloud_word_count.alk' runs it in the cloud.
+given is the words typed after the program's name
+if the length of given is 0:
+    show "Give it some text."
+otherwise:
+    text is item 1 of given
+    lines is 0
+    words is 0
+    for each line in split text by lines:
+        if the length of line is more than 0:
+            lines is lines plus 1
+        for each word in split line by spaces:
+            if the length of word is more than 0:
+                words is words plus 1
+    show "lines: " joined with lines
+    show "words: " joined with words
+    show "characters: " joined with the length of text

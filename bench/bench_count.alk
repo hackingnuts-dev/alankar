@@ -1,0 +1,7 @@
+note: The cloud function bench/cloud.alk runs: how many words its text has.
+text is item 1 of the words typed after the program's name
+count is 0
+for each word in split text by spaces:
+    if the length of word is more than 0:
+        count is count plus 1
+show count

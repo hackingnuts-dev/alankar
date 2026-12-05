@@ -1,5 +1,5 @@
 """The cloud pillar: files in Amazon S3, small functions in AWS Lambda, and everything Alankar made there, listed and
-cleaned up. Nothing here uses AWS: each test runs against a fake AWS of its own (tests/cloud_fake.py) that checks every
+cleaned up. Nothing here uses AWS: each test runs against a fake AWS of its own (alankar/bridges/cloud/fake.py) that checks every
 request's signature and refuses what the real alankar-cli role refuses; cloud functions really run, with Node. The
 answers to the programs' questions are typed in."""
 
@@ -14,9 +14,9 @@ import pytest
 
 from alankar.compiler import analyse, build
 
+from alankar.bridges.cloud.fake import FakeAws
+
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from cloud_fake import FakeAws  # noqa: E402
 
 
 @pytest.fixture
@@ -313,7 +313,7 @@ def test_a_function_package_runs_its_program_with_the_text_given():
     import tempfile
     import zipfile
     from alankar.bridges.cloud import function_package
-    from cloud_fake import RUN_HANDLER
+    from alankar.bridges.cloud.fake import RUN_HANDLER
     if shutil.which("node") is None:
         pytest.skip("Node.js isn't installed")
     with tempfile.TemporaryDirectory() as work:
@@ -389,3 +389,50 @@ def test_a_cloud_program_is_not_built_for_the_web(tmp_path):
     source = 'f is a cloud copy of "notes.txt"\n'
     with pytest.raises(AlankarError, match="uses the cloud"):
         build_for_web(source, tmp_path / "web.alk", tmp_path / "web")
+
+
+# --- alankar cloud list and alankar cloud cleanup ---------------------------------------------------------------------
+
+def _alankar(*words, typed="") -> tuple[int, str]:
+    done = subprocess.run([sys.executable, "-m", "alankar", *words], capture_output=True, timeout=300,
+                          input=typed.encode("utf-8"), env=os.environ.copy())
+    return done.returncode, (done.stdout + done.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
+
+
+def test_alankar_cloud_lists_and_cleans_up_what_programs_made(aws, tmp_path):
+    (tmp_path / "notes.txt").write_text("hello", encoding="utf-8")
+    run(made("upload", UPLOAD, tmp_path), typed="yes\n")
+    [bucket] = aws.buckets
+    code, said = _alankar("cloud", "list")
+    assert code == 0 and f"  the S3 bucket {bucket} in us-east-1, with 1 file (5 bytes)" in said
+    code, said = _alankar("cloud", "cleanup", typed="no\n")
+    assert code == 0 and "Nothing was deleted: the answer wasn't yes." in said and len(aws.buckets) == 1
+    code, said = _alankar("cloud", "cleanup", typed="yes\n")
+    assert code == 0 and f"Deleted the S3 bucket {bucket} and the 1 file in it." in said
+    assert aws.buckets == {} and record(tmp_path) == ""
+    code, said = _alankar("cloud", "list")
+    assert code == 0 and "Nothing in the cloud was made by Alankar (using a fake AWS at" in said
+
+
+def test_alankar_cloud_says_what_went_wrong(aws):
+    aws.expired = True
+    code, said = _alankar("cloud", "list")
+    assert code == 1 and "alankar cloud list: AWS said the sign-in has ended" in said
+
+
+# --- the milestone ----------------------------------------------------------------------------------------------------
+
+def test_the_milestone_puts_a_file_in_the_cloud_counts_it_there_and_cleans_up(aws, tmp_path):
+    import shutil
+    from alankar.compiler import read_source
+    example = HERE.parent / "examples" / "cloud_word_count"
+    shutil.copy(example / "notes.txt", tmp_path)
+    exe = build(read_source(example / "cloud_word_count.alk"), tmp_path / "cloud_word_count.exe",
+                path=example / "cloud_word_count.alk").exe
+    shown = run(exe, typed="yes\nyes\nyes\n")
+    said = "\n".join(shown)
+    assert "lines: 2\nwords: 22\ncharacters: 131\n" in said
+    assert "Alankar made these in the cloud:\n  the S3 bucket alankar-files-" in said
+    assert "Deleted the Lambda function alankar-word-count-" in said and shown[-1].startswith("Deleted the S3 bucket")
+    assert aws.buckets == {} and aws.functions == {} and record(tmp_path) == ""
+    assert aws.refused_signatures == 0

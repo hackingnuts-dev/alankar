@@ -496,3 +496,22 @@ What they say: level with C++ (1.00x for one of each kind). Drawing the map (lan
 as big and then made smaller and smooth) is the costliest step; a route is an A* search over about 65,000 road
 points. Finding a town is a search of 7,342 names, and a distance is a few iterations of Vincenty's formula: there,
 what the language adds around a call would show, and it doesn't.
+
+## The cloud pillar
+
+    alankar bench --cloud               files put in the cloud, listed and fetched, cloud functions run, and
+                                        everything made listed, against C++ calling the same C functions
+
+`cloud.alk` puts a 2,239-byte file in the cloud 20 times (asking first each time, answered yes), lists the cloud
+files 20 times, fetches the file 20 times, runs a cloud function (`bench_count.alk`, an Alankar program counting
+words) on it 5 times, lists everything made 10 times, and then cleans up. Files and functions in the cloud are
+Alankar's own C, so `cloud.cpp` calls the very same C functions with the same values, and works out and shows the
+same questions. Both run against a fake AWS on this computer (`alankar/bridges/cloud/fake.py`), which checks every
+request's signature as AWS does. Nothing is made in anyone's AWS account, and the internet's ups and downs don't
+count. Both must list, fetch and count the same, and leave the fake AWS empty. The latest numbers are in
+[RESULTS_CLOUD.md](RESULTS_CLOUD.md).
+
+What they say: level with C++ (1.01x for one of each kind). Each request is signed (Signature Version 4: five
+HMACs and two SHA-256s) and sent over HTTP, and putting a file there also asks first. Running a cloud function is
+by far the costliest: the fake starts Node.js for each run, as Lambda starts a runtime. In the cloud itself, the
+network's round trips (tens of milliseconds) would dwarf all of it.

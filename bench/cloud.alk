@@ -1,0 +1,44 @@
+note: The cloud pillar's speed test: what each kind of work in the cloud costs, timed one kind at a time
+note: (bench/cloud.cpp does the same work in C++, calling the same C functions). It runs against a fake AWS on this
+note: computer ('alankar bench --cloud' starts one), so it measures Alankar's own work and not the internet: it puts
+note: a file in the cloud 20 times, lists the cloud files 20 times, fetches a file 20 times, runs a cloud function
+note: 5 times and lists everything made 10 times, then cleans up. Each upload asks first: the answers are typed in.
+note: It shows each kind's time for one, in milliseconds, then what the work found, as the C++ does.
+
+first is a cloud copy of "bench_notes.txt"
+counter is a cloud function from "bench_count.alk"
+
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        change first to a cloud copy of "bench_notes.txt"
+show "time upload " joined with seconds times 1000 divided by 20
+
+listed is 0
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        change listed to the length of the cloud files
+show "time list " joined with seconds times 1000 divided by 20
+
+measure how long this takes and call it seconds:
+    repeat 20 times:
+        save first to "bench_fetched.txt"
+show "time fetch " joined with seconds times 1000 divided by 20
+
+said is ""
+measure how long this takes and call it seconds:
+    repeat 5 times:
+        change said to the result of counter on first
+show "time run " joined with seconds times 1000 divided by 5
+
+things is 0
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change things to the length of everything Alankar made in the cloud
+show "time everything " joined with seconds times 1000 divided by 10
+
+show "fact " joined with listed
+read the file "bench_fetched.txt" and call it fetched
+show "fact " joined with the length of fetched
+show "fact " joined with said
+show "fact " joined with things
+clean up the cloud

@@ -518,6 +518,16 @@ OPERATORS = (
                  "points. 'the route in \"walk.gpx\"' and 'the places in \"walk.gpx\"' read GPX and GeoJSON files; "
                  "'save trip to \"trip.gpx\"' (.geojson, .png) and 'show trip in a window' save and show them.",
                  "trip is the route from the place \"Delhi\" to the place \"Mumbai\""),
+    OperatorHelp("a cloud copy of \"notes.txt\"", "The file put in Alankar's cloud storage (the cloud pillar: Amazon "
+                 "S3), after asking: a cloud file, with its name, size and address. 'the cloud files' lists them; "
+                 "'save notes to \"copy.txt\"' fetches one again.", 'notes is a cloud copy of "notes.txt"'),
+    OperatorHelp("a cloud function from \"word_count.alk\"", "An Alankar program made a cloud function (AWS Lambda), "
+                 "after asking. It is given text as the first of the words typed after its name, and what it shows "
+                 "is the result: 'the result of counter on notes' (a cloud file) or 'on \"some text\"'.",
+                 'counter is a cloud function from "word_count.alk"'),
+    OperatorHelp("everything Alankar made in the cloud", "A list of text, a line for each thing Alankar made in the "
+                 "cloud. 'clean up the cloud' deletes it all, after asking.",
+                 "for each thing in everything Alankar made in the cloud:"),
     OperatorHelp("the text in the box", "What a box in a program window holds, found by its name (its label): "
                  "'the text in the box \"Total\" of form'. 'the text showing in w' is its main text. A password "
                  "box is never read.", 'show the text in the box "Total" of form'),
@@ -526,7 +536,7 @@ OPERATORS = (
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
-                  "power", "squared", "cubed", "list", "length", "item", "empty", "capitals", "replaced",
+                  "power", "squared", "cubed", "list", "length", "cloud", "item", "empty", "capitals", "replaced",
                   "decimal", "places", "split", "spaces", "without", "random", "part", "table", "keys", "values", "items", "every",
                   "whose", "sorted", "smallest", "largest", "position",
                   "square", "root", "sine", "cosine", "tangent", "logarithm", "natural", "absolute", "rounded",

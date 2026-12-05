@@ -177,6 +177,9 @@ def make_parser() -> argparse.ArgumentParser:
                                                              "read and worked out, and dates found, against C++")
     p.add_argument("--music", action="store_true", help="the sound and music speed test: notes, tunes, pitch, "
                                                         "notes heard and tempo, against C++")
+    p.add_argument("--cloud", action="store_true", help="the cloud speed test: files put in the cloud, listed and "
+                                                        "fetched, and cloud functions run, against C++ (on a fake AWS "
+                                                        "on this computer)")
     p.add_argument("--maps", action="store_true", help="the maps and location speed test: towns found, distances, "
                                                        "routes, GPX files and pictures of maps, against C++")
     p.add_argument("--automation", action="store_true", help="the automation speed test: planned file changes "
@@ -210,6 +213,10 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("action", nargs="?", choices=["remove"], help="remove a program's schedules")
     p.add_argument("program", nargs="?", help="the program whose schedules are removed (its name, e.g. daily_reminder)")
     p.add_argument("--all", action="store_true", dest="everything", help="remove every program's schedules")
+
+    p = commands.add_parser("cloud", help="list everything Alankar programs made in the cloud (AWS), or delete it all: "
+                                          "'alankar cloud cleanup' (it asks first)")
+    p.add_argument("action", choices=["list", "cleanup"], help="list what was made, or delete it")
 
     commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
                                        "fixes whatever is missing")
@@ -284,6 +291,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "bench" and args.music:
         from .bench_music import main as bench_music
         return bench_music(max(1, args.runs), args.markdown)
+    if args.command == "bench" and args.cloud:
+        from .bench_cloud import main as bench_cloud
+        return bench_cloud(max(1, args.runs), args.markdown)
     if args.command == "bench" and args.maps:
         from .bench_maps import main as bench_maps
         return bench_maps(max(1, args.runs), args.markdown)
@@ -345,6 +355,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "schedules":
         from .schedules import main as schedules
         return schedules(args.action, args.program, args.everything)
+    if args.command == "cloud":
+        from .cloud import main as cloud
+        return cloud(args.action, say=lambda *words, **how: print(*words, **how, flush=True))
     if args.command == "doctor":
         from .doctor import main as doctor
         return doctor(say=lambda *words, **how: print(*words, **how, flush=True))

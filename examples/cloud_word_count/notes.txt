@@ -1,0 +1,2 @@
+Alankar is a programming language written in plain English.
+This file was counted by a small Alankar program running in the cloud.
