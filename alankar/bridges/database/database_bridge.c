@@ -32,8 +32,13 @@
    A schema names the fields and their kinds: "name:t,marks:w,paid:y,day:D,price:d" (text, whole number, yes or
    no, date, decimal). */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else  /* Linux: SQLite is built into the program (alankar install records); PostgreSQL isn't there yet */
+#include <errno.h>
+#include <unistd.h>
+#endif
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -338,6 +343,55 @@ static struct {
 #define PGRES_COMMAND_OK 1
 #define PGRES_TUPLES_OK 2
 
+#if !defined(_WIN32) && defined(ALANKAR_NO_SQLITE)
+static void open_sqlite(const wchar_t *path) {
+    (void)path;
+    stop("To keep records in SQLite, a program built for Linux has SQLite built in, and it isn't here yet: run "
+         "'alankar install records', then build the program again.");
+}
+#elif !defined(_WIN32)
+int sqlite3_open_v2(const char *, sqlite3 **, int, const char *);
+const char *sqlite3_errmsg(sqlite3 *);
+int sqlite3_exec(sqlite3 *, const char *, void *, void *, char **);
+int sqlite3_prepare_v2(sqlite3 *, const char *, int, sqlite3_stmt **, const char **);
+int sqlite3_bind_int64(sqlite3_stmt *, int, long long);
+int sqlite3_bind_double(sqlite3_stmt *, int, double);
+int sqlite3_bind_text(sqlite3_stmt *, int, const char *, int, void (*)(void *));
+int sqlite3_step(sqlite3_stmt *);
+long long sqlite3_column_int64(sqlite3_stmt *, int);
+double sqlite3_column_double(sqlite3_stmt *, int);
+const unsigned char *sqlite3_column_text(sqlite3_stmt *, int);
+int sqlite3_finalize(sqlite3_stmt *);
+int sqlite3_busy_timeout(sqlite3 *, int);
+
+static void open_sqlite(const wchar_t *path) {
+    lite.open_v2 = sqlite3_open_v2;
+    lite.errmsg = sqlite3_errmsg;
+    lite.exec = sqlite3_exec;
+    lite.prepare_v2 = sqlite3_prepare_v2;
+    lite.bind_int64 = (int (*)(sqlite3_stmt *, int, int64_t))sqlite3_bind_int64;
+    lite.bind_double = sqlite3_bind_double;
+    lite.bind_text = sqlite3_bind_text;
+    lite.step = sqlite3_step;
+    lite.column_int64 = (int64_t (*)(sqlite3_stmt *, int))sqlite3_column_int64;
+    lite.column_double = sqlite3_column_double;
+    lite.column_text = sqlite3_column_text;
+    lite.finalize = sqlite3_finalize;
+    lite.busy_timeout = sqlite3_busy_timeout;
+    char *utf8 = to_utf8(path);
+    if (lite.open_v2(utf8, &lite.db, 0x02 | 0x04, NULL) != 0)  /* (read and write; made if it isn't there) */
+        stopf("I couldn't open the SQLite database '%s': %s.", utf8, lite.db ? lite.errmsg(lite.db) : "no memory");
+    lite.busy_timeout(lite.db, 5000);  /* (another program writing: wait for it, up to 5 seconds) */
+    free(utf8);
+}
+#endif
+#ifndef _WIN32
+static void open_postgres(const char *address) {
+    (void)address;
+    stop("A program built for Linux can't keep its records in PostgreSQL yet (it will use libpq.so): leave "
+         "ALANKAR_DATABASE out to keep them in a file, or give sqlite:PATH.");
+}
+#else
 static FARPROC needed(HMODULE library, const char *name, const char *what) {
     FARPROC found = GetProcAddress(library, name);
     if (!found) stopf("%s is missing %s, which keeping records needs.", what, name);
@@ -422,15 +476,30 @@ static void open_postgres(const char *address) {
     PGresult *quiet = pg.exec(pg.db, "SET client_min_messages TO warning");  /* ('already exists' notices) */
     pg.clear(quiet);
 }
+#endif
 
 /* Open the store ALANKAR_DATABASE names (the first time records are kept or asked for). */
 static void open_store(void) {
     if (store != NOT_OPEN) return;
     wchar_t chosen[2048];
+#ifdef _WIN32
     DWORD n = GetEnvironmentVariableW(L"ALANKAR_DATABASE", chosen, 2048);
-    if (n == 0 || n >= 2048) {  /* beside the program: shop.exe keeps its records in shop.data */
+#else
+    const char *setting = getenv("ALANKAR_DATABASE");
+    int n = setting && *setting ? MultiByteToWideChar(CP_UTF8, 0, setting, -1, chosen, 2048) - 1 : 0;
+    if (n < 0) n = 2048;  /* (too long) */
+#endif
+    if (n == 0 || n >= 2048) {  /* beside the program: shop.exe keeps its records in shop.data (shop: shop.data) */
+#ifdef _WIN32
         GetModuleFileNameW(NULL, file_path, MAX_PATH * 2);
         wchar_t *dot = wcsrchr(file_path, L'.'), *slash = wcsrchr(file_path, L'\\');
+#else
+        char exe[MAX_PATH];
+        ssize_t got = readlink("/proc/self/exe", exe, sizeof exe - 1);
+        exe[got > 0 ? got : 0] = 0;
+        MultiByteToWideChar(CP_UTF8, 0, exe, -1, file_path, MAX_PATH * 2);
+        wchar_t *dot = wcsrchr(file_path, L'.'), *slash = wcsrchr(file_path, L'/');
+#endif
         if (dot && (!slash || dot > slash)) *dot = 0;
         wcscat(file_path, L".data");
         store = LOCAL_FILE;
@@ -627,7 +696,15 @@ static int write_whole_file(const char *text, size_t n) {
     if (!f) return 0;
     int written = fwrite(text, 1, n, f) == n;
     if (fclose(f) != 0 || !written) return 0;
+#ifdef _WIN32
     return MoveFileExW(fresh, file_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    char *from = to_utf8(fresh), *to = to_utf8(file_path);
+    int done = rename(from, to) == 0;
+    free(from);
+    free(to);
+    return done;
+#endif
 }
 
 /* A sealed file (raw, whole, as kept): its key opened from the password (or the recovery key: then its header is
@@ -1061,7 +1138,11 @@ void alkd_replace_end(void) {
         out = sealed;
     }
     if (!write_whole_file(out.text, out.length))
+#ifdef _WIN32
         stopf("I couldn't forget the %s records in %s (Windows said %lu).", replacing_kind, store_name,
               GetLastError());
+#else
+        stopf("I couldn't forget the %s records in %s (%s).", replacing_kind, store_name, strerror(errno));
+#endif
     free(out.text);
 }

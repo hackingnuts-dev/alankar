@@ -21,8 +21,8 @@ for each p in every patient:
 
 @pytest.fixture(autouse=True)
 def needs_sodium():
-    from alankar.tools.install import sodium_installed
-    if not sodium_installed():
+    from alankar.tools.install import security_ready
+    if not security_ready():
         pytest.skip("libsodium isn't installed (alankar install security)")
 
 

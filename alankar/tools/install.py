@@ -803,7 +803,7 @@ def install_security_for_linux(yes: bool = False, say=print, ask=input) -> int:
             f"source: {download.name} ({'already downloaded' if not needed else size_text(download.size)}).")
         if needed:
             say(f"That is {size_text(download.size)} to download into {cache_folder()}; it is built by Zig into one "
-                f"library (about 1 MB), in {sodium_linux_folder()}. Nothing is installed anywhere else.")
+                f"library (about 4 MB), in {sodium_linux_folder()}. Nothing is installed anywhere else.")
             if not yes:
                 try:
                     answer = ask("Download it? (yes or no) ").strip().lower()
@@ -849,6 +849,90 @@ def install_security(yes: bool = False, say=print, ask=input) -> int:
     from ..bridges.security import bridge_object
     bridge_object()
     say("The security and encryption pillar is ready.")
+    return 0
+
+
+# --- the records pillar, for Linux: SQLite, built into the program ---------------------------------------------
+
+RECORDS_PINNED = Path(__file__).parents[1] / "toolchain" / "records.toml"
+
+
+@cache
+def records_pinned() -> dict:
+    with open(RECORDS_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def sqlite_download() -> Download:
+    lite = records_pinned()["sqlite"]
+    return Download(lite["file"], lite["url"], lite["size"], lite["sha256"], what=lite["what"])
+
+
+def sqlite_folder() -> Path:
+    """Where SQLite's amalgamation is unpacked: sqlite3.c and sqlite3.h (ALANKAR_SQLITE chooses another)."""
+    if os.environ.get("ALANKAR_SQLITE"):
+        return Path(os.environ["ALANKAR_SQLITE"])
+    return alankar_home() / "sqlite" / records_pinned()["sqlite"]["version"]
+
+
+def sqlite_installed() -> bool:
+    if os.environ.get("ALANKAR_SQLITE"):
+        return (sqlite_folder() / "sqlite3.c").exists()
+    marker = _marker(sqlite_folder())
+    return marker.exists() and marker.read_text().strip() == records_pinned()["sqlite"]["sha256"]
+
+
+def _unpack_sqlite(download: Download) -> None:
+    """sqlite3.c and sqlite3.h, after the archive's SHA3-256 (the hash sqlite.org publishes) is checked too."""
+    lite = records_pinned()["sqlite"]
+    made = hashlib.sha3_256()
+    with open(download.cached, "rb") as f:
+        for part in iter(lambda: f.read(1 << 22), b""):
+            made.update(part)
+    if made.hexdigest() != lite["sha3_256"]:
+        raise InstallError(f"{download.name}'s SHA3-256 isn't the one sqlite.org publishes; nothing was unpacked.")
+    folder = sqlite_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    with zipfile.ZipFile(download.cached) as z:
+        for name, target in ((lite["source"], "sqlite3.c"), (lite["header"], "sqlite3.h")):
+            with z.open(name) as source, open(work / target, "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 22)
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(lite["sha256"])
+
+
+def install_records(yes: bool = False, say=print, ask=input) -> int:
+    """SQLite's source, for programs built for Linux that keep their records in SQLite (on Windows, programs use
+    Windows' own winsqlite3.dll: this is only for building for Linux)."""
+    download = sqlite_download()
+    version = records_pinned()["sqlite"]["version"]
+    if sqlite_installed():
+        say(f"SQLite {version} is already here.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"Programs built for Linux keep records in SQLite with SQLite {version} (public domain) built in: "
+            f"{download.name} ({'already downloaded' if not needed else size_text(download.size)}).")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; its two files (about 10 MB) "
+                f"are unpacked into {sqlite_folder()}. Nothing is installed anywhere else.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        _unpack_sqlite(download)
+    from ..bridges.database import sqlite_object
+    sqlite_object()
+    say("Keeping records in SQLite is ready for programs built for Linux.")
     return 0
 
 
@@ -1824,6 +1908,7 @@ def main(what: str | None, yes: bool = False, sample: bool = False, small: bool 
         return code or main("sample", yes)
     installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
                   "security": install_security, "security-for-linux": install_security_for_linux,
+                  "records": install_records,
                   "signals": install_signals, "sample": install_sample,
                   "vision": lambda yes: install_vision(yes, small=small),
                   "speech": lambda yes: install_speech(yes, small=small), "documents": install_documents,

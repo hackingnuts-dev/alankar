@@ -1,0 +1,31 @@
+# The exact files the records pillar is built on, for programs built for Linux, pinned so every build, on every
+# computer, uses the same ones. (On Windows, 'sqlite:' records use Windows' own winsqlite3.dll: nothing to pin.)
+#
+# 'alankar install records' downloads SQLite's amalgamation (all of SQLite in one C file, sqlite3.c, with its
+# header), and refuses it unless its size and SHA-256 match the values here exactly. It is built by Zig into the
+# database bridge for Linux, so a program that keeps its records in SQLite needs nothing from the system.
+#
+# Which SQLite: 3.54.1, the amalgamation its authors publish. SQLite is in the public domain: anyone may use, copy,
+# change and sell it, with no notice needed.
+#
+# Where the hashes come from: on 2026-12-05 the file below was downloaded once over HTTPS, and accepted only after:
+#   1. its size and SHA3-256 matched what sqlite.org's download page publishes for it (SQLite publishes SHA3-256,
+#      not SHA-256: sha3_256 below);
+#   2. it opened completely (4 files: sqlite3.c, sqlite3.h, sqlite3ext.h and shell.c, every CRC-32 good).
+# sha256 is the same file's SHA-256, worked out then, because Alankar's downloads are checked by SHA-256; both are
+# kept, and 'alankar install records' checks both.
+#
+# To move to a newer SQLite, change [sqlite] (all of it, after the same checks).
+
+[sqlite]
+version = "3.54.1"
+url = "https://sqlite.org/2026/sqlite-amalgamation-3540100.zip"
+file = "sqlite-amalgamation-3540100.zip"
+size = 2990966
+sha256 = "0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9"
+sha3_256 = "92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30"
+source = "sqlite-amalgamation-3540100/sqlite3.c"
+header = "sqlite-amalgamation-3540100/sqlite3.h"
+licence = "public domain: anyone may use, copy, change and sell it"
+downloaded_on = "2026-12-05T14:40:00Z"
+what = "SQLite 3.54.1 (public domain), built into programs for Linux"

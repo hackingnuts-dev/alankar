@@ -255,6 +255,18 @@ def linux_bridge_objects(program: Program) -> list[Path]:
     if uses_security(program.sentences):
         from .bridges.security import linux_inputs as security_inputs
         found += security_inputs()  # encryption, signatures and stored passwords, through libsodium
+    from .bridges.web.pillar import serves_a_website
+    if serves_a_website(program.sentences):
+        from .bridges.web import linux_inputs as web_inputs
+        found += web_inputs()  # the website's server and its live connections, on POSIX sockets
+    from .bridges.database import keeps_records
+    if keeps_records(program.sentences):
+        from .bridges.database import linux_inputs as database_inputs
+        found += database_inputs()  # where 'remember' keeps records: a file, or SQLite built in
+        from .bridges.healthcare.records import seals_records
+        if seals_records(program.sentences):
+            from .bridges.security import sealed_linux_inputs
+            found += sealed_linux_inputs(uses_security(program.sentences))  # records kept encrypted
     return found
 
 

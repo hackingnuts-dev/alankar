@@ -7,6 +7,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -155,6 +156,15 @@ def test_records_are_kept_in_postgresql(programs, postgres, tmp_path):
                                                     "ORDER BY alankar_order"],
                           capture_output=True, text=True, encoding="utf-8", env=postgres["env"]).stdout.splitlines()
     assert rows == ["Asha|88|t|2025-03-03", "Bea O'Brien'); DROP TABLE student; --|95|t|2025-05-09"]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="(on Windows, PostgreSQL is there: libpq.dll)")
+def test_postgresql_is_not_on_linux_yet_and_says_so(programs, tmp_path):
+    _, school, _ = programs
+    env = {**os.environ, "ALANKAR_DATABASE": "postgresql://nobody:x@127.0.0.1:5432/school"}
+    done = subprocess.run([str(school)], capture_output=True, text=True, env=env, cwd=tmp_path, timeout=60)
+    assert done.returncode == 1
+    assert "can't keep its records in PostgreSQL yet" in done.stderr and "sqlite:PATH" in done.stderr
 
 
 def test_a_database_that_cant_be_reached_is_explained(programs, tmp_path):

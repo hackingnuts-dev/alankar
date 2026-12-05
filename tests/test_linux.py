@@ -95,6 +95,8 @@ def test_windows_only_parts_say_so_for_linux(tmp_path, pillar, source, says, lin
     ("maps", 'a is a place "a" at latitude 1 and longitude 2\nshow the distance from a to a\n'),
     ("robotics", 'use the robot "arm"\nmove the hand to 20, 0, 15\n'),
     ("healthcare", 'heart is a made up heart signal of 70 beats a minute for 10 seconds\nshow heart\'s rate\n'),
+    ("website", 'serve a website on port 8000\nwhen someone asks for /:\n    reply with "hi"\n'),
+    ("records", 'keep what is remembered\nremember a visit with who "Asha"\nshow every visit\n'),
 ])
 def test_alankars_own_bridges_build_for_linux(tmp_path, pillar, source):
     assert elf_facts(build(source, tmp_path / pillar, target="linux").exe)["machine"] == 62

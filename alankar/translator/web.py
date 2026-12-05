@@ -23,7 +23,7 @@ from ..reader.tree import (AsJson, Call, Depending, FieldRef, ForEach, ForRange,
 from . import instructions as ins
 from .instructions import Constant, NamedValue
 
-WEB_TARGETS = ("windows",)
+WEB_TARGETS = ("windows", "linux")  # (on Linux, the same server on POSIX sockets: bridges/web)
 _COMPOUND = (If, ForEach, ForRange, Repeat, While, Depending)
 
 

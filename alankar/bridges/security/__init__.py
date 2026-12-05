@@ -70,6 +70,15 @@ def linux_inputs() -> list:
 SEALED = HERE / "sealed_records.c"
 
 
+def sealed_linux_inputs(already_linked: bool = False) -> list:
+    """sealed_records.c built for Linux by Zig (and libsodium, once)."""
+    from ..linux import compile_bridge
+    folder = sodium_for_linux()
+    sealed = compile_bridge(SEALED, flags=["-DSODIUM_STATIC=1", f"-I{folder / 'include'}"],
+                            parts=[folder / "include" / "sodium" / "version.h"])
+    return [sealed] + ([] if already_linked else [folder / "lib" / "libsodium.a"])
+
+
 def sealed_object() -> Path:
     """sealed_records.obj: records kept encrypted (for the database bridge's file)."""
     from ..build import compile_once

@@ -45,7 +45,7 @@ PACKAGE = Path(__file__).parents[1]                   # where the alankar packag
 OWN_FILES = [
     "bridges/bare_metal/efi.h", "bridges/bare_metal/kernel.h", "bridges/bare_metal/kernel.c",
     "bridges/bare_metal/memory.c", "bridges/bare_metal/tasks.c", "bridges/bare_metal/libc.c", "bridges/bare_metal/maths.c",
-    "bridges/linux/windows_api.c", "bridges/linux/msvc_names.h",
+    "bridges/linux/windows_api.c", "bridges/linux/msvc_names.h", "bridges/linux/windows_threads.h",
     "patterns/core.patterns", "boards/uno.toml", "boards/esp32.toml", "boards/pico.toml", "toolchain/ai.toml",
     "toolchain/games.toml", "toolchain/media.toml", "toolchain/design.toml", "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
     "bridges/torch/gpu_check.cpp", "bridges/torch/card.h", "bridges/games/games_bridge.c",
@@ -55,7 +55,7 @@ OWN_FILES = [
     "bridges/science/solving.c", "bridges/science/astronomy.cpp", "bridges/science/sgp4/SGP4.cpp",
     "bridges/science/sgp4/SGP4.h", "bridges/science/sgp4/LICENSE", "bridges/design/design_bridge.cpp",
     "bridges/design/design_view.c", "bridges/system/system_bridge.c", "bridges/system/graphics_card.c",
-    "bridges/system/heat.c", "bridges/system/changes.c", "toolchain/security.toml",
+    "bridges/system/heat.c", "bridges/system/changes.c", "toolchain/security.toml", "toolchain/records.toml",
     "bridges/security/security_bridge.c", "bridges/security/old_hashes.h", "bridges/security/LICENSE-libsodium",
     "bridges/signals/signals_bridge.c", "bridges/signals/signals_classify.c", "toolchain/signals.toml",
     "bridges/robotics/robot_core.h", "bridges/robotics/robot_core.c", "bridges/robotics/robot_sim.h",
@@ -545,6 +545,16 @@ def check_security_linux() -> list[Finding]:
     return [Finding(f"libsodium {version}, built for Linux", installed,
                     f"for encryption, signatures and stored passwords; {'in' if installed else 'not yet in'} "
                     f"{sodium_linux_folder()}", "alankar install security")]
+
+
+def check_records_linux() -> list[Finding]:
+    """On Linux: SQLite's source, built into programs that keep records in SQLite (alankar install records)."""
+    from .install import records_pinned, sqlite_folder, sqlite_installed
+    version = records_pinned()["sqlite"]["version"]
+    installed = sqlite_installed()
+    return [Finding(f"SQLite {version}, built into programs", installed,
+                    f"for records kept in SQLite (ALANKAR_DATABASE=sqlite:PATH); {'in' if installed else 'not yet in'} "
+                    f"{sqlite_folder()}", "alankar install records")]
 
 
 def check_signals() -> list[Finding]:
@@ -1041,6 +1051,7 @@ LINUX_SECTIONS = [
     ("Alankar's files", check_own_files),
     ("Linux programs", check_linux_programs),
     ("Security and encryption", check_security_linux),
+    ("Remembered records", check_records_linux),
     ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi(), *check_qemu()]),
     ("Windows only, for now (see docs/linux-status.md)", windows_only_notes),
     ("The editor", check_editor),

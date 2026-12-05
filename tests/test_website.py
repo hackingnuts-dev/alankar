@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import time
 import urllib.parse
 from pathlib import Path
@@ -255,6 +256,12 @@ when someone asks for /work:
 
 
 def _memory(pid: int) -> int:
+    """The most memory the program has had: its peak commit on Windows, its peak resident size on Linux."""
+    if sys.platform.startswith("linux"):
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1]) * 1024
+        raise AssertionError("no VmHWM in /proc/PID/status")
     import ctypes
     import ctypes.wintypes
 
@@ -326,7 +333,28 @@ def test_a_port_in_use_is_explained(tmp_path):
 
 
 def _listening_addresses(pid: int) -> set[str]:
-    """Where a program listens, as netstat says: '127.0.0.1:8000', '[::1]:8000', '0.0.0.0:8000', ..."""
+    """Where a program listens, as netstat says: '127.0.0.1:8000', '[::1]:8000', '0.0.0.0:8000', ... (on Linux, as
+    /proc/net/tcp and tcp6 say, for the sockets the program has open)"""
+    if sys.platform.startswith("linux"):
+        import ipaddress
+        import os
+        mine = set()
+        for fd in Path(f"/proc/{pid}/fd").iterdir():
+            target = os.readlink(fd)
+            if target.startswith("socket:["):
+                mine.add(target[8:-1])
+        found = set()
+        for table, six in (("/proc/net/tcp", False), ("/proc/net/tcp6", True)):
+            for line in Path(table).read_text().splitlines()[1:]:
+                parts = line.split()
+                if parts[3] != "0A" or parts[9] not in mine:  # (0A: listening)
+                    continue
+                address, port = parts[1].split(":")
+                raw = bytes.fromhex(address)
+                raw = b"".join(raw[i:i + 4][::-1] for i in range(0, len(raw), 4))  # (each 4 bytes, little-endian)
+                ip = ipaddress.ip_address(raw)
+                found.add(f"[{ip}]:{int(port, 16)}" if six else f"{ip}:{int(port, 16)}")
+        return found
     shown = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True).stdout
     shown += subprocess.run(["netstat", "-ano", "-p", "TCPv6"], capture_output=True, text=True).stdout
     return {parts[1] for parts in (line.split() for line in shown.splitlines())

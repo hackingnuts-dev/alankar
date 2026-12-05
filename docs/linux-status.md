@@ -24,6 +24,11 @@ The whole core language, the same as on Windows:
   libsodium built from its source release by Zig (`alankar install security`; MD5 and SHA-1, which Windows' own
   cryptography gives on Windows, are written from their standards and checked against their test vectors). Only
   what needs a screen, a speaker, a microphone or the internet is still Windows only (the table below)
+- websites and live connections (step 2): the same HTTP/1.1 server, on POSIX sockets and threads, serving pages,
+  forms, files and templates, and live connections (WebSocket) from browsers, listening only on this computer
+  (127.0.0.1 and ::1) unless told 'to the whole network'
+- remembered records (step 2): in a file beside the program, or in SQLite (`ALANKAR_DATABASE=sqlite:PATH`), which
+  is built into the program from SQLite's own C (`alankar install records`), and patients' records kept encrypted
 - the test suite runs on Linux: the tests of what is still Windows only are skipped there, each saying why and what
   Linux would use (a test stopped by a part of a pillar that is Windows only is skipped the same way)
 - `alankar doctor` on Linux says exactly what is missing, with the command that fixes each, and never uses
@@ -72,8 +77,7 @@ left out of a Linux build, so a program can have both. The table is generated fr
 | C functions from .obj and .lib files | Microsoft's object files (COFF) | .o and .a files built for Linux |
 | Networks (training and using them) | LibTorch for Windows (CUDA) | LibTorch for Linux (CUDA or the processor) |
 | Games, sounds and videos | raylib and FFmpeg, built for Windows | raylib for Linux (X11 or Wayland) and FFmpeg's Linux libraries |
-| Websites and live connections | Winsock, WinHTTP and Windows' cryptography (BCrypt) | POSIX sockets (nearly the same code), and libsodium for hashes |
-| Keeping remembered records (in a file, SQLite or PostgreSQL) | Windows' own SQLite (winsqlite3.dll) and PostgreSQL's libpq.dll | SQLite built in (its C, with Zig) and libpq.so |
+| Live connections the program opens (to another website) | WinHTTP | a WebSocket client over the HTTPS client |
 | Shapes and 3D (design) | OpenCASCADE, built for Windows | OpenCASCADE built for Linux |
 | Readings of the computer and its settings | Windows' own functions (PDH, WMI, the registry) | /proc and /sys |
 | Recording from the microphone | waveIn and WASAPI | PipeWire or ALSA |
@@ -89,6 +93,11 @@ left out of a Linux build, so a program can have both. The table is generated fr
 | Planned file changes, and working other programs | UI Automation | AT-SPI (Linux desktops' accessibility bus) |
 | Maps shown in a window, or saved as pictures | Windows' drawing (GDI and WIC) | cairo |
 | Files and functions in the cloud (AWS) | WinHTTP and Windows' cryptography (CNG) | libcurl and libsodium |
+
+Also Windows only for now, chosen when a program runs rather than when it is built (so it says so when it runs):
+
+- Records kept in PostgreSQL (`ALANKAR_DATABASE=postgresql://...`): on Windows through libpq.dll; on Linux it will
+  use libpq.so, with the glibc-linked programs of step 4. A program built for Linux keeps them in a file or SQLite.
 
 Also Windows only, being about Windows programs themselves:
 
@@ -106,8 +115,8 @@ Linux's desktop last):
 1. **Alankar's own C and C++, built with Zig** (algebra and astronomy, music, robots, healthcare, maps, and
    libsodium for security): done. Their windows, pictures and sound devices are step 4; the sample scan's download
    is step 3.
-2. **Websites, live connections and records**: Winsock becomes POSIX sockets (nearly the same calls), BCrypt's
-   hashes become libsodium's, and SQLite is built in from its C.
+2. **Websites, live connections and records**: done (live connections the program opens itself come with the
+   HTTPS client in step 3; PostgreSQL with step 4).
 3. **The internet and the cloud**: an HTTPS client (libcurl, or a small one over POSIX sockets with a TLS library
    built with Zig), using the system's certificates.
 4. **Pillars that use Linux's own libraries** (GTK 4 windows, PipeWire or ALSA sound, CUPS printing, D-Bus

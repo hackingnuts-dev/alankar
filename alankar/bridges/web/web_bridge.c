@@ -22,6 +22,7 @@
    For tests: ALANKAR_WEB_QUIET=1 doesn't say where the website is when it starts.
 */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0A00
 #include <winsock2.h>
@@ -29,6 +30,21 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <winhttp.h>
+#define SEP '\\'
+#else  /* Linux: the same server on POSIX sockets and threads (the program's own live connections, which WinHTTP
+          makes on Windows, aren't there yet: alankar/platforms.py) */
+#include "windows_threads.h"
+#include "old_hashes.h"
+#define SEP '/'
+#define SD_SEND SHUT_WR
+typedef void *HINTERNET;
+#define WinHttpCloseHandle(h) ((void)(h))
+#define WinHttpWebSocketSend(h, type, text, length) ((void)(h))
+#define WinHttpWebSocketShutdown(h, status, why, length) ((void)(h))
+#define PostThreadMessageW(thread, message, w, l) ((void)(thread))
+#define GetCurrentThreadId() 0  /* (no windows on Linux yet: nothing to wake) */
+#define STACK_SIZE_PARAM_IS_A_RESERVATION 0
+#endif
 
 #include <setjmp.h>
 #include <stdarg.h>
@@ -37,9 +53,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "winhttp.lib")
+#endif
+
+/* how long a socket waits to receive (or send) before giving up: 0, for ever */
+static void socket_waits(SOCKET s, int option, DWORD milliseconds) {
+#ifdef _WIN32
+    setsockopt(s, SOL_SOCKET, option, (const char *)&milliseconds, sizeof milliseconds);
+#else
+    struct timeval t = {(time_t)(milliseconds / 1000), (suseconds_t)(milliseconds % 1000) * 1000};
+    setsockopt(s, SOL_SOCKET, option, &t, sizeof t);
+#endif
+}
 
 typedef void (*StopFunction)(const char *message);
 typedef void (*Handler)(void);
@@ -257,13 +285,13 @@ static char *file_in(const char *folder, const char *name, char *found, size_t s
         if (*c == '\\' || *c == ':' || (unsigned char)*c < 32) return NULL;
         if (c[0] == '.' && c[1] == '.' && (c == name || c[-1] == '/') && (c[2] == '/' || c[2] == 0)) return NULL;
     }
-    snprintf(found, size, "%s\\%s", folder, name);
-    for (char *c = found; *c; c++) if (*c == '/') *c = '\\';
+    snprintf(found, size, "%s%c%s", folder, SEP, name);
+    for (char *c = found; *c; c++) if (*c == '/') *c = SEP;
     DWORD what = GetFileAttributesA(found);
     if (what == INVALID_FILE_ATTRIBUTES) return NULL;
     if (what & FILE_ATTRIBUTE_DIRECTORY) {
         size_t length = strlen(found);
-        snprintf(found + length, size - length, "\\index.html");
+        snprintf(found + length, size - length, "%cindex.html", SEP);
         what = GetFileAttributesA(found);
         if (what == INVALID_FILE_ATTRIBUTES || (what & FILE_ATTRIBUTE_DIRECTORY)) return NULL;
     }
@@ -310,7 +338,7 @@ void alkw_reply_file(const char *name) {
     const char *places[3] = {0};
     DWORD length = GetModuleFileNameA(NULL, exe, sizeof exe);
     if (length > 0 && length < sizeof exe) {
-        char *slash = strrchr(exe, '\\');
+        char *slash = strrchr(exe, SEP);
         if (slash) *slash = 0;
         places[0] = exe;
     }
@@ -730,7 +758,14 @@ static int live_accept_key(const char *key, char *out, size_t size) {
     int length = snprintf(joined, sizeof joined, "%s258EAFA5-E914-47DA-95CA-C5AB0DC85B11", key);
     if (length <= 0 || length >= (int)sizeof joined || size < 29) return 0;
     unsigned char hash[20];
+#ifdef _WIN32
     if (BCryptHash(BCRYPT_SHA1_ALG_HANDLE, NULL, 0, (PUCHAR)joined, (ULONG)length, hash, 20) != 0) return 0;
+#else
+    OldHash sha1;
+    old_hash_start(&sha1, 1);
+    old_hash_add(&sha1, (const unsigned char *)joined, (size_t)length);
+    old_hash_end(&sha1, hash);
+#endif
     size_t o = 0;
     for (int i = 0; i < 20; i += 3) {
         unsigned v = hash[i] << 16 | (i + 1 < 20 ? hash[i + 1] << 8 : 0) | (i + 2 < 20 ? hash[i + 2] : 0);
@@ -786,8 +821,7 @@ static void live_session(SOCKET s, const char *path, const char *early, size_t e
     Live *l = live_new(0);
     l->socket = s;
     snprintf(l->path, sizeof l->path, "%s", path);
-    DWORD forever = 0;
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&forever, sizeof forever);
+    socket_waits(s, SO_RCVTIMEO, 0);  /* (for ever) */
     LiveReader reader = {s, early, early_length, 0};
     Buffer message = {0};
     int kind = 0;
@@ -911,6 +945,7 @@ static void live_event(int64_t id, char *text) {
     if (window_thread) PostThreadMessageW(window_thread, 0x8000 /* WM_APP */, LIVE_EVENT, 0);
 }
 
+#ifdef _WIN32
 static DWORD WINAPI live_receiving(void *given) {
     Live *l = given;
     size_t room_for = 64 * 1024, have = 0;
@@ -1008,6 +1043,17 @@ void *alkw_live_open(const char *address) {
     return (void *)(intptr_t)id;
 }
 
+#else
+static void *live_failed(const char *form, const char *address) {
+    snprintf(live_problem, sizeof live_problem, form, address);
+    return NULL;
+}
+
+void *alkw_live_open(const char *address) {
+    return live_failed("A program built for Linux can't open a live connection ('%s') yet.", address);
+}
+#endif
+
 const char *alkw_live_problem(void) { return live_problem; }
 
 /* --- sending to a page ------------------------------------------------------------------------------------- */
@@ -1026,6 +1072,7 @@ static char *send_failed(const char *form, const char *address, unsigned long co
    as plain text) and give back the answer's text (to be freed with alkw_free), or NULL when there was no answer
    or the answer was an error (then alkw_send_problem says why). */
 char *alkw_send_page(const char *address, const char *body, int64_t json) {
+#ifdef _WIN32
     wchar_t wide[2048], host[512], path[1536];
     if (!MultiByteToWideChar(CP_UTF8, 0, address, -1, wide, 2048))
         return send_failed("The address '%s' is too long.", address, 0);
@@ -1077,6 +1124,10 @@ char *alkw_send_page(const char *address, const char *body, int64_t json) {
     if (!sent) return send_failed("I couldn't send to the page at '%s': there was no answer.", address, 0);
     if (status >= 400) return send_failed("The page at '%s' answered with code %lu.", address, status);
     return answer;
+#else
+    (void)body, (void)json;
+    return send_failed("A program built for Linux can't send to the page at '%s' yet.", address, 0);
+#endif
 }
 
 /* The program's next message ('when a message arrives from chat:'): the number of its connection, or 0 when
@@ -1171,9 +1222,8 @@ void alkw_live_close(void *connection) {
 
 static DWORD WINAPI connection(void *given) {
     SOCKET s = (SOCKET)(uintptr_t)given;
-    DWORD idle = IDLE_SECONDS * 1000;
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&idle, sizeof idle);
-    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char *)&idle, sizeof idle);
+    socket_waits(s, SO_RCVTIMEO, IDLE_SECONDS * 1000);
+    socket_waits(s, SO_SNDTIMEO, IDLE_SECONDS * 1000);
     BOOL yes = TRUE;
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char *)&yes, sizeof yes);
     Request r = {0};
@@ -1372,8 +1422,13 @@ static SOCKET listen_on(int family, const void *address, int64_t port, int both,
         int v6only = !both;
         setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&v6only, sizeof v6only);
     }
+#ifdef _WIN32
     BOOL exclusive = TRUE;
     setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&exclusive, sizeof exclusive);
+#else  /* (a port another program listens on is still refused; one just let go of, waiting out TIME_WAIT, isn't) */
+    int reuse = 1;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse);
+#endif
     int bound;
     if (family == AF_INET6) {
         struct sockaddr_in6 where = {0};
@@ -1395,7 +1450,7 @@ static SOCKET listen_on(int family, const void *address, int64_t port, int both,
         if (why == WSAEADDRINUSE || why == WSAEACCES)
             stopf("The website can't use port %lld: another program is using it. Stop that program, or choose "
                   "another port ('serve a website on port 8080').", (long long)port);
-        stopf("The website can't use port %lld (Windows said %d).", (long long)port, why);
+        stopf("The website can't use port %lld (the system said %d).", (long long)port, why);
     }
     return s;
 }
@@ -1412,15 +1467,19 @@ void alkw_serve(int64_t port, const char *folder, int64_t everyone) {
         if (folder[0] == '\\' || folder[0] == '/' || (folder[0] && folder[1] == ':'))
             snprintf(static_folder, sizeof static_folder, "%s", folder);
         else if (program_folder[0] && GetFileAttributesA(folder) == INVALID_FILE_ATTRIBUTES)
-            snprintf(static_folder, sizeof static_folder, "%s\\%s", program_folder, folder);
+            snprintf(static_folder, sizeof static_folder, "%s%c%s", program_folder, SEP, folder);
         else
             snprintf(static_folder, sizeof static_folder, "%s", folder);
         DWORD what = GetFileAttributesA(static_folder);
         if (what == INVALID_FILE_ATTRIBUTES || !(what & FILE_ATTRIBUTE_DIRECTORY))
             stopf("The website's folder \"%s\" isn't there: make it next to the program, or check its name.", folder);
     }
+#ifdef _WIN32
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) stop("Windows couldn't start its networking for the website.");
+#else
+    signal(SIGPIPE, SIG_IGN);  /* (a browser that goes away mid-answer is a failed send, not the program's end) */
+#endif
     whole_network = everyone != 0;
     if (whole_network) {
         listeners[0] = listen_on(AF_INET6, &in6addr_any, port, 1, 1);  /* every address, IPv6 and IPv4 */
