@@ -70,6 +70,27 @@ ahead of Microsoft's compiler (0.79x). (Zig's clang builds for this very process
   step, memory pieces of 64 bytes or more (and lists growing past that) start on 32-byte boundaries, so 32-byte
   vector loads never straddle two cache lines. Now level with clang.
 
+## On Linux
+
+`alankar bench` on Linux has no Microsoft compiler to compare with, so it builds the C++ with the same clang twice:
+statically with musl, as Alankar's programs for Linux are (like for like), and with glibc, as clang usually links
+(what a C++ programmer on Linux gets). The latest numbers, in WSL 2's Ubuntu on the same computer, are in
+[RESULTS_LINUX.md](RESULTS_LINUX.md): all six tasks within 10% of clang with musl (overall Alankar takes 0.92x as
+long), and five of six against glibc (0.95x; processing text is 10% behind).
+
+The first run found three things that only Linux had:
+
+- **Reading and writing files** took 8.1 s, a thousand times clang's. Zig 0.17's C library (which replaced
+  musl's string functions with its own) measures the whole text before `strstr` or `strcspn` look in it, so
+  splitting 100,000 lines read the rest of the text for every line. `windows_api.c` now has its own, which stop
+  where the answer is: 0.006 s, ahead of clang.
+- **Processing text** was 27% behind: page faults, not text. Alankar never gives memory back while a program
+  runs, and Linux makes new memory's pages one at a time. Its 1 MB blocks now come from `mmap` with
+  `MAP_POPULATE`, all of a block's pages at once: level with clang with musl.
+- `strlen` from `windows_api.c` instead of Zig's (which goes a byte at a time) made processing text 10%
+  *slower*: LLVM knows what `strlen` does and works out the length of fixed text itself. So the runtime keeps
+  calling `strlen`.
+
 ## The AI pillar
 
     alankar bench --ai                  train the handwritten-digit reader on the graphics card, 5 runs each

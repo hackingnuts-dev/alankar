@@ -22,6 +22,25 @@ The whole core language, the same as on Windows:
 - `alankar doctor` on Linux says exactly what is missing, with the command that fixes each, and never uses
   `sudo` itself
 
+### Speed
+
+`alankar bench` on Linux compares Alankar with clang++ -O3 -march=native, built statically with musl (like for
+like) and with glibc ([bench/RESULTS_LINUX.md](../bench/RESULTS_LINUX.md), in WSL 2 on the computer whose Windows
+numbers are in [bench/RESULTS.md](../bench/RESULTS.md)):
+
+| Task | clang C++ (glibc) | clang C++ (musl) | Alankar |
+| --- | ---: | ---: | ---: |
+| Sorting a million numbers | 0.026 s | 0.024 s | 0.023 s |
+| Multiplying matrices (500 x 500) | 0.015 s | 0.019 s | 0.015 s |
+| Finding primes (below 2 million) | 0.111 s | 0.111 s | 0.111 s |
+| Simulating planets (5 million steps) | 0.152 s | 0.152 s | 0.162 s |
+| Processing text | 0.028 s | 0.031 s | 0.031 s |
+| Reading and writing files | 0.008 s | 0.007 s | 0.006 s |
+
+Within the plan's 10% on all six tasks against clang with musl (overall, Alankar takes 0.92x as long), and on
+five of six against clang with glibc (0.95x overall; processing text is 10% behind). What it took is in
+[bench/README.md](../bench/README.md#on-linux).
+
 ### Different on Linux by design
 
 - Deleting a file sends it to the desktop's Trash (`~/.local/share/Trash`, the freedesktop.org way), as it goes to
