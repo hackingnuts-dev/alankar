@@ -807,6 +807,14 @@ while:
     while {value}:
     repeat forever:
 
+power:
+    means: Restarts the computer, or switches it off, straight away (bare metal only: Alankar OS is the only thing running, so the program is what decides). Anything still to be shown is shown first. Built for Windows, a board or the web it is refused: a program there shares the computer with others, and only the person using it decides when it restarts.
+    example: restart the computer
+    example: switch the computer off
+    restart the computer
+    switch the computer off
+    switch off the computer
+
 exit:
     means: Ends the whole program straight away. "with code 3" is the number the program hands back to whatever started it: 0 means all went well, and other numbers usually mean something went wrong.
     example: stop the program with code 3

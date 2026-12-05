@@ -729,3 +729,66 @@ def test_a_problem_in_one_program_stops_it_as_on_windows(tmp_path):
     assert shown == on_windows == ("fine 1\nfine 2\nfine 3\n3\nfine 4\nfine 5\nLine 8: 'show item (m plus 2) of items'. "
                                    "There is no item 4: the list has 3 items. Check the length first, with 'the "
                                    "length of'.\n")
+
+
+# --- milestone (e): a tiny command shell ------------------------------------------------------------------------
+
+SHELL_TYPED = "help\ntime\ndate\nmemory\necho Hello   from Alankar OS\nfly\n\n"
+SHELL_HELP = """  help      shows this list
+  time      the time now
+  date      today's date
+  memory    how much memory is free and in use
+  echo ...  shows the words after it
+  reboot    restarts the computer
+  off       switches the computer off
+"""
+
+
+def close_to_now(shown: str) -> None:
+    import datetime
+    said = re.search(r"It is (\d+):(\d\d)\.", shown)
+    now = datetime.datetime.now()
+    minutes = int(said.group(1)) * 60 + int(said.group(2))
+    assert min(abs(minutes - (now.hour * 60 + now.minute)) % 1440, 1440 - abs(minutes - (now.hour * 60 + now.minute)) % 1440) <= 2
+    assert f"Today is {now.day} {now:%B} {now.year}." in shown or now.hour == 0  # (unless it is just past midnight)
+
+
+@needs_qemu
+@pytest.mark.parametrize("last, reason, said", [("reboot", "guest-reset", "Alankar OS is restarting the computer."),
+                                                ("off", "guest-shutdown", "Alankar OS is switching the computer off.")])
+def test_milestone_e_a_tiny_command_shell(tmp_path, last, reason, said):
+    efi = build(tmp_path, (EXAMPLES / "shell.alk").read_text(encoding="utf-8"), "shell")
+    with Machine(efi) as machine:  # (a restart is reported, not carried out)
+        machine.read_until("alankar> ", 120)
+        machine.type(SHELL_TYPED + last + "\n")
+        assert machine.wait_until_off(60) == reason
+        shown = machine.output[machine.output.index("Alankar OS shell."):]
+    assert shown.startswith("Alankar OS shell. Type help to see the commands.\nalankar> help\n" + SHELL_HELP +
+                            "alankar> time\nIt is ")
+    close_to_now(shown)  # (the virtual computer's clock is this computer's, in local time)
+    assert re.search(r"alankar> memory\nFree: 6553\d KB\nIn use: \d+ KB\n", shown)
+    assert ("alankar> echo Hello   from Alankar OS\nHello from Alankar OS\nalankar> fly\nI don't know the command 'fly'. "
+            "Type help to see the commands.\nalankar> \nalankar> " + last + "\n\n" + said + "\n") in shown
+
+
+def test_the_shell_on_windows(tmp_path):
+    from alankar.compiler import build as build_for_windows
+    exe = build_for_windows((EXAMPLES / "shell.alk").read_text(encoding="utf-8"), tmp_path / "shell.exe").exe
+    done = subprocess.run([str(exe)], input=(SHELL_TYPED + "reboot\n").encode(), capture_output=True, timeout=30)
+    shown = done.stdout.decode().replace("\r\n", "\n")
+    assert shown.startswith("Alankar OS shell. Type help to see the commands.\nalankar> " + SHELL_HELP)
+    close_to_now(shown)
+    assert "alankar> Windows looks after this program's memory.\n" in shown
+    assert shown.endswith("alankar> Hello from Alankar OS\nalankar> I don't know the command 'fly'. Type help to see the "
+                          "commands.\nalankar> alankar> Restarting is only for Alankar OS.\nGoodbye.\n")
+
+
+@pytest.mark.parametrize("sentence", ["restart the computer", "switch the computer off"])
+def test_only_alankar_os_restarts_or_switches_off_the_computer(sentence):
+    from alankar.compiler import to_instructions
+    with pytest.raises(AlankarError) as caught:
+        to_instructions(f'show "bye"\n{sentence}\n')
+    assert caught.value.line == 2
+    assert "is only for a program built for bare metal (Alankar OS), so it can't be built for windows" in caught.value.what
+    assert "only the person using it decides" in caught.value.why
+    to_instructions(f"if building for bare metal:\n    {sentence}\n")  # (left out of a Windows build)

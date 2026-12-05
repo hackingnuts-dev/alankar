@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..kinds import ChannelKind, MatrixKind, AnyKind, ChoiceKind, Kind, ListKind, MaybeKind, RecordKind, TableKind, VariantKind
-from ..reader.tree import (NextKey, CloudValue, CloudStep, MapValue, MusicValue, AutoStep, AutoValue, FileMove, Plan, Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
+from ..reader.tree import (Power, NextKey, CloudValue, CloudStep, MapValue, MusicValue, AutoStep, AutoValue, FileMove, Plan, Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, Choose, WholePart, TableLiteral, Lookup, KeysOf, SetEntry, SetLiteral, Remove, Slice, Every, Sort, Position, Remember, BuildList, CountEach, TestThat, MathsFunction, Round, DateLiteral, DateNow, DatePart, Days, DaysBetween, AsJson, WebEvent,
                            AddToEnd, Ask, BinaryOp, Call, CallSentence, Compare, Expr, FieldRef, GiveBack,
                            RecordLiteral, Teach, ChoiceLiteral, Choices, Depending, FailWith, Try, MakeSure,
                            TextChange, Replace, DecimalPlaces, Split, NumberIn, WriteFile, ReadFile, Wait, ForRange, RandomWhole,
@@ -418,6 +418,19 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if self.web_sentence(sentence):  # (serving a website, and replying)
             return
         match sentence:
+            case Power(restart=restart, line=line):
+                if self.target != "bare metal":
+                    from ..errors import AlankarError
+                    what ="Restarting the computer" if restart else "Switching the computer off"
+                    raise AlankarError(
+                        f"{what} is only for a program built for bare metal (Alankar OS), so it can't be built for "
+                        f"{self.target}.", at=line,
+                        why="On bare metal the program is the only thing running, so it decides. Anywhere else it "
+                            "shares the computer with other programs, and only the person using it decides when it "
+                            "restarts or switches off.",
+                        fix="Build it for bare metal ('alankar build for bare metal program.alk'), or put it inside "
+                            "'if building for bare metal:'.")
+                self.text_tool("restart" if restart else "switch_off", Kind.WHOLE)
             case Show(value=value, new_line=False):
                 self.out.append(ins.ShowValue(self.as_text(self.text_or_value(value)), new_line=False))
             case Show(value=value):

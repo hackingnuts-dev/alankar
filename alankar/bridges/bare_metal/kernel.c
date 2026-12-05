@@ -312,6 +312,20 @@ int alk_os_at_end(void (*step)(void)) {
 }
 
 /* The program has ended (code 0) or stopped with a problem: say so, wait for a key, and switch the computer off. */
+/* 'restart the computer' and 'switch the computer off': straight away, once the program's steps for its end have
+   run (what is still to be shown, shown). */
+static _Noreturn void reset(efi_reset_type how, const char *saying) {
+    alk_os_stop_taking_turns();
+    while (at_end_count) at_end[--at_end_count]();
+    alk_os_show_text(saying, NOTICE);
+    alk_os_system->boot_services->stall(300000);  /* (long enough to read it) */
+    alk_os_system->runtime_services->reset_system(how, EFI_SUCCESS, 0, NULL);
+    for (;;) __asm__ volatile("hlt");
+}
+
+i64 alk_restart(void) { reset(EFI_RESET_COLD, "\nAlankar OS is restarting the computer.\n"); }
+i64 alk_switch_off(void) { reset(EFI_RESET_SHUTDOWN, "\nAlankar OS is switching the computer off.\n"); }
+
 _Noreturn void alk_os_finish(int code) {
     alk_os_stop_taking_turns();  /* (whatever else was running at the same time stops here) */
     while (at_end_count) at_end[--at_end_count]();

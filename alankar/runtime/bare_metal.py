@@ -31,7 +31,8 @@ KERNEL_HELPERS = {
     "alk_flush_everything", "alk_putchar", "alk_printf",
     "alk_exit", "alk_stop", "alk_stop_with",                            # ending, and stopping with a problem
     "alk_read_line", "alk_next_key", "alk_free_memory", "alk_used_memory",
-    "alk_thread_start", "alk_thread_begin", "alk_thread_done", "alk_thread_finish",  # steps taking turns                                    # what is typed, from the keyboard
+    "alk_thread_start", "alk_thread_begin", "alk_thread_done", "alk_thread_finish",  # steps taking turns
+    "alk_restart", "alk_switch_off",                                    # the computer itself                                    # what is typed, from the keyboard
 }
 
 # The C library functions the kernel has its own versions of (alankar/bridges/bare_metal/libc.c).

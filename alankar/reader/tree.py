@@ -864,6 +864,13 @@ class UseMode:
 
 
 @dataclass
+class Power:
+    """'restart the computer', 'switch the computer off' (bare metal only)."""
+    line: SourceLine
+    restart: bool
+
+
+@dataclass
 class StopProgram:
     """'stop the program with code 3'."""
     line: SourceLine

@@ -225,6 +225,8 @@ def _only_on_bare_metal(rt: Runtime, fn: ir.Function) -> None:
 
 _helper("alk_free_memory", I64)(_only_on_bare_metal)
 _helper("alk_used_memory", I64)(_only_on_bare_metal)
+_helper("alk_restart", I64)(_only_on_bare_metal)
+_helper("alk_switch_off", I64)(_only_on_bare_metal)
 
 
 @_helper("alk_bytes_of", PTR, PTR)

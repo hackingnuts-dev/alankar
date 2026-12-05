@@ -16,8 +16,24 @@ When the program ends, Alankar OS says so, waits for a key, and switches the com
 program is shown in red, then it does the same.
 
 The milestones are in [examples/alankar_os](../examples/alankar_os): `hello.alk` boots and says hello, and
-`keyboard.alk` reads the keyboard and shows what is typed, `memory.alk` shows the memory manager at work, and
-`turns.alk` runs two programs taking turns.
+`keyboard.alk` reads the keyboard and shows what is typed, `memory.alk` shows the memory manager at work,
+`turns.alk` runs two programs taking turns, and `shell.alk` is a tiny command shell (help, time, date, memory,
+echo, reboot and off).
+
+## Restarting and switching off
+
+```
+restart the computer                  restarts it straight away
+switch the computer off               switches it off straight away
+```
+
+Anything still to be shown is shown first, and Alankar OS says what it is doing. These two are for bare metal only.
+Built for Windows, a board or the web they are refused, saying why: a program there shares the computer with others,
+and only the person using it decides when it restarts. So no Alankar program can restart or switch off this
+computer.
+
+In `alankar run for bare metal`, a restart starts the program again, as a real computer would. In the tests, QEMU
+reports a restart (`guest-reset`) instead of carrying it out, so they can check it was asked for.
 
 ## The keyboard
 
@@ -200,6 +216,11 @@ operating system's loader uses them. Everything above them is Alankar OS's own.
 - **Huge angles lose some precision.** The sine of an angle in the hundreds of thousands of radians is right to about
   1 part in 10^16 as an amount, not to the last digit. The processor places such an angle in its turn with a 66-bit pi.
 - **Numbers typed in with more than 15 significant digits** are read to within a few parts in 10^16.
+
+## The clock
+
+The date and time come from the computer's clock (UEFI's GetTime). The virtual machine's clock is this computer's,
+in local time, as Windows keeps a PC's clock, so a program shows the same time on bare metal as on Windows.
 
 ## Trying it
 

@@ -1,0 +1,49 @@
+note: Alankar OS, milestone (e): a tiny command shell.
+note: try it: alankar run for bare metal shell.alk
+note: Commands: help, time, date, memory, echo (with words after it), reboot and off.
+note: (It runs on Windows too, where reboot and off only end the shell: a program there never restarts the computer.)
+show "Alankar OS shell. Type help to see the commands."
+repeat forever:
+    ask "alankar> " and call it typed
+    command is typed without the spaces around it
+    words is split command by spaces
+    if command is "":
+        skip
+    first is item 1 of words in small letters
+    if first is "help":
+        show "  help      shows this list"
+        show "  time      the time now"
+        show "  date      today's date"
+        show "  memory    how much memory is free and in use"
+        show "  echo ...  shows the words after it"
+        show "  reboot    restarts the computer"
+        show "  off       switches the computer off"
+    otherwise if first is "time":
+        show "It is " joined with the time now joined with "."
+    otherwise if first is "date":
+        show "Today is " joined with today joined with "."
+    otherwise if first is "memory":
+        if building for bare metal:
+            show "Free: " joined with (the free memory divided by 1024) rounded joined with " KB"
+            show "In use: " joined with (the used memory divided by 1024) rounded joined with " KB"
+        if building for windows:
+            show "Windows looks after this program's memory."
+    otherwise if first is "echo":
+        said is ""
+        for each word in items 2 to (the length of words) of words:
+            if said is not "":
+                said is said joined with " "
+            said is said joined with word
+        show said
+    otherwise if first is "reboot":
+        if building for bare metal:
+            restart the computer
+        show "Restarting is only for Alankar OS."
+        stop
+    otherwise if first is "off":
+        if building for bare metal:
+            switch the computer off
+        stop
+    otherwise:
+        show "I don't know the command '" joined with first joined with "'. Type help to see the commands."
+show "Goodbye."

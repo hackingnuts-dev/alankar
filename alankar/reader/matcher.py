@@ -23,7 +23,7 @@ from typing import Callable
 from ..errors import AlankarError, Fix
 from .lexer import SourceLine, Token, TokenKind, read_lines
 from .patterns import Pattern, Punct, Slot, Word, load_patterns
-from .tree import AiStep, ListLiteral, BoardAction, BoardEvent, BoardPin, PinReading, NumberLiteral, CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Forget, KeepRemembered, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
+from .tree import Power, AiStep, ListLiteral, BoardAction, BoardEvent, BoardPin, PinReading, NumberLiteral, CreateWindow, AddControl, WhenEvent, WindowAction, ChangeItem, Item, TurnPin, MachineCode, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, Send, Together, Meanwhile, GiveEach, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, Measure, UseMode, StopProgram, Use, KeepPrivate, Variant, SentenceRef, Freeze, Unpack, YesNoLiteral, TestThat, Remember, Forget, KeepRemembered, Remove, SetEntry, ForRange, Choices, Depending, FailWith, MakeSure, ReadFile, Try, Wait, WriteFile, TextLiteral, FieldRef, Logic, When, AddToEnd, Ask, BinaryOp, Call, CallSentence, ForEach, GiveBack, If, NameRef, Otherwise, Teach, Program, Repeat, Sentence, Set, Show, Skip, Stop, While
 from .values import CFUNCTIONS, CHOICES, TAUGHT, VARIANTS, read_call, read_value
 
 Captured = dict[str, list[Token]]
@@ -820,6 +820,10 @@ def _build_show_on_the_line(line: SourceLine, captured: Captured, patterns) -> S
     return Show(line, read_value(captured["value"], line), new_line=False)
 
 
+def _build_power(line: SourceLine, captured: Captured, patterns) -> Power:
+    return Power(line, restart=line.tokens[0].value == "restart")
+
+
 def _is_target(tokens: list[Token]) -> bool:
     kinds = [t.kind for t in tokens]
     return (len(kinds) % 2 == 1 and all(k is TokenKind.WORD for k in kinds[::2])
@@ -1192,6 +1196,7 @@ _BUILDERS: dict[str, Callable[[SourceLine, Captured, tuple[Pattern, ...]], Sente
         line, line.tokens[0].value, captured["name"][0].value, captured["name"][0].span),
     "show": _build_show,
     "same_line": _build_show_on_the_line,
+    "power": _build_power,
     "set": _build_set,
     "ask": _build_ask,
     "add": _build_add,

@@ -24,7 +24,7 @@ ALLOWED = {
     "SentenceRef", "Take", "AsHuge", "Imaginary", "ComplexPart", "InBase", "KindOf", "FieldsOf", "Compare", "Every",
     "CopyOf", "DateLiteral", "DateNow", "DatePart", "Days", "DaysBetween", "MathsFunction", "Round", "CountEach",
     "BuildList", "ListTotal", "Sort", "Position", "Slice", "SetLiteral", "TableLiteral", "Lookup", "KeysOf",
-    "WholePart", "Choose", "Logic", "Not", "Matches", "AsJson", "NextKey", "FreeMemory", "Together",
+    "WholePart", "Choose", "Logic", "Not", "Matches", "AsJson", "NextKey", "FreeMemory", "Together", "Power",
     # sentences
     "Show", "Set", "Ask", "If", "Otherwise", "Repeat", "While", "Stop", "Skip", "AddToEnd", "ForEach", "Variant",
     "Choices", "Depending", "When", "Try", "FailWith", "MakeSure", "Wait", "ForRange", "TestThat", "Remove",

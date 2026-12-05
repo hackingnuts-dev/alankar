@@ -90,6 +90,7 @@ def _prepare(efi: Path, qemu: Qemu, work: Path) -> list[str]:
     settings = work / "firmware-settings.fd"
     shutil.copyfile(qemu.settings, settings)
     return ["-machine", "q35", "-m", "256M", "-nodefaults", "-vga", "std", "-nic", "none",
+            "-rtc", "base=localtime",  # (the clock in local time, as Windows keeps a PC's clock)
             "-drive", f"if=pflash,format=raw,readonly=on,file={qemu.firmware}",
             "-drive", f"if=pflash,format=raw,file={settings}",
             "-drive", f"if=virtio,format=raw,readonly=on,file=fat:{work / 'disk'}"]
