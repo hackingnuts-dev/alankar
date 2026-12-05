@@ -22,7 +22,20 @@ def pytest_configure(config):
 
 def pytest_collection_modifyitems(config, items):
     """Timing tests (marked 'timing': they measure how fast something runs, so a busy computer can fail them) run
-    on their own, after the rest: 'pytest -m timing'. A run that doesn't ask for them leaves them out."""
+    on their own, after the rest: 'pytest -m timing'. A run that doesn't ask for them leaves them out.
+
+    On Linux, the tests of a pillar that is Windows only for now (alankar/platforms.py) are skipped, saying which
+    and what Linux would use; so are the tests marked windows_only (they are about Windows itself)."""
+    from alankar.platforms import BY_TEST, on_linux, reason
+    if on_linux():
+        for item in items:
+            entry = BY_TEST.get(Path(str(item.fspath)).name)
+            marked = item.get_closest_marker("windows_only")
+            if entry is not None:
+                item.add_marker(pytest.mark.skip(reason=reason(entry)))
+            elif marked is not None:
+                item.add_marker(pytest.mark.skip(reason="Windows only: " + (marked.args[0] if marked.args else
+                                                                          "it is about Windows itself.")))
     if "timing" in (config.option.markexpr or ""):
         return
     timing = [item for item in items if item.get_closest_marker("timing")]

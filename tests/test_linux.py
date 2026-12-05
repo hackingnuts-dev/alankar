@@ -13,6 +13,7 @@ import pytest
 
 from alankar.compiler import build
 from alankar.errors import AlankarError
+from alankar.platforms import WindowsOnlyForNow, reason
 
 ROOT = Path(__file__).parents[1]
 ALANKAR = [sys.executable, "-m", "alankar.tools.cli"]
@@ -76,10 +77,163 @@ def test_steps_for_windows_only_are_left_out_of_a_linux_build(tmp_path):
 
 @pytest.mark.parametrize("pillar, source, says", [
     ("security", 'ask "Password?" and call it password\nencrypt the file "a.txt" with the password password\n',
-     "Encryption"),
-    ("science", "use the symbols x and y\nf is x squared plus 3 times x minus 4\nshow f factored\n", "Algebra"),
+     "encryption"),
+    ("science", "use the symbols x and y\nf is x squared plus 3 times x minus 4\nshow f factored\n", "algebra"),
 ])
 def test_windows_only_pillars_say_so_for_linux(tmp_path, pillar, source, says):
     with pytest.raises(AlankarError) as refused:
         build(source, tmp_path / pillar, target="linux")
-    assert says in refused.value.what and "linux" in refused.value.what
+    assert says in refused.value.what and "not for Linux, for now" in refused.value.what
+    assert refused.value.line is not None
+
+
+# --- Running them: on Linux itself, or (on Windows) in WSL's Ubuntu ------------------------------------------------
+
+DISTRIBUTION = "Ubuntu"
+
+
+def _linux_path(path: Path) -> str:
+    """C:\\dev\\x -> /mnt/c/dev/x (how WSL sees Windows' drives)."""
+    path = Path(path).resolve()
+    if sys.platform.startswith("linux"):
+        return str(path)
+    path = Path(str(path).removeprefix("\\\\?\\"))  # (\\?\C:\..., Windows' way of writing long paths)
+    drive, rest = path.drive, path.as_posix()[len(path.drive):]
+    return f"/mnt/{drive.rstrip(':').lower()}{rest}"
+
+
+def _wsl_works() -> bool:
+    try:
+        done = subprocess.run(["wsl.exe", "-d", DISTRIBUTION, "--", "true"], capture_output=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
+
+
+@pytest.fixture(scope="session")
+def linux():
+    """Runs programs built for Linux: here, on Linux; on Windows, in WSL's Ubuntu (skipped if it isn't there)."""
+    if not sys.platform.startswith("linux") and not _wsl_works():
+        pytest.skip(f"Running programs for Linux on Windows needs WSL with {DISTRIBUTION} (wsl --install -d "
+                    f"{DISTRIBUTION}); building them was checked above.")
+    return run_on_linux
+
+
+def run_on_linux(jobs: list[dict], work: Path) -> list[dict]:
+    """Each job: program (a Path), folder (a Path), and optionally typed, words, environment, seconds."""
+    import json
+    given = [{**job, "program": _linux_path(job["program"]), "folder": _linux_path(job["folder"])} for job in jobs]
+    asked, answered = work / "jobs.json", work / "results.json"
+    asked.write_text(json.dumps(given), encoding="utf-8")
+    runner = Path(__file__).parent / "linux_runner.py"
+    if sys.platform.startswith("linux"):
+        command = [sys.executable, str(runner), str(asked), str(answered)]
+    else:  # (the paths go to WSL as words: never through a shell, which would change them)
+        command = ["wsl.exe", "-d", DISTRIBUTION, "--exec", "python3", _linux_path(runner), _linux_path(asked),
+                   _linux_path(answered)]
+    done = subprocess.run(command, capture_output=True, text=True, timeout=1800)
+    assert done.returncode == 0, done.stdout + done.stderr
+    return json.loads(answered.read_text(encoding="utf-8"))
+
+
+def _expected_programs() -> list[tuple[Path, Path, int]]:
+    """Every parity and edge program with the output it must show: (program, expected output, exit code)."""
+    from alankar.tools.parity import expected_file
+    found = []
+    for program in sorted((ROOT / "tests" / "parity").glob("*.alk")):
+        if program.with_suffix(".out").exists():
+            found.append((program, expected_file(program, ".out", "linux"), 0))
+    for program in sorted(p for p in (ROOT / "tests" / "edge").glob("*.alk") if not p.name.endswith(".linux.alk")):
+        exit_file = expected_file(program, ".exit", "linux")
+        found.append((program, expected_file(program, ".out", "linux"),
+                      int(exit_file.read_text()) if exit_file.exists() else 0))
+    return found
+
+
+PROGRAMS = _expected_programs()
+
+
+@pytest.fixture(scope="module")
+def ran_on_linux(linux, tmp_path_factory):
+    """Every parity and edge program, built for Linux (from here) and run there: name -> (what it showed, code), or
+    the mistake that stopped it being built."""
+    from concurrent.futures import ThreadPoolExecutor
+    from alankar.compiler import read_source
+    work = tmp_path_factory.mktemp("linux-programs")
+
+    def built(item):
+        from alankar.tools.parity import expected_file
+        program = expected_file(item[0], ".alk", "linux")  # (NAME.linux.alk: one about Windows' own commands)
+        try:
+            return build(read_source(program), work / program.parent.name / item[0].stem, path=program,
+                         target="linux").exe
+        except AlankarError as mistake:
+            return mistake
+
+    with ThreadPoolExecutor(8) as pool:
+        made = list(pool.map(built, PROGRAMS))
+    jobs, names = [], []
+    for (program, _, _), exe in zip(PROGRAMS, made):
+        if isinstance(exe, Path):
+            typed = program.with_suffix(".in")
+            jobs.append({"program": exe, "folder": work / "run" / program.parent.name / program.stem,
+                         "typed": typed.read_text(encoding="utf-8") if typed.exists() else "",
+                         "environment": {"XDG_DATA_HOME": _linux_path(work / "data")}})  # (its own Trash)
+            names.append(program)
+    results = dict(zip(names, run_on_linux(jobs, work))) if jobs else {}
+    return {program: results.get(program, exe) for (program, _, _), exe in zip(PROGRAMS, made)}
+
+
+@pytest.mark.parametrize("program, expected, code", PROGRAMS, ids=lambda v: v.stem if isinstance(v, Path) else "")
+def test_built_for_linux_it_shows_exactly_what_it_should(ran_on_linux, program, expected, code):
+    got = ran_on_linux[program]
+    if isinstance(got, WindowsOnlyForNow):
+        pytest.skip(reason(got.entry))
+    if isinstance(got, AlankarError):
+        from alankar.tools.parity import read_concept
+        if program.parent.name == "parity" and read_concept(program).by_design:
+            return  # (refused by design, on Linux as on Windows)
+        pytest.fail(f"it wasn't built for Linux: {got}")
+    shown = got["out"] + (got["err"] if program.parent.name == "parity" or code else "")
+    assert shown.replace("\r\n", "\n") == expected.read_text(encoding="utf-8"), got["err"]
+    if program.parent.name == "edge":  # (parity says what a program shows, not how it ends)
+        assert got["code"] == code, got["err"]
+
+
+def test_a_sentence_that_goes_too_deep_stops_with_a_message(linux, tmp_path):
+    """Linux sends SIGSEGV when the stack runs out; windows_api.c turns it into what Windows says, so Alankar's
+    message is shown and the program stops with code 1, as on Windows. The stack is 256 MB, as on Windows."""
+    source = ('show "start"\nto deep a number:\n    give back 1 plus (deep (number plus 1))\nshow deep 1\n'
+              'to depth a number:\n    if number is 0:\n        give back 0\n    give back 1 plus (depth (number minus 1))\n')
+    exe = build(source, tmp_path / "deep", target="linux").exe
+    [result] = linux([{"program": exe, "folder": tmp_path / "run"}], tmp_path)
+    assert result["out"] == "start\n"
+    assert result["err"].startswith("The program went too deep: a sentence used itself")
+    assert result["code"] == 1
+    deep_enough = build('to depth a number:\n    if number is 0:\n        give back 0\n'
+                        '    give back 1 plus (depth (number minus 1))\nshow depth 1000000\n', tmp_path / "million",
+                        target="linux").exe  # (a million deep fits in 256 MB, as on Windows; Linux's own 8 MB doesn't)
+    [result] = linux([{"program": deep_enough, "folder": tmp_path / "run"}], tmp_path)
+    assert (result["out"], result["code"]) == ("1000000\n", 0), result["err"]
+
+
+def test_the_words_after_its_name_arrive_as_they_were_typed(linux, tmp_path):
+    source = "words is the words typed after the program's name\nshow the length of words\nfor each word in words:\n    show word\n"
+    exe = build(source, tmp_path / "words", target="linux").exe
+    [result] = linux([{"program": exe, "folder": tmp_path / "run", "words": ["one", "two words", "नमस्ते", ""]}],
+                     tmp_path)
+    assert result["out"] == "4\none\ntwo words\nनमस्ते\n\n", result["err"]
+
+
+def test_a_deleted_file_goes_to_the_trash(linux, tmp_path):
+    """On Windows a deleted file goes to the Recycle Bin; on Linux, to the desktop's Trash, with the note a file
+    manager reads to put it back (the freedesktop.org Trash specification)."""
+    source = 'write "keep me" to the file "note.txt"\ndelete the file "note.txt"\nshow "gone"\n'
+    exe = build(source, tmp_path / "trash", target="linux").exe
+    [result] = linux([{"program": exe, "folder": tmp_path / "run",
+                       "environment": {"XDG_DATA_HOME": _linux_path(tmp_path / "data")}}], tmp_path)
+    assert result["out"] == "gone\n", result["err"]
+    assert not (tmp_path / "run" / "note.txt").exists()
+    assert (tmp_path / "data" / "Trash" / "files" / "note.txt").read_text() == "keep me\n"
+    info = (tmp_path / "data" / "Trash" / "info" / "note.txt.trashinfo").read_text()
+    assert info.startswith("[Trash Info]\nPath=/") and "note.txt\nDeletionDate=" in info

@@ -1,8 +1,11 @@
 """alankar doctor: check everything Alankar needs on this computer, and say how to fix what is missing.
 
-    Python             this Python, and the packages Alankar is installed with (pyproject.toml)
+    Python             this Python, the packages Alankar is installed with (pyproject.toml), and that they are the
+                       exact versions in requirements.lock (the same on Windows and Linux)
     Alankar's files    the sentence table, and the C, C++ and JavaScript files the bridges build or load
     Windows programs   Microsoft's linker, its C++ compiler and rc.exe (Visual Studio Build Tools, Windows SDK)
+    Linux programs     Zig, by building and running a small program for Linux (on Linux; on Windows, WSL's Ubuntu,
+                       which runs them for the tests)
     Other computers    Zig (building for the web), arduino-cli and each board's tools, wokwi-cli and its token
     AI                 LibTorch and the handwritten digits (alankar install ai), and the graphics card
     Games              raylib (alankar install games)
@@ -14,8 +17,9 @@
     Robotics           the robots' and worlds' files, and raylib for 'show the simulation'
     Editor             VS Code and the Alankar extension
 
-Each check uses the same code as the build that needs it, so a check that passes means that build will find what it
-looks for. Nothing is installed or changed: a missing thing comes with the exact command that fixes it. The Wokwi
+On Linux, the pillars that are Windows only for now (alankar/platforms.py) are listed as notes, with what Linux
+would use for each, instead of being checked. Each check uses the same code as the build that needs it, so a check
+that passes means that build will find what it looks for. Nothing is installed or changed: a missing thing comes with the exact command that fixes it. The Wokwi
 token is only checked for; it is never shown.
 """
 
@@ -84,9 +88,17 @@ EXTENSION_ID = "alankar.alankar"
 BUILD_TOOLS = ('winget install Microsoft.VisualStudio.BuildTools --override "--passive --wait '
                '--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"')
 WINDOWS_SDK = "winget install Microsoft.WindowsSDK.10.0.26100"
-WOKWI_INSTALL = "iwr https://wokwi.com/ci/install.ps1 -useb | iex"
-WOKWI_TOKEN = ('[Environment]::SetEnvironmentVariable("WOKWI_CLI_TOKEN", "your token", "User")   '
+ON_LINUX = sys.platform.startswith("linux")
+WOKWI_INSTALL = ("curl -L https://wokwi.com/ci/install.sh | sh" if ON_LINUX else
+                 "iwr https://wokwi.com/ci/install.ps1 -useb | iex")
+WOKWI_TOKEN = ("add  export WOKWI_CLI_TOKEN='your token'  to ~/.profile   (make the token at "
+               "https://wokwi.com/dashboard/ci, then open a new terminal)" if ON_LINUX else
+               '[Environment]::SetEnvironmentVariable("WOKWI_CLI_TOKEN", "your token", "User")   '
                '(make the token at https://wokwi.com/dashboard/ci, then open a new terminal)')
+ARDUINO_INSTALL = ("curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | "
+                   "BINDIR=~/.local/bin sh" if ON_LINUX else "winget install ArduinoSA.CLI")
+LOCK = SOURCE / "requirements.lock"
+UV = "~/.local/bin/uv"
 
 # What each group of packages is for (the extras in pyproject.toml).
 EXTRAS = {"": "compiling programs", "langserver": "the VS Code extension's language server",
@@ -193,11 +205,13 @@ def installed_version(name: str) -> str | None:
 def check_python() -> list[Finding]:
     version = ".".join(map(str, sys.version_info[:3]))
     found = [Finding(f"Python {version}", sys.version_info >= (3, 11), f"at {sys.executable}",
+                     f"{UV} python install 3.14   (then make the venv again with it: docs/linux.md)" if ON_LINUX else
                      "winget install Python.Python.3.14   (then make the .venv again with it)")]
-    dll = Path(sys.base_prefix) / "python3.dll"
-    found.append(Finding("python3.dll", dll.exists(), f"for programs that use Python functions; "
-                         + (f"in {dll.parent}" if dll.exists() else f"not in {dll.parent}"),
-                         "winget install Python.Python.3.14   (the python.org Python has it)"))
+    if not ON_LINUX:  # (Python functions inside a program are Windows only, for now)
+        dll = Path(sys.base_prefix) / "python3.dll"
+        found.append(Finding("python3.dll", dll.exists(), f"for programs that use Python functions; "
+                             + (f"in {dll.parent}" if dll.exists() else f"not in {dll.parent}"),
+                             "winget install Python.Python.3.14   (the python.org Python has it)"))
     try:
         reqs = requirements()
     except metadata.PackageNotFoundError:
@@ -215,7 +229,50 @@ def check_python() -> list[Finding]:
             found.append(Finding(f"{req.name} {have}", False, f"for {purpose}; Alankar needs {req.spec}", fix))
         else:
             found.append(Finding(f"{req.name} {have}", True, f"for {purpose}"))
-    return found
+    return found + check_lock()
+
+
+def lock_pins(text: str, platform: str | None = None) -> dict[str, str]:
+    """requirements.lock's packages for this kind of computer: name -> version (a pin with a marker, such as
+    colorama's "; sys_platform == 'win32'", only where the marker holds)."""
+    platform = platform or sys.platform
+    pins = {}
+    for line in text.splitlines():
+        found = re.match(r"([A-Za-z0-9_.\-]+)==([^\s;\\]+)\s*(?:;\s*([^\\]+?))?\s*\\?$", line)
+        if not found:
+            continue
+        name, version, marker = found.groups()
+        if marker:
+            wanted = re.match(r"sys_platform\s*(==|!=)\s*'([^']+)'$", marker.strip())
+            if wanted is None or (platform == wanted.group(2)) != (wanted.group(1) == "=="):
+                continue
+        pins[name.lower().replace("_", "-")] = version
+    return pins
+
+
+def lock_fix() -> str:
+    if ON_LINUX:
+        return (f'cd "{SOURCE}"; {UV} pip sync --python {sys.executable} requirements.lock; '
+                f"{UV} pip install --python {sys.executable} --no-deps -e .")
+    return (f'cd "{SOURCE}"; {python_command()} -m pip install --require-hashes -r requirements.lock; '
+            f"{python_command()} -m pip install --no-deps -e .")
+
+
+def check_lock() -> list[Finding]:
+    """Every package is the exact version requirements.lock says, so Windows and Linux test the same thing (only
+    when Alankar is installed from its source, where the lock is)."""
+    if not LOCK.is_file():
+        return []
+    pins = lock_pins(LOCK.read_text(encoding="utf-8"))
+    different = []
+    for name, version in sorted(pins.items()):
+        have = installed_version(name)
+        if have != version:
+            different.append(f"{name} {have or 'missing'} (the lock says {version})")
+    if different:
+        return [Finding("requirements.lock", False, "these aren't the versions it pins: " + ", ".join(different),
+                        lock_fix())]
+    return [Finding(f"requirements.lock ({len(pins)} packages)", True, "every package is the exact version it pins")]
 
 
 def check_own_files() -> list[Finding]:
@@ -299,11 +356,13 @@ def check_zig() -> list[Finding]:
     if ran.returncode != 0:
         return [Finding(f"Zig's linker (ziglang {have})", False, "it is installed but doesn't run: "
                         + (ran.stderr or ran.stdout).strip(), f"{fix} --force-reinstall")]
-    return [Finding(f"Zig's linker (ziglang {have})", True, "for 'alankar build for web' and 'build for bare metal'")]
+    return [Finding(f"Zig's linker (ziglang {have})", True, "for programs for Linux, and 'alankar build for web' and "
+                    "'build for bare metal'")]
 
 
-QEMU_INSTALL = ("winget install SoftwareFreedomConservancy.QEMU   (or the installer from https://qemu.weilnetz.de/w64/; "
-                "either asks for administrator rights)")
+QEMU_INSTALL = ("sudo apt install qemu-system-x86 ovmf   (sudo asks for your password: run it yourself)" if ON_LINUX
+                else "winget install SoftwareFreedomConservancy.QEMU   (or the installer from "
+                     "https://qemu.weilnetz.de/w64/; either asks for administrator rights)")
 
 
 def check_qemu() -> list[Finding]:
@@ -355,8 +414,8 @@ def check_arduino() -> list[Finding]:
         found_cli = arduino_cli()
     except BuildError:
         return [Finding("arduino-cli", False, "for 'alankar build for uno' (esp32, pico) and 'alankar simulate'",
-                        "winget install ArduinoSA.CLI   (then open a new terminal, and run 'alankar doctor' again "
-                        "for each board's tools)")]
+                        f"{ARDUINO_INSTALL}   (then open a new terminal, and run 'alankar doctor' again for each "
+                        "board's tools)")]
     cli = command(found_cli) if not shutil.which("arduino-cli") else "arduino-cli"
     version = ""
     try:
@@ -877,13 +936,16 @@ def extension_fix(version: str | None) -> str:
              f"code --install-extension alankar-{version}.vsix --force")
     if shutil.which("npm"):
         return build
+    if ON_LINUX:
+        return f"install Node.js 22 LTS (https://nodejs.org); then, in a new terminal: {build}"
     return f"winget install OpenJS.NodeJS.LTS; then, in a new terminal: {build}"
 
 
 def check_editor(folder: Path | None = None) -> list[Finding]:
     code = vscode()
     findings = [Finding("VS Code", code is not None, code or "for writing Alankar with the extension",
-                        "winget install Microsoft.VisualStudioCode")]
+                        "install VS Code from https://code.visualstudio.com (in WSL: VS Code on Windows, with its WSL "
+                        "extension)" if ON_LINUX else "winget install Microsoft.VisualStudioCode")]
     have, newest = installed_extension(folder), source_extension_version()
     if have is None:
         findings.append(Finding("The Alankar extension for VS Code", False, "colours, mistakes as you type, running "
@@ -898,10 +960,52 @@ def check_editor(folder: Path | None = None) -> list[Finding]:
 
 # --- the command ------------------------------------------------------------------------------------
 
+# --- programs for Linux ---------------------------------------------------------------------------
+
+def check_linux_programs() -> list[Finding]:
+    """On Linux: build a small program for Linux and run it (Zig, windows_api.c and musl, the whole way)."""
+    from ..compiler import build
+    from ..errors import AlankarError
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="alankar-doctor-") as work:
+        try:
+            exe = build('show "Hello from Alankar"\nshow 1.5 times 3\n', Path(work) / "hello", target="linux").exe
+            done = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+        except (AlankarError, BuildError, OSError, subprocess.SubprocessError) as problem:
+            return [Finding("Building and running a program for Linux", False, str(problem).strip(),
+                            f"{python_command()} -m pip install --force-reinstall ziglang==0.17.1")]
+    worked = done.returncode == 0 and done.stdout == "Hello from Alankar\n4.5\n"
+    return [Finding("Building and running a program for Linux", worked,
+                    "a static x86-64 program, linked by Zig with musl; it ran and showed what it should" if worked else
+                    f"it ran, but showed {done.stdout!r} (code {done.returncode}): {done.stderr.strip()}",
+                    "please report this: tests/test_linux.py says more")]
+
+
+def check_wsl() -> list[Finding]:
+    """On Windows: WSL's Ubuntu, where tests/test_linux.py runs the programs it builds for Linux."""
+    try:
+        done = subprocess.run(["wsl.exe", "-d", "Ubuntu", "--", "true"], capture_output=True, timeout=120)
+        there = done.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        there = False
+    return [Finding("WSL with Ubuntu", True, "the tests run the programs they build for Linux there" if there else
+                    "not installed: the tests build programs for Linux but can't run them (wsl --install -d Ubuntu, "
+                    "which asks for administrator rights, adds it)", note=not there)]
+
+
+def windows_only_notes() -> list[Finding]:
+    """On Linux: what is Windows only for now, and what Linux would use (alankar/platforms.py)."""
+    from ..platforms import WINDOWS_ONLY
+    return [Finding(entry.what[0].upper() + entry.what[1:], True,
+                    f"Windows only for now ({entry.windows}); on Linux it would use {entry.linux}", note=True)
+            for entry in WINDOWS_ONLY]
+
+
 SECTIONS = [
     ("Python", check_python),
     ("Alankar's files", check_own_files),
     ("Windows programs", check_microsoft),
+    ("Linux programs", check_wsl),
     ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi(), *check_qemu()]),
     ("The AI pillar", check_ai),
     ("The games pillar", check_games),
@@ -922,6 +1026,16 @@ SECTIONS = [
 ]
 
 
+LINUX_SECTIONS = [
+    ("Python", check_python),
+    ("Alankar's files", check_own_files),
+    ("Linux programs", check_linux_programs),
+    ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi(), *check_qemu()]),
+    ("Windows only, for now (see docs/linux-status.md)", windows_only_notes),
+    ("The editor", check_editor),
+]
+
+
 def report(findings: list[Finding], say=print) -> None:
     for f in findings:
         mark = "note" if f.note else "ok" if f.ok else "MISSING"
@@ -933,7 +1047,7 @@ def report(findings: list[Finding], say=print) -> None:
 def main(say=print, sections=None) -> int:
     say("Alankar doctor: checking what Alankar needs on this computer.")
     missing = 0
-    for title, check in sections or SECTIONS:
+    for title, check in sections or (LINUX_SECTIONS if ON_LINUX else SECTIONS):
         say("")
         say(title)
         try:

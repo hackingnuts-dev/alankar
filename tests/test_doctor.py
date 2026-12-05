@@ -126,3 +126,17 @@ def test_the_whole_check_runs_here(capsys):
     text = "\n".join(said)
     assert "I couldn't check this" not in text
     assert code == (0 if "MISSING" not in text else 1)
+
+
+def test_the_lock_is_read_for_this_kind_of_computer():
+    text = "\n".join(["attrs==26.1.0 \\", "    --hash=sha256:aa",
+                      "colorama==0.4.6 ; sys_platform == 'win32' \\", "    --hash=sha256:bb",
+                      "typing-extensions==4.16.0 \\", "    --hash=sha256:cc"])
+    assert doctor.lock_pins(text, "win32") == {"attrs": "26.1.0", "colorama": "0.4.6", "typing-extensions": "4.16.0"}
+    assert doctor.lock_pins(text, "linux") == {"attrs": "26.1.0", "typing-extensions": "4.16.0"}
+
+
+def test_this_computer_has_exactly_what_the_lock_pins():
+    """Windows and Linux install the same versions (requirements.lock); the doctor says when they don't."""
+    [finding] = doctor.check_lock()
+    assert finding.ok, finding.detail

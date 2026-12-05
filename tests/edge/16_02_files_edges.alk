@@ -13,11 +13,17 @@ write "two endings" joined with a new line to the file two.txt
 read the file two.txt and call it two
 show "[" joined with two joined with "]"
 note: a file another program wrote with no final line ending
-run the program "cmd /c <nul set /p=no ending> noending.txt& exit 0"
+if building for windows:
+    run the program "cmd /c <nul set /p=no ending> noending.txt& exit 0"
+if building for linux:
+    run the program "printf 'no ending' > noending.txt"
 read the file noending.txt and call it noending
 show "[" joined with noending joined with "]"
 note: Windows line endings
-run the program "cmd /c echo one> crlf.txt& echo two>> crlf.txt"
+if building for windows:
+    run the program "cmd /c echo one> crlf.txt& echo two>> crlf.txt"
+if building for linux:
+    run the program "printf 'one\r\ntwo\r\n' > crlf.txt"
 read the file crlf.txt and call it crlf
 show the length of crlf
 show split crlf by lines

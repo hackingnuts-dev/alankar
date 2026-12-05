@@ -106,6 +106,15 @@ static char *utf8_of(const wchar16 *w) {  /* (malloc'd) */
     return s;
 }
 
+/* A file's or folder's name: as on Windows, a backslash is a folder separator too, so a program written on Windows
+   ("work\b.csv") finds the same files on Linux. (Only names of files and folders: not commands or settings.) */
+static char *path_of(const wchar16 *w) {  /* (malloc'd) */
+    char *s = utf8_of(w);
+    for (char *p = s; *p; p++)
+        if (*p == '\\') *p = '/';
+    return s;
+}
+
 static wchar16 *wide_of(const char *s) {  /* (malloc'd) */
     size_t n = to_wide(s, -1, NULL, 0);
     wchar16 *w = malloc(n * sizeof *w);
@@ -206,7 +215,7 @@ BOOL ReadFile(void *handle, void *data, DWORD size, DWORD *got, void *overlapped
 void *CreateFileW(const wchar16 *path, DWORD access, DWORD share, void *security, DWORD disposition, DWORD flags,
                   void *template_file) {
     (void)share; (void)security; (void)flags; (void)template_file;
-    char *name = utf8_of(path);
+    char *name = path_of(path);
     int writes = (access & (GENERIC_WRITE | FILE_APPEND_DATA)) != 0, reads = (access & GENERIC_READ) != 0;
     int how = writes && reads ? O_RDWR : writes ? O_WRONLY : O_RDONLY;
     if ((access & FILE_APPEND_DATA) && !(access & GENERIC_WRITE)) how |= O_APPEND;
@@ -254,7 +263,7 @@ BOOL CloseHandle(void *handle) {
 #define ATTRIBUTE_NORMAL 0x80u
 
 DWORD GetFileAttributesW(const wchar16 *path) {
-    char *name = utf8_of(path);
+    char *name = path_of(path);
     struct stat s;
     int found = stat(name, &s) == 0;
     free(name);
@@ -264,14 +273,14 @@ DWORD GetFileAttributesW(const wchar16 *path) {
 
 BOOL CreateDirectoryW(const wchar16 *path, void *security) {
     (void)security;
-    char *name = utf8_of(path);
+    char *name = path_of(path);
     int made = mkdir(name, 0777) == 0;
     free(name);
     return made;
 }
 
 BOOL DeleteFileW(const wchar16 *path) {
-    char *name = utf8_of(path);
+    char *name = path_of(path);
     struct stat s;
     int deleted = lstat(name, &s) == 0 && !S_ISDIR(s.st_mode) && unlink(name) == 0;
     free(name);
@@ -309,7 +318,7 @@ static int copy_file(const char *from, const char *to, int fail_if_there) {
 }
 
 BOOL CopyFileW(const wchar16 *from, const wchar16 *to, BOOL fail_if_there) {
-    char *a = utf8_of(from), *b = utf8_of(to);
+    char *a = path_of(from), *b = path_of(to);
     int copied = copy_file(a, b, fail_if_there);
     free(a);
     free(b);
@@ -317,7 +326,7 @@ BOOL CopyFileW(const wchar16 *from, const wchar16 *to, BOOL fail_if_there) {
 }
 
 DWORD GetFullPathNameW(const wchar16 *path, DWORD room, wchar16 *out, wchar16 **file_part) {
-    char *name = utf8_of(path), *full;
+    char *name = path_of(path), *full;
     if (name[0] == '/') full = strdup(name);
     else {
         char here[PATH_MAX];
@@ -400,7 +409,7 @@ int SHFileOperationW(FileOperation *operation) {
     if (operation->operation != 3) return 1;  /* (FO_DELETE is all Alankar asks for) */
     int failed = 0;
     for (const wchar16 *w = operation->from; *w; w += wide_length(w) + 1) {
-        char *name = utf8_of(w);
+        char *name = path_of(w);
         if (!to_trash(name)) failed = 1;
         free(name);
     }
@@ -443,7 +452,7 @@ static int next_found(Finding *f, FindData *data) {
 }
 
 void *FindFirstFileW(const wchar16 *pattern, FindData *data) {
-    char *folder = utf8_of(pattern);
+    char *folder = path_of(pattern);
     size_t n = strlen(folder);
     if (n >= 2 && folder[n - 1] == '*' && (folder[n - 2] == '\\' || folder[n - 2] == '/')) folder[n - 2] = 0;
     if (!*folder) strcpy(folder, "/");
@@ -487,7 +496,7 @@ static char *mode_of(const wchar16 *wide_mode) {  /* "rb", "w, ccs=UTF-8", "rt" 
 }
 
 FILE *_wfopen(const wchar16 *path, const wchar16 *wide_mode) {
-    char *name = utf8_of(path), *mode = mode_of(wide_mode);
+    char *name = path_of(path), *mode = mode_of(wide_mode);
     FILE *f = fopen(name, mode);
     if (f) {  /* (as on Windows: a folder can't be opened as a file) */
         struct stat s;
@@ -848,7 +857,11 @@ BOOL SetThreadStackGuarantee(DWORD *size) { (void)size; return 1; }  /* (the han
 
 /* --- the program's start and end ------------------------------------------------------------------------------- */
 
-void ExitProcess(unsigned code) { _exit((int)code); }  /* (what it showed was written out first: see alk_exit) */
+/* Linux keeps an exit code's lowest 8 bits (0 to 255), so 256 would look like success. A code it can't hold
+   (more than 255, or below 0) ends the program with 255 instead: still a failure. */
+static int linux_code(unsigned code) { return code > 255 ? 255 : (int)code; }
+
+void ExitProcess(unsigned code) { _exit(linux_code(code)); }  /* (what it showed was written out first: alk_exit) */
 
 int alk_program_main(void);  /* the program (Alankar's main) */
 
@@ -864,5 +877,5 @@ int main(void) {
     if (!t) return run_program(&code), code;
     while (!atomic_load(&t->finished)) futex(&t->finished, FUTEX_WAIT, 0, NULL);
     forget_thread(t);
-    return code;  /* (exit: what was registered with atexit runs, as when Windows' main gives back) */
+    return linux_code((unsigned)code);  /* (exit: what was registered with atexit runs, as on Windows) */
 }

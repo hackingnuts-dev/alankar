@@ -1,44 +1,33 @@
 """The runtime in a program for Linux (x86-64): the same helpers as on Windows, calling the same functions.
 
 The few Windows functions they call are Alankar's own on Linux (alankar/bridges/linux/windows_api.c), so almost
-everything a program does is made the same way for both. What isn't there yet is a mistake, made while building,
-that says what the program uses it for, and what Linux has for it.
+everything a program does is made the same way for both. A Windows function that isn't there yet is a pillar that
+is Windows only, for now (alankar/platforms.py): the program is refused while it is built, saying which, and what
+Linux has for it. (platforms.refuse_for_linux finds those by their line first; this is in case one is missed.)
 """
 
 from __future__ import annotations
 
-from ..errors import AlankarError
+from ..platforms import BY_KEY, WindowsOnlyForNow, windows_only_for_now
 
-# Windows functions that windows_api.c doesn't have (yet): what a program uses them for, and Linux's own way.
-NOT_ON_LINUX_YET = {
-    name: ("the internet (getting web pages, asking the AI)", "libcurl, with the system's certificates")
-    for name in ("InternetOpenA", "InternetOpenUrlA", "InternetReadFile", "InternetCloseHandle", "InternetCrackUrlA",
-                 "InternetConnectA", "HttpOpenRequestA", "HttpSendRequestA", "HttpQueryInfoA")
-}
+# Windows functions that windows_api.c doesn't have (yet), by the pillar that uses them.
+NOT_ON_LINUX_YET = {name: "internet" for name in (
+    "InternetOpenA", "InternetOpenUrlA", "InternetReadFile", "InternetCloseHandle", "InternetCrackUrlA",
+    "InternetConnectA", "HttpOpenRequestA", "HttpSendRequestA", "HttpQueryInfoA")}
 
-
-class NotOnLinuxYet(AlankarError):
-    """A program uses something Alankar can't do on Linux yet."""
+NotOnLinuxYet = WindowsOnlyForNow
 
 
 def check_outside(name: str) -> None:
     if name in NOT_ON_LINUX_YET:
-        what, instead = NOT_ON_LINUX_YET[name]
-        raise NotOnLinuxYet(f"This program uses {what}, which Alankar can't do in a program built for Linux yet.",
-                            why=f"On Windows it goes through Windows' own functions; on Linux it will go through "
-                                f"{instead}.",
-                            fix="Build it for Windows, or put those steps inside 'if building for windows:', so "
-                                "they are left out of the Linux build.")
+        raise windows_only_for_now(BY_KEY[NOT_ON_LINUX_YET[name]])
 
 
-INTERNET = ("GetPage", "AskAI", "AiValue", "AiStep")  # the sentences and values that reach the internet
-
-
-def with_its_line(mistake: NotOnLinuxYet, program) -> AlankarError:
-    """The same mistake, at the first line that needs what isn't there (it is found while the program is made
-    into instructions, where the line isn't known)."""
+def with_its_line(mistake: WindowsOnlyForNow, program) -> WindowsOnlyForNow:
+    """The same mistake, at the first line that uses that pillar (found while the program is made into
+    instructions, where the line isn't known)."""
     from ..checker.bare_metal import _nodes
     for node in _nodes(program.sentences, "linux"):
-        if type(node).__name__ in INTERNET:
-            return NotOnLinuxYet(mistake.what, at=node.line, why=mistake.why, fix=mistake.fix)
+        if type(node).__name__ in mistake.entry.nodes:
+            return windows_only_for_now(mistake.entry, node.line)
     return mistake

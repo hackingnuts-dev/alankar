@@ -24,6 +24,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -32,6 +33,10 @@ from pathlib import Path
 from ..errors import BuildError
 
 QEMU_FOLDERS = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "qemu"]
+# OVMF on Linux, where the ovmf package puts it: (the firmware, the template for its settings)
+LINUX_FIRMWARE = [(Path("/usr/share/OVMF/OVMF_CODE_4M.fd"), Path("/usr/share/OVMF/OVMF_VARS_4M.fd")),
+                  (Path("/usr/share/OVMF/OVMF_CODE.fd"), Path("/usr/share/OVMF/OVMF_VARS.fd")),
+                  (Path("/usr/share/edk2/x64/OVMF_CODE.4m.fd"), Path("/usr/share/edk2/x64/OVMF_VARS.4m.fd"))]
 INSTALL_HINT = ("QEMU runs programs built for bare metal in a virtual machine. Install QEMU for Windows from "
                 "https://qemu.weilnetz.de/w64/ (the newest stable installer, such as qemu-w64-setup-20260811.exe "
                 "for QEMU 11.1.0; it asks for administrator rights), or with: winget install "
@@ -66,6 +71,10 @@ def find_qemu() -> Qemu | None:
         settings = folder / "share" / "edk2-i386-vars.fd"
         if program.exists() and firmware.exists() and settings.exists():
             return Qemu(program, firmware, settings)
+    if on_path and sys.platform.startswith("linux"):  # (Ubuntu's and Debian's packages: qemu-system-x86, ovmf)
+        for code, variables in LINUX_FIRMWARE:
+            if code.exists() and variables.exists():
+                return Qemu(Path(on_path), code, variables)
     return None
 
 

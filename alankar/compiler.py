@@ -199,7 +199,9 @@ def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path:
     """The same program for Linux (x86-64): one file, linked statically by Zig (see alankar/bridges/linux). Each
     pillar that needs a bridge built for Windows says so, by its line, when the program is translated."""
     from .bridges.linux import TRIPLE, link as link_for_linux
+    from .platforms import refuse_for_linux
     program = check_source(source, path)
+    refuse_for_linux(program)  # (the pillars that are Windows only for now: by the line that uses one)
     if program.packages is not None:
         program.packages.write_lock()
     instructions = translate(program, testing, debugging, "linux")

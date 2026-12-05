@@ -649,10 +649,56 @@ for _op in ("plus", "minus", "times", "divide"):
     _helper(f"alk_complex_{_op}", PTR, PTR, PTR)(_complex_maths(_op))
 
 
+def _hypot(e: Emit, a: ir.Value, b: ir.Value) -> ir.Value:
+    """The square root of a² + b², without overflowing in between: Alankar's own (alk_hypot), so the answer is the
+    same on every computer (Windows' C library and musl, on Linux, each round some of them differently). On bare
+    metal, the kernel's (it has no fused multiply-add)."""
+    if e.rt.target == "bare metal":
+        return e.outside("hypot", F64, [F64, F64], a, b)
+    return e.helper("alk_hypot", a, b)
+
+
+@_helper("alk_hypot", F64, F64, F64)
+def _alk_hypot(rt: Runtime, fn: ir.Function) -> None:
+    """Correctly rounded, except sometimes when the answer is below 2.2e-308 (subnormal): x² + y² as two doubles
+    (each square and its rounding error, from a fused multiply-add), its square root, then one Newton step worked
+    out with those errors. The numbers are scaled by 2^600 first when they are that big or small, so no square
+    overflows or loses its digits."""
+    e = Emit(rt, fn)
+    b = e.b
+    intrinsic = lambda name, count: rt.c_function(f"llvm.{name}.f64", F64, [F64] * count)
+    fabs, sqrt, fma = intrinsic("fabs", 1), intrinsic("sqrt", 1), intrinsic("fma", 3)
+    c = lambda v: ir.Constant(F64, v)
+    x0, y0 = b.call(fabs, [fn.args[0]]), b.call(fabs, [fn.args[1]])
+    infinite = c(float("inf"))
+    with e.when(b.or_(b.fcmp_ordered("==", x0, infinite), b.fcmp_ordered("==", y0, infinite))):
+        e.ret(infinite)  # (infinity, even with "not a number")
+    with e.when(b.fcmp_unordered("uno", x0, y0)):
+        e.ret(b.fadd(x0, y0))  # not a number
+    bigger = b.fcmp_ordered(">=", x0, y0)
+    x, y = b.select(bigger, x0, y0), b.select(bigger, y0, x0)
+    with e.when(b.or_(b.fcmp_ordered("==", y, c(0.0)), b.fcmp_ordered(">", x, b.fmul(y, c(2.0 ** 60))))):
+        e.ret(b.fadd(x, y))  # y is too small to change x
+    huge, tiny = b.fcmp_ordered(">", x, c(2.0 ** 500)), b.fcmp_ordered("<", x, c(2.0 ** -500))
+    scale = b.select(huge, c(2.0 ** -600), b.select(tiny, c(2.0 ** 600), c(1.0)))
+    back = b.select(huge, c(2.0 ** 600), b.select(tiny, c(2.0 ** -600), c(1.0)))
+    x, y = b.fmul(x, scale), b.fmul(y, scale)
+    x2, y2 = b.fmul(x, x), b.fmul(y, y)
+    x2_error, y2_error = b.call(fma, [x, x, b.fneg(x2)]), b.call(fma, [y, y, b.fneg(y2)])
+    s = b.fadd(x2, y2)
+    s_error = b.fadd(b.fadd(b.fadd(b.fsub(x2, s), y2), x2_error), y2_error)
+    h = b.call(sqrt, [s])
+    hh = b.fmul(h, h)
+    hh_error = b.call(fma, [h, h, b.fneg(hh)])
+    left = b.fadd(b.fsub(b.fsub(s, hh), hh_error), s_error)  # x² + y² - h², exactly enough
+    h = b.fadd(h, b.fdiv(left, b.fmul(c(2.0), h)))
+    e.ret(b.fmul(h, back))
+
+
 @_helper("alk_complex_abs", F64, PTR)
 def _complex_abs(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)
-    e.ret(e.outside("hypot", F64, [F64, F64], *_parts(e, fn.args[0])))
+    e.ret(_hypot(e, *_parts(e, fn.args[0])))
 
 
 @_helper("alk_complex_sqrt", PTR, PTR)
@@ -660,7 +706,7 @@ def _complex_sqrt(rt: Runtime, fn: ir.Function) -> None:
     """The principal square root: sqrt((r + a) / 2) + sqrt((r - a) / 2) i, with the sign of b."""
     e = Emit(rt, fn)
     a, b = _parts(e, fn.args[0])
-    r = e.outside("hypot", F64, [F64, F64], a, b)
+    r = _hypot(e, a, b)
     half = ir.Constant(F64, 0.5)
     sqrt = lambda x: e.outside("sqrt", F64, [F64], x)
     real = sqrt(e.b.fmul(e.b.fadd(r, a), half))

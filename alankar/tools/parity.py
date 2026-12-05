@@ -19,7 +19,7 @@ next to what the program must do:
     NAME.warn  optional, with NAME.out: the exact warning the compiler must give (it still builds)
     NAME.in    optional: what the person types
     NAME.linux.out  optional: what it prints on Linux instead, where that is different by design (a program
-                    about the kind of computer it is built for)
+                    about the kind of computer it is built for). tests/edge has NAME.linux.exit too.
 
 The status is never written by hand. Each program is checked, built and run:
   working              it does exactly what NAME.out / NAME.err say
@@ -109,11 +109,17 @@ def read_concept(path: Path) -> Concept:
     return concept
 
 
-def expected_output(path: Path) -> Path:
-    """NAME.out, or on Linux NAME.linux.out if there is one (what it prints there instead, by design)."""
-    if sys.platform.startswith("linux") and (on_linux := path.parent / f"{path.stem}.linux.out").exists():
+def expected_file(path: Path, suffix: str, system: str | None = None) -> Path:
+    """NAME.out (or .exit, ...), or for Linux NAME.linux.out if there is one: what the program does there instead,
+    by design. system: the one it runs on ("linux" or "windows"); left out, this one."""
+    system = system or ("linux" if sys.platform.startswith("linux") else "windows")
+    if system == "linux" and (on_linux := path.parent / f"{path.stem}.linux{suffix}").exists():
         return on_linux
-    return path.with_suffix(".out")
+    return path.with_suffix(suffix)
+
+
+def expected_output(path: Path, system: str | None = None) -> Path:
+    return expected_file(path, ".out", system)
 
 
 def load_concepts(directory: Path = PARITY_DIR) -> list[Concept]:

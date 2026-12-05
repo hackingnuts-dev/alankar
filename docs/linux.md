@@ -40,6 +40,31 @@ Each of these is refused while the program is built, by its line, saying what Li
   certificates
 - the pillars with bridges built for Windows: see [the Linux status report](linux-status.md)
 
+## Setting up Alankar's source on Linux
+
+Windows and Linux install exactly the same Python packages: `requirements.lock` pins every one, with its
+hashes. On Linux, [uv](https://docs.astral.sh/uv/) makes the environment without root (no `sudo`, no system
+packages): it fetches a Python if the system's has no `venv`, and installs from the lock.
+
+```sh
+curl -LsSf https://astral.sh/uv/install.sh | sh      # uv, into ~/.local/bin (or download a release and check its SHA-256)
+cd path/to/alankar
+~/.local/bin/uv venv --python 3.14 ~/.venvs/alankar
+~/.local/bin/uv pip sync --python ~/.venvs/alankar requirements.lock
+~/.local/bin/uv pip install --python ~/.venvs/alankar --no-deps -e .
+~/.venvs/alankar/bin/alankar doctor
+```
+
+Nothing else is needed to build and run programs for Linux: Zig (the `ziglang` package, in the lock) is the C
+compiler and linker, and musl comes with it. `alankar doctor` says exactly what is missing, with the command that
+fixes each: it checks the packages against the lock, builds and runs a small program for Linux, and lists the
+pillars that are Windows only for now, with what Linux would use for each. Only QEMU (for `alankar run for bare
+metal`) needs root (`sudo apt install qemu-system-x86 ovmf`); the doctor says so rather than running it.
+
+On Windows, the venv comes from the same lock: `py -3.14 -m venv .venv`, then
+`.venv\Scripts\python -m pip install --require-hashes -r requirements.lock` and
+`.venv\Scripts\python -m pip install --no-deps -e .`.
+
 ## Testing on Linux
 
 The tests run on Linux exactly as on Windows (see [the Linux status report](linux-status.md) for which are
