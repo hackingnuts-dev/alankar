@@ -24,7 +24,7 @@ ALLOWED = {
     "SentenceRef", "Take", "AsHuge", "Imaginary", "ComplexPart", "InBase", "KindOf", "FieldsOf", "Compare", "Every",
     "CopyOf", "DateLiteral", "DateNow", "DatePart", "Days", "DaysBetween", "MathsFunction", "Round", "CountEach",
     "BuildList", "ListTotal", "Sort", "Position", "Slice", "SetLiteral", "TableLiteral", "Lookup", "KeysOf",
-    "WholePart", "Choose", "Logic", "Not", "Matches", "AsJson", "NextKey", "FreeMemory",
+    "WholePart", "Choose", "Logic", "Not", "Matches", "AsJson", "NextKey", "FreeMemory", "Together",
     # sentences
     "Show", "Set", "Ask", "If", "Otherwise", "Repeat", "While", "Stop", "Skip", "AddToEnd", "ForEach", "Variant",
     "Choices", "Depending", "When", "Try", "FailWith", "MakeSure", "Wait", "ForRange", "TestThat", "Remove",
@@ -45,8 +45,9 @@ PROGRAMS = ("other programs",
             "Starting another program is an operating system's job: it loads the program from a disk and keeps it "
             "apart from the others. On bare metal this program is the only one there is.")
 THREADS = ("doing things at the same time",
-           "Things done at the same time run on threads, which an operating system makes and switches between. "
-           "Alankar OS runs one thing at a time.")
+           "Alankar OS's steps take turns only with 'do these at the same time:', switching at a wait or a shown "
+           "line. Channels, 'meanwhile', 'give each' and lists shared out among the processor's cores need threads "
+           "that an operating system switches between at any moment.")
 OUTSIDE_WORDS = ("what the program was started with",
                  "On bare metal nothing starts the program with words after its name or settings around it: the "
                  "computer's firmware starts it, with nothing at all.")
@@ -115,6 +116,8 @@ def _what(node) -> str:
 
 def refusal(node) -> AlankarError:
     name = type(node).__name__
+    if isinstance(node, tree.ForEach) and node.together:
+        name = "Together"
     if name in PILLARS:
         what, why = PILLAR[0].format(what=PILLARS[name]), PILLAR[1]
     else:
@@ -171,11 +174,18 @@ def _building_for_something_else(condition) -> bool:
     return isinstance(condition, tree.BuildingFor) and condition.target != "bare metal"
 
 
+def needs_an_operating_system(node) -> bool:
+    if isinstance(node, tree.Program):
+        return False
+    if isinstance(node, tree.ForEach) and node.together:  # (', at the same time': shared out among the cores)
+        return True
+    return type(node).__name__ not in ALLOWED
+
+
 def check_for_bare_metal(program) -> None:
     """Refuse, by its line, the first sentence or value that needs an operating system."""
     for node in _nodes(program.sentences):
-        name = type(node).__name__
-        if name not in ALLOWED and not isinstance(node, tree.Program):
+        if needs_an_operating_system(node):
             raise refusal(node)
 
 
@@ -183,7 +193,7 @@ def bare_metal_problems(program) -> list[AlankarError]:
     """Every sentence and value that needs an operating system (for editors and 'alankar check')."""
     found, lines = [], set()
     for node in _nodes(program.sentences):
-        if type(node).__name__ not in ALLOWED and not isinstance(node, tree.Program):
+        if needs_an_operating_system(node):
             key = (getattr(node.line, "number", None), getattr(node, "span", None))
             if key not in lines:
                 lines.add(key)

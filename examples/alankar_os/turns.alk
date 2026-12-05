@@ -1,0 +1,18 @@
+note: Alankar OS, milestone (d): two programs taking turns.
+note: try it: alankar run for bare metal turns.alk
+note: Alankar OS's scheduler gives each program its own stack. While one waits, the other runs; a program that
+note: doesn't wait still lets the other have a turn after a line it shows, every 20 milliseconds or so.
+note: (It runs on Windows too, where each program is a thread of its own.)
+to tick the clock for a number:
+    for each second from 1 to number:
+        show "  clock:   " joined with second joined with " seconds"
+        wait 1 second
+to count squares up to a number:
+    for each n from 1 to number:
+        show "  counter: " joined with n joined with " squared is " joined with n times n
+        wait 0.35 seconds
+show "Two programs, taking turns:"
+do these at the same time:
+    tick the clock for 3
+    count squares up to 6
+show "Both programs have finished."

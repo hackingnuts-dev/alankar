@@ -79,7 +79,10 @@ void alk_os_show_text(const char *text, int colour) { alk_os_show(text, strlen(t
 /* The runtime's output helpers (alankar/runtime/output.py on Windows): here, straight to the screen. */
 void alk_out_write(const char *data, i64 size, int line_end) {
     alk_os_show(data, (usize)size, SHOWN);
-    if (line_end & 1) alk_os_show("\n", 1, SHOWN);
+    if (line_end & 1) {
+        alk_os_show("\n", 1, SHOWN);
+        alk_os_line_shown();  /* (steps running at the same time take turns) */
+    }
 }
 void alk_out_line(const char *text) { alk_out_write(text, (i64)strlen(text), 1); }
 void alk_out_text(const char *text) { alk_out_write(text, (i64)strlen(text), 0); }
@@ -128,6 +131,14 @@ int fprintf(void *stream, const char *form, ...) {
 static efi_input_key next_key(void) {
     efi_input_key key;
     for (;;) {
+        if (alk_os_taking_turns()) {  /* other steps run while no key has been pressed */
+            if (alk_os_system->boot_services->check_event(alk_os_system->con_in->wait_for_key) != EFI_SUCCESS) {
+                alk_os_sleep(10);
+                continue;
+            }
+            if (alk_os_system->con_in->read_key_stroke(alk_os_system->con_in, &key) == EFI_SUCCESS) return key;
+            continue;
+        }
         usize which;
         alk_os_system->boot_services->wait_for_event(1, &alk_os_system->con_in->wait_for_key, &which);
         if (alk_os_system->con_in->read_key_stroke(alk_os_system->con_in, &key) == EFI_SUCCESS) return key;
@@ -216,7 +227,10 @@ char *alk_read_line(const char *prompt) {
 
 /* --- the clock --------------------------------------------------------------------------------------------- */
 
-void alk_os_wait_ms(u32 milliseconds) { alk_os_system->boot_services->stall((usize)milliseconds * 1000); }
+void alk_os_wait_ms(u32 milliseconds) {
+    if (alk_os_taking_turns()) alk_os_sleep(milliseconds);  /* (the other steps run meanwhile) */
+    else alk_os_system->boot_services->stall((usize)milliseconds * 1000);
+}
 
 typedef struct { u16 year, month, day_of_week, day, hour, minute, second, milliseconds; } windows_time;
 
@@ -299,6 +313,7 @@ int alk_os_at_end(void (*step)(void)) {
 
 /* The program has ended (code 0) or stopped with a problem: say so, wait for a key, and switch the computer off. */
 _Noreturn void alk_os_finish(int code) {
+    alk_os_stop_taking_turns();  /* (whatever else was running at the same time stops here) */
     while (at_end_count) at_end[--at_end_count]();
     alk_os_show_text(code == 0 ? "\nAlankar OS has finished." : "\nAlankar OS stopped because of the problem above.",
                      NOTICE);

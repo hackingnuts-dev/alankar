@@ -154,10 +154,15 @@ def test_why_is_said_in_plain_english(tmp_path):
         "bare-metal build skips it.")
 
 
-def test_doing_things_at_the_same_time_is_refused(tmp_path):
-    mistake = refused(tmp_path, 'do these at the same time:\n    show "a"\n    show "b"\n')
+@pytest.mark.parametrize("source, line", [
+    ('results is a channel\nsend 5 to results\n', 1),
+    ('numbers is a list of 1, 2 and 3\nfor each n in numbers, at the same time:\n    show n\n', 2),
+])
+def test_threads_an_operating_system_switches_between_are_refused(tmp_path, source, line):
+    mistake = refused(tmp_path, source)
+    assert mistake.line == line
     assert "doing things at the same time" in mistake.what
-    assert "threads" in mistake.why
+    assert "take turns only with 'do these at the same time:'" in mistake.why
 
 
 def test_a_value_inside_a_sentence_is_named(tmp_path):
@@ -620,3 +625,107 @@ def test_the_used_memory_is_alankar_os_own(tmp_path):
     with pytest.raises(AlankarError, match="'the free memory' needs a board or bare metal"):
         to_instructions("show the free memory\n")
     assert build(tmp_path, "if building for bare metal:\n    show the free memory\n").exists()
+
+
+# --- milestone (d): two programs taking turns -------------------------------------------------------------------
+
+TURNS_ON_BARE_METAL = """Two programs, taking turns:
+  clock:   1 seconds
+  counter: 1 squared is 1
+  counter: 2 squared is 4
+  counter: 3 squared is 9
+  clock:   2 seconds
+  counter: 4 squared is 16
+  counter: 5 squared is 25
+  counter: 6 squared is 36
+  clock:   3 seconds
+Both programs have finished.
+"""
+
+
+@needs_qemu
+def test_milestone_d_two_programs_take_turns(tmp_path):
+    efi = build(tmp_path, (EXAMPLES / "turns.alk").read_text(encoding="utf-8"), "turns")
+    shown, ending = run(efi)
+    assert ending == FINISHED
+    assert shown == TURNS_ON_BARE_METAL  # (the programs start in the order they are written)
+
+
+def test_the_turns_example_on_windows(tmp_path):
+    from alankar.compiler import build as build_for_windows
+    exe = build_for_windows((EXAMPLES / "turns.alk").read_text(encoding="utf-8"), tmp_path / "turns.exe").exe
+    lines = subprocess.run([str(exe)], capture_output=True, timeout=60).stdout.decode().replace("\r\n", "\n")
+    lines, expected = lines.splitlines(), TURNS_ON_BARE_METAL.splitlines()
+    assert sorted(lines[1:3]) == sorted(expected[1:3]) and lines[3:] == expected[3:]  # (threads start either way)
+
+
+BUSY = """to count up a number:
+    x is 0.5
+    for each n from 1 to number:
+        x is x times 1.001 plus 0.25
+        show "A " joined with n joined with " " joined with x
+to count down a number:
+    y is 1.5
+    for each m from 1 to number:
+        y is y times 0.999 plus 0.5
+        show "B " joined with m joined with " " joined with y
+do these at the same time:
+    count up 300
+    count down 300
+show "both done"
+"""
+
+
+@needs_qemu
+def test_programs_that_never_wait_still_take_turns(tmp_path):
+    from alankar.compiler import build as build_for_windows
+    exe = build_for_windows(BUSY, tmp_path / "busy.exe").exe
+    on_windows = subprocess.run([str(exe)], capture_output=True, timeout=60).stdout.decode().splitlines()
+    shown, ending = run(build(tmp_path, BUSY, "busy"))
+    assert ending == FINISHED
+    lines = shown.splitlines()
+    for who in ("A ", "B "):  # each worked out the same as on Windows (its registers kept safe while the other ran)
+        assert [l for l in lines if l.startswith(who)] == [l for l in on_windows if l.startswith(who)]
+    a = [i for i, l in enumerate(lines) if l.startswith("A ")]
+    b = [i for i, l in enumerate(lines) if l.startswith("B ")]
+    assert b[0] < a[-1] and a[0] < b[-1]  # they took turns: neither finished before the other began
+    assert lines[-1] == "both done"
+
+
+@needs_qemu
+def test_waiting_for_a_key_lets_the_other_program_run(tmp_path):
+    efi = build(tmp_path, 'do these at the same time:\n    key is the next key pressed\n'
+                          '    for each n from 1 to 5:\n        show "tick " joined with n\n        wait 0.2 seconds\n'
+                          'show "done"\n')
+    with Machine(efi) as machine:
+        machine.read_until("tick 3", 120)  # (no key has been pressed: the ticks go on)
+        machine.press("x")
+        machine.read_until(FINISHED, 60)
+        assert "tick 1\ntick 2\ntick 3\ntick 4\ntick 5\ndone\n" in machine.output
+        machine.press("ret")
+        assert machine.wait_until_off(30) == "guest-shutdown"
+
+
+TASK_FAILS = """items is a list of 1, 2 and 3
+do these at the same time:
+    for each n from 1 to 5:
+        show "fine " joined with n
+        wait 0.1 seconds
+    for each m from 1 to 5:
+        wait 0.25 seconds
+        show item (m plus 2) of items
+show "after"
+"""
+
+
+@needs_qemu
+def test_a_problem_in_one_program_stops_it_as_on_windows(tmp_path):
+    from alankar.compiler import build as build_for_windows
+    exe = build_for_windows(TASK_FAILS, tmp_path / "fails.exe").exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=60)
+    on_windows = (done.stdout + done.stderr).decode().replace("\r\n", "\n")
+    shown, ending = run(build(tmp_path, TASK_FAILS, "fails"))
+    assert ending == STOPPED
+    assert shown == on_windows == ("fine 1\nfine 2\nfine 3\n3\nfine 4\nfine 5\nLine 8: 'show item (m plus 2) of items'. "
+                                   "There is no item 4: the list has 3 items. Check the length first, with 'the "
+                                   "length of'.\n")

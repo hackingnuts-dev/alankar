@@ -22,7 +22,7 @@ from pathlib import Path
 from ...errors import BuildError
 
 HERE = Path(__file__).parent
-SOURCES = ["kernel.c", "memory.c", "libc.c", "maths.c"]
+SOURCES = ["kernel.c", "memory.c", "tasks.c", "libc.c", "maths.c"]
 HEADERS = ["efi.h", "kernel.h"]
 # freestanding: no C library; no stack protector or sanitizer (they call into a C library); and the processor's
 # x87 and SSE units are left as the firmware set them up (UEFI allows both)

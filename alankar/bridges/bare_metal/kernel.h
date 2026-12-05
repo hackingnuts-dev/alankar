@@ -24,6 +24,16 @@ void alk_os_show_text(const char *text, int colour);
 _Noreturn void alk_os_finish(int code);
 _Noreturn void alk_os_panic(const char *message);
 
+/* the clock (kernel.c) */
+int alk_os_ticks(i64 *into);
+int alk_os_ticks_per_second(i64 *into);
+
+/* steps at the same time, taking turns (tasks.c) */
+int alk_os_taking_turns(void);
+void alk_os_sleep(u32 milliseconds);
+void alk_os_line_shown(void);
+void alk_os_stop_taking_turns(void);
+
 /* memory (memory.c) */
 void alk_os_memory_start(void);
 void *alk_alloc(i64 size);

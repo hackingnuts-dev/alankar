@@ -16,7 +16,8 @@ When the program ends, Alankar OS says so, waits for a key, and switches the com
 program is shown in red, then it does the same.
 
 The milestones are in [examples/alankar_os](../examples/alankar_os): `hello.alk` boots and says hello, and
-`keyboard.alk` reads the keyboard and shows what is typed, and `memory.alk` shows the memory manager at work.
+`keyboard.alk` reads the keyboard and shows what is typed, `memory.alk` shows the memory manager at work, and
+`turns.alk` runs two programs taking turns.
 
 ## The keyboard
 
@@ -80,7 +81,7 @@ Every sentence that needs an operating system is refused before anything is buil
 | the internet, websites, the cloud, the AI | Reaching the internet needs a driver for the network card and the internet's rules (TCP/IP). |
 | windows, pictures, games | They are drawn by an operating system's graphics system. Alankar OS shows text only. |
 | other programs | Starting a program is an operating system's job: it loads it from a disk and keeps it apart from the others. |
-| doing things at the same time | Threads are made and switched between by an operating system. |
+| channels, `meanwhile`, `give each`, `for each ..., at the same time:` | They need threads that an operating system switches between at any moment. (`do these at the same time:` works: see below.) |
 | the words typed after the program's name, settings | Nothing starts the program with them: the firmware starts it, with nothing at all. |
 | C functions, Python | They come from a C library and from Python, which are built to run on an operating system. |
 | the other pillars' libraries (speech, vision, music, ...) | They are built for Windows and its drivers. |
@@ -122,6 +123,41 @@ memory is Windows' to share among every program, so neither is available there.
 The tests build `memory.c` for Windows too, and check it against a model through 20,000 random steps (hand out,
 resize, give back), with every piece's contents checked and the whole row of pieces checked as they go.
 
+## Steps at the same time: the scheduler
+
+`do these at the same time:` works on bare metal. Alankar OS's scheduler (`tasks.c`) starts each of its steps as
+a task with a stack of its own (256 KB), and the tasks take turns:
+
+- **While a task waits** (`wait 1 second`), the others run. When they are all waiting, the computer rests until the
+  first of them is due.
+- **While a task waits for a key**, the others run.
+- **After a task shows a line**, if it has had its turn (20 milliseconds), the next task runs. So a task that never
+  waits still lets the others run.
+
+```
+to tick the clock for a number:
+    for each second from 1 to number:
+        show "  clock:   " joined with second joined with " seconds"
+        wait 1 second
+to count squares up to a number:
+    for each n from 1 to number:
+        show "  counter: " joined with n joined with " squared is " joined with n times n
+        wait 0.35 seconds
+do these at the same time:
+    tick the clock for 3
+    count squares up to 6
+```
+
+The tasks start in the order they are written, so a bare-metal program takes turns the same way every time. A
+task only ever stops at those moments, never in the middle of a step, so the tasks need no locks. Switching saves
+the registers the Microsoft x64 calling convention says a function must keep (rbx, rbp, rdi, rsi, r12 to r15 and
+xmm6 to xmm15) on the task's own stack, and carries on from the other's. A problem in one task stops the program
+once the others have finished, as on Windows.
+
+Channels, `meanwhile` and `give each` are still refused: they need threads that can be switched between at any
+moment. So is `for each ..., at the same time:`, which shares a list out among the processor's cores: Alankar OS
+uses one core.
+
 ## No hidden helpers
 
 On Windows, an Alankar program carries some helpers you never wrote. They are switched off on bare metal, so the
@@ -148,6 +184,7 @@ The kernel is in [alankar/bridges/bare_metal](../alankar/bridges/bare_metal):
 |------|--------------|
 | `efi.h` | The parts of the UEFI specification the kernel uses |
 | `kernel.c` | Starting, the screen, the keyboard (keys and lines), the clock, random numbers, stopping with a problem, ending |
+| `tasks.c` | The scheduler: steps at the same time, each with its own stack, taking turns |
 | `memory.c` | The memory manager: 64 MB taken from the firmware at the start, handed out, given back and joined up |
 | `libc.c` | Alankar's own versions of the few C functions the runtime uses. Decimals become exactly the same text as on Windows. |
 | `maths.c` | The maths functions, from the processor's x87 instructions, which work in 80 bits |
