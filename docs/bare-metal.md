@@ -16,7 +16,7 @@ When the program ends, Alankar OS says so, waits for a key, and switches the com
 program is shown in red, then it does the same.
 
 The milestones are in [examples/alankar_os](../examples/alankar_os): `hello.alk` boots and says hello, and
-`keyboard.alk` reads the keyboard and shows what is typed.
+`keyboard.alk` reads the keyboard and shows what is typed, and `memory.alk` shows the memory manager at work.
 
 ## The keyboard
 
@@ -97,14 +97,40 @@ bare-metal program, or put it inside 'if building for windows:' so the bare-meta
 The check is an allowlist (`alankar/checker/bare_metal.py`). A sentence added to the language later is refused on
 bare metal until someone has made sure it works there.
 
+## Memory
+
+At the start, Alankar OS takes 64 MB from the computer's firmware, and its memory manager (`memory.c`) hands out
+every piece a program uses from it:
+
+- **Pieces are given back and used again.** When a list or text grows, its piece grows in place if the memory after
+  it is free; otherwise it moves to a bigger piece and the old one is given back.
+- **Free pieces next to each other are joined into one**, so memory doesn't break up into pieces too small to use.
+- **Finding a piece is quick.** Free pieces are kept in lists by size, so the manager doesn't look through them all.
+- **Mistakes are caught.** Each piece in use carries a check mark, so memory given back twice, or something that
+  was never a piece, stops the program saying so.
+- **Running out stops the program, saying why:** "The program has used all of its memory (64 MB), so it can't go
+  on."
+
+```
+show the free memory                  bytes free
+show the used memory                  bytes handed out (headers included)
+```
+
+`the free memory` also works on a board (its own count). `the used memory` is Alankar OS's only. On Windows,
+memory is Windows' to share among every program, so neither is available there.
+
+The tests build `memory.c` for Windows too, and check it against a model through 20,000 random steps (hand out,
+resize, give back), with every piece's contents checked and the whole row of pieces checked as they go.
+
 ## No hidden helpers
 
 On Windows, an Alankar program carries some helpers you never wrote. They are switched off on bare metal, so the
 program is only what you wrote, standing on Alankar OS's small kernel:
 
 - **No automatic memory handling.** On Windows, memory for text and lists is handed out from blocks a C library gives,
-  one set for each thread. On bare metal every piece comes from the kernel's memory manager, and nothing is given back
-  automatically.
+  one set for each thread. On bare metal every piece comes from the kernel's memory manager. Nothing goes looking for
+  memory to give back while the program runs: a piece is given back only where the program's own steps let it go (a
+  list that moves to a bigger piece gives back the old one).
 - **No C library and no Windows.** The program is joined with nothing but the kernel: the `.efi` file imports nothing,
   and has no thread-local storage. A test checks both.
 - **No output buffer, console set-up or stack guard.** What the program shows goes straight to the screen.
@@ -122,7 +148,7 @@ The kernel is in [alankar/bridges/bare_metal](../alankar/bridges/bare_metal):
 |------|--------------|
 | `efi.h` | The parts of the UEFI specification the kernel uses |
 | `kernel.c` | Starting, the screen, the keyboard (keys and lines), the clock, random numbers, stopping with a problem, ending |
-| `memory.c` | The memory manager: 32 MB taken from the firmware at the start |
+| `memory.c` | The memory manager: 64 MB taken from the firmware at the start, handed out, given back and joined up |
 | `libc.c` | Alankar's own versions of the few C functions the runtime uses. Decimals become exactly the same text as on Windows. |
 | `maths.c` | The maths functions, from the processor's x87 instructions, which work in 80 bits |
 

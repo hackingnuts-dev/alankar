@@ -569,6 +569,7 @@ Choosing sentences:
   ("a", "é") or the key's name ("enter", "backspace", "tab", "escape", "up", "down", "left", "right", "home", "end",
   "page up", "page down", "insert", "delete", "f1" to "f12"; the space bar is " "), showing nothing; 'show key
   without a new line' shows it and stays on the line; 'rub out the last letter shown' takes one back.
+  On bare metal, 'the free memory' and 'the used memory' are bytes free and in use in Alankar OS's 64 MB.
 - A website (the web pillar): 'serve a website on port 8000' at the left edge (add 'from the folder site' to
   serve the files in that folder too; only this computer can reach it unless the description asks for other
   computers, then end it with 'to the whole network'), then the program's setup, then, each at the left edge with its steps

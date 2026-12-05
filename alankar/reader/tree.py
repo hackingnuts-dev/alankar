@@ -110,7 +110,9 @@ class PinReading(Expr):
 
 @dataclass
 class FreeMemory(Expr):
-    """'the free memory': how many bytes of the board's memory are free (to check a program's use doesn't grow)."""
+    """'the free memory': how many bytes of the board's memory are free (to check a program's use doesn't grow).
+    On bare metal, Alankar OS's memory manager's; there 'the used memory' (used) is how many are in use."""
+    used: bool = False
 
 
 @dataclass

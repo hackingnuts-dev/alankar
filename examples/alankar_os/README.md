@@ -13,6 +13,7 @@ alankar build for bare metal hello.alk       makes hello.efi
 |---------|-----------|
 | [hello.alk](hello.alk) | (a) It boots and writes "Hello from Alankar OS" on the screen. |
 | [keyboard.alk](keyboard.alk) | (b) It reads the keyboard, and shows each key as it is pressed: letters as they are, Backspace rubs one out, Enter starts a new line, other keys by their names (`[up]`, `[f1]`). Escape stops it, and it asks for a name the usual way. |
+| [memory.alk](memory.alk) | (c) Its memory manager: how much memory Alankar OS looks after, and how a list of 100,000 numbers grows while the old pieces are given back and used again. |
 
 When a program ends, Alankar OS says so and waits for a key, then switches the virtual computer off.
 

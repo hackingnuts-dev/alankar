@@ -219,6 +219,14 @@ def _next_key(rt: Runtime, fn: ir.Function) -> None:
     e.finish()
 
 
+def _only_on_bare_metal(rt: Runtime, fn: ir.Function) -> None:
+    raise AssertionError(f"{fn.name} is Alankar OS's (the kernel's memory.c): the translator refuses it elsewhere")
+
+
+_helper("alk_free_memory", I64)(_only_on_bare_metal)
+_helper("alk_used_memory", I64)(_only_on_bare_metal)
+
+
 @_helper("alk_bytes_of", PTR, PTR)
 def _bytes_of(rt: Runtime, fn: ir.Function) -> None:
     e = Emit(rt, fn)

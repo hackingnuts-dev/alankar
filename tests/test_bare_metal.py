@@ -482,3 +482,141 @@ def test_asking_shows_each_letter_as_it_is_typed(tmp_path):
     assert ending == FINISHED
     # each letter is shown as it is typed, and Backspace takes one back
     assert shown == "name? Asha\b \b\b \ba\nHello, Asa.\nage? 41\n42\n"
+
+
+# --- milestone (c): the memory manager --------------------------------------------------------------------------
+
+def memory_manager(tmp_path: Path, size: int = 1 << 20):
+    library = windows_copy(tmp_path, "memory")
+    for name in ("alk_alloc", "alk_calloc", "alk_realloc"):
+        getattr(library, f"alk_test_{name}").restype = ctypes.c_void_p
+    library.alk_test_alk_alloc.argtypes = [ctypes.c_longlong]
+    library.alk_test_alk_calloc.argtypes = [ctypes.c_longlong, ctypes.c_longlong]
+    library.alk_test_alk_realloc.argtypes = [ctypes.c_void_p, ctypes.c_longlong]
+    library.alk_test_alk_free.argtypes = [ctypes.c_void_p]
+    for name in ("alk_free_memory", "alk_used_memory", "alk_os_pieces_in_use", "alk_os_largest_free"):
+        getattr(library, f"alk_test_{name}").restype = ctypes.c_longlong
+    block = ctypes.create_string_buffer(size + 16)
+    start = (ctypes.addressof(block) + 15) & ~15
+    library.alk_test_memory_start(ctypes.c_void_p(start), ctypes.c_ulonglong(size))
+    library.block = block  # (kept alive with it)
+    return library
+
+
+def problem(library) -> str | None:
+    said = ctypes.c_char_p.in_dll(library, "alk_test_problem").value
+    return said.decode() if said else None
+
+
+def test_memory_given_back_is_used_again_and_joined_up(tmp_path):
+    memory = memory_manager(tmp_path)
+    everything = memory.alk_test_alk_free_memory()
+    assert memory.alk_test_alk_used_memory() == 0 and memory.alk_test_alk_os_memory_is_sound()
+    first = memory.alk_test_alk_alloc(100)
+    second = memory.alk_test_alk_alloc(100)
+    third = memory.alk_test_alk_alloc(100)
+    assert first % 16 == 0 and second - first == 128 and third - second == 128  # (16-byte header, 16-byte steps)
+    assert memory.alk_test_alk_os_pieces_in_use() == 3
+    memory.alk_test_alk_free(second)
+    assert memory.alk_test_alk_alloc(50) == second  # a free piece is used again
+    memory.alk_test_alk_free(first)
+    memory.alk_test_alk_free(second)
+    memory.alk_test_alk_free(third)  # first, second and third join up again with the rest
+    assert memory.alk_test_alk_free_memory() == everything and memory.alk_test_alk_os_memory_is_sound()
+    assert memory.alk_test_alk_os_largest_free() == everything - 16
+
+
+def test_memory_grows_in_place_when_it_can(tmp_path):
+    memory = memory_manager(tmp_path)
+    piece = memory.alk_test_alk_alloc(32)
+    ctypes.memmove(piece, b"Alankar OS", 10)
+    assert memory.alk_test_alk_realloc(piece, 10_000) == piece  # (nothing after it: it grows into the free memory)
+    blocker = memory.alk_test_alk_alloc(16)
+    moved = memory.alk_test_alk_realloc(piece, 20_000)
+    assert moved != piece and ctypes.string_at(moved, 10) == b"Alankar OS"
+    assert memory.alk_test_alk_alloc(9_000) == piece  # (where it was is free again)
+    assert blocker and memory.alk_test_alk_os_memory_is_sound()
+
+
+def test_the_memory_manager_agrees_with_a_model(tmp_path):
+    memory = memory_manager(tmp_path, 4 << 20)
+    everything = memory.alk_test_alk_free_memory()
+    random.seed(3)
+    held: dict[int, bytes] = {}
+    for step in range(20_000):
+        choice = random.random()
+        if choice < 0.45 or not held:
+            size = random.choice([1, 8, 16, 40, 100, 500, 4000, random.randrange(1, 70_000)])
+            piece = memory.alk_test_alk_alloc(size) if random.random() < 0.8 else memory.alk_test_alk_calloc(1, size)
+            if piece is None:  # (full: that's right only when no free piece is big enough)
+                assert problem(memory).startswith("The program has used all of its memory")
+                assert memory.alk_test_alk_os_largest_free() < size + 32
+                continue
+            assert all(abs(piece - other) >= 16 for other in held)
+            data = bytes([step % 251]) * min(size, 64)
+            ctypes.memmove(piece, data, len(data))
+            held[piece] = data
+        elif choice < 0.75:
+            piece = random.choice(list(held))
+            assert ctypes.string_at(piece, len(held[piece])) == held[piece]  # nothing else wrote over it
+            memory.alk_test_alk_free(piece)
+            del held[piece]
+        else:
+            piece = random.choice(list(held))
+            size = random.randrange(1, 50_000)
+            moved = memory.alk_test_alk_realloc(piece, size)
+            if moved is None:
+                continue
+            kept = held.pop(piece)[:size]
+            assert ctypes.string_at(moved, len(kept)) == kept
+            held[moved] = kept
+        if step % 500 == 0:
+            assert memory.alk_test_alk_os_memory_is_sound(), step
+    assert memory.alk_test_alk_os_pieces_in_use() == len(held)
+    for piece in list(held):
+        memory.alk_test_alk_free(piece)
+    assert memory.alk_test_alk_free_memory() == everything and memory.alk_test_alk_os_memory_is_sound()
+    assert memory.alk_test_alk_os_largest_free() == everything - 16  # all joined up into one piece again
+
+
+def test_memory_given_back_twice_is_caught(tmp_path):
+    memory = memory_manager(tmp_path)
+    piece = memory.alk_test_alk_alloc(64)
+    memory.alk_test_alk_free(piece)
+    memory.alk_test_alk_free(piece)
+    assert problem(memory).startswith("Alankar OS was given back memory that wasn't in use")
+    memory.alk_test_memory_start(ctypes.c_void_p((ctypes.addressof(memory.block) + 15) & ~15), ctypes.c_ulonglong(1 << 20))
+    memory.alk_test_alk_free(ctypes.c_void_p((ctypes.addressof(memory.block) + 15 & ~15) + 4096))
+    assert problem(memory).startswith("Alankar OS was given back memory that wasn't in use")
+
+
+@needs_qemu
+def test_milestone_c_the_memory_manager(tmp_path):
+    efi = build(tmp_path, (EXAMPLES / "memory.alk").read_text(encoding="utf-8"), "memory")
+    shown, ending = run(efi)
+    assert ending == FINISHED
+    lines = shown.splitlines()
+    assert lines[0] == "Alankar OS looks after 64 MB of memory."
+    used = int(re.search(r"After making a list of 100,000 numbers: (\d+) bytes in use", shown).group(1))
+    assert 800_000 < used < 1_200_000  # the list (100,000 numbers of 8 bytes) and little more: the rest was reused
+    assert "The numbers add up to 333338333350000." in lines
+    assert lines[-1] in ("Free: 63 MB.", "Free: 62 MB.")
+
+
+@needs_qemu
+def test_running_out_of_memory_stops_the_program_saying_why(tmp_path):
+    efi = build(tmp_path, 'show "Filling the memory..."\nnumbers is an empty list\nrepeat forever:\n'
+                          '    add 1 to the end of numbers\n')
+    shown, ending = run(efi)
+    assert ending == STOPPED
+    assert shown == "Filling the memory...\nThe program has used all of its memory (64 MB), so it can't go on.\n"
+
+
+def test_the_used_memory_is_alankar_os_own(tmp_path):
+    from alankar.compiler import to_instructions
+    with pytest.raises(AlankarError) as caught:
+        to_instructions("show the used memory\n")
+    assert "'the used memory' is Alankar OS's, so it can only be built for bare metal" in str(caught.value)
+    with pytest.raises(AlankarError, match="'the free memory' needs a board or bare metal"):
+        to_instructions("show the free memory\n")
+    assert build(tmp_path, "if building for bare metal:\n    show the free memory\n").exists()

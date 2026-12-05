@@ -30,7 +30,7 @@ KERNEL_HELPERS = {
     "alk_out_write", "alk_out_flush", "alk_out_line", "alk_out_text",   # output: straight to the screen
     "alk_flush_everything", "alk_putchar", "alk_printf",
     "alk_exit", "alk_stop", "alk_stop_with",                            # ending, and stopping with a problem
-    "alk_read_line", "alk_next_key",                                    # what is typed, from the keyboard
+    "alk_read_line", "alk_next_key", "alk_free_memory", "alk_used_memory",                                    # what is typed, from the keyboard
 }
 
 # The C library functions the kernel has its own versions of (alankar/bridges/bare_metal/libc.c).

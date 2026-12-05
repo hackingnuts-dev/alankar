@@ -541,6 +541,10 @@ OPERATORS = (
                  "'show key without a new line' shows it. When what is typed comes from a file instead of the "
                  "keyboard, it is the next letter of the file, and the end of a line is \"enter\".",
                  "key is the next key pressed"),
+    OperatorHelp("the free memory", "How many bytes of memory are free: on a board, its own count; on bare metal "
+                 "(Alankar OS), its memory manager's. 'the used memory' is how many bytes Alankar OS has handed out "
+                 "(bare metal only). On Windows, memory is Windows' to share among every program, so neither is "
+                 "there.", "show the free memory"),
     OperatorHelp("( ... )", "Round brackets group maths, so it is worked out first.", "show (2 plus 3) times 4"),
 )
 OPERATOR_WORDS = {"plus", "minus", "times", "divided", "joined", "sum", "remainder", "than", "least", "most",
@@ -1084,9 +1088,10 @@ class _Parser:
     def pin_reading(self, start: int):
         """'the voltage on pin 34', 'the reading on analogue input 1', 'the temperature from the sensor on ...';
         also 'the free memory'."""
-        if self.at("the", "free", "memory"):
+        if self.at("the", "free", "memory") or self.at("the", "used", "memory"):
+            used = self.word(1) == "used"
             self.i += 3
-            return FreeMemory(self.line, span=self.span(start))
+            return FreeMemory(self.line, used=used, span=self.span(start))
         for words, what in ((("the", "voltage", "on"), "voltage"), (("the", "reading", "on"), "reading"),
                             (("the", "temperature", "from", "the", "sensor", "on"), "temperature")):
             if self.at(*words) and self.i + len(words) < len(self.tokens):

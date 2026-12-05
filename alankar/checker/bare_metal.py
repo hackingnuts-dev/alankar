@@ -24,7 +24,7 @@ ALLOWED = {
     "SentenceRef", "Take", "AsHuge", "Imaginary", "ComplexPart", "InBase", "KindOf", "FieldsOf", "Compare", "Every",
     "CopyOf", "DateLiteral", "DateNow", "DatePart", "Days", "DaysBetween", "MathsFunction", "Round", "CountEach",
     "BuildList", "ListTotal", "Sort", "Position", "Slice", "SetLiteral", "TableLiteral", "Lookup", "KeysOf",
-    "WholePart", "Choose", "Logic", "Not", "Matches", "AsJson", "NextKey",
+    "WholePart", "Choose", "Logic", "Not", "Matches", "AsJson", "NextKey", "FreeMemory",
     # sentences
     "Show", "Set", "Ask", "If", "Otherwise", "Repeat", "While", "Stop", "Skip", "AddToEnd", "ForEach", "Variant",
     "Choices", "Depending", "When", "Try", "FailWith", "MakeSure", "Wait", "ForRange", "TestThat", "Remove",
@@ -81,7 +81,7 @@ REASONS = {
     "TypedWords": OUTSIDE_WORDS, "Setting": OUTSIDE_WORDS,
     "UseC": LIBRARIES, "CCall": LIBRARIES, "CCallSentence": LIBRARIES,
     "PinIsOn": BOARDS, "PinReading": BOARDS, "BoardPin": BOARDS, "BoardAction": BOARDS, "BoardEvent": BOARDS,
-    "TurnPin": BOARDS, "FreeMemory": BOARDS,
+    "TurnPin": BOARDS,
     "AskAI": AI, "AiValue": AI, "AiStep": AI, "Pretend": ("pretend answers",
                                                           "Pretending is for testing programs that use the AI, the "
                                                           "internet or files, which need an operating system."),

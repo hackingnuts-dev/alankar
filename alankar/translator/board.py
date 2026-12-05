@@ -96,8 +96,24 @@ class BoardTranslation:
             case PinReading(what=what, pin=pin):
                 self._for_a_board(what, expr.line)
                 return self.text_tool("pin_" + what, Kind.DECIMAL, self.value(pin))
-            case FreeMemory():
-                self._for_a_board("free memory", expr.line)
+            case FreeMemory(used=used):
+                if self.target == "bare metal":  # Alankar OS's memory manager
+                    return self.text_tool("used_memory" if used else "free_memory", Kind.WHOLE)
+                if used:
+                    raise AlankarError("'the used memory' is Alankar OS's, so it can only be built for bare metal.",
+                                       at=expr.line, why="It is how much of the memory Alankar OS's memory manager "
+                                       "looks after is in use. Windows and boards look after memory their own way.",
+                                       fix="Build it for bare metal ('alankar build for bare metal program.alk'), or "
+                                           "put it inside 'if building for bare metal:'.")
+                if self.target != "arduino":
+                    raise AlankarError(f"'the free memory' needs a board or bare metal, so it can't be built for "
+                                       f"{self.target}.", at=expr.line,
+                                       why="It is how much memory is left on a board, or in Alankar OS's memory "
+                                           "manager. On Windows, a program's memory comes from Windows, which shares "
+                                           "it among every program.",
+                                       fix="Build it for a board ('alankar build for esp32 program.alk') or for bare "
+                                           "metal, or put it inside 'if building for arduino:' or 'if building "
+                                           "for bare metal:'.")
                 return self.text_tool("free_memory", Kind.WHOLE)
         return None
 

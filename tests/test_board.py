@@ -184,7 +184,7 @@ def test_free_memory_is_each_boards_own_count():
     for key, code in [("uno", "__brkval"), ("esp32", "ESP.getFreeHeap()"), ("pico", "rp2040.getFreeHeap()")]:
         text, _ = _sketch("show the free memory", key)
         assert "alk_free_memory()" in text and code in text
-    with pytest.raises(AlankarError, match="Free memory needs a board"):
+    with pytest.raises(AlankarError, match="'the free memory' needs a board or bare metal"):
         to_instructions("show the free memory")
 
 

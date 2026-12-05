@@ -1,0 +1,15 @@
+note: Alankar OS, milestone (c): its memory manager.
+note: try it: alankar run for bare metal memory.alk
+note: Alankar OS takes 64 MB from the computer at the start, and hands it out in pieces. A piece that is given back
+note: is handed out again, and free pieces next to each other are joined into one.
+megabyte is 1048576
+show "Alankar OS looks after " joined with ((the free memory plus the used memory) divided by megabyte) rounded joined with " MB of memory."
+show "In use at the start: " joined with the used memory joined with " bytes."
+numbers is an empty list
+for each n from 1 to 100000:
+    add n times n to the end of numbers
+show "After making a list of 100,000 numbers: " joined with the used memory joined with " bytes in use."
+show "(As the list grew, its piece grew in place where the memory after it was free, or moved to a bigger one,"
+show "and the old one was given back to be used again.)"
+show "The numbers add up to " joined with the sum of numbers joined with "."
+show "Free: " joined with (the free memory divided by megabyte) rounded joined with " MB."
