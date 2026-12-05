@@ -1,6 +1,7 @@
-"""The cloud pillar: files in Amazon S3, and everything Alankar made there, listed and cleaned up. Nothing here uses
-AWS: each test runs against a fake AWS of its own (tests/cloud_fake.py) that checks every request's signature and
-refuses what the real alankar-cli role refuses. The answers to the programs' questions are typed in."""
+"""The cloud pillar: files in Amazon S3, small functions in AWS Lambda, and everything Alankar made there, listed and
+cleaned up. Nothing here uses AWS: each test runs against a fake AWS of its own (tests/cloud_fake.py) that checks every
+request's signature and refuses what the real alankar-cli role refuses; cloud functions really run, with Node. The
+answers to the programs' questions are typed in."""
 
 import hashlib
 import hmac
@@ -184,6 +185,148 @@ def test_a_profile_that_cannot_sign_in_says_how_without_showing_any_secret(tmp_p
     (tmp_path / "notes.txt").write_text("hello", encoding="utf-8")
     shown = run(made("profile", UPLOAD, tmp_path), ok=False)
     assert any('There is no AWS profile "alankar-test-no-such-profile" on this computer.' in line for line in shown)
+
+
+# --- cloud functions --------------------------------------------------------------------------------------------------
+
+COUNTER = '''note: given a file's text, shows how many lines and words it has
+given is the words typed after the program's name
+text is item 1 of given
+lines is split text by lines
+count is 0
+for each line in lines:
+    for each word in split line by spaces:
+        if the length of word is more than 0:
+            count is count plus 1
+show "lines: " joined with the length of lines
+show "words: " joined with count
+'''
+
+RUN = '''notes is a cloud copy of "notes.txt"
+counter is a cloud function from "counter.alk"
+show counter's name
+show the result of counter on notes
+show the result of counter on "just a few words"
+'''
+
+
+def _function_folder(tmp_path) -> Path:
+    (tmp_path / "counter.alk").write_text(COUNTER, encoding="utf-8")
+    (tmp_path / "notes.txt").write_bytes(b"one two three\nfour five")
+    return tmp_path
+
+
+def test_a_program_runs_in_the_cloud_on_a_file_and_on_text(aws, tmp_path):
+    exe = made("run", RUN, _function_folder(tmp_path))
+    assert (tmp_path / "counter.function.zip").exists()  # (built with the program, beside it)
+    shown = run(exe, typed="yes\nyes\n")
+    [name] = aws.functions
+    assert name.startswith("alankar-counter-") and len(name) == len("alankar-counter-") + 8
+    assert any(f"This makes a cloud function, {name}, in AWS Lambda (us-east-1) from counter.alk" in line
+               for line in shown)
+    assert shown[-5].endswith(name)  # (after the question)
+    assert shown[-4:] == ["lines: 2", "words: 5", "lines: 1", "words: 4"]
+    f = aws.functions[name]
+    assert f["tags"] == {"created-by": "alankar", "alankar-program": "counter.alk"}
+    assert (f["runtime"], f["memory"], f["timeout"], f["architectures"], f["handler"]) == (
+        "nodejs22.x", 256, 30, ["arm64"], "index.handler")
+    assert f["role"] == "arn:aws:iam::123456789012:role/alankar-function-runner"
+    assert f["checks"] >= 2  # (it waited while the new function was pending)
+    assert f"function {name} us-east-1" in record(tmp_path)
+    assert aws.refused_signatures == 0
+
+
+def test_a_function_is_made_once_and_made_anew_when_its_program_changes(aws, tmp_path):
+    exe = made("run", RUN, _function_folder(tmp_path))
+    run(exe, typed="yes\nyes\n")
+    shown = run(exe, typed="yes\n")  # (only the file is asked about: the function is there already)
+    assert not any("This makes a cloud function" in line for line in shown)
+    assert len(aws.functions) == 1
+    (tmp_path / "counter.alk").write_text(COUNTER + 'show "changed"\n', encoding="utf-8")
+    shown = run(made("run", RUN, tmp_path), typed="yes\nyes\n")
+    assert len(aws.functions) == 2 and shown[-1] == "changed"
+
+
+def test_no_function_is_made_unless_the_answer_is_yes(aws, tmp_path):
+    shown = run(made("run", RUN, _function_folder(tmp_path)), typed="yes\nno\n", ok=False)
+    assert any("No cloud function was made: the answer wasn't yes." in line for line in shown)
+    assert aws.functions == {}
+
+
+def test_a_role_made_a_moment_ago_is_waited_for(aws, tmp_path):
+    aws.role_ready_after = 2  # (AWS says the role can't be assumed yet, twice)
+    shown = run(made("run", RUN, _function_folder(tmp_path)), typed="yes\nyes\n")
+    assert shown[-1] == "words: 4" and len(aws.functions) == 1
+
+
+def test_a_function_that_stops_says_why(aws, tmp_path):
+    (tmp_path / "broken.alk").write_text('x is item 5 of the words typed after the program\'s name\n',
+                                         encoding="utf-8")
+    source = 'f is a cloud function from "broken.alk"\nshow the result of f on "hi"\n'
+    shown = run(made("broken_run", source, tmp_path), typed="yes\n", ok=False)
+    assert any("The cloud function alankar-broken-" in line and "stopped:" in line for line in shown)
+
+
+def test_everything_made_includes_functions_and_cleanup_deletes_them(aws, tmp_path):
+    source = RUN + '''for each thing in everything Alankar made in the cloud:
+    show thing
+clean up the cloud
+'''
+    shown = run(made("all", source, _function_folder(tmp_path)), typed="yes\nyes\nyes\n")
+    assert any(line.startswith("the Lambda function alankar-counter-") for line in shown)
+    assert any("Deleted the Lambda function alankar-counter-" in line for line in shown)
+    assert aws.functions == {} and aws.buckets == {} and record(tmp_path) == ""
+
+
+def test_a_function_without_alankars_tag_is_left_alone(aws, tmp_path):
+    aws.functions["alankar-theirs-00000000"] = {"zip": b"", "tags": {}, "checks": 5}
+    home = tmp_path / "home" / "cloud"
+    home.mkdir(parents=True)
+    (home / "made.txt").write_text("function alankar-theirs-00000000 us-east-1\n", encoding="utf-8")
+    assert run(made("careful", "clean up the cloud\n", tmp_path)) == ["Nothing in the cloud was made by Alankar."]
+    assert "alankar-theirs-00000000" in aws.functions
+
+
+def test_a_cloud_function_needs_its_program_written_out():
+    assert "written out here" in problem('p is "counter.alk"\nf is a cloud function from p\n')
+    assert "written out here" in problem('f is a cloud function from "counter.txt"\n')
+
+
+def test_a_cloud_function_runs_on_a_cloud_file_or_text():
+    said = problem('f is a cloud function from "counter.alk"\nshow the result of f on 5\n')
+    assert "needs text here, but '5' is a whole number" in said
+    said = problem('f is 5\nshow the result of f on "hi"\n')
+    assert "needs a cloud function here" in said
+
+
+def test_a_missing_function_program_is_found_when_building(tmp_path):
+    from alankar.errors import AlankarError
+    with pytest.raises(AlankarError, match='There is no program "nowhere.alk" for the cloud function'):
+        made("missing", 'f is a cloud function from "nowhere.alk"\n', tmp_path)
+
+
+def test_a_function_package_runs_its_program_with_the_text_given():
+    # (the package as Lambda gets it, run here with Node directly: the WASI shim gives the program its words)
+    import io
+    import json
+    import shutil
+    import tempfile
+    import zipfile
+    from alankar.bridges.cloud import function_package
+    from cloud_fake import RUN_HANDLER
+    if shutil.which("node") is None:
+        pytest.skip("Node.js isn't installed")
+    with tempfile.TemporaryDirectory() as work:
+        program = Path(work) / "counter.alk"
+        program.write_text(COUNTER, encoding="utf-8")
+        package = function_package(program)
+        assert package == function_package(program)  # (the same program, the same bytes: made once in the cloud)
+        unpacked = Path(work) / "unpacked"
+        zipfile.ZipFile(io.BytesIO(package)).extractall(unpacked)
+        assert sorted(p.name for p in unpacked.iterdir()) == ["alankar.cjs", "index.mjs", "program.wasm"]
+        done = subprocess.run(["node", "-e", RUN_HANDLER, str(unpacked)], capture_output=True, timeout=60,
+                              input=json.dumps({"text": "é ü 字\nzwei"}).encode())
+        assert json.loads(done.stdout) == {"output": "lines: 2\nwords: 4\n", "problem": "", "code": 0}
 
 
 # --- everything Alankar made, and cleaning it up -----------------------------------------------------------------------

@@ -1,6 +1,7 @@
 """Reading the cloud pillar's values and sentence (alankar/bridges/cloud/pillar.py).
 
     a cloud copy of "notes.txt"             the cloud files
+    a cloud function from "word_count.alk"  the result of counter on f
     everything Alankar made in the cloud
 
 Sentences (patterns/core.patterns: 'cleaning'): clean up the cloud. ('save f to "copy.txt"' is the general sentence,
@@ -18,12 +19,24 @@ def cloud_value(parser, start: int):
     if parser.at("a", "cloud", "copy", "of"):
         parser.i += 4
         return CloudValue(line, "upload", [parser.power()], span=parser.span(start))
+    if parser.at("a", "cloud", "function", "from"):
+        parser.i += 4
+        return CloudValue(line, "function", [parser.power()], span=parser.span(start))
     if parser.at("the", "cloud", "files"):
         parser.i += 3
         return CloudValue(line, "files", [], span=parser.span(start))
     if parser.at("everything", "alankar", "made", "in", "the", "cloud"):
         parser.i += 6
         return CloudValue(line, "everything", [], span=parser.span(start))
+    if parser.at("the", "result", "of"):
+        saved = parser.i
+        parser.i += 3
+        function = parser.power()
+        if not parser.at("on"):
+            parser.i = saved
+            return None
+        parser.i += 1
+        return CloudValue(line, "run", [function, parser.power()], span=parser.span(start))
     return None
 
 

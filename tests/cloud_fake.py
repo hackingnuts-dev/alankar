@@ -225,7 +225,9 @@ class FakeAws:
                 return _lambda_error(409, "ResourceConflictException", "Function already exist")
             self.functions[name] = {"zip": base64.b64decode(made["Code"]["ZipFile"]), "tags": made.get("Tags", {}),
                                     "role": made["Role"], "runtime": made["Runtime"], "checks": 0,
-                                    "memory": made["MemorySize"], "timeout": made["Timeout"]}
+                                    "memory": made["MemorySize"], "timeout": made["Timeout"],
+                                    "architectures": made.get("Architectures", ["x86_64"]),
+                                    "handler": made["Handler"]}
             return 201, {}, json.dumps({"FunctionName": name, "FunctionArn": self._arn(name),
                                         "State": "Pending"}).encode()
         f = self.functions.get(name)

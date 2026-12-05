@@ -25,8 +25,8 @@ def _asking(translator, op: str, given: list):
 
 def value(translator, expr):
     given = [translator.value(v) for v in expr.values]
-    if expr.op == "upload":
-        return _asking(translator, expr.op, given)  # a cloud copy of "notes.txt"
+    if expr.op in ("upload", "function"):
+        return _asking(translator, expr.op, given)  # a cloud copy of "notes.txt", a cloud function from "x.alk"
     return call(translator, expr.op, given)
 
 

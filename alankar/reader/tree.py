@@ -1184,7 +1184,8 @@ class MapValue(Expr):
 @dataclass
 class CloudValue(Expr):
     """A value of the cloud pillar (alankar/bridges/cloud/pillar.py): 'a cloud copy of "notes.txt"', 'the cloud
-    files', 'everything Alankar made in the cloud'. op names the operation; values are what it is given."""
+    files', 'a cloud function from "word_count.alk"', 'the result of counter on f', 'everything Alankar made in the
+    cloud'. op names the operation; values are what it is given."""
     op: str
     values: list = field(default_factory=list)
 

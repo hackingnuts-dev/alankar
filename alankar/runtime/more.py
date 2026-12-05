@@ -10,6 +10,8 @@ from llvmlite import ir
 from .emit import BOOL, Emit, F64, I32, I64, I8, PTR, VOID
 from .helpers import Runtime, _helper
 
+I16 = ir.IntType(16)  # (a WASI error number)
+
 
 @_helper("alk_in_base", PTR, I64, I64)
 def _in_base(rt: Runtime, fn: ir.Function) -> None:
@@ -88,8 +90,23 @@ def _open_file(rt: Runtime, fn: ir.Function) -> None:
 
 @_helper("alk_typed_words", PTR)
 def _typed_words(rt: Runtime, fn: ir.Function) -> None:
-    """The words typed after the program's name, as a list of text (Windows splits them, quotes and all)."""
+    """The words typed after the program's name, as a list of text (Windows splits them, quotes and all). Built for
+    WebAssembly, they are the WASI arguments: a page has none, and a cloud function is given its text there
+    (alankar/bridges/cloud/function_runner.mjs)."""
     e = Emit(rt, fn)
+    if rt.target == "web":
+        count, size = e.var(I32, 0), e.var(I32, 0)
+        e.outside("__wasi_args_sizes_get", I16, [PTR, PTR], count, size)  # (wasi-libc's, sizes 32 bits)
+        total = e.b.zext(e.get(count), I64)
+        pointers = e.malloc(e.b.add(e.b.mul(total, e.c(4)), e.c(4)))  # (pointers are 4 bytes in WebAssembly)
+        letters = e.malloc(e.b.add(e.b.zext(e.get(size), I64), e.c(1)))
+        e.outside("__wasi_args_get", I16, [PTR, PTR], pointers, letters)
+        made = e.helper("alk_list_new", total)
+        with e.counting(1, total) as at:  # (the first is the program's own name)
+            word = e.load(pointers, at, PTR)
+            e.helper("alk_list_push", made, e.b.ptrtoint(word, I64))
+        e.ret(made)
+        return
     count = e.var(I32, 0)
     line = e.outside("GetCommandLineW", PTR, [])
     words = e.outside("CommandLineToArgvW", PTR, [PTR, PTR], line, count)

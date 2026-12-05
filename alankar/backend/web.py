@@ -28,7 +28,8 @@ TRIPLE = "wasm32-unknown-wasi"
 
 # The browser side of WASI: just what Alankar programs need. Anything else answers "not supported".
 SHIM = r"""// Runs an Alankar program built for the web (WebAssembly with WASI) in a browser, or in Node.
-// run(bytes, {write(text, isError), ask(question)}) -> a promise of the program's exit code.
+// run(bytes, {write(text, isError), ask(question), args}) -> a promise of the program's exit code (args: the
+// program's name and the words after it, for a cloud function; a page has none).
 (function (root) {
   'use strict';
   const SUCCESS = 0, BADF = 8, NOSYS = 52;
@@ -81,8 +82,22 @@ SHIM = r"""// Runs an Alankar program built for the web (WebAssembly with WASI) 
       fd_close: () => SUCCESS,
       fd_seek: () => NOSYS,
       fd_prestat_get: () => BADF,  // no folders: files can't be opened in a page
-      args_sizes_get(count, size) { view().setUint32(count, 0, true); view().setUint32(size, 0, true); return SUCCESS; },
-      args_get: () => SUCCESS,
+      args_sizes_get(count, size) {  // (a page has none; a cloud function is given its text: io.args)
+        const all = (io.args || []).map((a) => encoder.encode(a + '\0'));
+        view().setUint32(count, all.length, true);
+        view().setUint32(size, all.reduce((n, a) => n + a.length, 0), true);
+        return SUCCESS;
+      },
+      args_get(pointers, buffer) {
+        let at = buffer;
+        (io.args || []).forEach((a, i) => {
+          const bytes = encoder.encode(a + '\0');
+          new Uint8Array(memory.buffer, at, bytes.length).set(bytes);
+          view().setUint32(pointers + i * 4, at, true);
+          at += bytes.length;
+        });
+        return SUCCESS;
+      },
       environ_sizes_get(count, size) { view().setUint32(count, 0, true); view().setUint32(size, 0, true); return SUCCESS; },
       environ_get: () => SUCCESS,
       clock_time_get(id, precision, time) {
@@ -367,7 +382,7 @@ def build_for_web(source: str, path: Path, folder: Path | None = None) -> WebBui
     from ..bridges.cloud.pillar import uses_cloud
     if uses_cloud(program.sentences):
         from ..runtime.web import NotOnTheWeb
-        raise NotOnTheWeb("This program uses the cloud (files in S3), which a web page can't do.",
+        raise NotOnTheWeb("This program uses the cloud (files in S3 and cloud functions), which a web page can't do.",
                           why="It signs in to AWS with the AWS CLI on this computer, which a browser can't reach.",
                           fix="Build it for Windows, or put those steps inside 'if building for windows:'.")
     module = build_module(translate(program, target="web"), triple=TRIPLE)

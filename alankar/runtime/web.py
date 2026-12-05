@@ -29,8 +29,6 @@ NOT_ON_THE_WEB = {
     "_popen": "running other programs", "system": "running other programs",
     "FindFirstFileW": "listing the files in a folder", "GetFileAttributesW": "checking whether a file exists",
     "CreateDirectoryW": "making folders", "DeleteFileW": "deleting files",
-    "CommandLineToArgvW": "the words typed after the program's name", "GetCommandLineW": "the words typed after "
-                                                                                       "the program's name",
     "GetActiveProcessorCount": "working on the items of a list at the same time",
 }
 

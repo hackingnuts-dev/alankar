@@ -6,6 +6,9 @@ with Windows' CNG), and gets short-lived credentials from the AWS CLI's profile 
 The same C is built two ways: as an object linked into programs that use the pillar, and as a library
 (alankar_cloud.dll) that 'alankar cloud list' and 'alankar cloud cleanup' call through ctypes, so there is one
 implementation of signing, listing and deleting.
+
+A cloud function is an Alankar program built for WebAssembly (alankar/backend/web.py) and packed, with a small
+Node.js runner (function_runner.mjs) and Alankar's WASI shim, into <name>.function.zip next to the program.
 """
 
 from __future__ import annotations
@@ -17,8 +20,10 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 SOURCE = HERE / "cloud.c"
+RUNNER = HERE / "function_runner.mjs"
 FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-", "/utf-8", "/we4013", "/we4047", "/we4024"]
 SYSTEM_LIBRARIES = ["winhttp.lib", "bcrypt.lib"]
+FUNCTION_ZIP = ".function.zip"
 
 
 def bridge_object() -> Path:
@@ -90,3 +95,39 @@ def environment_note() -> str:
         return f"a fake AWS at {os.environ['ALANKAR_CLOUD_ENDPOINT']}"
     return f"the AWS profile {os.environ.get('ALANKAR_CLOUD_PROFILE') or 'alankar'}"
 
+
+def function_package(program: Path) -> bytes:
+    """A cloud function's package: the Alankar program built for WebAssembly, Alankar's WASI shim and the runner, as
+    a zip AWS Lambda takes. The same program always makes the same bytes (fixed dates), so a function is made in the
+    cloud only once, until the program changes."""
+    import io
+    import tempfile
+    import zipfile
+    from ...backend.web import SHIM, build_for_web
+    from ...compiler import read_source
+    with tempfile.TemporaryDirectory(prefix="alankar-function-") as work:
+        built = build_for_web(read_source(program), program, Path(work))
+        wasm = built.wasm.read_bytes()
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in (("index.mjs", RUNNER.read_bytes()), ("alankar.cjs", SHIM.encode("utf-8")),
+                           ("program.wasm", wasm)):
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.external_attr = 0o644 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+    return out.getvalue()
+
+
+def place_functions(exe: Path, programs: list, source: Path | None) -> None:
+    """Each cloud function's package next to the program (name.function.zip), built from its program: a file's name
+    is found next to the program that uses it."""
+    from ...errors import AlankarError
+    folder = source.parent if source is not None else Path.cwd()
+    for literal in programs:
+        program = (folder / literal.value).resolve()
+        if not program.is_file():
+            raise AlankarError(f"There is no program \"{literal.value}\" for the cloud function.",
+                               fix=f"Put {literal.value} next to {source.name if source else 'this program'}.",
+                               at=literal.line, span=literal.span)
+        (exe.parent / f"{program.stem}{FUNCTION_ZIP}").write_bytes(function_package(program))

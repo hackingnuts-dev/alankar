@@ -165,6 +165,10 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
         from .bridges.speech import place_files as place_speech
         place_speech(exe, _hears(program.sentences), _translates(program.sentences))  # whisper.cpp's DLLs,
         #                     onnxruntime.dll, and the folder speech-models (Whisper, the translators, their notices)
+    from .bridges.cloud.pillar import functions as _cloud_functions
+    if made := _cloud_functions(program.sentences):
+        from .bridges.cloud import place_functions
+        place_functions(exe, made, path)  # each cloud function's package (its program, for WebAssembly), beside it
     from .bridges.maps.pillar import needs_data as _needs_map_data, uses_maps as _maps
     if _maps(program.sentences):
         from .bridges.maps import place_files as place_map_data
