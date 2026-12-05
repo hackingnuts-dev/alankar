@@ -1,5 +1,5 @@
-/* alankar/bridges/linux/windows_api.c's own strstr and strcspn, checked against the plainest way of doing the
-   same (tests/test_linux.py builds this with it, for Linux, and runs it there). Random texts from a small
+/* alankar/bridges/linux/windows_api.c's own strstr, strcspn and strlen, checked against the plainest way of doing
+   the same (tests/test_linux.py builds this with it, for Linux, and runs it there). Random texts from a small
    alphabet, so parts are found often, at every alignment: the functions read eight bytes at a time. */
 
 #include <stdint.h>
@@ -8,6 +8,7 @@
 
 char *alk_strstr(const char *text, const char *part);
 size_t alk_strcspn(const char *text, const char *stops);
+size_t alk_strlen(const char *text);
 
 static const char *plain_strstr(const char *text, const char *part) {
     size_t n = strlen(part);
@@ -49,7 +50,11 @@ int alk_program_main(void) {
             printf("strcspn differs: [%s] in [%s]\n", stops, text);
             return 1;
         }
-        checked += 2;
+        if (alk_strlen(text) != (size_t)length) {
+            printf("strlen differs: [%s]\n", text);
+            return 1;
+        }
+        checked += 3;
     }
     printf("%ld checks\n", checked);
     return 0;

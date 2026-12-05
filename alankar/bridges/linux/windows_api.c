@@ -684,8 +684,9 @@ DWORD GetActiveProcessorCount(uint16_t group) {
 /* --- finding text in text --------------------------------------------------------------------------------------
    Zig 0.17's C library (lib/c/string.zig, which replaced musl's) measures the whole text before strstr, strchr or
    strcspn look in it, so finding something near the start of a long text costs as much as reading all of it.
-   Splitting 100,000 lines took 8 seconds. These stop where the answer is, as musl's and Windows' do: the runtime
-   uses them on Linux (runtime/linux.py's RENAMED). */
+   Splitting 100,000 lines took 8 seconds. These stop where the answer is, as musl's and Windows' do, and strlen
+   reads eight bytes at a time, as musl's and glibc's do: the runtime uses them on Linux (runtime/linux.py's
+   RENAMED). */
 
 typedef uint64_t __attribute__((__may_alias__)) word_t;
 #define ONES ((uint64_t)0x0101010101010101ULL)
@@ -704,9 +705,19 @@ static const char *char_or_end(const char *s, unsigned char c) {
     return s;
 }
 
+size_t alk_strlen(const char *text) {  /* (Zig's goes a byte at a time: 13 ns for 40 letters, against glibc's 2) */
+    const char *at = text;
+    for (; (uintptr_t)at % 8; at++)
+        if (*at == 0) return (size_t)(at - text);
+    const word_t *w = (const word_t *)at;
+    while (!HAS_ZERO(*w)) w++;
+    for (at = (const char *)w; *at != 0; at++) {}
+    return (size_t)(at - text);
+}
+
 char *alk_strstr(const char *text, const char *part) {
     if (part[0] == 0) return (char *)text;
-    size_t length = strlen(part);
+    size_t length = alk_strlen(part);
     for (;;) {
         text = char_or_end(text, (unsigned char)part[0]);
         if (*text == 0) return NULL;
@@ -716,7 +727,7 @@ char *alk_strstr(const char *text, const char *part) {
 }
 
 size_t alk_strcspn(const char *text, const char *stops) {
-    if (stops[0] == 0) return strlen(text);
+    if (stops[0] == 0) return alk_strlen(text);
     if (stops[1] == 0) return (size_t)(char_or_end(text, (unsigned char)stops[0]) - text);
     unsigned char stop[256] = {1};  /* (the 0 at the end stops it too) */
     for (; *stops; stops++) stop[(unsigned char)*stops] = 1;

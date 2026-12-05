@@ -16,8 +16,9 @@ NOT_ON_LINUX_YET = {name: "internet" for name in (
     "InternetConnectA", "HttpOpenRequestA", "HttpSendRequestA", "HttpQueryInfoA")}
 
 # C library functions that windows_api.c has its own of, on Linux: Zig's C library measures the whole text before
-# these look in it (see windows_api.c), so finding each line of a long text took as long as reading all of it.
-RENAMED = {"strstr": "alk_strstr", "strcspn": "alk_strcspn"}
+# strstr and strcspn look in it (see windows_api.c), so finding each line of a long text took as long as reading
+# all of it; and its strlen goes a byte at a time.
+RENAMED = {"strstr": "alk_strstr", "strcspn": "alk_strcspn", "strlen": "alk_strlen"}
 
 NotOnLinuxYet = WindowsOnlyForNow
 

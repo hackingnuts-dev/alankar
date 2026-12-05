@@ -248,8 +248,8 @@ def test_the_status_page_lists_exactly_what_is_windows_only():
 
 
 def test_finding_text_in_text_is_right(linux, tmp_path):
-    """windows_api.c's own strstr and strcspn (Zig's C library's are slow: see there) give the same answers as
-    the plainest way of finding, for 200,000 random texts and parts at every alignment."""
+    """windows_api.c's own strstr, strcspn and strlen (Zig's C library's are slow: see there) give the same
+    answers as the plainest way, for 200,000 random texts and parts at every alignment."""
     from alankar.bridges.linux import FLAGS, LINK_FLAGS
     exe = tmp_path / "string_check"
     done = subprocess.run([sys.executable, "-m", "ziglang", "cc", *FLAGS, *LINK_FLAGS, "-o", str(exe),
@@ -257,7 +257,7 @@ def test_finding_text_in_text_is_right(linux, tmp_path):
                            str(ROOT / "tests" / "linux_string_check.c")], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     [result] = linux([{"program": exe, "folder": tmp_path / "run"}], tmp_path)
-    assert (result["out"], result["code"]) == ("400000 checks\n", 0), result["err"]
+    assert (result["out"], result["code"]) == ("600000 checks\n", 0), result["err"]
 
 
 @pytest.mark.timing
