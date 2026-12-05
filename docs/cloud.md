@@ -53,6 +53,20 @@ Choose the one region Alankar will use here (us-east-1 throughout this page). On
 with an AWS Builder ID) this is the way to sign in from the CLI. IAM Identity Center isn't needed: on the Free plan,
 turning it on upgrades the account and ends its credits.
 
+**On the Free plan, use the account's own region.** Such an account has a region chosen for it (the region the
+console opens in, for example us-east-2), and AWS's own rules for the plan
+([service control policies](https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html))
+deny making buckets and functions anywhere else, us-east-1 included, whatever the account's own policies allow. The
+refusal says "with an explicit deny in a service control policy". Use that region instead of us-east-1 everywhere
+on this page. To check a region without making anything:
+
+```
+aws resourcegroupstaggingapi get-resources --region us-east-2 --profile alankar
+```
+
+A list (even an empty one) means the region can be used; "explicit deny in a service control policy" means it
+can't.
+
 ### 2. Make Alankar's permission list: the policy `AlankarCloudPillar`
 
 In the console: **IAM, Policies, Create policy, JSON**. Paste this, and name it `AlankarCloudPillar`. (For another
