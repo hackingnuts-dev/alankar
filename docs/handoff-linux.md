@@ -1,4 +1,13 @@
-# Handoff: Linux steps 4 and 5 (work in progress)
+# Handoff: Linux steps 4 and 5
+
+**Finished and merged into master on 2026-12-07.** Every item below that was half done is done:
+- AI builds and runs on Linux (tests/test_ai.py: 19 passed).
+- Sound and speech were reviewed and tested (49 passed).
+- The status page lists no Windows-only pillar.
+- Both full suites pass: Windows 2084 passed, 51 skipped; Linux 2029 passed, 106 skipped. None failed on either.
+- Windows speed is unchanged (`alankar bench --runs 30` against master, every task within noise).
+
+What follows is the handoff as it was written before the shutdown, kept as the record of step 4.
 
 This is the state of branch `wip-linux-step4`, saved on 2026-12-06 before a shutdown. It has **not** been through the full Windows and
 Linux test suites. Don't merge it into master until it has (see "Next steps").
