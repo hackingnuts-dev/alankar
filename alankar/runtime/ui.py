@@ -669,6 +669,10 @@ def _stop_box(rt: Runtime, fn: ir.Function) -> None:
     click OK.)"""
     e = Emit(rt, fn)
     [message] = fn.args
+    if rt.target == "linux":  # (GTK 4: alankar/bridges/linux/gtk_ui.c)
+        e.b.call(rt.c_function("alkgtk_stop_box", VOID, [PTR]), [message])
+        e.ret()
+        return
     errors = _user32(e, "GetStdHandle", PTR, [I32], e.c(-12, I32))
     nowhere = e.b.icmp_signed("==", _user32(e, "GetFileType", I32, [PTR], errors), e.c(0, I32))
     with e.when(nowhere):

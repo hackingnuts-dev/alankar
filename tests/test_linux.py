@@ -61,13 +61,40 @@ def test_alankar_build_for_linux_makes_a_program_with_no_ending(tmp_path):
         assert "for Linux" in done.stdout
 
 
-def test_a_windows_only_pillar_is_refused_by_its_line_on_linux(tmp_path):
-    source = 'show "start"\ncreate a window called Talk\nadd a button called go showing "Go"\n'
+def test_a_windows_only_pillar_is_refused_by_its_line_on_linux(tmp_path, monkeypatch):
+    """(The way a pillar that is Windows only for now is refused: shown with one made up for the test, as every
+    pillar works on Linux.)"""
+    from alankar import platforms
+    made_up = platforms.WindowsOnly("windows", "windows, buttons, text boxes and menus", "Windows' own controls",
+                                    "GTK 4", ("CreateWindow",))
+    monkeypatch.setitem(platforms.BY_NODE, "CreateWindow", [made_up])
+    source = 'show "start"
+create a window called Talk
+add a button called go showing "Go"
+'
     with pytest.raises(AlankarError) as refused:
         build(source, tmp_path / "window", target="linux")
     assert refused.value.line == 2
     assert "windows, buttons" in refused.value.what and "Linux" in refused.value.what
     assert "GTK 4" in refused.value.why
+
+
+def test_a_program_with_a_window_uses_gtk_on_linux(tmp_path):
+    """A window: on Linux, GTK 4, so the program is linked with glibc and GTK dynamically; from Windows, it can't be
+    built for Linux (GTK is Linux's own), and says where it can be."""
+    source = 'create a window called Talk
+add a button called go showing "Go"
+'
+    if sys.platform != "linux":
+        with pytest.raises(AlankarError) as refused:
+            build(source, tmp_path / "window", target="linux")
+        assert "can only be built on Linux" in str(refused.value)
+        return
+    if subprocess.run(["pkg-config", "--exists", "gtk4"]).returncode != 0:
+        pytest.skip("GTK 4 isn't installed for building (sudo apt install libgtk-4-dev)")
+    exe = build(source, tmp_path / "window", target="linux").exe
+    needs = subprocess.run(["ldd", str(exe)], capture_output=True, text=True).stdout
+    assert "libgtk-4.so" in needs and "libc.so.6" in needs
 
 
 def test_steps_for_windows_only_are_left_out_of_a_linux_build(tmp_path):

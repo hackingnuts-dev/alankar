@@ -196,37 +196,64 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
 
 def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path: Path | None, debugging: bool,
                      for_this_computer: bool) -> BuildResult:
-    """The same program for Linux (x86-64): one file, linked statically by Zig (see alankar/bridges/linux). Each
-    pillar that needs a bridge built for Windows says so, by its line, when the program is translated."""
-    from .bridges.linux import TRIPLE, link as link_for_linux
+    """The same program for Linux (x86-64): one file, linked statically by Zig (see alankar/bridges/linux); or,
+    when it uses Linux's own libraries (GTK 4, sound, printing, ...), linked with glibc and them, dynamically. Each
+    pillar that is still Windows only says so, by its line, when the program is translated."""
+    from .bridges.linux import for_glibc, link as link_for_linux, system_flags, triple
     from .platforms import refuse_for_linux
     program = check_source(source, path)
     refuse_for_linux(program)  # (the pillars that are Windows only for now: by the line that uses one)
+    needs = linux_system_needs(program)
+    libraries = system_flags([m for modules in needs.values() for m in modules], ", ".join(needs))[1] if needs         else []
     if program.packages is not None:
         program.packages.write_lock()
     instructions = translate(program, testing, debugging, "linux")
     check_machine_code(instructions)
     from .runtime.linux import NotOnLinuxYet, with_its_line
-    try:
-        module = build_module(instructions, triple=TRIPLE)
-    except NotOnLinuxYet as mistake:
-        raise with_its_line(mistake, program) from None
-    object_code, optimised_ir = compile_to_object(module, optimise, for_this_computer)
-    exe = Path(exe).resolve()
-    exe.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="alankar-") as work:
-        obj = Path(work) / (exe.stem + ".o")
-        obj.write_bytes(object_code)
-        link_for_linux(obj, exe, [*program.c_files, *linux_bridge_objects(program)])
-    place_linux_files(program, exe, path)
+    with for_glibc(bool(needs)):
+        try:
+            module = build_module(instructions, triple=triple())
+        except NotOnLinuxYet as mistake:
+            raise with_its_line(mistake, program) from None
+        object_code, optimised_ir = compile_to_object(module, optimise, for_this_computer)
+        exe = Path(exe).resolve()
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="alankar-") as work:
+            obj = Path(work) / (exe.stem + ".o")
+            obj.write_bytes(object_code)
+            link_for_linux(obj, exe, [*program.c_files, *linux_bridge_objects(program)],
+                           [*libraries, *linux_bundled_libraries(program)])
+        place_linux_files(program, exe, path)
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)
                        + bridge_notes(program))
+
+
+def linux_system_needs(program: Program) -> dict[str, list[str]]:
+    """Linux's own libraries the program uses (pkg-config's names), by what it uses them for (alankar/bridges/linux:
+    SYSTEM). Any at all, and the program is linked with glibc, dynamically."""
+    needs: dict[str, list[str]] = {}
+    from .reader.tree import CreateWindow
+    from .checker.bare_metal import _nodes
+    if any(isinstance(node, CreateWindow) for node in _nodes(program.sentences, "linux")):
+        needs["windows (GTK 4)"] = ["gtk4"]
+    return needs
+
+
+def linux_bundled_libraries(program: Program) -> list[str]:
+    """The linker's settings for libraries that come with Alankar's downloads rather than with Linux (ONNX Runtime,
+    LibTorch, FFmpeg, PDFium, ...), each placed beside the program (place_linux_files)."""
+    return []
 
 
 def linux_bridge_objects(program: Program) -> list[Path]:
     """The bridges a program for Linux needs built in: each pillar's own C and C++, built by Zig. (A pillar, or a
     part of one, that is still Windows only was refused before this: alankar/platforms.py.)"""
     found = []
+    from .reader.tree import CreateWindow
+    from .checker.bare_metal import _nodes
+    if any(isinstance(node, CreateWindow) for node in _nodes(program.sentences, "linux")):
+        from .bridges.linux import gtk_inputs
+        found += gtk_inputs()  # windows, buttons, text boxes, labels, lists and menus, on GTK 4
     from .bridges.science.pillar import uses_science
     if uses_science(program.sentences):
         from .bridges.science import linux_inputs as science_inputs

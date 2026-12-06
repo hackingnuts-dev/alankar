@@ -44,8 +44,9 @@
 #define SD_SEND SHUT_WR
 typedef void *HINTERNET;
 #define WinHttpCloseHandle(h) ((void)(h))
-#define PostThreadMessageW(thread, message, w, l) ((void)(thread))
-#define GetCurrentThreadId() 0  /* (no windows on Linux yet: nothing to wake) */
+void alkgtk_post(int64_t number) __attribute__((weak));  /* (GTK 4's window loop: alankar/bridges/linux) */
+#define PostThreadMessageW(thread, message, w, l) ((void)(thread), alkgtk_post ? alkgtk_post(w) : (void)0)
+#define GetCurrentThreadId() 1  /* (a program with a window: woken through alkgtk_post) */
 #define STACK_SIZE_PARAM_IS_A_RESERVATION 0
 #endif
 

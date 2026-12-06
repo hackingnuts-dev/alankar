@@ -688,11 +688,32 @@ def sodium_source_download() -> Download:
     return Download(sodium["file"], sodium["url"], sodium["size"], sodium["sha256"], what=sodium["what"])
 
 
+def _linux_kind() -> str:
+    """The end of a library's folder built for Linux: -linux for programs linked with musl (one static file), or
+    -linux-gnu for programs that use Linux's own libraries, linked with glibc (alankar/bridges/linux)."""
+    from ..bridges.linux import on_glibc
+    return "-linux-gnu" if on_glibc() else "-linux"
+
+
+def build_for_glibc_if_needed(installed, download: "Download", build) -> bool:
+    """A library built from source for Linux, for a program linked with glibc: built from the same archive as the
+    musl one, which is already here and checked (nothing is downloaded), the first time one needs it. Whether it is
+    ready."""
+    from ..bridges.linux import on_glibc
+    if installed() or not on_glibc():
+        return installed()
+    if not (download.cached.exists() and download.cached.stat().st_size == download.size):
+        return False
+    check_file(download, download.cached)
+    build(download, lambda *_: None)
+    return installed()
+
+
 def sodium_linux_folder() -> Path:
     """Where libsodium built for Linux is: include/ and lib/libsodium.a (ALANKAR_SODIUM_LINUX chooses another)."""
     if os.environ.get("ALANKAR_SODIUM_LINUX"):
         return Path(os.environ["ALANKAR_SODIUM_LINUX"])
-    return alankar_home() / "libsodium" / (security_pinned()["libsodium_source"]["version"] + "-linux")
+    return alankar_home() / "libsodium" / (security_pinned()["libsodium_source"]["version"] + _linux_kind())
 
 
 def sodium_linux_installed() -> bool:
@@ -724,7 +745,7 @@ def _build_sodium_for_linux(download: Download, say) -> None:
     import subprocess
     import tarfile
     from concurrent.futures import ThreadPoolExecutor
-    from ..bridges.linux import ZIG_TARGET, zig
+    from ..bridges.linux import zig, zig_target
     sodium = security_pinned()["libsodium_source"]
     folder = sodium_linux_folder()
     work = folder.with_name(folder.name + ".building")
@@ -754,7 +775,7 @@ def _build_sodium_for_linux(download: Download, say) -> None:
     say(f"  Building libsodium for Linux with Zig ({len(pieces)} files)...")
     objects = work / "objects"
     objects.mkdir()
-    flags = ["-target", ZIG_TARGET, *SODIUM_FLAGS, *(f"-D{d}" for d in SODIUM_DEFINES),
+    flags = ["-target", zig_target(), *SODIUM_FLAGS, *(f"-D{d}" for d in SODIUM_DEFINES),
              f"-I{source / 'include' / 'sodium'}", f"-I{source / 'include'}"]
 
     def build(numbered):
@@ -956,7 +977,7 @@ def mbedtls_folder() -> Path:
     """Where Mbed TLS built for Linux is: include/ and lib/libmbedtls.a (ALANKAR_MBEDTLS chooses another)."""
     if os.environ.get("ALANKAR_MBEDTLS"):
         return Path(os.environ["ALANKAR_MBEDTLS"])
-    return alankar_home() / "mbedtls" / (internet_pinned()["mbedtls"]["version"] + "-linux")
+    return alankar_home() / "mbedtls" / (internet_pinned()["mbedtls"]["version"] + _linux_kind())
 
 
 def mbedtls_installed() -> bool:
@@ -977,7 +998,7 @@ def _build_mbedtls_for_linux(download: Download, say) -> None:
     into lib/libmbedtls.a (TLS, X.509 and the cryptography together), with include/ beside it."""
     import tarfile
     from concurrent.futures import ThreadPoolExecutor
-    from ..bridges.linux import ZIG_TARGET, zig
+    from ..bridges.linux import zig, zig_target
     tls = internet_pinned()["mbedtls"]
     folder = mbedtls_folder()
     work = folder.with_name(folder.name + ".building")
@@ -1002,7 +1023,7 @@ def _build_mbedtls_for_linux(download: Download, say) -> None:
     say(f"  Building Mbed TLS for Linux with Zig ({len(pieces)} files)...")
     objects = work / "objects"
     objects.mkdir()
-    flags = ["-target", ZIG_TARGET, *mbedtls_flags(), f"-I{source / 'include'}", f"-I{source / 'library'}"]
+    flags = ["-target", zig_target(), *mbedtls_flags(), f"-I{source / 'include'}", f"-I{source / 'library'}"]
 
     def build(piece):
         made = objects / (piece.stem + ".o")

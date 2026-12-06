@@ -34,9 +34,6 @@ class WindowsOnly:
 
 
 WINDOWS_ONLY = [
-    WindowsOnly("windows", "windows, buttons, text boxes and menus", "Windows' own controls (user32, common controls)",
-                "GTK 4", ("CreateWindow", "AddControl", "WhenEvent", "WindowAction"),
-                ("test_windows.py", "test_booking.py")),
     WindowsOnly("python", "Python functions inside a program", "the Python bridge and python3.dll",
                 "the same bridge, built with Zig, embedding libpython3", (), ("test_python_bridge.py",)),
     WindowsOnly("c", "C functions from .obj and .lib files", "Microsoft's object files (COFF)",
@@ -106,8 +103,6 @@ BY_TEST = {test: entry for entry in WINDOWS_ONLY for test in entry.tests}
 def entry_for(node) -> WindowsOnly | None:
     """The Windows-only pillar (or part of one) this sentence or value uses, if any."""
     name, op = type(node).__name__, getattr(node, "op", None)
-    if name == "WindowAction" and getattr(node, "live", False):
-        return None  # ('close chat': a live connection, which the checker marked, not a window)
     for entry in BY_NODE.get(name, ()):
         if (name, op) in entry.also:
             return entry

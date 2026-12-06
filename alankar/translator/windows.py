@@ -34,9 +34,10 @@ class WindowsTranslation:
         return Constant(Kind.WHOLE, control.number)
 
     def _ui(self, tool: str, kind, *operands):
-        """One of the runtime's window steps: Windows' own controls (alk_ui_...), or, built for the web, the page's
-        elements (alk_page_...)."""
-        return self.text_tool(("page_" if self.target == "web" else "ui_") + tool, kind, *operands)
+        """One of the runtime's window steps: Windows' own controls (alk_ui_...); built for the web, the page's
+        elements (alk_page_...); built for Linux, GTK 4's widgets (alk_gtk_...)."""
+        prefix = {"web": "page_", "linux": "gtk_"}.get(self.target, "ui_")
+        return self.text_tool(prefix + tool, kind, *operands)
 
     def _shown(self, expr) -> object:
         """What a control shows, as text (a number or yes/no as 'show' would show it)."""
@@ -106,8 +107,9 @@ class WindowsTranslation:
         return self._ui(tool, kind, self._number(control))
 
     def _for_windows(self, line) -> None:
-        if self.target not in ("windows", "web"):
-            raise AlankarError(f"Windows can only be built for Windows or the web for now, not for {self.target}.",
+        if self.target not in ("windows", "web", "linux"):
+            raise AlankarError(f"Windows can only be built for Windows, Linux or the web for now, not for "
+                               f"{self.target}.",
                                at=line,
                                fix="Put the window and its steps inside 'if building for windows:', or build the "
                                    "program for windows.")

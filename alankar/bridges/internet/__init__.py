@@ -41,8 +41,9 @@ def uses_internet(sentences) -> bool:
 
 def mbedtls() -> Path:
     from ...platforms import on_linux
-    from ...tools.install import mbedtls_folder, mbedtls_installed
-    if not mbedtls_installed():
+    from ...tools.install import (_build_mbedtls_for_linux, build_for_glibc_if_needed, mbedtls_download,
+                                  mbedtls_folder, mbedtls_installed)
+    if not build_for_glibc_if_needed(mbedtls_installed, mbedtls_download(), _build_mbedtls_for_linux):
         how = "'alankar install internet'" if on_linux() else "'alankar install internet-for-linux'"
         raise MbedTlsMissing(f"This program uses the internet, which a program built for Linux reaches through Mbed "
                              f"TLS, and it isn't built yet. Run {how} (it says how big the download is and asks "

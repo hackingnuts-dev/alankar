@@ -49,8 +49,9 @@ def link_inputs() -> list:
 
 def sodium_for_linux() -> Path:
     from ...platforms import on_linux
-    from ...tools.install import sodium_linux_folder, sodium_linux_installed
-    if not sodium_linux_installed():
+    from ...tools.install import (_build_sodium_for_linux, build_for_glibc_if_needed, sodium_linux_folder,
+                                  sodium_linux_installed, sodium_source_download)
+    if not build_for_glibc_if_needed(sodium_linux_installed, sodium_source_download(), _build_sodium_for_linux):
         how = "'alankar install security'" if on_linux() else "'alankar install security-for-linux'"
         raise SodiumMissing(f"This program uses encryption, signatures or stored passwords, through libsodium, which "
                             f"isn't built for Linux yet. Run {how} (it says how big the download is and asks "

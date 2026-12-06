@@ -1,7 +1,8 @@
 """Phase 4, screens and buttons: windows, buttons, text boxes, labels, lists and menus, and the steps that run
-when something happens to them. The programs are built into real Windows apps, then driven through Windows
-itself (tests/window_driver.py): a window appears, a click runs the right steps, the layout holds when the
-window is resized, and closing the window ends the program."""
+when something happens to them. The programs are built into real apps, then driven through the system itself: on
+Windows through Windows (tests/window_driver.py), on Linux through AT-SPI, the desktop's accessibility bus, with GTK
+4's windows (tests/window_driver_linux.py). A window appears, a click runs the right steps, the layout holds when
+the window is resized, and closing the window ends the program."""
 
 from __future__ import annotations
 
@@ -14,14 +15,20 @@ from alankar.compiler import build, read_source, to_instructions
 from alankar.errors import AlankarError
 
 sys.path.insert(0, str(Path(__file__).parent))
-from window_driver import finish, start  # noqa: E402
+if sys.platform == "win32":
+    from window_driver import finish, start  # noqa: E402
+    NOT_HERE = None
+else:
+    from window_driver_linux import finish, ready, start  # noqa: E402
+    NOT_HERE = ready()
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="windows are Windows apps for now")
+pytestmark = pytest.mark.skipif(NOT_HERE is not None, reason=f"windows can't be shown here: {NOT_HERE}")
+SUFFIX = ".exe" if sys.platform == "win32" else ""
 EXAMPLES = Path(__file__).parent.parent / "examples"
 
 
 def _built(source: str, folder: Path, name: str = "app") -> Path:
-    return build(source, folder / f"{name}.exe").exe
+    return build(source, folder / f"{name}{SUFFIX}").exe
 
 
 @pytest.fixture(scope="module")
@@ -141,7 +148,9 @@ when things is chosen:
     set picked's text to things's choice joined with " of " joined with the length of things's items
 ''', folder, "lists")
     window = start(exe)
-    assert window.menu() == {"File": [("Fill", window.menu()["File"][0][1]), ("Empty", window.menu()["File"][1][1])]}
+    menus = {name: [item if isinstance(item, str) else item[0] for item in items]
+             for name, items in window.menu().items()}  # (Windows also gives each item's number)
+    assert menus == {"File": ["Fill", "Empty"]}
     window.choose_menu("File", "Fill")
     things = window.find("ListBox")
     assert window.items(things) == ["Bread", "Tea", "Cake"]
@@ -164,7 +173,7 @@ add a button called bottom
         for size in [(500, 600), (900, 400), (320, 260), (60, 60)]:
             window.resize(*size)
             width, height = window.client_size()
-            places = {c.handle: window.place(c) for c in window.controls()}
+            places = {i: window.place(c) for i, c in enumerate(window.controls())}
             margin = 12 * window.dpi // 96
             for left, top, w, h in places.values():  # inside the window, with its margin
                 assert left >= margin - 1 and top >= margin - 1

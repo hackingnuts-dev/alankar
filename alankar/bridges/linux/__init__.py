@@ -7,10 +7,20 @@ package ziglang, which 'build for web' and 'build for bare metal' already use) c
 Alankar's cache, and links the program with it and musl, statically: the program is one file that runs on any
 x86-64 Linux (kernel 3.2 or newer), with nothing installed. That works the same from Windows (cross-compiling)
 and from Linux.
+
+A program that uses one of Linux's own libraries (GTK 4 for windows, PulseAudio for sound, CUPS for printing,
+D-Bus, AT-SPI, ...: see SYSTEM) can't be one static file: those libraries come with the system and use glibc,
+which a static musl program can't load. Such a program is made for x86_64-linux-gnu instead, at the version of
+glibc this computer has, and linked dynamically, with everything it uses built for glibc too (each bridge is kept
+in the cache once for each). It can only be built on Linux, where those libraries are; it runs on Linux computers
+that have them (each pillar's docs say which packages).
 """
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import functools
 import hashlib
 import os
 import re
@@ -26,6 +36,84 @@ TRIPLE = "x86_64-unknown-linux-musl"
 ZIG_TARGET = "x86_64-linux-musl"
 FLAGS = ["-target", ZIG_TARGET, "-std=c11", "-O2", "-Wall", "-Wextra", "-fno-sanitize=all"]
 LINK_FLAGS = ["-target", ZIG_TARGET, "-static", "-s"]  # (-s: no symbols for a debugger, as on Windows)
+GLIBC_TRIPLE = "x86_64-unknown-linux-gnu"
+
+# Linux's own libraries a pillar can use, by pkg-config's name for each, with the Ubuntu (Debian) package that
+# brings what building with it needs: a program that uses one is linked with glibc, dynamically (see above).
+SYSTEM = {
+    "gtk4": "libgtk-4-dev", "libpulse-simple": "libpulse-dev", "libpulse": "libpulse-dev", "alsa": "libasound2-dev",
+    "cups": "libcups2-dev", "dbus-1": "libdbus-1-dev", "atspi-2": "libatspi2.0-dev", "cairo": "libcairo2-dev",
+    "fontconfig": "libfontconfig-dev", "freetype2": "libfreetype-dev", "icu-uc": "libicu-dev",
+    "icu-i18n": "libicu-dev", "libpq": "libpq-dev", "python3-embed": "libpython3-dev", "x11": "libx11-dev",
+    "gl": "libgl-dev", "glib-2.0": "libglib2.0-dev", "gio-2.0": "libglib2.0-dev"}
+
+# where Linux keeps its own libraries (pkg-config leaves these out, as every compiler but Zig looks there anyway)
+SYSTEM_LIBRARY_FOLDERS = ("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib")
+
+_glibc_wanted: contextvars.ContextVar[bool] = contextvars.ContextVar("alankar_linux_glibc", default=False)
+
+
+@functools.cache
+def glibc_version() -> str:
+    """This computer's glibc (on Linux): a program linked with it needs this version or newer."""
+    found = os.confstr("CS_GNU_LIBC_VERSION") if hasattr(os, "confstr") else None  # "glibc 2.43"
+    if not found or not found.startswith("glibc "):
+        raise BuildError("This program uses Linux's own libraries, which need glibc, and this computer doesn't "
+                         "seem to have it.")
+    return found.split()[1]
+
+
+def on_glibc() -> bool:
+    """Is what is being built now for glibc (a program that uses Linux's own libraries), not musl?"""
+    return _glibc_wanted.get()
+
+
+def zig_target() -> str:
+    return f"x86_64-linux-gnu.{glibc_version()}" if on_glibc() else ZIG_TARGET
+
+
+def triple() -> str:
+    return GLIBC_TRIPLE if on_glibc() else TRIPLE
+
+
+@contextlib.contextmanager
+def for_glibc(wanted: bool = True):
+    """Build what is built inside this for glibc (when wanted), not musl."""
+    token = _glibc_wanted.set(wanted)
+    try:
+        yield
+    finally:
+        _glibc_wanted.reset(token)
+
+
+def system_flags(modules, what: str = "") -> tuple[list[str], list[str]]:
+    """The compiler's and the linker's settings for some of Linux's own libraries (SYSTEM), from pkg-config:
+    only on Linux, where they are. A library that isn't there is a plain message, with the command that installs
+    it (which needs sudo, so the person runs it)."""
+    import shutil
+    import sys
+    modules = list(dict.fromkeys(modules))
+    if not sys.platform.startswith("linux"):
+        raise BuildError(f"This program uses {what or 'Linux libraries'}, which come with Linux itself "
+                         f"({', '.join(modules)}), so it can only be built on Linux (or in WSL): run 'alankar build' "
+                         f"there.")
+    if shutil.which("pkg-config") is None:
+        raise BuildError("Building this program needs pkg-config, to find Linux's own libraries: "
+                         "sudo apt install pkg-config")
+    missing = [m for m in modules if subprocess.run(["pkg-config", "--exists", m]).returncode != 0]
+    if missing:
+        packages = " ".join(dict.fromkeys(SYSTEM.get(m, m) for m in missing))
+        raise BuildError(f"This program uses {what or 'Linux libraries'}, and building it needs "
+                         f"{', '.join(missing)}, which this computer doesn't have yet. Install "
+                         f"{'it' if len(missing) == 1 else 'them'} with: sudo apt install {packages}")
+    return _pkg_config(tuple(modules))
+
+
+@functools.cache
+def _pkg_config(modules: tuple) -> tuple[list[str], list[str]]:
+    cflags = subprocess.run(["pkg-config", "--cflags", *modules], capture_output=True, text=True, check=True)
+    libs = subprocess.run(["pkg-config", "--libs", *modules], capture_output=True, text=True, check=True)
+    return cflags.stdout.split(), libs.stdout.split()
 
 
 def zig() -> list[str]:
@@ -33,11 +121,15 @@ def zig() -> list[str]:
     return zig_command()
 
 
+def _flags() -> list[str]:
+    return ["-target", zig_target(), *FLAGS[2:]]
+
+
 def _fingerprint() -> str:
     made = hashlib.sha256()
     for name in SOURCES:
         made.update(name.encode() + b"\0" + (HERE / name).read_bytes() + b"\1")
-    made.update("\0".join(FLAGS).encode())
+    made.update("\0".join(_flags()).encode())
     try:
         import ziglang
         made.update(str(Path(ziglang.__file__).parent).encode())
@@ -55,7 +147,7 @@ def runtime_objects() -> list[Path]:
         return made
     work = Path(tempfile.mkdtemp(prefix=f"{folder.name}.building-", dir=folder.parent))  # (builds at once: each its own)
     for name, piece in zip(SOURCES, made):
-        done = subprocess.run([*zig(), "cc", *FLAGS, "-c", str(HERE / name), "-o", str(work / piece.name)],
+        done = subprocess.run([*zig(), "cc", *_flags(), "-c", str(HERE / name), "-o", str(work / piece.name)],
                               capture_output=True, text=True)
         if done.returncode != 0:
             raise BuildError(f"Zig's C compiler couldn't build Alankar's {name} for Linux:\n"
@@ -75,6 +167,10 @@ BRIDGE_C_FLAGS = [*_COMMON, "-std=gnu11"]
 BRIDGE_CPP_FLAGS = [*_COMMON, "-std=c++17"]
 
 
+def _bridge_flags(cplusplus: bool) -> list[str]:
+    return ["-target", zig_target(), *(BRIDGE_CPP_FLAGS if cplusplus else BRIDGE_C_FLAGS)[2:]]
+
+
 def compile_bridge(source: Path, flags: list | tuple = (), parts: list | tuple = (), extra: str = "") -> Path:
     """A pillar's bridge (C, or C++ for a .cpp), compiled for Linux by Zig once, then kept in Alankar's cache,
     named by a fingerprint of everything that went into it: the source, the files it includes (parts), the
@@ -82,7 +178,7 @@ def compile_bridge(source: Path, flags: list | tuple = (), parts: list | tuple =
     from ..build import cache_folder
     source = Path(source).resolve()
     cplusplus = source.suffix == ".cpp"
-    every_flag = [*(BRIDGE_CPP_FLAGS if cplusplus else BRIDGE_C_FLAGS), *map(str, flags)]
+    every_flag = [*_bridge_flags(cplusplus), *map(str, flags)]
     made = hashlib.sha256()
     for piece in (source, MSVC_NAMES, *map(Path, parts)):
         made.update(piece.name.encode() + b"\0" + piece.read_bytes() + b"\1")
@@ -107,12 +203,26 @@ def compile_bridge(source: Path, flags: list | tuple = (), parts: list | tuple =
     return result
 
 
-def link(program_object: Path, exe: Path, extra: list | tuple = ()) -> None:
+GTK = HERE / "gtk_ui.c"
+
+
+def gtk_inputs() -> list[Path]:
+    """Windows, buttons, text boxes, labels, lists and menus, on GTK 4 (gtk_ui.c), built for glibc."""
+    cflags, _ = system_flags(["gtk4"], "windows (GTK 4)")
+    return [compile_bridge(GTK, flags=cflags)]
+
+
+def link(program_object: Path, exe: Path, extra: list | tuple = (), libraries: list | tuple = ()) -> None:
     """Join the program with windows_api.c, its pillars' bridges and musl into one Linux program (with Zig's
-    libc++ too, when a bridge is C++)."""
+    libc++ too, when a bridge is C++). For glibc (on_glibc): linked dynamically, with these of Linux's own
+    libraries (system_flags' linker settings), and able to find libraries placed beside it ($ORIGIN)."""
     cplusplus = any(str(piece).endswith(".cpp.o") for piece in extra)
-    done = subprocess.run([*zig(), "c++" if cplusplus else "cc", *LINK_FLAGS, "-o", str(exe), str(program_object),
-                           *map(str, runtime_objects()), *map(str, extra)], capture_output=True, text=True)
+    flags = (["-target", zig_target(), "-s", "-Wl,-rpath,$ORIGIN", "-Wl,--enable-new-dtags",
+              *(f"-L{folder}" for folder in SYSTEM_LIBRARY_FOLDERS if Path(folder).is_dir())] if on_glibc()
+             else LINK_FLAGS)
+    done = subprocess.run([*zig(), "c++" if cplusplus else "cc", *flags, "-o", str(exe), str(program_object),
+                           *map(str, runtime_objects()), *map(str, extra), *map(str, libraries)],
+                          capture_output=True, text=True)
     if done.returncode != 0:
         missing = sorted(set(re.findall(r"undefined symbol: (\S+)", done.stdout + done.stderr)))
         if missing:
