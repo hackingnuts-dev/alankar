@@ -2558,8 +2558,10 @@ def install_maps(yes: bool = False, say=print, ask=input) -> int:
             _get(d, say)
         say(f"  Making the map data in {maps_folder()}...")
         _make_map_data(say)
-    from ..bridges.maps import bridge_object
-    bridge_object()
+    from ..platforms import on_linux
+    if not on_linux():  # (on Linux, the bridge is built with the system's cairo when a program first uses it)
+        from ..bridges.maps import bridge_object
+        bridge_object()
     say("The maps and location pillar is ready.")
     return 0
 

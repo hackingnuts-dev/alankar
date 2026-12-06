@@ -153,7 +153,7 @@ static size_t mutate(unsigned char *buffer, size_t n, size_t room) {
 /* chunks of data in random pieces: (bytes out, or -1 if refused), the bytes out in out */
 static int64_t chunks_in_pieces(const unsigned char *data, size_t n, unsigned char *out, int random_pieces) {
     Chunks c = {0};
-    char why[256];
+    char why[256] = "";  /* (written only when a piece is refused) */
     int64_t made = 0;
     size_t at = 0;
     while (at < n && !http_chunks_done(&c)) {
@@ -188,7 +188,7 @@ int main(int argc, char **argv) {
 
         /* the head: whole, and as it arrives (every length) */
         HttpHead head;
-        char why[300];
+        char why[300] = "";
         size_t limit = 1 + below(n + 64);
         const unsigned char *data = at_the_end(buffer, n);
         int r = http_head((const char *)data, n, limit, &head, why, sizeof why);

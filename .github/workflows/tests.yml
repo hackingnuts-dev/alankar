@@ -82,6 +82,8 @@ jobs:
         shell: bash
         run: |
           pillars="security games documents maps"
+          # (on Windows, libsodium for Linux too: one test builds a Linux program there)
+          if [ "$RUNNER_OS" = "Windows" ]; then pillars="$pillars security-for-linux"; fi
           if [ "$RUNNER_OS" = "Linux" ]; then pillars="$pillars records internet"; fi
           for pillar in $pillars; do alankar install "$pillar" --yes < /dev/null; done
 
