@@ -1,0 +1,171 @@
+# Alankar
+
+**Alankar is a programming language you write in plain English sentences**, one sentence a line, with no symbols
+to learn: `show "Hello"`, `add 1 to total`, `for each score in scores:`. It turns your program into a real,
+fast program for your computer, with nothing else needed to run it, on Windows and Linux. The same sentences
+grow from a first "hello" to windows and buttons, websites, games, files, AI, 3D designs and robots, and when you
+make a mistake, it tells you in plain English what is wrong and how to fix it.
+
+```alankar
+scores is a list of 72, 91, 85
+total is 0
+for each score in scores:
+    add score to total
+show "Total: " joined with total
+show "Average: " joined with total divided by the length of scores with 1 decimal place
+if the average of scores is at least 80:
+    show "Well done!"
+```
+
+```output
+Total: 248
+Average: 82.7
+Well done!
+```
+
+## Install
+
+Alankar needs Python 3.11 or newer to build programs (the programs it builds don't need Python, or Alankar).
+
+**On Windows:**
+
+1. Install Python from [python.org](https://www.python.org/downloads/), and Git.
+2. Install Microsoft's C++ build tools (free), which Alankar uses to make Windows programs:
+   `winget install Microsoft.VisualStudio.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`
+3. Get Alankar and install it, in PowerShell:
+
+   ```
+   git clone https://github.com/hackingnuts-dev/alankar.git
+   cd alankar
+   py -3 -m venv .venv
+   .venv\Scripts\python -m pip install --require-hashes -r requirements.lock
+   .venv\Scripts\python -m pip install --no-deps -e .
+   .venv\Scripts\activate
+   alankar doctor
+   ```
+
+**On Linux** (x86-64; nothing needs `sudo`):
+
+```
+git clone https://github.com/hackingnuts-dev/alankar.git
+cd alankar
+curl -LsSf https://astral.sh/uv/install.sh | sh
+~/.local/bin/uv venv --python 3.14 ~/.venvs/alankar
+~/.local/bin/uv pip sync --python ~/.venvs/alankar requirements.lock
+~/.local/bin/uv pip install --python ~/.venvs/alankar --no-deps -e .
+source ~/.venvs/alankar/bin/activate
+alankar doctor
+```
+
+`alankar doctor` checks everything Alankar needs, and for anything missing, says the exact command that fixes it.
+
+**The editor:** any text editor works. VS Code with Alankar's extension (in `editor/vscode`) colours your
+sentences, completes them as you type, and underlines mistakes.
+
+## Your first program in 5 minutes
+
+1. Make a file called `hello.alk`, and write in it:
+
+   ```alankar
+   ask "What is your name?" and call it name
+   show "Hello, " joined with name joined with "!"
+   ```
+
+2. In a terminal, in the same folder, run it:
+
+   ```
+   alankar run hello.alk
+   ```
+
+3. Type your name and press Enter. If you type `Asha`:
+
+   ```input
+   Asha
+   ```
+
+   ```output
+   What is your name? Hello, Asha!
+   ```
+
+4. Make a mistake on purpose: change `show` to `shwo` and run it again. Alankar says:
+
+   ```alankar mistake
+   ask "What is your name?" and call it name
+   shwo "Hello, " joined with name joined with "!"
+   ```
+
+   ```error
+   Line 2: 'shwo "Hello, " joined with name joined with "!"'. I don't recognise this sentence. Did you mean 'show'?
+   ```
+
+5. `alankar build hello.alk` makes `hello.exe` (on Linux, `hello`): a program you can give to anyone, which runs
+   without Alankar.
+
+Then carry on with [the lessons](docs/learn/01-first-program.md).
+
+## What you can build
+
+Each area of Alankar is called a **pillar**. All of them work with the same kind of sentences:
+
+- **Programs that talk in the terminal:** questions and answers, calculations, text, lists and tables.
+- **Files and folders:** saving and reading files, spreadsheets (CSV), tidying folders with a preview and undo.
+- **Windows and buttons:** desktop programs with buttons, text boxes, lists and menus.
+- **Websites:** a program that is a website, with forms, live connections, and records kept between visits.
+- **The internet:** getting web pages and web APIs, sending data, secure connections.
+- **AI:** asking an AI (OpenRouter) from inside a program, and neural networks that learn, on the graphics card
+  when there is one (LibTorch).
+- **Games:** windows drawn 60 times a second, sprites, keys, controllers, sounds and music (raylib).
+- **Sound, music and speech:** playing notes and tunes, recording, pitch and tempo, reading text aloud.
+- **Video and pictures:** playing and editing video, finding faces and objects in pictures.
+- **Documents:** making PDFs with tables and charts, reading PDFs, printing.
+- **Design and 3D:** solid shapes with holes and rounded edges, saved for 3D printing (OpenCASCADE).
+- **Schedules:** steps that run every day at 9am, even after a restart, and notifications.
+- **Security:** encrypting files, signing and checking with keys (libsodium).
+- **Maps:** places, routes and distances, and maps drawn from map data.
+- **Science and maths:** matrices, statistics, algebra, and Python's libraries when you need them.
+- **Healthcare (for learning):** medical scans and health records, as an educational tool.
+- **Robots and boards:** simulated robots in 3D, and real boards (Arduino, ESP32, Raspberry Pi Pico).
+- **The computer itself:** running other programs, using their windows, and even a small operating system.
+
+## Windows and Linux
+
+Every pillar works on both **Windows** (10 and 11, x86-64) and **Linux** (x86-64, including WSL), and the tests
+run on both. A program for Linux is usually one file that runs on any Linux from 2012 on, with nothing installed.
+Programs that use bigger libraries (LibTorch, OpenCASCADE, FFmpeg) get exactly the files they need placed beside
+them. What works, and how, is in [Alankar on Linux](docs/linux-status.md).
+
+## Speed
+
+Alankar builds real machine code with LLVM, so programs run as fast as C++. On six standard tasks (sorting,
+matrices, primes, a physics simulation, text and files), compared with C++ on the same computer:
+
+| | Alankar takes, overall |
+| --- | --- |
+| Against Microsoft C++ (`cl /O2`), Windows | 0.56 times as long |
+| Against clang C++ (`-O3 -march=native`), Windows | 1.00 times as long |
+| Against clang C++ (musl), Linux | 0.92 times as long |
+
+Each task is within 10% of clang, or faster. The full tables: [Windows](bench/RESULTS.md),
+[Linux](bench/RESULTS_LINUX.md); `alankar bench` runs them on your computer.
+
+## Learn more
+
+- **[The lessons](docs/learn/01-first-program.md):** ten short lessons from zero, with exercises and answers.
+  1. [Your first program](docs/learn/01-first-program.md)
+  2. [Values and text](docs/learn/02-values-and-text.md)
+  3. [Decisions](docs/learn/03-decisions.md)
+  4. [Repeating](docs/learn/04-repeating.md)
+  5. [Lists and tables](docs/learn/05-lists-and-tables.md)
+  6. [Your own sentences](docs/learn/06-your-own-sentences.md)
+  7. [Files](docs/learn/07-files.md)
+  8. [Windows and buttons](docs/learn/08-windows-and-buttons.md)
+  9. [The internet and data](docs/learn/09-internet-and-data.md)
+  10. [Putting it together](docs/learn/10-putting-it-together.md)
+- **[The cookbook](docs/cookbook/index.md):** short recipes for common jobs: read a CSV, make a window, call a
+  web API, use AI, make a PDF, and more.
+- **[The reference](docs/reference/index.md):** every sentence in Alankar, by topic, with examples.
+- **[Concepts](CONCEPTS.md):** Alankar compared with Python, Java and Rust, concept by concept.
+
+Every example in the README, the lessons and the cookbook is built and run by Alankar's tests, and what it shows
+is checked, so the documentation is always right. The reference is made from Alankar's own sentence table, so it
+is never out of date.
