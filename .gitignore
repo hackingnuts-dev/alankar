@@ -48,3 +48,6 @@ test-output/
 *.pem
 *.key
 credentials*.json
+
+# Personal notes, kept only on this computer
+alankar language important.txt

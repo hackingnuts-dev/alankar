@@ -154,7 +154,7 @@ show expense's price
 ```
 
 ```error
-Line 2: 'show expense's price'. A expense has no 'price'. A expense has what and category and amount. Use one of: what, category, amount.
+Line 2: 'show expense's price'. An expense has no 'price'. An expense has what and category and amount. Use one of: what, category, amount.
 ```
 
 **Taking the number in text that isn't a number, without `try`.** The program stops, and says where:

@@ -148,6 +148,7 @@ def _texted_field(line, record, name, field, span):
 def _chart(checker, value, line):
     """A table of names to numbers, a list of numbers, or a list of records, as (names or None, numbers as text)."""
     from ..reader.tree import FieldRef, Lookup, NameRef
+    from .checker import an
     kind = checker.kind_of(value)
     span = value.span
     if isinstance(kind, TableKind) and kind.value in NUMBERS:
@@ -165,7 +166,7 @@ def _chart(checker, value, line):
         named = next((n for n, f in kind.item.fields if f is Kind.TEXT or isinstance(f, ChoiceKind)), None)
         counted = next((n for n, f in kind.item.fields if f in NUMBERS), None)
         if counted is None:
-            raise AlankarError(f"A chart draws numbers, but a {kind.item.type_name} has no number in it.", at=line,
+            raise AlankarError(f"A chart draws numbers, but {an(kind.item.type_name)} has no number in it.", at=line,
                                fix="Chart a list of records with a number field, a list of numbers, or a table of "
                                    "names to numbers.", span=span)
         numbers = _each(line, None, value, span)

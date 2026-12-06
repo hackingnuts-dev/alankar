@@ -1,7 +1,7 @@
 ---
 title: "The internet and data"
 order: 9
-description: "Getting web pages and data from the internet, picking out what you need, sharing data as JSON, and asking an AI"
+description: "Getting web pages and data from the internet, picking out what you need, sharing and reading JSON, and asking an AI"
 ---
 
 # Lesson 9: The internet and data
@@ -136,6 +136,68 @@ write student as JSON to the file student.json
 `send ... to the page at ...` sends a value to a web address, as JSON, and gets the answer back: this is how a
 program hands a booking or an order to a website.
 
+## Reading JSON
+
+Many web addresses made for programs (**web APIs**) answer in JSON. `the JSON in` reads JSON text, and then you
+read inside it with the words you already know: `'s` for a field, `item 2 of` for an item of a list, and `for
+each` to go through a list. Say this address answers with a student:
+
+```page https://example.com/students/7
+{"name": "Asha", "age": 20, "marks": [91, 78, 85], "member": true}
+```
+
+```alankar
+get the page at "https://example.com/students/7" and call it page
+student is the JSON in page
+show student's name
+for each mark in student's marks:
+    show mark
+```
+
+```output
+Asha
+91
+78
+85
+```
+
+What comes out of JSON is a **JSON value**: it shows as it is, but to do maths with it, or anything else an
+Alankar value does, say what it is with `as`:
+
+| Write | To get |
+| --- | --- |
+| `student's name as text` | text |
+| `student's age as a whole number` | a whole number |
+| `student's height as a number` | a number that may have decimals |
+| `student's member as yes or no` | yes or no (JSON writes them `true` and `false`) |
+| `student's marks as a list of whole numbers` | a list (also `a list of numbers`, `a list of text`, ...) |
+| `student's prices as a table of numbers` | a table, from each field's name to its value |
+
+With the same answer:
+
+```page https://example.com/students/7
+{"name": "Asha", "age": 20, "marks": [91, 78, 85], "member": true}
+```
+
+```alankar
+get the page at "https://example.com/students/7" and call it page
+student is the JSON in page
+age is student's age as a whole number
+show "Next year: " joined with age plus 1
+marks is student's marks as a list of whole numbers
+show "Total: " joined with the sum of marks
+if student's member as yes or no:
+    show "A member"
+```
+
+```output
+Next year: 21
+Total: 254
+A member
+```
+
+JSON's `null` means "nothing": `if student's phone is null:` checks for it.
+
 ## Asking an AI
 
 `ask the AI ... and call it ...` sends a question to an AI and gives you its answer as text. It needs an
@@ -207,7 +269,39 @@ show count plus 1
 ```
 
 ```error
-Line 2: 'show count plus 1'. I can't do maths with text. 'count' is text, and 'plus' needs numbers. To put text together, use 'joined with', for example: show "Hello, " joined with name.
+Line 2: 'show count plus 1'. I can't do maths with text. 'count' is text, and 'plus' needs numbers. Use a number here. If 'count' holds a number written as text, turn it into a number with 'the number in count'. To put text together, use 'joined with', for example: show "Hello, " joined with name.
+```
+
+**Asking JSON for a field it doesn't have.** The program stops and lists the fields there are:
+
+```page https://example.com/students/7
+{"name": "Asha", "age": 20}
+```
+
+```alankar mistake
+get the page at "https://example.com/students/7" and call it page
+student is the JSON in page
+show student's nmae
+```
+
+```error
+Line 3: 'show student's nmae'. The JSON object has no field "nmae". Its fields are: name, age.
+```
+
+**Reading text that isn't JSON.** The message says on which line and at which letter the mistake is. Here a
+comma is missing after `"Asha"`:
+
+```page https://example.com/students/8
+{"name": "Asha" "age": 20}
+```
+
+```alankar mistake
+get the page at "https://example.com/students/8" and call it page
+student is the JSON in page
+```
+
+```error
+Line 2: 'student is the JSON in page'. This isn't JSON: on line 1, at letter 17, a field of an object is followed by a comma, or by } at the end of the object, but there is '"age": 20}'.
 ```
 
 ## Exercises
@@ -215,6 +309,8 @@ Line 2: 'show count plus 1'. I can't do maths with text. 'count' is text, and 'p
 1. The address `https://example.com/quote.txt` gives a quote and its author, separated by ` - `. Get it, and
    show the quote and the author on separate lines.
 2. Make a list of three records for books (title and pages) and show the list as JSON.
+3. The address `https://example.com/prices` answers `{"pen": 15, "ink": 40, "paper": 120}`. Get it, and show
+   the total of the prices.
 
 ## Answers
 
@@ -245,6 +341,22 @@ show books as JSON
 
 ```output
 [{"title": "Rivers", "pages": 310}, {"title": "Small Stories", "pages": 120}, {"title": "Maps", "pages": 96}]
+```
+
+**3.** An object becomes a table with `as a table of ...`, and `the values of` a table is a list:
+
+```page https://example.com/prices
+{"pen": 15, "ink": 40, "paper": 120}
+```
+
+```alankar
+get the page at "https://example.com/prices" and call it page
+prices is the JSON in page as a table of whole numbers
+show "Total: " joined with the sum of (the values of prices)
+```
+
+```output
+Total: 175
 ```
 
 Next: [Lesson 10: Putting it together](10-putting-it-together.md).

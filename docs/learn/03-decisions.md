@@ -183,7 +183,7 @@ if age > 18:
 ```
 
 ```error
-Line 2: 'if age > 18:'. I don't understand the character '>'. Outside of quoted text, a sentence can only contain words, numbers, commas, colons and round brackets. If it is meant to be shown, put it inside double quotes, like "this".
+Line 2: 'if age > 18:'. Alankar compares in words, not with '>'. '>' is written 'is more than'. Write 'is more than' instead of '>'.
 ```
 
 **Comparing a number with text.** A number and a piece of text can never be the same, so Alankar says so:

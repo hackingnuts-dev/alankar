@@ -159,6 +159,8 @@ def test_the_example_does_what_the_page_says(example: Example, tmp_path: Path):
     said = run.stderr.decode("utf-8").replace("\r\n", "\n")
     if example.kind == "mistake":  # (found only while it runs: the program stops with the message)
         assert run.returncode != 0, f"it ran without the mistake: {shown}"
+        if example.pretend:  # (the 'pretend' lines went first: the page's lines are counted without them)
+            said = re.sub(r"(?m)^Line (\d+):", lambda m: f"Line {int(m.group(1)) - len(example.pretend)}:", said)
         assert said.strip() == example.error.strip()
         return
     assert run.returncode == 0, said

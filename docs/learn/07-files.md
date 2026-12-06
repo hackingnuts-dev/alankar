@@ -184,7 +184,7 @@ show saved plus 1
 ```
 
 ```error
-Line 3: 'show saved plus 1'. I can't do maths with text. 'saved' is text, and 'plus' needs numbers. To put text together, use 'joined with', for example: show "Hello, " joined with name.
+Line 3: 'show saved plus 1'. I can't do maths with text. 'saved' is text, and 'plus' needs numbers. Use a number here. If 'saved' holds a number written as text, turn it into a number with 'the number in saved'. To put text together, use 'joined with', for example: show "Hello, " joined with name.
 ```
 
 ## Exercises

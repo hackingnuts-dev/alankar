@@ -1224,6 +1224,17 @@ class MusicValue(Expr):
 
 
 @dataclass
+class JsonValue(Expr):
+    """Reading JSON (alankar/bridges/json_reading/pillar.py): 'the JSON in page' (op "read"), 'data as a list of
+    numbers' (op "as", how "Ld": the bridge's letters for what to make), 'data is null' (op "is null" or "is not
+    null"). Reading inside a JSON value ('data's name', 'item 2 of data', 'for each', 'the length of', 'the fields
+    of', 'the kind of') uses the ordinary sentences, which the checker sees are given a JSON value."""
+    op: str
+    values: list = field(default_factory=list)
+    how: str = ""
+
+
+@dataclass
 class SignalStep:
     """A sentence of the signals pillar: 'stop listening' ('save clip to "clip.wav"' is read as the AI pillar's
     'save', and becomes the signals pillar's when clip is a sound)."""

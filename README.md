@@ -111,7 +111,8 @@ Each area of Alankar is called a **pillar**. All of them work with the same kind
 - **Files and folders:** saving and reading files, spreadsheets (CSV), tidying folders with a preview and undo.
 - **Windows and buttons:** desktop programs with buttons, text boxes, lists and menus.
 - **Websites:** a program that is a website, with forms, live connections, and records kept between visits.
-- **The internet:** getting web pages and web APIs, sending data, secure connections.
+- **The internet:** getting web pages and web APIs, reading and writing their JSON, sending data, secure
+  connections.
 - **AI:** asking an AI (OpenRouter) from inside a program, and neural networks that learn, on the graphics card
   when there is one (LibTorch).
 - **Games:** windows drawn 60 times a second, sprites, keys, controllers, sounds and music (raylib).
@@ -128,6 +129,9 @@ Each area of Alankar is called a **pillar**. All of them work with the same kind
 - **The computer itself:** running other programs, using their windows, and even a small operating system.
 
 ## Windows and Linux
+
+Alankar, and the programs it builds, need **Windows 10 or 11** (64-bit; older Windows isn't supported), or
+64-bit Linux.
 
 Every pillar works on both **Windows** (10 and 11, x86-64) and **Linux** (x86-64, including WSL), and the tests
 run on both. A program for Linux is usually one file that runs on any Linux from 2012 on, with nothing installed.
@@ -169,3 +173,10 @@ Each task is within 10% of clang, or faster. The full tables: [Windows](bench/RE
 Every example in the README, the lessons and the cookbook is built and run by Alankar's tests, and what it shows
 is checked, so the documentation is always right. The reference is made from Alankar's own sentence table, so it
 is never out of date.
+
+## Licence
+
+Alankar is free and open source, under the [Apache License 2.0](LICENSE): you may use, change and share it,
+also in commercial work, as long as you keep its copyright notice and [NOTICE](NOTICE). Copyright 2026 ALANKAR
+SHARMA. The programs you build with Alankar are yours. The libraries that pillars download (LibTorch, FFmpeg,
+OpenCASCADE and others) keep their own licences, listed in `docs/*-licences.md`.

@@ -192,7 +192,7 @@ show double "five"
 ```
 
 ```error
-Line 2: 'give back number times 2'. I can't do maths with text. 'number' is text, and 'times' needs numbers. Use a number here.
+Line 2: 'give back number times 2'. I can't do maths with text. 'number' is text, and 'times' needs numbers. 'number' is what the sentence is given, and where it is used, it is given text. Give it a number there.
 ```
 
 **Starting a sentence with a word Alankar already uses:**

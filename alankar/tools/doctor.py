@@ -86,7 +86,7 @@ OWN_FILES = [
     "bridges/scheduling/scheduling_notify_linux.c",
     "bridges/automation/automation.h", "bridges/automation/automation_common.c",
     "bridges/automation/automation_files.c", "bridges/automation/automation_ui.c",
-    "bridges/music/music.c", "bridges/maps/maps.c", "toolchain/maps.toml", "bridges/cloud/cloud.c", "bridges/cloud/function_runner.mjs",
+    "bridges/music/music.c", "bridges/json_reading/json.c", "bridges/maps/maps.c", "toolchain/maps.toml", "bridges/cloud/cloud.c", "bridges/cloud/function_runner.mjs",
     # (Linux's, step 4 and 5)
     "bridges/linux/gtk_ui.c", "bridges/linux/outline_names.h", "bridges/linux/windows_files.h",
     "bridges/automation/automation_files_posix.c", "bridges/automation/automation_ui_atspi.c",

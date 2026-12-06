@@ -18,6 +18,8 @@ from .live import LiveTranslation
 from .database import DatabaseTranslation
 from ..reader.tree import KeepRemembered
 from ..bridges.games.pillar import makes_a_window, uses_escape, uses_games
+from ..bridges.json_reading.pillar import JSON
+from ..reader.tree import JsonValue
 from . import instructions as ins
 from .checks import plan
 from .instructions import Constant, Instruction, InstructionList, NamedValue, Operand, Place, Temporary
@@ -624,13 +626,17 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 self.out.append(ins.Label(end))
             case ForEach(name=name, items=items, body=body, item_kind=item_kind, together=True):
                 each = self.hidden_name("list")
-                self.out.append(ins.StoreName(each, self.value(items)))
+                going_through, kind = self.value(items), items.kind
+                if kind == JSON:  # a JSON list: its items, each a JSON value
+                    from .json_reading import items_of
+                    going_through, kind = items_of(self, going_through)
+                self.out.append(ins.StoreName(each, going_through))
                 end = self.label()
 
                 def item_steps(next_item: int) -> None:
                     self.loop_steps(body, next_item, end)  # (stop can't be used here: see the Checker)
 
-                self.spread(NamedValue(each, items.kind), name, item_kind, item_steps)
+                self.spread(NamedValue(each, kind), name, item_kind, item_steps)
             case ForEach(name=name, items=NameRef() as items, body=body, item_kind=item_kind) if (
                     items.name in self.lazy):
                 lazy = self.lazy[items.name]  # the answers made so far first, then the next ones as needed
@@ -682,6 +688,9 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
                 kind = _checked(items.kind)
                 each = self.hidden_name("list")
                 going_through = self.value(items)
+                if kind == JSON:  # a JSON list: its items, each a JSON value
+                    from .json_reading import items_of
+                    going_through, kind = items_of(self, going_through)
                 if isinstance(kind, TableKind):  # a table: go through its keys
                     keys = self.temporary(kind.keys)
                     self.out.append(ins.TableKeys(keys, going_through))
@@ -1145,6 +1154,11 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
         if isinstance(expr, MusicValue):
             from .music import value as music_value
             return music_value(self, expr)  # a note "A4" for 2 beats, the pitch of clip
+        if isinstance(expr, JsonValue) or (isinstance(expr, (FieldRef, Item, Length, FieldsOf, KindOf)) and getattr(
+                expr.record if isinstance(expr, FieldRef) else expr.items if isinstance(expr, Item) else expr.operand,
+                "kind", None) == JSON):
+            from .json_reading import value as json_value
+            return json_value(self, expr)  # the JSON in page, data's name, item 2 of data, data as text
         if isinstance(expr, SignalValue):
             from .signals import value as signal_value
             return signal_value(self, expr)  # a tone of 440 hertz for 2 seconds, the events in clip

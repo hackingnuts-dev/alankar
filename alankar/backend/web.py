@@ -399,6 +399,10 @@ def build_for_web(source: str, path: Path, folder: Path | None = None) -> WebBui
         # may be missing: see imported_from_the_page)
         extra = (["-Wl,--import-symbols", "-Wl,--export=malloc", "-Wl,--export-table"] if is_game or is_page
                  else [])
+        from ..bridges.json_reading import SOURCE as JSON_READING
+        from ..bridges.json_reading.pillar import uses_json
+        if uses_json(program.sentences):  # reading JSON: its C, built for the web too
+            extra.append(str(JSON_READING))
         linked = subprocess.run([*zig(), "cc", "-target", "wasm32-wasi", "-O2", "-s", *extra, "-o", str(wasm),
                                  str(obj)], capture_output=True, text=True)
     if linked.returncode != 0:

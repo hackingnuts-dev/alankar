@@ -355,6 +355,10 @@ def linux_bridge_objects(program: Program) -> list[Path]:
     if uses_music(program.sentences):
         from .bridges.music import linux_inputs as music_inputs
         found += music_inputs()  # notes, chords, tunes, rhythms, fades, and pitch and tempo heard
+    from .bridges.json_reading.pillar import uses_json
+    if uses_json(program.sentences):
+        from .bridges.json_reading import linux_inputs as json_inputs
+        found += json_inputs()  # reading JSON
     if uses_signals(program.sentences) or uses_music(program.sentences):  # (music's sounds are the signals pillar's)
         from .bridges.signals import linux_inputs as signals_inputs
         from .bridges.signals.pillar import identifies as _identifies
@@ -535,6 +539,10 @@ def bridge_objects(program: Program) -> list[Path]:
     if uses_music(program.sentences):
         from .bridges.music import link_inputs as music_inputs
         found += music_inputs()  # notes, chords, tunes, rhythms, fades, and pitch and tempo heard (Alankar's own C)
+    from .bridges.json_reading.pillar import uses_json
+    if uses_json(program.sentences):
+        from .bridges.json_reading import link_inputs as json_inputs
+        found += json_inputs()  # reading JSON (Alankar's own C)
     if uses_signals(program.sentences) or uses_music(program.sentences):  # (music's sounds are the signals pillar's)
         from .bridges.signals import link_inputs as signals_inputs
         from .bridges.signals.pillar import identifies

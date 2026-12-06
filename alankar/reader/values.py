@@ -317,6 +317,21 @@ OPERATORS = (
                  "days from a to b'; 'a is before b', 'a is after b'.", "show the day of the week of 15 March 2024"),
     OperatorHelp("x as JSON", "The value written as JSON, the text format programs use to share data: "
                  '{"name": "Asha", "age": 20}.', "write student as JSON to the file student.json"),
+    OperatorHelp("the JSON in page", "Reads JSON text (a web API's answer, a .json file) into a JSON value. Inside "
+                 "it: 'data's name' is a field of an object, 'item 2 of data' an item of a list, 'for each day in "
+                 "data' goes through a list, 'the fields of data' are an object's field names, 'the length of data' "
+                 "counts a list's items, and 'the kind of data' is \"text\", \"number\", \"true or false\", "
+                 "\"null\", \"list\" or \"object\". 'show data' shows text as it is, anything else as JSON. If the "
+                 "text isn't JSON, it fails, saying the line and the letter where the mistake is (see 'try to').",
+                 "data is the JSON in page"),
+    OperatorHelp("data as a list of numbers", "A JSON value as Alankar's own: 'as text', 'as a number', 'as a "
+                 "whole number', 'as yes or no' (JSON's true and false), 'as a list of ...' and 'as a table of ...' "
+                 "(an object: a table from each field's name to its value), with text, numbers, whole numbers, yes "
+                 "or no values, JSON values, lists of ... or tables of ... after them. If it is another kind, it "
+                 "fails, saying where in the JSON and what is there. Maths after it goes in brackets: '(data's age "
+                 "as a whole number) plus 1'.", "temperatures is data's daily's highest as a list of numbers"),
+    OperatorHelp("data is null", "Yes if a JSON value is JSON's null (nothing); 'is not null' is the opposite.",
+                 "if data's phone is null, show \"No phone number\""),
     OperatorHelp("apply sentence to each x in items", "A new list: the taught sentence used on each item. "
                  "'apply double to 5' uses it once. A sentence named without a value is a value itself: "
                  "'action is double', then 'apply action to 5'; it can be given to another sentence too.",
@@ -625,6 +640,18 @@ MONTHS = ["january", "february", "march", "april", "may", "june", "july", "augus
           "november", "december"]
 
 
+def _json_target(parser) -> tuple[str, int] | None:
+    """At 'as': what a JSON value becomes ('as a list of numbers'), as the bridge's letters and how many words
+    follow 'as'; None if the words aren't one of those kinds."""
+    from ..bridges.json_reading.pillar import read_target
+    words = []
+    for token in parser.tokens[parser.i + 1:parser.i + 14]:
+        if token.kind is not TokenKind.WORD:
+            break
+        words.append(token.value)
+    return read_target(words)
+
+
 class _Stuck(Exception):
     def __init__(self, at: int, missing: str = ""):
         self.at = at            # index of the token that could not be read (len(tokens) = ran out)
@@ -798,6 +825,11 @@ class _Parser:
             raise _Stuck(self.i, "is")
         self.i += 1
         op, word = "is", "is"
+        if self.at("null") or self.at("not", "null"):  # data's temperature is null (JSON's null)
+            negated = self.at("not")
+            self.i += 2 if negated else 1
+            from .tree import JsonValue
+            return JsonValue(self.line, "is not null" if negated else "is null", [left], span=self.span(start))
         if self.at("not", "in"):
             self.i += 2
             op, word = "not in", "is not in"
@@ -879,6 +911,11 @@ class _Parser:
             elif self.at("as", "json"):
                 self.i += 2
                 value = AsJson(self.line, value, span=self.span(start))
+            elif self.at("as") and (target := _json_target(self)) is not None:
+                how, taken = target  # data as a list of numbers
+                self.i += 1 + taken
+                from .tree import JsonValue
+                value = JsonValue(self.line, "as", [value], how, span=self.span(start))
             elif self.at("in", "capitals"):
                 self.i += 2
                 value = TextChange(self.line, "upper", value, span=self.span(start))
@@ -1281,6 +1318,10 @@ class _Parser:
             case TokenKind.WORD if token.value == "the" and self.at("number", "in"):
                 self.i += 2
                 return NumberIn(self.line, self.unary(), span=self.span(start))
+            case TokenKind.WORD if token.value == "the" and self.at("json", "in"):
+                self.i += 2  # the JSON in page
+                from .tree import JsonValue
+                return JsonValue(self.line, "read", [self.unary()], span=self.span(start))
             case TokenKind.WORD if token.value == "the" and self.at("whole", "part", "of"):
                 self.i += 3
                 return WholePart(self.line, self.product(), span=self.span(start))
@@ -1552,7 +1593,8 @@ class _Parser:
                 self.expect("of")
                 return Slice(self.line, first, last, self.unary(), span=self.span(start))
             case TokenKind.WORD if token.value == "item" and self.i < len(self.tokens) and (
-                    self.word() not in _GOES_BETWEEN):  # ('item plus 1', 'if item is 2': a name called item)
+                    self.word() not in _GOES_BETWEEN) and self.tokens[self.i].kind is not TokenKind.POSSESSIVE:
+                #  ('item plus 1', 'if item is 2', "item's text": a name called item)
                 position = self.power()
                 self.expect("of")
                 items = self.unary()

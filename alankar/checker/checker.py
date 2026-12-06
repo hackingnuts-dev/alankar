@@ -32,6 +32,8 @@ from ..reader.tree import GameStep, Forget, KeepRemembered
 from .given import (CHANGED_BY_SENTENCES, MAIN, call_inputs, changed_by_calls, root_of, same_thing,
                     thing_written, work_out_changes)
 from ..bridges.games.pillar import uses_games
+from ..bridges.json_reading.pillar import JSON
+from ..reader.tree import JsonValue
 from ..kinds import (OutsideKind, ChannelKind, MatrixKind, WHOLE_MAX, WHOLE_MIN, AnyKind, ChoiceKind, Kind, ListKind, RecordKind, SentenceKind, TableKind,
                      VariantKind, MaybeKind)
 from ..reader.tree import (Power, NextKey, CloudValue, CloudStep, MapValue, MusicValue, AutoStep, AutoValue, FileMove, Plan, Schedule, TimeStep, TimeValue, DocumentValue, DocumentStep, SpeechValue, SpeechStep, VisionValue, HealthStep, HealthValue, RobotValue, RobotStep, SignalValue, SignalStep, SecurityValue, SecurityStep, AllowHardware, SystemValue, SystemStep, DesignValue, DesignStep, ScienceValue, UseSymbols, CopyOf, GameValue, ColourWords, AiStep, AiValue, BoardPin, FreeMemory, PinReading, ChangeItem, PinIsOn, TurnPin, MachineCode, BuildingFor, UseC, CCall, CCallSentence, PauseHere, ShowMe, Pretend, AskAI, ListTotal, Send, ChannelLiteral, NextMessage, Together, Meanwhile, GiveEach, AsHuge, MatrixLiteral, Imaginary, ComplexPart, Matches, GetPage, KeepRecord, RecordLine, RunProgram, FileAction, FolderFiles, PathExists, Measure, UseMode, Bytes, TypedWords, Setting, StopProgram, InBase, Use, KeepPrivate, OrIfNothing, Variant, OptionLiteral, SentenceRef, Freeze, Take, Unpack, KindOf, FieldsOf, AddToEnd, Ask, BinaryOp, Compare, Expr, ForEach, If, Item, Length, ListLiteral, Logic,
@@ -817,7 +819,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                         self.nothing_kinds[target.name] = ListKind(given, True)
                         raise _Learned
                     raise AlankarError(
-                        f"I can't add {a(given)} to '{line.text_at(target.span)}', a {kind}.", at=line,
+                        f"I can't add {a(given)} to '{line.text_at(target.span)}', {a(kind)}.", at=line,
                         why="Every item of a set has the same kind.", fix="Add a value of the same kind.",
                         span=item.span)
             case Unpack(names=names, line=line) if any(n in self.constants for n, _ in names):
@@ -832,7 +834,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                         found = kind.field(name)
                         if found is None:
                             raise AlankarError(
-                                f"A {kind.type_name} has no '{name}', so there is no part to give it.", at=line,
+                                f"{An(kind.type_name)} has no '{name}', so there is no part to give it.", at=line,
                                 why=f"A record's parts go to the names that match its fields: "
                                     f"{' and '.join(f for f, _ in kind.fields)}.",
                                 fix="Use the names of its fields.", span=span)
@@ -884,7 +886,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                     for field_name, field_kind in kind.fields:
                         if field_kind not in KEPT_KINDS:
                             raise AlankarError(
-                                f"A {kind.type_name}'s {field_name} can't be kept in a database: it is "
+                                f"{An(kind.type_name)}'s {field_name} can't be kept in a database: it is "
                                 f"{a(field_kind)}.", at=line,
                                 why="What is remembered is kept (with 'keep what is remembered') as text, numbers, "
                                     "yes or no, and dates.",
@@ -920,7 +922,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                         fix="Use a list, set or table here.", span=target.span)
                 if not (given == kind.item or {given, kind.item} <= MIXABLE):
                     raise AlankarError(
-                        f"'{line.text_at(target.span)}' is a {kind}, so {a(given)} is never in it.", at=line,
+                        f"'{line.text_at(target.span)}' is {a(kind)}, so {a(given)} is never in it.", at=line,
                         fix="Remove a value of the same kind as its items (or keys).", span=value.span)
             case Set(name=name, line=line, path=path) if not path and name in self._answers_named:
                 raise AlankarError(
@@ -1312,7 +1314,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 else:
                     raise AlankarError(
                         f"I can't send {a(given)} to '{line.text_at(channel.span)}'.", at=line,
-                        why=f"It is a {kind}, and everything sent to a channel has the same kind.",
+                        why=f"It is {a(kind)}, and everything sent to a channel has the same kind.",
                         fix="Send a value of the same kind, or use another channel.", span=value.span)
             case Together(body=body, line=line):
                 self._in_threads(body)  # (first: the sentences its steps use are checked, then how they share)
@@ -1407,7 +1409,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                     self._learn(self.decimal_names, name)
                 else:
                     raise AlankarError(
-                        f"'{name}' is a {kind}, so it can't hold {a(key_kind)} to {a(value_kind)}.", at=line,
+                        f"'{name}' is {a(kind)}, so it can't hold {a(key_kind)} to {a(value_kind)}.", at=line,
                         why="Every key of a table has one kind, and every value has one kind.",
                         fix="Use a key and a value of the same kinds as the rest of the table.", span=value.span)
             case AddToEnd(name=name, line=line) if name in self.constants:
@@ -1433,7 +1435,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 if not (given == kind.item or widens(kind.item, given)):
                     raise AlankarError(
                         f"I can't add {a(given)} to '{line.text_at(target.span)}'.", at=line,
-                        why=f"It is a {kind}, and every item of a list has the same kind.",
+                        why=f"It is {a(kind)}, and every item of a list has the same kind.",
                         fix="Add a value of the same kind.", span=value.span)
             case AddToEnd(name=name, value=value, line=line):
                 known = self.names.get(name)
@@ -1484,6 +1486,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self.given = before
             case ForEach(name=name, items=items, body=body, line=line):
                 kind = self.kind_of(items)
+                from_json = kind == JSON
+                if from_json:  # for each day in data: a JSON list's items, each a JSON value
+                    kind = ListKind(JSON)
                 if not isinstance(kind, (ListKind, TableKind, ChannelKind)):
                     raise AlankarError(
                         f"'for each' goes through a list, but '{line.text_at(items.span)}' is {a(kind)}.",
@@ -1503,7 +1508,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                     self.frozen[(scope, name)] = self.frozen[(scope, items.name)]
                 # The name is the list's own item, so giving it a new value changes the list. Going through a
                 # table's keys, a channel's messages or a sentence's answers, there is no item to change.
-                not_items = ("a key of the table" if isinstance(kind, TableKind) else
+                not_items = ("an item of a JSON list" if from_json else
+                             "a key of the table" if isinstance(kind, TableKind) else
                              "a message from the channel" if isinstance(kind, ChannelKind) else
                              "one of the sentence's answers" if isinstance(items, Call) and items.instance in
                              self.instances and self.instances[items.instance].generator else None)
@@ -1824,9 +1830,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 record = self._option(expr)
                 if record.fields:
                     raise AlankarError(
-                        f"A {option} needs its {' and '.join(f for f, _ in record.fields)}.", at=expr.line,
-                        why=f"'a {option}' on its own only works for a kind with no fields.",
-                        fix=f"Give it its fields: 'a {option} with {record.fields[0][0]} ...'.", span=expr.span)
+                        f"{An(option)} needs its {' and '.join(f for f, _ in record.fields)}.", at=expr.line,
+                        why=f"'{an(option)}' on its own only works for a kind with no fields.",
+                        fix=f"Give it its fields: '{an(option)} with {record.fields[0][0]} ...'.", span=expr.span)
                 expr.kind = record
             case SentenceRef(name=name):
                 teach = self._overloads(name, Call(expr.line, name, None, span=expr.span))[0]
@@ -1974,6 +1980,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 expr.kind = shown  # display's text, basket's choice
             case FieldRef() if (found := self._web_field(expr)) is not None:  # the form's guest, request's path
                 expr.kind = found
+            case FieldRef(record=record) if self._chained(record) == JSON:  # data's daily (a JSON object's field)
+                expr.kind = JSON
             case FieldRef(record=record, field=field) if isinstance(self._chained(record), MaybeKind):
                 inner = record.kind.inner
                 looked_at = FieldRef(expr.line, NameRef(expr.line, " inner", span=record.span), field,
@@ -1999,7 +2007,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                         f"'{written}' is {a(kind)}, which might be {a(RecordKind(lacking[0], ()))}"
                         + (f" (only {a(RecordKind(having[0], ()))} has a {field})." if having else
                            f", and no kind of {kind} has a {field}."),
-                        at=expr.line, why=f"A {kind} is one of: {', '.join(o.type_name for o in kind.options)}.",
+                        at=expr.line, why=f"{An(str(kind))} is one of: {', '.join(o.type_name for o in kind.options)}.",
                         fix=f"Check which it is first: 'depending on {written}:' with "
                             f"'when it is {a(RecordKind(having[0] if having else kind.options[0].type_name, ()))}:', "
                             f"and use its {field} there.", span=expr.span)
@@ -2120,7 +2128,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 expr.kind = ListKind(Kind.DECIMAL if Kind.DECIMAL in kinds else kinds[0])
             case Length(operand=operand):
                 kind = self.kind_of(operand)
-                if kind is not Kind.TEXT and not isinstance(kind, (ListKind, TableKind)):
+                if kind is not Kind.TEXT and kind != JSON and not isinstance(kind, (ListKind, TableKind)):
                     raise AlankarError(
                         f"'{expr.line.text_at(operand.span)}' has no length: it is {a(kind)}.", at=expr.line,
                         why="'the length of' counts the items of a list, or the letters of a text.",
@@ -2241,6 +2249,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             case MapValue():
                 from .maps import kind_of_value as map_kind
                 expr.kind = map_kind(self, expr)  # the place "Paris", the route from a to b
+            case JsonValue():
+                from .json_reading import kind_of_value as json_kind
+                expr.kind = json_kind(self, expr)  # the JSON in page, data as a list of numbers, data is null
             case MusicValue():
                 from .music import kind_of_value as music_kind
                 expr.kind = music_kind(self, expr)  # a note "A4" for 2 beats, the pitch of clip
@@ -2257,7 +2268,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 expr.kind = Kind.TEXT
             case FieldsOf(operand=operand):
                 kind = self.kind_of(operand)
-                if not isinstance(kind, RecordKind):
+                if not isinstance(kind, RecordKind) and kind != JSON:  # (a JSON object's: its fields' names)
                     raise AlankarError(f"'{expr.line.text_at(operand.span)}' has no fields: it is {a(kind)}, not a record.",
                                        at=expr.line, why="Only a record, such as 'a person with name \"Asha\"', has fields.",
                                        fix="Use a record here.", span=operand.span)
@@ -2418,6 +2429,9 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self._item_then_fields(expr)
                 items = expr.items
                 kind = self.kind_of(items)
+                if kind == JSON:  # item 2 of data (a JSON list's)
+                    expr.kind = JSON
+                    return expr.kind
                 if kind is Kind.TEXT and not expr.then:  # one letter of a text, as text
                     expr.kind = Kind.TEXT
                     return expr.kind
@@ -2629,6 +2643,18 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             fixes = [Fix("Remove the quotes", expr.value.strip())]
         elif isinstance(kind, ListKind):
             fix = "To work with every item, go through the list with 'for each', for example 'for each score in scores:'."
+        elif kind is Kind.TEXT and isinstance(expr, NameRef) and self._current in self.instances and expr.name in [
+                n for n, _ in self._inputs(self.instances[self._current].template)]:
+            # (a taught sentence's input: the text came from where the sentence is used)
+            fix = (f"'{written}' is what the sentence is given, and where it is used, it is given text. Give it a "
+                   f"number there.")
+        elif kind is Kind.TEXT and not isinstance(expr, TextLiteral):
+            # (text read from a file, typed, or from a web page, that holds a number)
+            fix = (f"Use a number here. If '{written}' holds a number written as text, turn it into a number with "
+                   f"'the number in {written}'.")
+            if word in ("plus", "add", "the sum of"):
+                fix += " To put text together, use 'joined with', for example: show \"Hello, \" joined with name."
+            fixes = [Fix(f"Use 'the number in {written}'", f"the number in {written}")]
         elif word in ("plus", "add", "the sum of"):
             fix = "To put text together, use 'joined with', for example: show \"Hello, \" joined with name."
         else:
@@ -2813,7 +2839,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             if (expr.type_name, name) in self.maybe_fields:
                 kind = MaybeKind(kind)
             if isinstance(kind, RecordKind) and kind.type_name == expr.type_name:
-                raise AlankarError(f"A {expr.type_name} can't hold another {expr.type_name}.", at=expr.line,
+                raise AlankarError(f"{An(expr.type_name)} can't hold another {expr.type_name}.", at=expr.line,
                                    why="It would never end.", fix="Use a different kind of record inside.", span=value.span)
             if (expr.type_name, name) in self.decimal_fields and kind is Kind.WHOLE:
                 kind = Kind.DECIMAL
@@ -2843,7 +2869,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
                 self.field_inner[(expr.type_name, field)] = given.inner  # the first home says what a home is
                 raise _Learned
             if isinstance(given, VariantKind) and made.variant == given.name:
-                raise AlankarError(f"A {expr.type_name} can't hold a {given.name}, because a {expr.type_name} is a "
+                raise AlankarError(f"{An(expr.type_name)} can't hold {an(given.name)}, because {an(expr.type_name)} is a "
                                    f"{given.name} itself.", at=expr.line, why="It would never end.",
                                    fix="Use a different kind of record inside.", span=expr.span)
             if widens(given, kind) and (expr.type_name, field) not in self.decimal_fields and not isinstance(
@@ -2864,8 +2890,8 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
         names = [f for f, _ in kind.fields]
         close = difflib.get_close_matches(field, names, n=1, cutoff=0.6)
         return AlankarError(
-            f"A {kind.type_name} has no '{field}'.", at=line,
-            why=f"A {kind.type_name} has {' and '.join(names)}.",
+            f"{An(kind.type_name)} has no '{field}'.", at=line,
+            why=f"{An(kind.type_name)} has {' and '.join(names)}.",
             fix=f"Did you mean '{close[0]}'?" if close else f"Use one of: {', '.join(names)}.",
             fixes=[Fix(f"Change to '{close[0]}'", close[0])] if close else [], span=span,
         )
@@ -2909,7 +2935,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             self._learn(self.decimal_fields, field_at)
         raise AlankarError(
             f"I can't give '{sentence.name}'s {' '.join(sentence.path)}' {a(given)}.", at=line,
-            why=f"A {owner.type_name}'s {sentence.path[-1]} is {a(kind)}, in every {owner.type_name}.",
+            why=f"{An(owner.type_name)}'s {sentence.path[-1]} is {a(kind)}, in every {owner.type_name}.",
             fix=f"Give it {a(kind)}.", span=value.span,
         )
 
@@ -3376,12 +3402,26 @@ def _widens(old: AnyKind, new: AnyKind) -> bool:
     return old is Kind.DECIMAL and new is Kind.WHOLE
 
 
+def an(word: str) -> str:
+    """'an expense', 'an hour', 'a unit', 'a book': the word with 'a' or 'an' before it, as it sounds."""
+    w = word.lower()
+    vowel_sound = (w[:1] in "aeiou" and not w.startswith(("uni", "use", "usu", "uti", "eu", "one", "once"))
+                   or w.startswith(("hour", "honest", "honour", "heir")))
+    return ("an " if vowel_sound else "a ") + word
+
+
+def An(word: str) -> str:
+    """The same, at the start of a sentence: 'An expense'."""
+    made = an(word)
+    return made[0].upper() + made[1:]
+
+
 def a(kind: Kind) -> str:
     """'a whole number', 'a decimal number', 'a yes or no value', 'an address', but just 'text'."""
     if isinstance(kind, RecordKind):
-        return ("an " if kind.type_name[:1] in "aeiou" else "a ") + kind.type_name
+        return an(kind.type_name)
     if isinstance(kind, (ChoiceKind, VariantKind)):
-        return ("an " if kind.name[:1] in "aeiou" else "a ") + kind.name
+        return an(kind.name)
     if isinstance(kind, MaybeKind):
         return f"{a(kind.inner)} (or nothing)"
     if isinstance(kind, TableKind):

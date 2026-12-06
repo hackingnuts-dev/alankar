@@ -1,0 +1,23 @@
+Alankar
+Copyright 2026 ALANKAR SHARMA
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in
+compliance with the License. You may obtain a copy of the License in the LICENSE file, or at
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed
+on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for
+the specific language governing permissions and limitations under the License.
+
+This repository also holds a little of other people's work, under its own licence:
+
+- alankar/bridges/science/sgp4/SGP4.cpp and SGP4.h: David Vallado's SGP4 satellite orbit model, unchanged, as
+  distributed in python-sgp4 2.27, Copyright (c) 2012-2016 Brandon Rhodes, MIT licence
+  (alankar/bridges/science/sgp4/LICENSE).
+- alankar/backend/pdqsort.py: written for Alankar, following Orson Peters' pattern-defeating quicksort (pdqsort).
+
+Programs that Alankar builds belong to the people who write them: this licence doesn't cover them.
+
+Other people's software that Alankar uses is not covered by this notice. Each piece keeps its own licence,
+listed with it in docs/*-licences.md (for example docs/vision-licences.md) and in the licence files Alankar
+downloads beside each library.

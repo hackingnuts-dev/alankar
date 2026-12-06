@@ -109,7 +109,10 @@ Choosing sentences:
   18, otherwise "minor"'. Whole-number division: 'the whole part of a divided by b'.
 - Maths: 'the square root of x', 'the sine of 30 degrees', 'x rounded', 'x rounded to 2 decimal places'.
 - Text over several lines: 'a new line'. Dates: '15 March 2024', 'today', 'the day of the week of d'.
-  Saving data for other programs: 'x as JSON'.
+  Saving data for other programs: 'x as JSON'. Reading JSON (a web API's answer, a .json file):
+  'data is the JSON in page', then 'data's name', 'item 2 of data', 'for each day in data', 'the fields of data',
+  'data's name as text', 'data's age as a whole number', 'data's marks as a list of numbers', 'data's prices as a
+  table of numbers', 'data's ok as yes or no', 'if data's phone is null'; maths after 'as ...' goes in brackets.
 - When the program teaches a sentence, add a 'test that ...' line or two for it
   (for example 'test that double 21 is 42'); they run with 'alankar test' and are skipped otherwise.
 - A sentence with optional settings: named values with the value used when left out,

@@ -47,4 +47,4 @@ A line that ends with a colon starts a group of steps, written below it and move
 | [Healthcare scans](healthcare.md) | Scans (an educational tool) | 1 |
 | [Robots and boards](robots-and-boards.md) | Robots, and boards such as an Arduino | 4 |
 | [Debugging and the machine](low-level.md) | Pausing to look inside, processor instructions, and Alankar OS | 3 |
-| [What can go inside a value](values.md) | Maths, text, lists, dates and more, written inside a value | 146 |
+| [What can go inside a value](values.md) | Maths, text, lists, dates and more, written inside a value | 149 |

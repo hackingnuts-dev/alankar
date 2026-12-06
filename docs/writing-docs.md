@@ -42,6 +42,9 @@ block whose first word is `alankar`, and the blocks next to it say what happens:
 
 `page` and `ai-answer` use Alankar's own `while testing, pretend ...` sentences, so programs that use the internet
 or an AI run for real in the tests, on any computer, with no internet and no key, and their output is checked.
+Those lines go in front of the program, and the test takes them off the line numbers in messages, so an
+` ```error ` block shows the line numbers the page's own program has. Each ` ```page ` or ` ```ai-answer ` block
+belongs to the one example after it: give the next example its own if it needs one.
 
 For the website: show ` ```alankar ` blocks as code (with Alankar's colours), ` ```output ` and ` ```error ` as
 what appears in the terminal, ` ```input ` as what the person types, and ` ```file `, ` ```page ` and

@@ -94,7 +94,7 @@ PILLARS = {
     "SystemValue": "readings of the computer", "SystemStep": "the computer's settings",
     "AllowHardware": "the computer's settings",
     "SecurityValue": "encryption", "SecurityStep": "encryption", "SignalValue": "sounds", "SignalStep": "sounds",
-    "MusicValue": "music", "MapValue": "maps", "HealthValue": "heart signals and scans", "HealthStep": "heart signals",
+    "MusicValue": "music", "JsonValue": "reading JSON", "MapValue": "maps", "HealthValue": "heart signals and scans", "HealthStep": "heart signals",
     "VisionValue": "pictures", "SpeechValue": "speech", "SpeechStep": "speech", "AutoValue": "automation",
     "AutoStep": "automation", "Plan": "planned file changes", "TimeValue": "schedules and calendars",
     "TimeStep": "schedules and calendars", "Schedule": "schedules", "DocumentValue": "documents",

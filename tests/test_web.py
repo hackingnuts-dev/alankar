@@ -86,6 +86,15 @@ def test_the_program_is_ordinary_wasi(tmp_path):
     assert _node(tmp_path, RUN_WITH_NODE_WASI, made.wasm).replace("\r\n", "\n") == "in a browser\nexit 4\n"
 
 
+def test_a_page_reads_json(tmp_path):
+    made = _built(tmp_path, 'data is the JSON in "[10, 20, [true, null]]"\n'
+                            'show (item 1 of data as a whole number) plus (item 2 of data as a whole number)\n'
+                            'show item 3 of data\nshow item 2 of (item 3 of data) is null\n'
+                            'try to x is the JSON in "[1,"; if that fails:\n    show "not JSON"\n')
+    assert _node(tmp_path, RUN_WITH_NODE_WASI, made.wasm).replace("\r\n", "\n") == (
+        "30\n[true, null]\nyes\nnot JSON\nexit 0\n")
+
+
 def test_what_a_page_cant_do_is_a_mistake(tmp_path):
     with pytest.raises(AlankarError, match=r"uses asking the AI, which a web page can't do"):
         _built(tmp_path, 'ask the AI "Hello"\n')

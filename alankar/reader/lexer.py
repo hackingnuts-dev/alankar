@@ -105,12 +105,16 @@ def _is_address(raw: str, i: int, m) -> bool:
 
 # Symbols people reach for out of habit, and the words Alankar uses instead.
 MATHS_SYMBOLS = {"+": "plus", "-": "minus", "*": "times", "×": "times", "/": "divided by", "÷": "divided by"}
+# And for comparing (the two-character ones are looked for first).
+COMPARE_SYMBOLS = {">=": "is at least", "<=": "is at most", "==": "is", "!=": "is not", "=>": "is at least",
+                   "=<": "is at most", "<>": "is not", ">": "is more than", "<": "is less than", "=": "is",
+                   "≥": "is at least", "≤": "is at most", "≠": "is not"}
 
 
-def _spaced(raw: str, i: int, words: str) -> str:
-    """The replacement for raw[i], with spaces added only where the neighbours need them."""
+def _spaced(raw: str, i: int, words: str, length: int = 1) -> str:
+    """The replacement for raw[i:i + length], with spaces added only where the neighbours need them."""
     before = "" if i == 0 or raw[i - 1].isspace() else " "
-    after = "" if i + 1 >= len(raw) or raw[i + 1].isspace() else " "
+    after = "" if i + length >= len(raw) or raw[i + length].isspace() else " "
     return before + words + after
 
 
@@ -245,6 +249,19 @@ def tokenize(raw: str, line: SourceLine) -> list[Token]:
                 fix=f"Write '{words}' instead of '{ch}'.",
                 span=(i, i + 1),
                 fixes=[Fix(f"Change '{ch}' to '{words}'", _spaced(raw, i, words))],
+            )
+
+        symbol = raw[i:i + 2] if raw[i:i + 2] in COMPARE_SYMBOLS else ch if ch in COMPARE_SYMBOLS else None
+        if symbol:
+            words = COMPARE_SYMBOLS[symbol]
+            raise AlankarError(
+                f"Alankar compares in words, not with '{symbol}'.",
+                at=line,
+                why=f"'{symbol}' is written '{words}'" + (
+                    " (and giving a name a value is 'is' too: 'total is 0')." if symbol == "=" else "."),
+                fix=f"Write '{words}' instead of '{symbol}'.",
+                span=(i, i + len(symbol)),
+                fixes=[Fix(f"Change '{symbol}' to '{words}'", _spaced(raw, i, words, len(symbol)))],
             )
 
         raise AlankarError(

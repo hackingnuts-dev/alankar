@@ -1,1 +1,1 @@
-Line 2: 'show name times 2'. I can't do maths with text. 'name' is text, and 'times' needs numbers. Use a number here.
+Line 2: 'show name times 2'. I can't do maths with text. 'name' is text, and 'times' needs numbers. Use a number here. If 'name' holds a number written as text, turn it into a number with 'the number in name'.

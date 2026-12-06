@@ -1,5 +1,0 @@
-PS C:\Users\alank> cd "C:\Users\alank\OneDrive\Desktop\Alankar Language\alankar"
-PS C:\Users\alank\OneDrive\Desktop\Alankar Language\alankar> .\.venv\Scripts\activate
-
-
-code . // this is to launch vs code
