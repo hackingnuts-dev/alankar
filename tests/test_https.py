@@ -61,6 +61,11 @@ def _ready() -> str | None:
         return "Mbed TLS isn't built: alankar install internet"
     if shutil.which("openssl") is None:
         return "the openssl command makes the test's certificates"
+    said = subprocess.run(["openssl", "version"], capture_output=True, text=True).stdout.split()
+    version = tuple(int(n) for n in said[1].split(".")[:2]) if len(said) > 1 and said[1][:1].isdigit() else (0, 0)
+    if version < (3, 4):
+        return (f"the test's expired certificate is made with 'openssl x509 -not_before', which needs OpenSSL 3.4 "
+                f"(this computer has {' '.join(said[:2]) or 'an older one'})")
     return None
 
 

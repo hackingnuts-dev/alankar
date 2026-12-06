@@ -125,7 +125,10 @@ def system_flags(modules, what: str = "") -> tuple[list[str], list[str]]:
 def _pkg_config(modules: tuple) -> tuple[list[str], list[str]]:
     cflags = subprocess.run(["pkg-config", "--cflags", *modules], capture_output=True, text=True, check=True)
     libs = subprocess.run(["pkg-config", "--libs", *modules], capture_output=True, text=True, check=True)
-    return cflags.stdout.split(), libs.stdout.split()
+    # (Zig brings the C library's own headers, for the glibc version targeted: Linux's, in these two folders, are
+    # left out, or the two sets mix. Some .pc files name them, on Ubuntu 24.04 for one.)
+    system_headers = {"-I/usr/include", "-I/usr/include/x86_64-linux-gnu", "-I/usr/local/include"}
+    return [f for f in cflags.stdout.split() if f.rstrip("/") not in system_headers], libs.stdout.split()
 
 
 def zig() -> list[str]:

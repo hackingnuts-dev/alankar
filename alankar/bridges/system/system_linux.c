@@ -38,6 +38,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/sysmacros.h>   /* (major, minor) */
 #include <time.h>
 #include <unistd.h>
 
@@ -501,6 +502,20 @@ typedef struct { char device[64], disk[64], mount[PATH_MAX], path[PATH_MAX]; } M
 
 /* the file systems on this computer's own disks (not network ones: a disconnected one can keep a program
    waiting, nor the ones Linux makes up in memory), each disk's partition once, where it was first mounted */
+/* "/dev/NAME" of the device a mounted folder is on, from its device number: for a source /proc/self/mounts names
+   with no file in /dev (Azure's and some others' "/dev/root" for "/") */
+static int device_of_folder(const char *where, char *real, size_t size) {
+    struct stat st;
+    char link[64], target[PATH_MAX];
+    if (stat(where, &st) != 0) return 0;
+    snprintf(link, sizeof link, "/sys/dev/block/%u:%u", major(st.st_dev), minor(st.st_dev));
+    ssize_t n = readlink(link, target, sizeof target - 1);
+    if (n <= 0) return 0;
+    target[n] = 0;
+    snprintf(real, size, "/dev/%s", strrchr(target, '/') ? strrchr(target, '/') + 1 : target);
+    return 1;
+}
+
 static int mounted(Mounted **found) {
     char *all = read_all("/proc/self/mounts");
     int n = 0, room = 16;
@@ -512,7 +527,7 @@ static int mounted(Mounted **found) {
         unescape(source), unescape(where);
         if (strncmp(source, "/dev/", 5) != 0 || strcmp(type, "squashfs") == 0) continue;
         char real[PATH_MAX];
-        if (!realpath(source, real)) continue;
+        if (!realpath(source, real) && !device_of_folder(where, real, sizeof real)) continue;
         const char *device = strrchr(real, '/') + 1;
         if (strncmp(device, "loop", 4) == 0) continue;   /* (a file mounted as a disk: snaps, pictures of disks) */
         int known = 0;
