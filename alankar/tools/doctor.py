@@ -87,6 +87,11 @@ OWN_FILES = [
     "bridges/automation/automation.h", "bridges/automation/automation_common.c",
     "bridges/automation/automation_files.c", "bridges/automation/automation_ui.c",
     "bridges/music/music.c", "bridges/maps/maps.c", "toolchain/maps.toml", "bridges/cloud/cloud.c", "bridges/cloud/function_runner.mjs",
+    # (Linux's, step 4 and 5)
+    "bridges/linux/gtk_ui.c", "bridges/linux/outline_names.h", "bridges/linux/windows_files.h",
+    "bridges/automation/automation_files_posix.c", "bridges/automation/automation_ui_atspi.c",
+    "bridges/database/postgres_helper.c", "bridges/documents/documents_fonts_linux.c", "bridges/games/raylib_linux.c",
+    "bridges/speech/speech_sound_linux.c", "bridges/speech/speech_voice_linux.c", "bridges/torch/torch_pictures.c",
 ]
 EXTENSION_SOURCE = SOURCE / "editor" / "vscode"
 EXTENSION_ID = "alankar.alankar"
