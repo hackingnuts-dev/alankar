@@ -209,7 +209,8 @@ def test_drives(tmp_path):
         assert float(read) >= 0 and float(write) >= 0
         assert kind in ("SSD", "hard disk", "drive", "RAM disk")
     c = drives[names.index("C:")]
-    assert c[2] in ("SSD", "hard disk") and c[3], c  # (the drive Windows is on: its type and model are known)
+    assert c[3], c  # (the drive Windows is on: its model is known, and its type, unless it is a virtual machine's)
+    assert c[2] in ("SSD", "hard disk") or (c[2] == "drive" and "Virtual" in c[3]), c
 
 
 def test_the_battery_and_power(tmp_path):
@@ -469,10 +470,26 @@ def mode_kept():
     before = (ctypes.c_byte * 16)()
     ctypes.windll.powrprof.PowerGetEffectiveOverlayScheme(ctypes.byref(before))
     started = power_mode()
+    if not _modes_can_change(before):
+        pytest.skip("this computer's power mode can't be changed (Windows Server, or a virtual machine, keeps one)")
     yield started
     if power_mode() != started:
         ctypes.windll.powrprof.PowerSetActiveOverlayScheme(ctypes.byref(before))
         pytest.fail(f"the power mode was left changed (put back to {started} by the test)")
+
+
+def _modes_can_change(before) -> bool:
+    """Whether Windows takes a new power mode here (Windows Server accepts one and keeps its own)."""
+    import uuid
+    other = uuid.UUID("ded574b5-45a0-4f42-8737-46345c09c238" if power_mode() != "best performance"
+                      else "00000000-0000-0000-0000-000000000000")
+    wanted = (ctypes.c_byte * 16).from_buffer_copy(other.bytes_le)
+    if ctypes.windll.powrprof.PowerSetActiveOverlayScheme(ctypes.byref(wanted)) != 0:
+        return False
+    changed = (ctypes.c_byte * 16)()
+    ctypes.windll.powrprof.PowerGetEffectiveOverlayScheme(ctypes.byref(changed))
+    ctypes.windll.powrprof.PowerSetActiveOverlayScheme(ctypes.byref(before))
+    return bytes(changed) == other.bytes_le
 
 
 def other_mode(mode: str) -> str:
@@ -571,7 +588,11 @@ def test_undo_puts_changes_back_at_once(tmp_path, mode_kept):
     assert run(f"allow hardware changes\nset the power mode to {wanted}\nshow the computer's power mode\n"
                "set the priority of this program to high\nshow the priority of this program\n"
                "undo the hardware changes\nshow the computer's power mode\nshow the priority of this program\n",
-               tmp_path) == [wanted, "high", mode_kept, "normal"]
+               tmp_path) == [wanted, "high", mode_kept, PRIORITIES[priority_of(os.getpid())]]
+
+
+# (a program starts with the priority of what started it: on a CI runner, below normal)
+PRIORITIES = {0x20: "normal", 0x4000: "below normal", 0x8000: "above normal", 0x80: "high", 0x40: "low"}
 
 
 def priority_of(pid: int) -> int:
@@ -586,7 +607,8 @@ def priority_of(pid: int) -> int:
 @pytest.mark.windows_only("Windows' priority classes (on Linux, nice values: test_a_priority_left_changed_is_put_back_on_linux)")
 def test_another_programs_priority_is_put_back(tmp_path):
     import sys
-    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                             creationflags=subprocess.NORMAL_PRIORITY_CLASS)  # (a CI runner's own is below normal)
     try:
         assert priority_of(other.pid) == 0x20  # (NORMAL_PRIORITY_CLASS)
         exe = built(f"allow hardware changes\nfor each p in the running programs:\n    if p's id is {other.pid}:\n"

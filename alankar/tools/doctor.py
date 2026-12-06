@@ -954,10 +954,19 @@ def windows_printers() -> tuple[list[str], str]:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Devices") as key:
             for i in range(winreg.QueryInfoKey(key)[1]):
                 names.append(winreg.EnumValue(key, i)[0])
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Windows") as key:
-            default = str(winreg.QueryValueEx(key, "Device")[0]).split(",")[0]
     except OSError:
         pass
+    # The default as programs get it (GetDefaultPrinterW): the registry's copy isn't there for every account.
+    import ctypes
+    from ctypes import wintypes
+    size = wintypes.DWORD(0)
+    get_default = ctypes.WinDLL("winspool.drv").GetDefaultPrinterW
+    get_default.argtypes = [wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    get_default(None, ctypes.byref(size))
+    if size.value:
+        buffer = ctypes.create_unicode_buffer(size.value)
+        if get_default(buffer, ctypes.byref(size)):
+            default = buffer.value
     return names, default
 
 

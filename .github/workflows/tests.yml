@@ -4,7 +4,7 @@
 # These runners already have Python, Visual Studio's C++ tools, Node and much more installed, so they check that
 # the tests pass, not that Alankar needs nothing else: that is checked on clean machines
 # (docs/plan-self-contained.md, part 8). Pillars that download large libraries (AI, design, speech, ...) aren't
-# installed here, so their tests are skipped, each saying why.
+# installed here, so their tests are skipped, each saying why; the small ones are.
 
 name: tests
 
@@ -42,6 +42,30 @@ jobs:
         with:
           python-version: "3.14"
 
+      # Web pages and browser games wait for clicks and frames through JSPI, which Node has on by default from
+      # version 25 (the runners come with Node 22).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+
+      # The Linux libraries Alankar's pillars build with (alankar/bridges/linux/__init__.py, SYSTEM), and the
+      # sound, voice and desktop services a few tests talk to.
+      - name: Install Linux's libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libasound2-dev libatspi2.0-dev libcairo2-dev libcups2-dev libdbus-1-dev libfontconfig-dev \
+            libfreetype-dev libgdk-pixbuf-2.0-dev libgl-dev libglib2.0-dev libgtk-4-dev libharfbuzz-dev \
+            libicu-dev libpq-dev libpulse-dev libpython3-dev libspeechd-dev libwayland-dev libx11-dev \
+            libxcursor-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev
+
+      # What 'alankar install' downloads is kept between runs (each file is checked against its pinned SHA-256).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.alankar/cache
+          key: alankar-${{ runner.os }}-${{ hashFiles('alankar/toolchain/*.toml') }}
+
       - name: Install the pinned packages
         shell: bash
         run: |
@@ -50,6 +74,16 @@ jobs:
             python -m pip install --require-hashes -r requirements-linux-build.lock
           fi
           python -m pip install --no-deps -e .
+
+      # The small pillars (about 90 MB in all, every one under a permissive licence: libsodium ISC, SQLite public
+      # domain, Mbed TLS Apache-2.0, raylib zlib, PDFium BSD, Natural Earth public domain). The large ones (AI,
+      # design, media, speech, vision, signals) are left out, and their tests are skipped.
+      - name: Install the small pillars
+        shell: bash
+        run: |
+          pillars="security games documents maps"
+          if [ "$RUNNER_OS" = "Linux" ]; then pillars="$pillars records internet"; fi
+          for pillar in $pillars; do alankar install "$pillar" --yes < /dev/null; done
 
       - name: alankar doctor
         shell: bash
