@@ -108,4 +108,5 @@ Everything else came from the Windows cache, checked first.
    - the documentation website.
 
 ## Last check
-(The quick Windows run was still going when this was first pushed; its result follows in the next commit.)
+Windows, test_speech + test_signals + test_linux + test_understand (rerun on 2026-12-07): 538 passed, 9 skipped,
+1 deselected, 1 failed. The failure is the expected docs-table one (`test_the_status_page_lists_exactly_what_is_windows_only`).

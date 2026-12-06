@@ -33,11 +33,7 @@ class WindowsOnly:
     #                           'save' until clip is found to be a sound, then 'sound save'; checker/*.py)
 
 
-WINDOWS_ONLY = [
-    WindowsOnly("ai", "networks (training and using them)", "LibTorch for Windows (CUDA)",
-                "LibTorch for Linux (CUDA or the processor)", ("AiValue", "AiStep"), ("test_ai.py",),
-                not_ops=("sound save", "map save", "health save", "shape save", "document save", "calendar save", "cloud save", "picture save")),
-]
+WINDOWS_ONLY: list = []  # (every pillar works on Linux: a new one that doesn't yet goes here)
 
 class WindowsOnlyForNow(AlankarError):
     """A program for Linux uses a pillar that is Windows only, for now. entry: which (WINDOWS_ONLY)."""

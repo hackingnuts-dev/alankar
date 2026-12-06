@@ -76,7 +76,11 @@ def _runtime() -> list[str]:
 def _compile_flags() -> list[str]:
     from . import libtorch
     root = libtorch()
-    return ["-target", _target(), *FLAGS, *(f for h in libstdcxx_headers() for f in ("-isystem", str(h))),
+    # (-I, not -isystem: Zig puts its own glibc headers first among the system folders, and libstdc++'s
+    # '#include_next <stdlib.h>' must find them after its own, so libstdc++'s folders go before every system one.
+    # An empty --system-header-prefix= then treats every header included as a system header again, as GCC's
+    # libstdc++ expects: clang accepts its GCC-only constexpr maths there, and LibTorch's warnings stay quiet.)
+    return ["-target", _target(), *FLAGS, *(f"-I{h}" for h in libstdcxx_headers()), "--system-header-prefix=",
             f"-I{root / 'include'}", f"-I{root / 'include' / 'torch' / 'csrc' / 'api' / 'include'}", f"-I{HERE}"]
 
 
@@ -144,7 +148,7 @@ def link_libraries(pictures: bool) -> list[str]:
     and, for one that asks about a picture, the program lending it its picture reader (torch_pictures.c)."""
     from . import libtorch
     return [str(bridge_library()), f"-Wl,-rpath-link,{libtorch() / 'lib'}",
-            *(["-Wl,--export-dynamic-symbol=alk_ai_read_picture"] if pictures else [])]
+            *(["-rdynamic"] if pictures else [])]  # (Zig's linker has no --export-dynamic-symbol: export them all)
 
 
 def asks_about_pictures(sentences) -> bool:
