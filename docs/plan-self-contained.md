@@ -1,16 +1,45 @@
 # Plan: Alankar that needs nothing else installed
 
-**Status:** a plan for review. Nothing here is built yet.
+**Status:** approved by the owner on 2026-12-06, with the decisions below. Nothing is built yet. It is next in
+the queue ([docs/handoff.md](handoff.md)), after the batch with JSON reading and the licence.
 
 **The goal.** A person downloads one file, runs it, and can build every kind of Alankar program. They don't need
 Python, Git, Microsoft's C++ Build Tools or administrator rights.
 
 **The hard rule.** Alankar stays exactly as capable as it is today:
-- no feature is lost;
-- every pillar works the same;
-- speed is the same or better.
+- no feature is lost, and every pillar works the same;
+- no benchmark gets more than 3% slower;
+- programs built by the self-contained Alankar run on other computers with nothing installed, unless they use a
+  pillar, which then downloads automatically (showing size, licence and pinned SHA-256, and asking first).
 
-Any trade-off is brought to the owner before it is made.
+If Zig and MinGW-w64 can't fully replace Microsoft's tools for some part (a library that needs Microsoft's C++
+format, or a speed loss), nothing is removed: that part ships prebuilt, so users still need nothing extra, and the
+owner is told exactly which part and why. **Any trade-off that can't be avoided is brought to the owner before it
+is made.**
+
+**The proof.** Both full test suites, `alankar parity`, the differential tests and `alankar bench` against MSVC
+and clang, run on a clean machine with nothing installed, compared with today's results: every test that passes
+today still passes, and no benchmark is more than 3% slower.
+
+## The owner's decisions (2026-12-06)
+
+1. **Clean Windows machine:** Windows Sandbox if this edition has it. It doesn't: this PC runs Windows 11 Home,
+   and Sandbox needs Pro. So: Microsoft's free Windows 11 evaluation in a virtual machine. **Linux:** a fresh WSL
+   distribution.
+2. **Signing:** ship **unsigned** for now. Before the first public release, check whether SignPath's free signing
+   for open-source projects fits Alankar. If it doesn't, the owner sets up Microsoft Artifact Signing (the owner
+   is in the US, so an individual account is possible). **Don't sign up for or buy anything:** give the exact cost
+   first.
+3. **Installs on this PC, for making releases only:** Inno Setup, and the Windows evaluation image (only because
+   Sandbox isn't available). Approved. The virtual-machine software itself still needs an administrator prompt:
+   stop and ask then.
+4. **The C runtime:** accepted. Programs use the Universal C Runtime that is part of Windows 10 and 11. The README
+   says Windows 10 or 11 is required.
+5. **The speed method:** accepted. The 3% limit is measured on this PC, today's Alankar and the new one side by
+   side, 30 runs each, against the same prebuilt C++ programs; the clean machines run every benchmark to prove
+   they work.
+6. **Order:** first the batch already started (Apache-2.0 LICENSE and NOTICE, four message fixes, JSON reading with
+   the recipe and lesson), both suites, commit and push. Then this plan.
 
 ## What Alankar needs today, and what replaces it
 
@@ -102,9 +131,9 @@ Users never need it. Alankar itself only calls Git in `alankar bench --against m
 - It installs per user into `%LOCALAPPDATA%\Programs\Alankar`, with no administrator rights.
 - It adds `alankar` to the user's own PATH and uninstalls cleanly from Settings.
 - It carries version information.
-- It is signed. **This needs a decision:** Microsoft's Artifact Signing takes individuals only in the US and
-  Canada.
-- Inno Setup is installed on the computer that makes releases, which needs your yes. Users don't need it.
+- Unsigned at first (decision 2). Before the first public release: SignPath's free open-source signing if it
+  fits, otherwise Microsoft Artifact Signing, set up by the owner, with the exact cost given first.
+- Inno Setup is installed on the computer that makes releases (approved). Users don't need it.
 
 **Linux.**
 - First a `.tar.xz`: unpack it and run `./alankar/bin/alankar`.
@@ -182,8 +211,10 @@ The core carries the public key, and an unsigned pack isn't loaded unless the pe
 
 ## 8. Proving it on a clean computer
 
-**Windows Sandbox can't be used here.** It needs Windows 11 Pro, and this computer has Windows 11 **Home**. The
-options are in the questions below.
+**Windows:** Windows Sandbox can't be used here: it needs Windows 11 Pro, and this computer has Windows 11
+**Home**. So (decision 1): a virtual machine with Microsoft's free 90-day Windows 11 evaluation (about 6 GB),
+with nothing installed but Alankar's installer. Installing the virtual-machine software needs an administrator
+prompt: stop and ask the owner to do that step.
 
 **Linux:** a new WSL distribution (`wsl --install Ubuntu-24.04 --name alankar-clean`). That is about 350 MB, needs
 no admin rights, and has nothing installed: no Python, no compiler, no Git. It is deleted afterwards.
