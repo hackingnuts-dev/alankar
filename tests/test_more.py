@@ -419,7 +419,6 @@ def _local_server():
     return server
 
 
-@pytest.mark.windows_only("internet")
 def test_getting_a_page(tmp_path):
     server = _local_server()
     address = f"http://127.0.0.1:{server.server_address[1]}"
@@ -436,7 +435,6 @@ def test_getting_a_page(tmp_path):
         f"answered with code 404.")
 
 
-@pytest.mark.windows_only("internet")
 def test_no_answer_is_a_failure(tmp_path):
     result = run('try to get the page at "http://127.0.0.1:1/"; if that fails:\n    show "no answer"\n', tmp_path)
     assert result.stdout.decode().strip() == "no answer"

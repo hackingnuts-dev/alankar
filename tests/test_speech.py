@@ -214,7 +214,10 @@ def test_playing_goes_through_the_sound_server(tmp_path, quiet_sound_server):
         listener = subprocess.Popen(["parec", f"--device={quiet_sound_server['PULSE_SINK']}.monitor", "--raw",
                                      "--format=s16le", "--rate=32000", "--channels=1"], stdout=out)
         try:
-            time.sleep(0.5)
+            for _ in range(200):  # (until parec is recording: the sink's monitor gives silence all the time)
+                time.sleep(0.05)
+                if heard.stat().st_size > 3200:
+                    break
             began = time.monotonic()
             assert run('clip is a tone of 1000 hertz for 1 seconds\nplay clip\nshow "played"\n', tmp_path) == \
                 ["played"]

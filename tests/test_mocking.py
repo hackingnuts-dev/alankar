@@ -39,7 +39,6 @@ def _run(source, tmp_path, testing):
     return subprocess.run([str(exe)], capture_output=True, timeout=30, cwd=tmp_path)
 
 
-@pytest.mark.windows_only("internet")
 def test_pretend_files_pages_and_answers_while_testing(tmp_path):
     result = _run(PROGRAM, tmp_path, testing=True)
     out = result.stdout.decode().splitlines()
