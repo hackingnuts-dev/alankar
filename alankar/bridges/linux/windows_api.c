@@ -944,3 +944,29 @@ int main(void) {
     forget_thread(t);
     return linux_code((unsigned)code);  /* (exit: what was registered with atexit runs, as on Windows) */
 }
+
+/* --- what 'alankar outline' reads (outline_names.h) ----------------------------------------------------------- */
+
+#include "outline_names.h"
+#ifndef ALANKAR_VERSION
+#define ALANKAR_VERSION "?"
+#endif
+ALANKAR_NAME_AS(about, "about", "Made with Alankar " ALANKAR_VERSION)
+ALANKAR_NAME_AS(main, "main", alk_program_main)
+ALANKAR_NAME(WriteFile)
+ALANKAR_NAME(ReadFile)
+ALANKAR_NAME(SetConsoleOutputCP)
+ALANKAR_NAME(SetConsoleCP)
+ALANKAR_NAME(CreateFileW)
+ALANKAR_NAME(DeleteFileW)
+ALANKAR_NAME(CreateDirectoryW)
+ALANKAR_NAME(FindFirstFileW)
+ALANKAR_NAME(Sleep)
+ALANKAR_NAME(GetLocalTime)
+ALANKAR_NAME(CreateThread)
+ALANKAR_NAME(ExitProcess)
+ALANKAR_NAME(_wpopen)
+ALANKAR_NAME(fgets)
+ALANKAR_NAME(_getwch)
+ALANKAR_NAME(_wfopen)
+ALANKAR_NAME(_wsystem)

@@ -13,10 +13,22 @@
    its list of notifications, from a small icon of the program's own; the program waits for it to be seen (or for half
    a minute at most) before it ends. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>
 #include <shellapi.h>
+#else
+/* On Linux: waiting is nanosleep, which keeps time to the millisecond as it is (so there is no timer to make finer);
+   notifications are scheduling_notify_linux.c's (over D-Bus), linked only into a program that shows one. */
+#include <time.h>
+typedef unsigned DWORD;
+static void Sleep(DWORD ms) {
+    struct timespec wait = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000L};
+    while (nanosleep(&wait, &wait) != 0) {}
+}
+static void timeBeginPeriod(unsigned period) { (void)period; }
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,6 +149,8 @@ __declspec(dllexport) int alk_tm_next(const int64_t *values, int64_t *answer, ch
 
 /* --- notifications ---------------------------------------------------------------------------------------------- */
 
+#ifdef _WIN32
+
 #define SHOWN_MESSAGE (WM_APP + 1)
 #define LONGEST_WAIT 30000
 
@@ -241,3 +255,4 @@ __declspec(dllexport) int alk_tm_notify(const int64_t *values, int64_t *answer, 
     showing[shown++] = CreateThread(NULL, 0, show_notice, notice, 0, NULL);
     return 0;
 }
+#endif

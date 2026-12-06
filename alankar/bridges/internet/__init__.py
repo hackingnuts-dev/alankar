@@ -15,7 +15,7 @@ from ...errors import BuildError
 HERE = Path(__file__).parent
 CLIENT = HERE / "https.c"
 ANSWER = HERE / "http_answer.c"
-PARTS = (HERE / "http_answer.h", HERE / "net.h", HERE / "alankar_mbedtls.h")
+PARTS = (HERE / "http_answer.h", HERE / "net.h", HERE / "alankar_mbedtls.h", HERE.parent / "linux" / "outline_names.h")
 
 # where Linux systems keep the certificates they trust (https.c looks in the same places, in the same order)
 TRUST_STORES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem",
@@ -36,6 +36,8 @@ def uses_internet(sentences) -> bool:
             return True
         if isinstance(node, HealthValue) and getattr(node, "op", None) == "sample scan":
             return True
+        if type(node).__name__ == "SpeechValue" and getattr(node, "op", None) == "translate by ai":
+            return True  # (the speech pillar's 'translated into ... by the AI' asks the AI)
     return False
 
 

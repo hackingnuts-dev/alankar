@@ -1,8 +1,10 @@
 /* The automation pillar: what its other files share. Values given and made, text in UTF-8 and UTF-16, growing
    text, and reading the person's answer to a question. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif  /* (on Linux, msvc_names.h, which every bridge built for Linux includes first, has the two conversions below) */
 
 #include <ctype.h>
 #include <stdarg.h>

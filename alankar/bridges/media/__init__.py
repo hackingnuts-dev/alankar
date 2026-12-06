@@ -83,3 +83,52 @@ def place_libraries(exe: Path) -> list[Path]:
             shutil.copy2(library, there)
         placed.append(there)
     return placed
+
+
+# --- Linux: FFmpeg's Linux libraries (the LGPL build, checked when unpacked: tools/install.py) -----------------
+
+def linux_inputs() -> list:
+    """media_bridge.c, built for Linux (glibc) by Zig against FFmpeg's and raylib's headers."""
+    from ..games import linux_raylib_header_parts, raylib_source
+    from ..linux import compile_bridge
+    folder, source = ffmpeg(), raylib_source()
+    return [compile_bridge(BRIDGE, flags=[f"-I{folder / 'include'}", f"-I{source}"],
+                           parts=[folder / "include" / "libavutil" / "ffversion.h", *linux_raylib_header_parts()])]
+
+
+def linux_libraries() -> list[Path]:
+    """FFmpeg's five libraries, by the names a program asks for them (libavcodec.so.62, ...): linked with as they
+    are, and put next to the program (it finds them there: $ORIGIN)."""
+    folder = ffmpeg() / "lib"
+    found = []
+    for name in libraries():
+        matches = sorted(p for p in folder.glob(f"lib{name}.so.*") if p.name.count(".") == 2)  # (libX.so.N)
+        if not matches:
+            raise BuildError(f"FFmpeg's lib{name} isn't in {folder}: run 'alankar install media' again.")
+        found.append(matches[0])
+    return found
+
+
+LICENCE_NAME = "FFMPEG-LICENSE.txt"
+
+
+def place_linux_libraries(exe: Path) -> list[Path]:
+    """FFmpeg's five libraries next to the program (as hard links where the disk allows it, otherwise as copies),
+    with its licence (the LGPL, version 3) as FFMPEG-LICENSE.txt."""
+    placed = []
+    for library in [*linux_libraries(), ffmpeg() / "LICENSE.txt"]:
+        real = library.resolve()
+        there = exe.parent / (LICENCE_NAME if library.name == "LICENSE.txt" else library.name)
+        if there.is_symlink():
+            there.unlink()
+        if there.exists():
+            if there.stat().st_size == real.stat().st_size:
+                placed.append(there)
+                continue
+            there.unlink()
+        try:
+            os.link(real, there)
+        except OSError:
+            shutil.copy2(real, there)
+        placed.append(there)
+    return placed

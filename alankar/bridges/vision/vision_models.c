@@ -10,8 +10,12 @@
    crnn.py), and the models' answers are read the same way. Each sentence is one bridge call:
    int alk_vis_...(const int64_t *values, int64_t *answer, char **problem, Alloc alloc). */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include "windows_files.h"  /* (alankar/bridges/linux: the program's folder, wide file names, ORT_PATH) */
+#endif
 
 #include <math.h>
 #include <stdint.h>
@@ -20,6 +24,11 @@
 #include <string.h>
 
 #include <onnxruntime_c_api.h>
+
+#ifndef _WIN32
+/* (ONNX Runtime takes a model's path as UTF-8 on Linux, as wide text on Windows) */
+#define CreateSession(env, path, options, session) CreateSession(env, ORT_PATH(path), options, session)
+#endif
 
 #include "vision.h"
 
@@ -56,6 +65,7 @@ static const char *ort_problem(OrtStatus *status) {
     return said;
 }
 
+#ifdef _WIN32
 static void models_folder(wchar_t *out, size_t size) {
     wchar_t exe[MAX_PATH * 2];
     DWORD n = GetModuleFileNameW(NULL, exe, MAX_PATH * 2);
@@ -63,6 +73,15 @@ static void models_folder(wchar_t *out, size_t size) {
     exe[n] = 0;
     swprintf(out, size, L"%svision-models\\", exe);
 }
+#else
+static void models_folder(wchar_t *out, size_t size) {
+    wchar_t exe[MAX_PATH * 2];
+    DWORD n = GetModuleFileNameW(NULL, exe, MAX_PATH * 2);
+    while (n > 0 && exe[n - 1] != L'/') n--;
+    exe[n] = 0;
+    swprintf(out, size, L"%svision-models/", exe);
+}
+#endif
 
 static ONNXTensorElementDataType element_type(OrtSession *session, int input) {
     OrtTypeInfo *info = NULL;
@@ -95,8 +114,14 @@ static OrtSession *model(int which, char **problem, Alloc alloc) {
         const OrtApiBase *base = OrtGetApiBase();
         ort = base ? base->GetApi(ORT_API_VERSION) : NULL;
         if (!ort) {
+#ifdef _WIN32
             snprintf(loaded_problem, sizeof loaded_problem, "The onnxruntime.dll next to this program is older than "
                      "the one it was built with (%s). Build the program again.", base ? base->GetVersionString() : "?");
+#else
+            snprintf(loaded_problem, sizeof loaded_problem, "The " ORT_LIBRARY " next to this program is older "
+                     "than the one it was built with (%s). Build the program again.",
+                     base ? base->GetVersionString() : "?");
+#endif
             vis_fail(problem, alloc, "%s", loaded_problem);
             return NULL;
         }

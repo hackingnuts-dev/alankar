@@ -247,6 +247,11 @@ int32_t alkgtk_menu(int64_t number, int64_t window, const char *text) {
     m->items_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_popover_set_child(GTK_POPOVER(popover), m->items_box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(button), popover);
+    /* its name, for a screen reader, is the menu's text alone (GTK would make it from everything inside it, the
+       menu's items too once they have been shown): on the menu button, and on the toggle button inside it */
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_PROPERTY_LABEL, text, -1);
+    GtkWidget *toggle = gtk_widget_get_first_child(button);
+    if (toggle) gtk_accessible_update_property(GTK_ACCESSIBLE(toggle), GTK_ACCESSIBLE_PROPERTY_LABEL, text, -1);
     m->popover = popover;
     gtk_box_append(GTK_BOX(w->bar), button);
     m->kind = MENU;
@@ -459,3 +464,14 @@ void alkgtk_stop_box(const char *message) {
     while (!done) g_main_context_iteration(NULL, TRUE);
     g_object_unref(dialog);
 }
+
+/* --- what 'alankar outline' reads (outline_names.h) ----------------------------------------------------------- */
+
+#include "outline_names.h"
+ALANKAR_NAME(alkgtk_window)
+ALANKAR_NAME(alkgtk_add)
+ALANKAR_NAME(alkgtk_menu)
+ALANKAR_NAME(alkgtk_menu_item)
+ALANKAR_NAME(alkgtk_show)
+ALANKAR_NAME(alkgtk_next_event)
+ALANKAR_NAME(alkgtk_stop_box)

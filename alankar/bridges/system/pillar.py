@@ -119,3 +119,17 @@ def first_system_line(sentences):
 
 def uses_system(sentences) -> bool:
     return first_system_line(sentences) is not None
+
+
+LOADS_NVML = ("graphics card", "graphics cards", "temperatures", "fans")  # (each reads NVIDIA's cards, if any)
+
+
+def loads_nvml(sentences) -> bool:
+    """Does the program read graphics cards (or temperatures and fans, which include theirs)? On Linux it then loads
+    NVIDIA's management library as it reads them, so it is linked with glibc (alankar/bridges/linux)."""
+    from ...checker.checker import _every_node
+    from ...reader.tree import SystemValue, Teach
+    for node in _every_node(sentences):
+        if isinstance(node, SystemValue) and node.op in LOADS_NVML:
+            return True
+    return any(isinstance(sentence, Teach) and loads_nvml(sentence.body) for sentence in sentences)

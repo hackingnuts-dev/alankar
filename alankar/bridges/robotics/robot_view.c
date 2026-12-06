@@ -20,6 +20,10 @@
 #include <string.h>
 
 #include "raylib.h"
+#ifndef _WIN32
+int alankar_has_desktop(void);  /* (in raylib for Linux: alankar/bridges/games/raylib_linux.c) */
+const char *alankar_no_desktop(void);
+#endif
 #include "rlgl.h"
 
 #include "robot_core.h"
@@ -229,6 +233,16 @@ __declspec(dllexport) int alk_rob_show(const int64_t *values, int64_t *answer, c
     SetConfigFlags(flags);
     char title[200];
     snprintf(title, sizeof title, "%s (Alankar's robot simulator)", s->robot[0] ? s->robot : "A robot");
+#ifndef _WIN32
+    if (!alankar_has_desktop()) {
+        char lacking[400];
+        snprintf(lacking, sizeof lacking, "The simulation's window couldn't be opened: %s", alankar_no_desktop());
+        size_t n = strlen(lacking) + 1;
+        *problem = (char *)alloc((int64_t)n);
+        memcpy(*problem, lacking, n);
+        return 1;
+    }
+#endif
     InitWindow(1024, 640, title);
     if (!IsWindowReady()) {
         const char *message = "The simulation's window couldn't be opened: this computer's graphics card needs OpenGL 3.3.";

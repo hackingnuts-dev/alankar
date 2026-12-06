@@ -9,7 +9,8 @@ note: "voice notes/note 1.wav", "note 2.wav", ..., on this computer only. Type a
 note: mistakes ("record a note", "read my notes", ...), or just press Enter and say one.
 note:
 note: Hearing uses whisper.cpp and OpenAI's Whisper, translating Opus-MT ('alankar install speech' gets them), and
-note: reading aloud a Windows voice (a Hindi one is added in Settings: Time & language, Speech, Add voices).
+note: reading aloud a Windows voice (a Hindi one is added in Settings: Time & language, Speech, Add voices), or on
+note: Linux eSpeak NG (sudo apt install espeak-ng: it speaks English and Hindi).
 
 show "Voice Notes: speak a note, and it is written down and read back to you."
 show "Everything stays on this computer. What is heard is a best guess: check it."
@@ -30,13 +31,22 @@ to voice a line:
     note: Reads a note aloud, in its own language. When it can't (a Hindi note, and no Hindi voice on this computer),
     note: it says so, and how to add one, instead of staying silent.
     try to read line aloud; if that fails:
-        if line matches the regular expression ".*[ऀ-ॿ].*":
-            show "(This note is in Hindi, but this computer has no Hindi voice yet, so it can't be read aloud. To add"
-            show " one: open Settings, choose 'Time & language', then 'Speech'; next to 'Manage voices' choose 'Add"
-            show " voices', search for Hindi, tick 'Hindi (India)' and choose 'Add'. Then it is read aloud next time.)"
+        if building for linux:
+            if line matches the regular expression ".*[ऀ-ॿ].*":
+                show "(This note is in Hindi, but this computer has no Hindi voice yet, so it can't be read aloud. To"
+                show " add one, install eSpeak NG, which speaks Hindi: sudo apt install espeak-ng. Then it is read"
+                show " aloud next time.)"
+            otherwise:
+                show "(This note couldn't be read aloud: this computer has no voice for it. eSpeak NG speaks English"
+                show " and Hindi: sudo apt install espeak-ng.)"
         otherwise:
-            show "(This note couldn't be read aloud: Windows has no voice for it. Voices are added in Settings, under"
-            show " 'Time & language', then 'Speech'.)"
+            if line matches the regular expression ".*[ऀ-ॿ].*":
+                show "(This note is in Hindi, but this computer has no Hindi voice yet, so it can't be read aloud. To add"
+                show " one: open Settings, choose 'Time & language', then 'Speech'; next to 'Manage voices' choose 'Add"
+                show " voices', search for Hindi, tick 'Hindi (India)' and choose 'Add'. Then it is read aloud next time.)"
+            otherwise:
+                show "(This note couldn't be read aloud: Windows has no voice for it. Voices are added in Settings, under"
+                show " 'Time & language', then 'Speech'.)"
 
 to language of a line:
     note: Hindi is always written in Devanagari, so a note with Devanagari in it is in Hindi.

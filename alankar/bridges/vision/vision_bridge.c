@@ -11,8 +11,12 @@
    Each sentence is one bridge call: int alk_vis_...(const int64_t *values, int64_t *answer, char **problem,
    Alloc alloc). */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include "windows_files.h"  /* (alankar/bridges/linux: GetFileAttributesW) */
+#endif
 
 #include <math.h>
 #include <stdarg.h>

@@ -6,10 +6,17 @@
    A text is cut into sentences; each is split into pieces by the model's SentencePiece unigram vocabulary (the best
    split, by the pieces' scores), the encoder reads them once, and the decoder writes the translation a piece at a time,
    keeping the 4 likeliest beginnings (beam search, as the model's makers configured it) and its cache of what it has
-   seen, until each ends. Each sentence is one bridge call: int alk_sp_...(values, answer, problem, alloc). */
+   seen, until each ends. Each sentence is one bridge call: int alk_sp_...(values, answer, problem, alloc).
 
+   On Linux the same, with ONNX Runtime's libonnxruntime.so.1 beside the program (only finding the translators'
+   files is written for each system: see translator()). */
+
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <stdbool.h>
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -173,6 +180,7 @@ static const char *ort_problem(OrtStatus *status) {
     return said;
 }
 
+#ifdef _WIN32
 static Translator *translator(int which, char **problem, Alloc alloc) {
     Translator *t = &translators[which];
     if (t->ready) return t;
@@ -270,6 +278,106 @@ static Translator *translator(int which, char **problem, Alloc alloc) {
     t->ready = 1;
     return t;
 }
+#else
+/* (Linux: the same, with the files' names in UTF-8, as Linux and ONNX Runtime take them there) */
+static Translator *translator(int which, char **problem, Alloc alloc) {
+    Translator *t = &translators[which];
+    if (t->ready) return t;
+    if (t->tried) {
+        sp_fail(problem, alloc, "%s", t->problem);
+        return NULL;
+    }
+    t->tried = 1;
+    static const char *FOLDERS[2] = {"english-hindi", "hindi-english"};
+    char folder[MAX_PATH], path[MAX_PATH + 128];
+    sp_exe_folder8(folder, sizeof folder);
+    snprintf(path, sizeof path, "%sspeech-models/%s/translator.toml", folder, FOLDERS[which]);
+    char *toml, *json = NULL;
+    size_t length;
+    if (sp_read_path(path, &toml, &length)) {
+        snprintf(t->problem, sizeof t->problem, "The translator (the folder speech-models/%s) isn't next to "
+                 "this program. Building the program puts it there; copy that folder with the program.", FOLDERS[which]);
+        sp_fail(problem, alloc, "%s", t->problem);
+        return NULL;
+    }
+    char kind[32], v[32];
+    int bad = setting(toml, "kind", kind, sizeof kind) || strcmp(kind, "marian") != 0;
+    int *numbers[] = {&t->beams, &t->start, &t->pad, &t->end, &t->unknown, &t->layers, &t->heads, &t->head_size,
+                      &t->vocabulary};
+    const char *keys[] = {"beams", "start", "pad", "end", "unknown", "layers", "heads", "head_size", "vocabulary"};
+    for (int i = 0; i < 9 && !bad; i++) {
+        bad = setting(toml, keys[i], v, sizeof v);
+        *numbers[i] = atoi(v);
+    }
+    bad = bad || setting(toml, "from", t->from, sizeof t->from) || setting(toml, "into", t->into, sizeof t->into) ||
+          t->layers > MAX_LAYERS || t->beams < 1 || t->beams > MAX_BEAMS;
+    free(toml);
+    if (bad) {
+        snprintf(t->problem, sizeof t->problem, "The translator's file %s/translator.toml names a kind of model "
+                 "this program doesn't know, or is damaged. Build the program again.", FOLDERS[which]);
+        sp_fail(problem, alloc, "%s", t->problem);
+        return NULL;
+    }
+    snprintf(path, sizeof path, "%sspeech-models/%s/tokenizer.json", folder, FOLDERS[which]);
+    if (sp_read_path(path, &json, &length) || read_vocabulary(t, json)) {
+        if (json) free(json);
+        snprintf(t->problem, sizeof t->problem, "The translator's vocabulary (%s/tokenizer.json) is missing or "
+                 "damaged. Build the program again.", FOLDERS[which]);
+        sp_fail(problem, alloc, "%s", t->problem);
+        return NULL;
+    }
+    free(json);
+    if (!ort) {
+        const OrtApiBase *base = OrtGetApiBase();
+        ort = base ? base->GetApi(ORT_API_VERSION) : NULL;
+        if (!ort) {
+            snprintf(t->problem, sizeof t->problem, "The libonnxruntime.so.1 next to this program is older than the "
+                     "one it was built with. Build the program again.");
+            sp_fail(problem, alloc, "%s", t->problem);
+            return NULL;
+        }
+    }
+    OrtStatus *status = NULL;
+    OrtSessionOptions *options = NULL;
+    if (!env) {  /* (one pool of threads for both translators) */
+        OrtThreadingOptions *threads = NULL;
+        status = ort->CreateThreadingOptions(&threads);
+        if (!status) status = ort->CreateEnvWithGlobalThreadPools(ORT_LOGGING_LEVEL_ERROR, "alankar-speech", threads,
+                                                                  &env);
+        if (threads) ort->ReleaseThreadingOptions(threads);
+    }
+    if (!status && !memory) status = ort->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &memory);
+    if (!status) status = ort->CreateSessionOptions(&options);
+    if (!status) status = ort->DisablePerSessionThreads(options);
+    if (!status) status = ort->SetSessionGraphOptimizationLevel(options, ORT_ENABLE_ALL);
+    if (!status) {
+        snprintf(path, sizeof path, "%sspeech-models/%s/encoder.onnx", folder, FOLDERS[which]);
+        status = ort->CreateSession(env, path, options, &t->encoder);
+    }
+    if (!status) {
+        snprintf(path, sizeof path, "%sspeech-models/%s/decoder.onnx", folder, FOLDERS[which]);
+        status = ort->CreateSession(env, path, options, &t->decoder);
+    }
+    if (options) ort->ReleaseSessionOptions(options);
+    if (status) {
+        snprintf(t->problem, sizeof t->problem, "The translator %s couldn't be loaded: %s", FOLDERS[which],
+                 ort_problem(status));
+        sp_fail(problem, alloc, "%s", t->problem);
+        return NULL;
+    }
+    static const char *parts[4] = {"decoder.key", "decoder.value", "encoder.key", "encoder.value"};
+    for (int layer = 0; layer < t->layers; layer++)
+        for (int k = 0; k < 4; k++) {
+            char name[64];
+            snprintf(name, sizeof name, "past_key_values.%d.%s", layer, parts[k]);
+            t->past_names[layer * 4 + k] = _strdup(name);
+            snprintf(name, sizeof name, "present.%d.%s", layer, parts[k]);
+            t->present_names[layer * 4 + k] = _strdup(name);
+        }
+    t->ready = 1;
+    return t;
+}
+#endif
 
 /* --- pieces ------------------------------------------------------------------------------------------------------ */
 

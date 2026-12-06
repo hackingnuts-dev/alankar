@@ -1,4 +1,4 @@
-# Alankar on Linux: what works, what doesn't yet
+# Alankar on Linux: what works
 
 Alankar builds programs for Linux (x86-64): from Linux itself (`alankar build`, `alankar run`), or from Windows
 (`alankar build for linux`). How they are made is in [linux.md](linux.md). This page says how far it has got.
@@ -21,8 +21,7 @@ The whole core language, the same as on Windows:
   files, made-up sounds, their frequencies and events); robots and the simulator; heart signals and CT scans; places,
   distances, routes, GPX and GeoJSON; and encryption, signatures, stored passwords and fingerprints, through
   libsodium built from its source release by Zig (`alankar install security`; MD5 and SHA-1, which Windows' own
-  cryptography gives on Windows, are written from their standards and checked against their test vectors). Only
-  what needs a screen, a speaker or a microphone is still Windows only (the table below)
+  cryptography gives on Windows, are written from their standards and checked against their test vectors)
 - websites and live connections (step 2): the same HTTP/1.1 server, on POSIX sockets and threads, serving pages,
   forms, files and templates, and live connections (WebSocket) from browsers, listening only on this computer
   (127.0.0.1 and ::1) unless told 'to the whole network'
@@ -32,8 +31,11 @@ The whole core language, the same as on Windows:
   opens (`ws://` and `wss://`), files and functions in the cloud (AWS), and the sample scan's first download, all
   through Alankar's own HTTP/1.1 client on Mbed TLS 3.6 (Apache-2.0), built into the program from Mbed TLS's
   source release by Zig (`alankar install internet`). See [The HTTPS client](#the-https-client), below
-- the test suite runs on Linux: the tests of what is still Windows only are skipped there, each saying why and what
-  Linux would use (a test stopped by a part of a pillar that is Windows only is skipped the same way)
+- every other pillar (step 4): see [Pillars that use Linux's own libraries](#pillars-that-use-linuxs-own-libraries),
+  below
+- reading built programs (step 5): `alankar outline`, `alankar functions` and `alankar instructions` read Linux
+  programs as well as Windows ones (see the plan, below)
+- the test suite runs on Linux: only the tests about Windows itself are skipped there, each saying why
 - `alankar doctor` on Linux says exactly what is missing, with the command that fixes each, and never uses
   `sudo` itself
 
@@ -95,46 +97,98 @@ and HTTP/2 (HTTP/1.1 is enough for what programs ask for today, and is simpler t
 - Exit codes are 0 to 255 on Linux: a program that ends with a bigger or negative code ends with 255.
 - The names of settings (environment variables) are case-sensitive: `PATH` and `Path` are different.
 
-## Windows only, for now
+## Pillars that use Linux's own libraries
 
-These pillars, and these parts of pillars, are built for Windows only so far. A program for Linux that uses one is
-refused while it is built, by its first line that does, naming what Linux would use; steps inside `if building for windows:` are
-left out of a Linux build, so a program can have both. The table is generated from
-[alankar/platforms.py](../alankar/platforms.py), the one place that says so (a test keeps this page in step).
+A program that uses one of Linux's own libraries (GTK 4, the sound server, CUPS, D-Bus, AT-SPI, ...), or a library
+built for glibc (ONNX Runtime, LibTorch, OpenCASCADE, FFmpeg, PDFium), can't be one static musl file: it is made for
+`x86_64-linux-gnu` at this computer's glibc version, linked dynamically, and finds the libraries Alankar puts beside
+it (`$ORIGIN`), as a Windows program finds its DLLs. Such a program is built on Linux (or in WSL), where those
+libraries are; from Windows it says so. Every other program is still one static file that runs on any x86-64 Linux,
+and can still be built from Windows. `alankar doctor` on Linux names each library a pillar needs, and the `apt`
+command that installs it. The tools that build OpenCASCADE (CMake and Ninja) are pinned in
+`requirements-linux-build.lock`.
+
+- **Windows, buttons, text boxes, lists and menus**: GTK 4 ([gtk_ui.c](../alankar/bridges/linux/gtk_ui.c)). Each
+  menu is a menu button with a popover. The tests drive the windows through AT-SPI, as screen readers do.
+- **Pictures, and finding faces, things and text in them; naming what is heard**: stb_image (from raylib's
+  source) and ONNX Runtime 1.32.0 for Linux (`libonnxruntime.so.1`, MIT), from the same pinned NuGet package as
+  on Windows. A program that only works with pictures is still one static file. The answers are the same as on
+  Windows: the same faces, things, confidences, pixels and bird-sound scores.
+- **Games, sounds and videos, the robot simulator in 3D, heart signals and scans in a window**: raylib 6.2, built
+  once by Zig for glibc with GLFW's X11 and Wayland backends. Windows are X11 ones wherever there is an X server
+  (every Wayland desktop has XWayland, WSLg too); `ALANKAR_WAYLAND=1` chooses Wayland. Game text is in DejaVu Sans,
+  where Windows uses Segoe UI. Video and sound in other formats use FFmpeg 8.1.4's **LGPL-only** build for Linux
+  (pinned as `[ffmpeg_linux]` in toolchain/media.toml), never the system's FFmpeg. `alankar install media` checks
+  that its configuration has no `--enable-gpl` or `--enable-nonfree`, and that each library says "LGPL version 3 or
+  later".
+- **Python functions**: the chosen Python's shared library (`libpython3.X.so.1.0`) is loaded when it is first needed.
+  `ALANKAR_PYTHON` chooses the Python when building, and `ALANKAR_PYTHON_HOME` when running.
+- **C functions from .o and .a files** built for Linux (x86-64 ELF). Each file is read first, so a file made for
+  Windows, a missing function, or a call that is nowhere is explained by its line. A file that calls something only
+  glibc has makes the program a glibc one, and a note says so.
+- **Records in PostgreSQL**: a program that keeps records stays one static file. When `ALANKAR_DATABASE` names
+  PostgreSQL, it starts `alankar-postgres`, a small helper `alankar build` puts beside it, which loads `libpq.so.5`.
+- **Networks (training and using them)**: LibTorch 2.12.1 for Linux, the build for the processor (BSD-3). It is
+  built with GCC's libstdc++, so its bridge, `libalankar_torch.so`, is compiled against libstdc++'s headers
+  (`libstdc++-15-dev`, GPL 3 with the GCC Runtime Library Exception, which leaves the programs under any licence).
+  Networks train and run on the processor, and the program and `alankar install ai` say so. A CUDA build for
+  NVIDIA cards is to come.
+- **Shapes and 3D (design)**: OpenCASCADE 8.0.2, built once from its pinned source by Zig, CMake and Ninja, into
+  `~/.alankar/cache/occt-8.0.2-linux-gnu`, and rebuilt only when its version, settings, glibc or Zig change. A
+  program that makes shapes gets `libalankar_design.so` and exactly the OCCT libraries it needs beside it.
+- **Playing sounds, recording from the microphone, reading aloud, hearing and translating speech**: the sound
+  server's library (libpulse, which PulseAudio, PipeWire and WSLg all answer); eSpeak NG for voices (English and
+  Hindi), through speech-dispatcher when it has the language; and whisper.cpp and ONNX Runtime for Linux for
+  hearing and translating.
+- **Making, reading and printing PDFs**: fontconfig, FreeType and HarfBuzz for fonts and words (Hindi's joined
+  letters too), embedded as subsets as on Windows; gdk-pixbuf for pictures; PDFium for Linux (chromium/8193,
+  pinned as `[pdfium_linux]`) for reading; and CUPS for printing. "Print ... to the file" is written by PDFium
+  itself, as there is no standard print-to-PDF printer on Linux. Which fonts there are differs between computers,
+  so line breaks may differ too.
+- **Maps in a window, or saved as pictures**: cairo draws the same 1200x800 picture, colours and layout. The window
+  is GTK 4's, with the same dragging, zooming, R and Escape.
+- **Readings of the computer and its settings**: /proc and /sys, with the same meanings and units. NVIDIA cards are
+  read through NVIDIA's own library (libnvidia-ml.so.1, also in WSL), and temperatures and fans through hwmon. Each
+  reading Linux isn't given says why. Linux has no power plans (a program asking for one says so); power modes are
+  power-profiles-daemon's. Priorities are nice values. Linux lets an ordinary user lower a priority but not raise it
+  again, so a change that couldn't be put back when the program ends isn't made, and the program says why.
+- **Schedules, notifications and calendars**: schedules kept "even after a restart" become systemd user timers
+  (`alankar-PROGRAM-N`), which `alankar schedules` lists and removes. Notifications go to the desktop's notification
+  service over D-Bus. Calendars' time zones (Outlook's Windows names too) come from ICU.
+- **Planned file changes, and working other programs**: planned changes are Alankar's own C, the same plan and undo
+  file, and deleted files go to the Trash. Other programs are found, read, typed into, clicked and closed through
+  AT-SPI; keys, and clicks on controls with no action of their own, through X11's XTest. Wayland lets no program
+  do that in another program's window, so on a Wayland window the program says so.
+
+### The libraries' licences
+
+Nothing GPL is linked into an Alankar program; each library below is a separate file beside the program, with its
+licence, and can be replaced.
+
+| Library | Version | Licence | Where it comes from |
+| --- | --- | --- | --- |
+| FFmpeg (libavformat, libavcodec, libavutil, libswscale, libswresample) | 8.1.4 | LGPL 3 or later (the LGPL-only build: no `--enable-gpl`, no `--enable-nonfree`, checked on install) | FFmpeg-Builds, pinned by SHA-256 |
+| OpenCASCADE | 8.0.2 | LGPL 2.1 with Open CASCADE's exception (LICENSE_LGPL_21.txt and OCCT_LGPL_EXCEPTION.txt beside every program that makes shapes) | built from its pinned source |
+| PDFium | chromium/8193 | BSD-3 and Apache-2.0 | pdfium-binaries, pinned by SHA-256 |
+| ONNX Runtime | 1.32.0 | MIT | Microsoft's NuGet package, pinned by SHA-256 |
+| LibTorch (processor) | 2.12.1 | BSD-3, with its bundled libraries' own | download.pytorch.org, pinned by SHA-256 |
+| raylib | 6.2 | zlib | built from its pinned source |
+| libstdc++, libgcc_s | the system's | GPL 3 with the GCC Runtime Library Exception (which lets a program linked with them be under any licence) | the system's, used by LibTorch itself |
+
+### What is still Windows only
+
+No pillar. The tests and the refusal are driven by [alankar/platforms.py](../alankar/platforms.py), whose list is
+now empty (a test keeps this page in step with it):
 
 | Pillar | On Windows | On Linux it would use |
 | --- | --- | --- |
-| Windows, buttons, text boxes and menus | Windows' own controls (user32, common controls) | GTK 4 |
-| Python functions inside a program | the Python bridge and python3.dll | the same bridge, built with Zig, embedding libpython3 |
-| C functions from .obj and .lib files | Microsoft's object files (COFF) | .o and .a files built for Linux |
-| Networks (training and using them) | LibTorch for Windows (CUDA) | LibTorch for Linux (CUDA or the processor) |
-| Games, sounds and videos | raylib and FFmpeg, built for Windows | raylib for Linux (X11 or Wayland) and FFmpeg's Linux libraries |
-| Shapes and 3D (design) | OpenCASCADE, built for Windows | OpenCASCADE built for Linux |
-| Readings of the computer and its settings | Windows' own functions (PDH, WMI, the registry) | /proc and /sys |
-| Recording from the microphone | waveIn and WASAPI | PipeWire or ALSA |
-| Naming what is heard (the bird-sound model) | ONNX Runtime for Windows | ONNX Runtime for Linux |
-| Playing sounds | WASAPI (the speech pillar's) | PipeWire or ALSA |
-| The robot simulator shown in 3D | raylib, built for Windows | raylib for Linux |
-| Heart signals and scans shown in a window, or saved as pictures | raylib, built for Windows | raylib for Linux |
-| Pictures, and finding faces, things and text in them | stb_image and ONNX Runtime for Windows | the same, with ONNX Runtime for Linux |
-| Reading aloud, and hearing and translating speech | Windows' voices (SAPI), whisper.cpp and ONNX Runtime for Windows | speech-dispatcher or Piper for voices, and whisper.cpp and ONNX Runtime for Linux |
-| Making, reading and printing PDFs | Windows' fonts and pictures (WIC), PDFium for Windows, and Windows' printing | fontconfig and FreeType, PDFium for Linux, and CUPS |
-| Schedules, notifications, Task Scheduler and calendars | Task Scheduler, Windows' notifications and its ICU | systemd user timers (or cron), desktop notifications over D-Bus, and libicu |
-| Planned file changes, and working other programs | UI Automation | AT-SPI (Linux desktops' accessibility bus) |
-| Maps shown in a window, or saved as pictures | Windows' drawing (GDI and WIC) | cairo |
 
-Also Windows only for now, chosen when a program runs rather than when it is built (so it says so when it runs):
+And, being about Windows programs themselves:
 
-- Records kept in PostgreSQL (`ALANKAR_DATABASE=postgresql://...`): on Windows through libpq.dll; on Linux it will
-  use libpq.so, with the glibc-linked programs of step 4. A program built for Linux keeps them in a file or SQLite.
-
-Also Windows only, being about Windows programs themselves:
-
-- `alankar outline` and the other tools that read built programs: they read Windows' PE files. Reading Linux's ELF
-  files is to come.
 - A program's name and version (`--version-info`): Windows keeps them in the program (Explorer shows them);
   Linux programs have no such place.
 - `build for windows` from Linux: it links with Microsoft's linker, which is only on Windows.
+- Windows' own settings: power plans, and Windows' priority classes beyond what nice values can say.
 
 ## The plan
 
@@ -147,11 +201,19 @@ Linux's desktop last):
 3. **The internet and the cloud**: done. Alankar's own HTTP/1.1 client on Mbed TLS, built with Zig, checking
    every server against the system's certificates; live connections the program opens, the cloud, and the sample
    scan's download use it too.
-4. **Pillars that use Linux's own libraries** (GTK 4 windows, PipeWire or ALSA sound, CUPS printing, D-Bus
-   notifications, AT-SPI for working other programs, ONNX Runtime and LibTorch): these libraries come with the
-   system and use glibc, which a static musl program can't load. Programs that use them will be linked
-   dynamically with glibc (Zig can target `x86_64-linux-gnu` too), and the rest stay static.
-5. **Reading Linux programs**: `alankar outline` for ELF files.
+4. **Pillars that use Linux's own libraries**: done. These libraries come with the system and use glibc, which
+   a static musl program can't load, so programs that use them are linked dynamically with glibc (Zig targets
+   `x86_64-linux-gnu` too), and the rest stay static. See above.
+5. **Reading Linux programs**: done. `alankar outline`, `alankar functions` and `alankar instructions` read
+   Linux programs (ELF) as well as Windows ones (PE), on either system: the file's sections, the libraries it is
+   linked with, its functions (from its `.eh_frame` unwind table, Linux's `.pdata`), and a small table every
+   Alankar program for Linux carries in a section of its own, `.alankar`
+   ([outline_names.h](../alankar/bridges/linux/outline_names.h)): which Alankar made it, where its own steps
+   start, and the names of the runtime's functions it calls (`WriteFile`, `fgets`, `alkgtk_window`, ...), since
+   a Linux program has no imports or symbols to say so. The instructions come from GNU objdump (binutils, which
+   Linux has); on Windows, reading a Linux program's header works, and its instructions are read in Linux (or
+   WSL). Its outline says the same things as the Windows one: what it asks and shows, the window and its parts,
+   the files it uses, and the lines it keeps to say which one stopped it.
 
-Each step moves its pillar's row out of [alankar/platforms.py](../alankar/platforms.py), so the refusal, the
-doctor, the skipped tests and this page all change together.
+Each step moved its pillar's row out of [alankar/platforms.py](../alankar/platforms.py), so the refusal, the
+doctor, the skipped tests and this page changed together.

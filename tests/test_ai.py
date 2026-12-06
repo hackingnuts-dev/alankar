@@ -3,8 +3,10 @@ core) directly, on the graphics card when there is one. The tests that run a net
 the others don't."""
 
 import os
+import re
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
@@ -76,6 +78,7 @@ def test_networks_can_only_be_built_for_windows(tmp_path):
         build_for_web(program.read_text(), program, tmp_path / "web")
 
 
+@pytest.mark.windows_only("it reads the imports of Windows' own notepad.exe.")
 def test_the_imports_of_a_windows_library_are_read():
     from alankar.bridges.pe import imports
     found = [name.lower() for name in imports(Path(os.environ["WINDIR"]) / "System32" / "notepad.exe")]
@@ -102,6 +105,16 @@ def test_a_network_learns_saves_and_loads(tmp_path):
 @needs_libtorch
 def test_only_the_libraries_it_needs_are_put_next_to_it(tmp_path):
     from alankar.bridges.torch import libraries, libtorch
+    if sys.platform.startswith("linux"):  # (libalankar_torch.so and LibTorch's .so files, found there: $ORIGIN)
+        result = _run(TINY + "show small\n", tmp_path)
+        assert result.returncode == 0, result.stderr
+        placed = {p.name for p in tmp_path.glob("*.so*")}
+        assert placed == {p.name for p in libraries()}
+        assert {"libalankar_torch.so", "libtorch_cpu.so", "libc10.so"} <= placed
+        everything = {p.name for p in (libtorch() / "lib").glob("*.so*")}
+        assert len(placed) < len(everything) and "libtorchbind_test.so" not in placed
+        _run(TINY + "show small\n", tmp_path)  # built again, the ones there are kept
+        return
     _run(TINY + "show small\n", tmp_path)
     placed = {p.name for p in tmp_path.glob("*.dll")}
     assert placed == {p.name for p in libraries()}
@@ -205,5 +218,6 @@ def test_install_says_how_big_and_asks_first(tmp_path, monkeypatch):
     said = []
     assert install_ai(say=said.append, ask=lambda question: "no") == 1
     text = "\n".join(said)
-    assert "GB to download" in text and "Nothing was downloaded." in text
+    assert re.search(r"That is [\d.]+ [GM]B to download", text) and "Nothing was downloaded." in text  # (Linux's
+    #                                                                     LibTorch, for the processor, is 128 MB)
     assert not any(tmp_path.rglob("*.zip"))

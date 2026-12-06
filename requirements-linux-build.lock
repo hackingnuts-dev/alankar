@@ -1,0 +1,10 @@
+# Build tools for Linux only: CMake and Ninja, which 'alankar install design' and 'alankar install speech' use on
+# Linux to build OpenCASCADE and whisper.cpp from their pinned source (on Windows, Visual Studio's own are used).
+# Exact versions and the SHA-256 PyPI publishes for each x86-64 Linux wheel; CMake is Apache-2.0 and BSD-3-Clause,
+# Ninja is Apache-2.0. Install them after requirements.lock ('uv pip sync' with that file alone removes them):
+#   uv pip install --python ~/.venvs/alankar --require-hashes -r requirements-linux-build.lock
+
+cmake==4.5.1 ; sys_platform == "linux" and platform_machine == "x86_64" \
+    --hash=sha256:05f9049726eea26e73392069898c454035e0e27b81a0b17bbaab92250e38fe08
+ninja==1.13.2 ; sys_platform == "linux" and platform_machine == "x86_64" \
+    --hash=sha256:65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c

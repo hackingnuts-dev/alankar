@@ -14,11 +14,22 @@
    person who set them up, only while they are signed in (a notification needs someone to see it), with no
    administrator rights. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
 #include <shellapi.h>
 #include <taskschd.h>
+#else
+/* On Linux: systemd's user timers instead (scheduling_timers_linux.c, included below) */
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -39,6 +50,7 @@ static const char *const ORDINALS[] = {"last", "first", "second", "third", "four
 
 /* --- what the program is called, and where it is ---------------------------------------------------------------- */
 
+#ifdef _WIN32
 static void program_path(wchar_t *path) { GetModuleFileNameW(NULL, path, MAX_PATH); }
 
 static void program_stem(wchar_t *stem) {  /* daily_reminder */
@@ -63,6 +75,7 @@ __declspec(dllexport) int alk_tm_scheduled_run(const int64_t *values, int64_t *a
     LocalFree(words);
     return 0;
 }
+#endif
 
 /* --- in words ------------------------------------------------------------------------------------------------- */
 
@@ -111,6 +124,9 @@ static void describe(int kind, int64_t a, int64_t b, int minute, char *out, size
     }
 }
 
+#ifndef _WIN32
+#include "scheduling_timers_linux.c"
+#else
 /* --- the task, written as Task Scheduler's XML ------------------------------------------------------------------ */
 
 typedef struct {
@@ -429,3 +445,4 @@ __declspec(dllexport) int alk_tm_cancel(const int64_t *values, int64_t *answer, 
     *answer = (int64_t)(intptr_t)tm_text(said, alloc);
     return 0;
 }
+#endif

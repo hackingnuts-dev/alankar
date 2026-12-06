@@ -1,8 +1,14 @@
 // The graphics card's name and abilities, asked of NVIDIA's driver (nvcuda.dll) directly. LibTorch can tell
 // whether there is a card, but its function for the card's name needs CUDA's own headers, which come with the
 // CUDA toolkit, not with LibTorch; the driver's functions are stable and always there with an NVIDIA card.
+// (On Linux the driver is libcuda.so.1; with LibTorch for Linux built for the processor only, as it is for now,
+// there is never a card to ask, and this gives back "".)
 #pragma once
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 #include <string>
 
 struct Card {
@@ -10,6 +16,12 @@ struct Card {
     int major = 0, minor = 0;
     double memory_gb = 0;
 };
+
+#ifndef _WIN32
+typedef void *HMODULE;
+#define LoadLibraryW(name) dlopen("libcuda.so.1", RTLD_NOW | RTLD_LOCAL)
+#define GetProcAddress(library, name) dlsym(library, name)
+#endif
 
 inline Card ask_the_card(int which = 0) {
     Card card;

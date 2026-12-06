@@ -107,6 +107,12 @@ def identifies(sentences) -> bool:
     return any(isinstance(node, SignalValue) and node.op == "identify" for node in signal_nodes(sentences))
 
 
+def records(sentences) -> bool:
+    """Does the program record from the microphone (so, on Linux, it needs the sound server's library)?"""
+    from ...reader.tree import SignalValue
+    return any(isinstance(node, SignalValue) and node.op == "record" for node in signal_nodes(sentences))
+
+
 def first_signals_line(sentences):
     """The first line that uses the pillar (in taught sentences too), or None."""
     return next((node.line for node in signal_nodes(sentences)), None)

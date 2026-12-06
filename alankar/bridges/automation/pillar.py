@@ -86,3 +86,14 @@ def automation_nodes(sentences):
 
 def uses_automation(sentences) -> bool:
     return next(automation_nodes(sentences), None) is not None
+
+
+OTHER_PROGRAMS = {"open", "window", "read", "controls", "type", "fill", "click", "press", "close"}
+
+
+def works_other_programs(sentences) -> bool:
+    """Does the program use other programs (open one, find a window, type, click, read), not only plan changes to
+    files? On Linux that is AT-SPI's (libatspi, which comes with the desktop), so the program is linked with glibc."""
+    from ...reader.tree import AutoStep, AutoValue
+    return any(isinstance(node, (AutoStep, AutoValue)) and node.op in OTHER_PROGRAMS
+               for node in automation_nodes(sentences))

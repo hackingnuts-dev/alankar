@@ -25,7 +25,8 @@ Reading and printing (with PDFium: 'alankar install documents'):
     the pages of the PDF "report.pdf"     a list: each page's text
     print the PDF "invoice.pdf"           on the default printer, after asking: nothing prints unless the answer is yes
     print the PDF "a.pdf" on the printer "Office"     print the PDF "a.pdf" to the file "copy.pdf" (Windows' own
-                                          Microsoft Print to PDF, so nothing goes to paper)
+                                          Microsoft Print to PDF, so nothing goes to paper; on Linux, a copy of
+                                          its pages written by PDFium: "Alankar's own Print to PDF")
     the printers on this computer         the default printer
 
 A document is held by the program as an outside value (a pointer to it, kept by documents_make.c); the parts added

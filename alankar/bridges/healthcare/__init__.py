@@ -65,13 +65,19 @@ def link_inputs(draws: bool = False, scans: bool = False) -> list:
     return found
 
 
-def linux_inputs(scans: bool = False, sample: bool = False) -> list:
+def linux_inputs(scans: bool = False, sample: bool = False, draws: bool = False) -> list:
     """The heart signals' bridge (and the scans', if it uses them), built for Linux by Zig, and the sample scan's
     download (over Alankar's own HTTPS client, which alankar/bridges/internet links in; checked with Mbed TLS's MD5
-    and SHA-256). Showing them and saving them as pictures are still Windows only (alankar/platforms.py)."""
+    and SHA-256). Showing them in a window and saving them as pictures (draws): the two views, against raylib's
+    headers (the program is then linked with raylib for Linux, games.linux_libraries)."""
     from ..linux import compile_bridge
     found = [compile_bridge(source, flags=[f"-I{HERE}"], parts=[HEADER, SCAN_HEADER])
-             for source in ((BRIDGE, SCAN) if scans else (BRIDGE,))]
+             for source in ((BRIDGE, SCAN) if scans or draws else (BRIDGE,))]  # (the scan viewer needs the scans')
+    if draws:
+        from ..games import linux_raylib_header_parts, raylib_source
+        found += [compile_bridge(view, flags=[f"-I{HERE}", f"-I{raylib_source()}"],
+                                 parts=[HEADER, SCAN_HEADER, *linux_raylib_header_parts()])
+                  for view in (VIEW, SCAN_VIEW)]
     if sample:
         from ...tools.install import mbedtls_flags
         from ..internet import HERE as INTERNET, mbedtls

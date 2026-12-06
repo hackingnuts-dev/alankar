@@ -86,3 +86,18 @@ def hears(sentences) -> bool:
 def translates(sentences) -> bool:
     """Does the program translate on this computer (so it needs Opus-MT and ONNX Runtime)?"""
     return any(OPERATIONS[op].translates for op in _ops(sentences))
+
+
+VOICE_OPS = {"speak", "speech", "voices"}
+SOUND_OPS = {"play sound", "microphone"}
+
+
+def speaks(sentences) -> bool:
+    """Does the program use a voice (reading aloud, the speech of a text, the voices)? On Linux: eSpeak NG and
+    speech-dispatcher, and the sound server."""
+    return bool(_ops(sentences) & VOICE_OPS)
+
+
+def plays(sentences) -> bool:
+    """Does the program play a sound, or ask for the microphone's name? On Linux: the sound server (libpulse)."""
+    return bool(_ops(sentences) & SOUND_OPS)

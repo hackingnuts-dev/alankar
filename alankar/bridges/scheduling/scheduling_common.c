@@ -3,8 +3,12 @@
    algorithms do), times of day, and the local clock. Also 'the third Monday of the month of d' and 'the time of day
    in "9:30pm"'. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <time.h>  /* (on Linux: the clock from clock_gettime, the local time from localtime_r) */
+#endif
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -121,6 +125,7 @@ void tm_date_words(int64_t days, char *out, size_t size) {
 
 /* --- the clock -------------------------------------------------------------------------------------------------- */
 
+#ifdef _WIN32
 int64_t tm_now_wall(void) {
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -136,6 +141,23 @@ int64_t tm_now_steady(void) {
     return (int64_t)(now.QuadPart / frequency.QuadPart * 1000 + now.QuadPart % frequency.QuadPart * 1000 /
                      frequency.QuadPart);
 }
+#else
+int64_t tm_now_wall(void) {
+    struct timespec now;
+    struct tm t;
+    clock_gettime(CLOCK_REALTIME, &now);
+    time_t seconds = now.tv_sec;
+    localtime_r(&seconds, &t);
+    return tm_days(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday) * DAY_MS + t.tm_hour * 3600000LL +
+           t.tm_min * MINUTE_MS + (t.tm_sec > 59 ? 59 : t.tm_sec) * 1000LL + now.tv_nsec / 1000000;
+}
+
+int64_t tm_now_steady(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+#endif
 
 static const char *skip_spaces(const char *s) {
     while (*s == ' ' || *s == '\t') s++;

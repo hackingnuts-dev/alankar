@@ -5,6 +5,8 @@ changed, never a packed or protected one."""
 
 import hashlib
 import shutil
+import struct
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,7 +29,7 @@ def built_example(name: str, tmp_path: Path) -> Path:
     return exe
 
 
-@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
+@pytest.mark.windows_only("it reads a Windows program (PE), built here; the Linux tests below read Linux programs (ELF)")
 def test_milestone_a_readable_outline_of_an_example_with_its_source_removed(tmp_path):
     exe = built_example("point_of_sale", tmp_path)
     assert not list(tmp_path.glob("*.alk"))
@@ -49,7 +51,7 @@ def test_milestone_a_readable_outline_of_an_example_with_its_source_removed(tmp_
     assert hashlib.sha256(exe.read_bytes()).hexdigest() == before  # (read, never changed)
 
 
-@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
+@pytest.mark.windows_only("it reads a Windows program (PE), built here; the Linux tests below read Linux programs (ELF)")
 def test_an_outline_says_what_is_asked_and_shown(tmp_path):
     outline = outline_text(examine(built_example("ask_my_name_age", tmp_path)))
     assert '1. It sets the console to show text in any language (UTF-8).' in outline
@@ -59,7 +61,7 @@ def test_an_outline_says_what_is_asked_and_shown(tmp_path):
     assert outline.index("What is your name") < outline.index("What is your age") < outline.index("Hello, ")
 
 
-@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
+@pytest.mark.windows_only("it reads a Windows program (PE), built here; the Linux tests below read Linux programs (ELF)")
 def test_the_functions_and_their_machine_instructions(tmp_path):
     examined = examine(built_example("ask_my_name_age", tmp_path))
     listing = functions_text(examined)
@@ -79,7 +81,7 @@ def test_the_functions_and_their_machine_instructions(tmp_path):
         instructions_text(examined, "0x10")
 
 
-@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
+@pytest.mark.windows_only("it reads a Windows program (PE), built here; the Linux tests below read Linux programs (ELF)")
 def test_the_commands(tmp_path, capsys):
     exe = built_example("ask_my_name_age", tmp_path)
     assert cli(["outline", str(exe)]) == 0
@@ -105,7 +107,7 @@ def test_a_program_alankar_did_not_build_needs_mine(tmp_path, capsys):
     assert "wasn't built by Alankar, so I don't know where its own steps start" in outline_text(examined)
 
 
-@pytest.mark.windows_only("it reads Windows programs (PE files); reading Linux programs (ELF) is to come")
+@pytest.mark.windows_only("it reads a Windows program (PE), built here; the Linux tests below read Linux programs (ELF)")
 def test_a_packed_program_is_refused_even_with_mine(tmp_path):
     exe = built_example("ask_my_name_age", tmp_path)
     data = bytearray(exe.read_bytes())
@@ -120,5 +122,103 @@ def test_a_packed_program_is_refused_even_with_mine(tmp_path):
 
 def test_not_a_program(tmp_path):
     (tmp_path / "notes.exe").write_text("hello", encoding="utf-8")
-    with pytest.raises(AlankarError, match="isn't a Windows program"):
+    with pytest.raises(AlankarError, match="isn't a Windows or Linux program"):
         examine(tmp_path / "notes.exe")
+
+
+# --- programs for Linux (ELF) ------------------------------------------------------------------------------------
+
+def built_for_linux(name: str, tmp_path: Path) -> Path:
+    source = (EXAMPLES / f"{name}.alk").read_text(encoding="utf-8")
+    program = tmp_path / f"{name}.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / name, path=program, target="linux").exe
+    program.unlink()
+    return exe
+
+
+needs_objdump = pytest.mark.skipif(shutil.which("objdump") is None,
+                                   reason="reading a Linux program's instructions needs GNU objdump, which comes "
+                                          "with Linux (binutils)")
+
+
+def test_a_linux_program_says_who_made_it_and_what_it_is_linked_with(tmp_path):
+    from alankar.understand.program import read_program
+    program = read_program(built_for_linux("ask_my_name_age", tmp_path))
+    assert program.kind == "elf" and program.system == "Linux"
+    assert program.made_by_alankar.startswith("Made with Alankar ")
+    assert program.libraries == []  # (one static file)
+    assert program.code.address <= program.main_address < program.code.address + program.code.size
+    assert {"WriteFile", "ReadFile", "fgets", "ExitProcess"} <= set(program.named.values())
+    assert program.function_ranges  # (from .eh_frame)
+    assert program.packed_reason() is None
+
+
+@pytest.mark.skipif(sys.platform.startswith("linux"), reason="on Linux, objdump is there")
+def test_on_windows_a_linux_program_s_instructions_are_read_in_linux(tmp_path):
+    exe = built_for_linux("ask_my_name_age", tmp_path)
+    if shutil.which("objdump"):
+        pytest.skip("this Windows computer has an objdump")
+    with pytest.raises(AlankarError, match="needs GNU objdump, which comes with Linux"):
+        examine(exe)
+
+
+@needs_objdump
+def test_an_outline_of_a_linux_program(tmp_path, capsys):
+    exe = built_for_linux("ask_my_name_age", tmp_path)
+    before = hashlib.sha256(exe.read_bytes()).hexdigest()
+    examined = examine(exe)
+    outline = outline_text(examined)
+    print(outline)
+    assert "Made with Alankar" in outline
+    assert "only Linux itself: it is one file, with everything it uses built in" in outline
+    assert 'It asks "What is your name? " and keeps what is typed.' in outline
+    assert 'It asks "What is your age? " and keeps what is typed.' in outline
+    assert '"Hello, "' in outline
+    assert outline.index("What is your name") < outline.index("What is your age") < outline.index("Hello, ")
+    listing = functions_text(examined)
+    assert "main (the program's own steps)" in listing and "Alankar's runtime's, named by the program" in listing
+    everything = functions_text(examined, every=True)
+    assert "start (where Linux starts the program" in everything
+    assert "WriteFile (in Alankar's runtime for Linux)" in everything
+    main = instructions_text(examined, "main")
+    assert main.startswith("main (the program's own steps) at 0x")
+    assert '; "What is your name? "' in main
+    assert instructions_text(examined, f"0x{examined.analysis.main.start:X}") == main
+    assert cli(["outline", str(exe)]) == 0
+    assert 'asks "What is your name? "' in capsys.readouterr().out
+    assert cli(["instructions", str(exe), "--function", "main"]) == 0
+    assert "What is your name" in capsys.readouterr().out
+    assert hashlib.sha256(exe.read_bytes()).hexdigest() == before  # (read, never changed)
+
+
+@needs_objdump
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="a program with a window is built on Linux (GTK 4)")
+def test_an_outline_of_a_linux_program_with_a_window(tmp_path):
+    from alankar.bridges.linux import system_flags
+    try:
+        system_flags(["gtk4"], "windows (GTK 4)")
+    except Exception as missing:
+        pytest.skip(str(missing))
+    outline = outline_text(examine(built_for_linux("point_of_sale", tmp_path)))
+    print(outline)
+    assert "libgtk-4.so.1: windows, buttons and menus (GTK 4)" in outline
+    assert 'It opens a window called "Shop".' in outline
+    for label in ("Choose an item, then click Add.", "Add to basket", "Total: 0", "Print receipt",
+                  "Empty the basket"):
+        assert f'puts a part in the window showing "{label}"' in outline, label
+    assert '"Tea", "Coffee", "Cake", "Sandwich"' in outline
+    assert "It waits for clicks and keys." in outline
+    assert 'works with the file "receipt.txt"' in outline
+    assert "line 25: write \"Receipt\" to the file receipt.txt" in outline
+
+
+def test_a_linux_program_with_its_sections_hidden_is_refused(tmp_path):
+    exe = built_for_linux("ask_my_name_age", tmp_path)
+    data = bytearray(exe.read_bytes())
+    struct.pack_into("<H", data, 60, 0)  # (no section headers: as a packer leaves it)
+    packed = tmp_path / "packed"
+    packed.write_bytes(bytes(data))
+    for mine in (False, True):
+        with pytest.raises(AlankarError, match="packed or protected"):
+            examine(packed, mine=mine)

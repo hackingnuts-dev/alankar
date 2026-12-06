@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from alankar.compiler import build
-from alankar.errors import AlankarError
+from alankar.errors import AlankarError, BuildError
 from alankar.platforms import WindowsOnlyForNow, reason
 
 ROOT = Path(__file__).parents[1]
@@ -68,10 +68,7 @@ def test_a_windows_only_pillar_is_refused_by_its_line_on_linux(tmp_path, monkeyp
     made_up = platforms.WindowsOnly("windows", "windows, buttons, text boxes and menus", "Windows' own controls",
                                     "GTK 4", ("CreateWindow",))
     monkeypatch.setitem(platforms.BY_NODE, "CreateWindow", [made_up])
-    source = 'show "start"
-create a window called Talk
-add a button called go showing "Go"
-'
+    source = 'show "start"\ncreate a window called Talk\nadd a button called go showing "Go"\n'
     with pytest.raises(AlankarError) as refused:
         build(source, tmp_path / "window", target="linux")
     assert refused.value.line == 2
@@ -82,11 +79,9 @@ add a button called go showing "Go"
 def test_a_program_with_a_window_uses_gtk_on_linux(tmp_path):
     """A window: on Linux, GTK 4, so the program is linked with glibc and GTK dynamically; from Windows, it can't be
     built for Linux (GTK is Linux's own), and says where it can be."""
-    source = 'create a window called Talk
-add a button called go showing "Go"
-'
+    source = 'create a window called Talk\nadd a button called go showing "Go"\n'
     if sys.platform != "linux":
-        with pytest.raises(AlankarError) as refused:
+        with pytest.raises((AlankarError, BuildError)) as refused:
             build(source, tmp_path / "window", target="linux")
         assert "can only be built on Linux" in str(refused.value)
         return
@@ -103,17 +98,21 @@ def test_steps_for_windows_only_are_left_out_of_a_linux_build(tmp_path):
     assert build(source, tmp_path / "fine", target="linux").exe.is_file()
 
 
-@pytest.mark.parametrize("pillar, source, says, line", [
-    ("microphone", 'show "listening"\nheard is a recording of 2 seconds from the microphone\n', "the microphone", 2),
-    ("map window", 'home is a place "Home" at latitude 51.5 and longitude 0\nshow home in a window\n',
-     "maps shown in a window", 2),
-])
-def test_windows_only_parts_say_so_for_linux(tmp_path, pillar, source, says, line):
-    """A part of a pillar that is still Windows only is refused by its line, while the rest of the pillar builds."""
-    with pytest.raises(AlankarError) as refused:
-        build(source, tmp_path / pillar, target="linux")
-    assert says in refused.value.what and "not for Linux, for now" in refused.value.what
-    assert refused.value.line == line
+def test_a_map_window_uses_gtk_and_cairo_on_linux(tmp_path):
+    """A map in a window: on Linux, drawn by cairo in GTK 4's window, so the program is linked with glibc, GTK and
+    cairo dynamically; a program that only measures distances stays one static file."""
+    source = 'home is a place "Home" at latitude 51.5 and longitude 0\nshow home in a window\n'
+    if sys.platform != "linux":
+        from alankar.errors import BuildError
+        with pytest.raises((AlankarError, BuildError)) as refused:
+            build(source, tmp_path / "map", target="linux")
+        assert "can only be built on Linux" in str(refused.value)
+        return
+    if subprocess.run(["pkg-config", "--exists", "gtk4"]).returncode != 0:
+        pytest.skip("GTK 4 isn't installed for building (sudo apt install libgtk-4-dev)")
+    needs = subprocess.run(["ldd", str(build(source, tmp_path / "map", target="linux").exe)], capture_output=True,
+                           text=True).stdout
+    assert "libgtk-4.so" in needs and "libcairo.so" in needs and "libc.so.6" in needs
 
 
 @pytest.mark.parametrize("pillar, source", [

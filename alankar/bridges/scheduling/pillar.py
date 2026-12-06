@@ -92,3 +92,14 @@ def keeps_schedules(sentences) -> bool:
     """Does the program keep a schedule in Task Scheduler (so it needs alankar-scheduled.exe next to it)?"""
     from ...reader.tree import Schedule
     return any(isinstance(s, Schedule) and s.lasting for s in sentences)
+
+
+def notifies(sentences) -> bool:
+    """Does the program show a notification (on Linux: over D-Bus, so it is linked with libdbus-1)?"""
+    return any(getattr(node, "op", None) == "notify" for node in scheduling_nodes(sentences))
+
+
+def reads_calendars(sentences) -> bool:
+    """Does the program read a calendar (on Linux: its time zones with ICU, so it is linked with libicu)?"""
+    from ...reader.tree import TimeValue
+    return any(isinstance(node, TimeValue) and node.op == "calendar" for node in scheduling_nodes(sentences))

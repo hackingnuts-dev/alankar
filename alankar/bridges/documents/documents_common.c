@@ -3,8 +3,10 @@
    hash-chain search for repeats), which is how a PDF's streams are kept small. Written here, so making a PDF needs
    nothing installed. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -54,6 +56,28 @@ char *doc_utf8(const wchar_t *wide, int length) {
     return out;
 }
 
+#ifndef _WIN32
+int doc_read_file(const char *path, unsigned char **data, size_t *size) {  /* (Linux: the file's name is UTF-8) */
+    FILE *file = fopen(path, "rb");
+    if (!file) return 1;
+    long length = -1;
+    if (fseek(file, 0, SEEK_END) == 0) length = ftell(file);
+    if (length < 0 || length > 0x7fffffff || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        return 1;
+    }
+    *size = (size_t)length;
+    *data = (unsigned char *)malloc(*size + 1);
+    size_t got = *data ? fread(*data, 1, *size, file) : 0;
+    fclose(file);
+    if (!*data || got != *size) {
+        free(*data);
+        return 1;
+    }
+    (*data)[*size] = 0;
+    return 0;
+}
+#else
 int doc_read_file(const char *path, unsigned char **data, size_t *size) {
     wchar_t *wide = doc_wide(path);
     HANDLE file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -76,6 +100,7 @@ int doc_read_file(const char *path, unsigned char **data, size_t *size) {
     (*data)[*size] = 0;
     return 0;
 }
+#endif
 
 /* --- bytes ------------------------------------------------------------------------------------------------------ */
 

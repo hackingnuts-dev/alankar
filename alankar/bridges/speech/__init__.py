@@ -13,6 +13,17 @@ DLLs (the processor's, one for each generation of x86 processor, and Vulkan's fo
 built) are put next to it with the C++ runtime they need, and the folder speech-models with whisper.bin. A program
 that translates gets onnxruntime.dll and the translators in speech-models too. Everything goes with the program
 wherever it is copied (as hard links where the disk allows: no copying).
+
+On Linux (built by Zig; see linux_inputs):
+    speech_common.c, speech_hear.c, speech_translate.c   the same files, with Linux's few differences in them
+    speech_voice_linux.c   reading aloud: eSpeak NG (its program, espeak-ng) makes the speech, and speech-dispatcher
+                           (the desktop's speech service, libspeechd) reads aloud when it has a voice for the language
+    speech_sound_linux.c   playing sounds and the microphone's name, through the sound server (libpulse: PulseAudio,
+                           PipeWire or WSLg)
+A program that reads aloud or plays a sound is linked with those of Linux's own libraries, and so with glibc. One that
+hears gets whisper.cpp's shared libraries beside it (libwhisper.so.1, libggml.so.1, libggml-base.so.1 and
+libggml-cpu-*.so, built for the processor by 'alankar install speech' on Linux), and one that translates
+libonnxruntime.so.1; speech-models is the same folder as on Windows.
 """
 
 from __future__ import annotations
@@ -27,6 +38,8 @@ VOICE = HERE / "speech_voice.c"
 DEVICES = HERE / "speech_devices.c"
 HEAR = HERE / "speech_hear.c"
 TRANSLATE = HERE / "speech_translate.c"
+VOICE_LINUX = HERE / "speech_voice_linux.c"
+SOUND_LINUX = HERE / "speech_sound_linux.c"
 HEADER = HERE / "speech.h"
 FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-", "/fp:precise"]
 SYSTEM_LIBRARIES = ["ole32.lib", "sapi.lib", "winmm.lib"]
@@ -70,7 +83,12 @@ def _installed() -> Path:
 
 def bridge_object() -> Path:
     """speech_hear.obj, built (once) against whisper.cpp's headers (and speech_translate.obj, against ONNX
-    Runtime's): what 'alankar install speech' checks at its end."""
+    Runtime's): what 'alankar install speech' checks at its end (on Linux, the same two built for Linux)."""
+    from ...platforms import on_linux
+    if on_linux():
+        from ..linux import for_glibc
+        with for_glibc():
+            return _linux_model_inputs(True, True)[0]
     translate_object()
     return hear_object()
 
@@ -135,6 +153,112 @@ def place_files(exe: Path, hears: bool, translates: bool) -> list[Path]:
     if translates:
         ort = onnxruntime_folder()
         placed.append(_place(ort / "bin" / "onnxruntime.dll", exe.parent / "onnxruntime.dll"))
+        placed.append(_place(ort / "LICENSE", folder / "ONNXRUNTIME-LICENSE.txt"))
+        placed.append(_place(ort / "ThirdPartyNotices.txt", folder / "ONNXRUNTIME-ThirdPartyNotices.txt"))
+        for name in TRANSLATORS:
+            (folder / name).mkdir(exist_ok=True)
+            for file in TRANSLATOR_FILES:
+                placed.append(_place(speech / name / file, folder / name / file))
+    return placed
+
+
+# --- Linux ------------------------------------------------------------------------------------------------------
+
+LINUX_VOICES = ["speech-dispatcher", "libpulse-simple", "libpulse"]  # (pkg-config's names: alankar/bridges/linux)
+LINUX_SOUND = ["libpulse-simple", "libpulse"]
+WHISPER_LINUX_LIBRARIES = ("libwhisper.so.1", "libggml.so.1", "libggml-base.so.1")
+SYSTEM_HEADERS = ["-idirafter", "/usr/include"]  # (libpulse's and libspeechd's headers: after Zig's glibc's)
+
+
+def linux_needs(sentences) -> dict[str, list[str]]:
+    """Linux's own libraries a program that uses the pillar needs (pkg-config's names), by what for: a voice needs
+    speech-dispatcher and the sound server, playing a sound the sound server; hearing and translating need none, but
+    whisper.cpp's and ONNX Runtime's libraries are built for glibc, so the program is too."""
+    from .pillar import hears, plays, speaks, translates
+    needs: dict[str, list[str]] = {}
+    if speaks(sentences):
+        needs["reading aloud (speech-dispatcher, and PulseAudio or PipeWire)"] = LINUX_VOICES
+    elif plays(sentences):
+        needs["playing sounds (PulseAudio or PipeWire)"] = LINUX_SOUND
+    if hears(sentences) or translates(sentences):
+        needs["hearing and translating speech (whisper.cpp and ONNX Runtime)"] = []
+    return needs
+
+
+def _whisper_linux() -> Path:
+    return _installed() / "whisper"
+
+
+def _linux_model_inputs(hears: bool, translates: bool) -> list[Path]:
+    """speech_hear.c built against whisper.cpp's headers, and speech_translate.c against ONNX Runtime's, for Linux."""
+    from ..linux import compile_bridge
+    found = []
+    if hears:
+        include = _whisper_linux() / "include"
+        found.append(compile_bridge(HEAR, flags=[f"-I{HERE}", f"-I{include}"],
+                                    parts=[HEADER, include / "whisper.h", include / "ggml-backend.h"]))
+    if translates:
+        from ...tools.install import onnxruntime_linux_folder
+        _installed()
+        include = onnxruntime_linux_folder() / "include"
+        found.append(compile_bridge(TRANSLATE, flags=[f"-I{HERE}", f"-I{include}"],
+                                    parts=[HEADER, include / "onnxruntime_c_api.h"]))
+    return found
+
+
+def linux_inputs(sentences) -> list[Path]:
+    """The pillar's bridge built for Linux by Zig: what every program that uses it has (understanding commands), and
+    the parts it uses: a voice (speech_voice_linux.c), the sound server (speech_sound_linux.c), hearing and
+    translating."""
+    from ..linux import compile_bridge, system_flags
+    from .pillar import hears, plays, speaks, translates
+    found = [compile_bridge(COMMON, flags=[f"-I{HERE}"], parts=[HEADER])]
+    if speaks(sentences):
+        cflags, _ = system_flags(LINUX_VOICES, "reading aloud (speech-dispatcher, and PulseAudio or PipeWire)")
+        found.append(compile_bridge(VOICE_LINUX, flags=[f"-I{HERE}", *cflags, *SYSTEM_HEADERS], parts=[HEADER]))
+    if speaks(sentences) or plays(sentences):
+        cflags, _ = system_flags(LINUX_SOUND, "playing sounds (PulseAudio or PipeWire)")
+        found.append(compile_bridge(SOUND_LINUX, flags=[f"-I{HERE}", *cflags, *SYSTEM_HEADERS], parts=[HEADER]))
+    return found + _linux_model_inputs(hears(sentences), translates(sentences))
+
+
+def linux_libraries(sentences) -> list[str]:
+    """whisper.cpp's and ONNX Runtime's shared libraries, by their paths (each is found beside the program when it
+    runs, by its own name: libwhisper.so.1, ..., libonnxruntime.so.1)."""
+    from .pillar import hears, translates
+    found = []
+    if hears(sentences):
+        found += [str(_whisper_linux() / name) for name in WHISPER_LINUX_LIBRARIES]
+    if translates(sentences):
+        from ...tools.install import ONNXRUNTIME_LINUX_SONAME, onnxruntime_linux_folder
+        _installed()
+        found.append(str(onnxruntime_linux_folder() / "lib" / ONNXRUNTIME_LINUX_SONAME))
+    return found
+
+
+def place_linux_files(exe: Path, hears: bool, translates: bool) -> list[Path]:
+    """As place_files, for Linux: whisper.cpp's shared libraries (and ggml's processor backends, which it loads
+    from beside the program) or libonnxruntime.so.1 next to it, and the folder speech-models."""
+    from ..signals import _place
+    from ...tools.install import ONNXRUNTIME_LINUX_SONAME, onnxruntime_linux_folder
+    speech = _installed()
+    placed = []
+    folder = exe.parent / MODEL_FOLDER
+    folder.mkdir(exist_ok=True)
+    placed.append(_place(speech / "NOTICE.txt", folder / "NOTICE.txt"))
+    if hears:
+        whisper = speech / "whisper"
+        for library in [*(whisper / name for name in WHISPER_LINUX_LIBRARIES),
+                        *sorted(whisper.glob("libggml-cpu-*.so"))]:
+            placed.append(_place(library, exe.parent / library.name))
+        placed.append(_place(speech / "whisper.bin", folder / "whisper.bin"))
+        placed.append(_place(speech / "WHISPER-LICENSE.txt", folder / "WHISPER-LICENSE.txt"))
+        placed.append(_place(speech / "vad.bin", folder / "vad.bin"))
+        placed.append(_place(speech / "VAD-LICENSE.txt", folder / "VAD-LICENSE.txt"))
+        placed.append(_place(whisper / "LICENSE", folder / "WHISPER-CPP-LICENSE.txt"))
+    if translates:
+        ort = onnxruntime_linux_folder()
+        placed.append(_place(ort / "lib" / ONNXRUNTIME_LINUX_SONAME, exe.parent / ONNXRUNTIME_LINUX_SONAME))
         placed.append(_place(ort / "LICENSE", folder / "ONNXRUNTIME-LICENSE.txt"))
         placed.append(_place(ort / "ThirdPartyNotices.txt", folder / "ONNXRUNTIME-ThirdPartyNotices.txt"))
         for name in TRANSLATORS:

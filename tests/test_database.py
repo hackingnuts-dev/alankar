@@ -105,10 +105,19 @@ def test_records_are_kept_in_sqlite(programs, tmp_path):
     assert rows == [("Asha", 88, 1, "2025-03-03"), ("Bea O'Brien'); DROP TABLE student; --", 95, 1, "2025-05-09")]
 
 
+ON_LINUX = sys.platform.startswith("linux")
+EXE = "" if ON_LINUX else ".exe"
+
+
 def _postgres_bin() -> Path | None:
-    for folder in [Path.home() / ".alankar" / "cache" / "postgresql" / "pgsql" / "bin",
-                   *sorted(Path("C:/Program Files/PostgreSQL").glob("*/bin"), reverse=True)]:
-        if (folder / "postgres.exe").exists() and (folder / "initdb.exe").exists():
+    """PostgreSQL's programs: on Windows from Alankar's cache or an install; on Linux, the system's (the postgresql
+    package puts them in /usr/lib/postgresql/VERSION/bin; its service isn't used: the tests start their own)."""
+    places = (sorted(Path("/usr/lib/postgresql").glob("*/bin"), key=lambda p: int(p.parent.name) if
+                     p.parent.name.isdigit() else 0, reverse=True) if ON_LINUX else
+              [Path.home() / ".alankar" / "cache" / "postgresql" / "pgsql" / "bin",
+               *sorted(Path("C:/Program Files/PostgreSQL").glob("*/bin"), reverse=True)])
+    for folder in places:
+        if (folder / f"postgres{EXE}").exists() and (folder / f"initdb{EXE}").exists():
             return folder
     return None
 
@@ -122,21 +131,23 @@ def postgres(tmp_path_factory):
     data = tmp_path_factory.mktemp("postgres")
     password = data / "password"
     password.write_text("test-only-password", encoding="utf-8")
-    subprocess.run([str(folder / "initdb.exe"), "-D", str(data / "data"), "-U", "alankar", f"--pwfile={password}",
+    subprocess.run([str(folder / f"initdb{EXE}"), "-D", str(data / "data"), "-U", "alankar", f"--pwfile={password}",
                     "-A", "scram-sha-256", "-E", "UTF8", "--no-locale"], check=True, capture_output=True, timeout=180)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     # (pg_ctl, not postgres.exe: it starts the server without an administrator's rights, which PostgreSQL insists
     # on; its output goes to a file, so nothing waits on the server's handles)
-    pg_ctl = [str(folder / "pg_ctl.exe"), "-D", str(data / "data")]
+    pg_ctl = [str(folder / f"pg_ctl{EXE}"), "-D", str(data / "data")]
+    # (on Linux its socket file goes in the test's folder too, not /var/run/postgresql, the system service's)
+    sockets = f" -k {data}" if ON_LINUX else ""
     subprocess.run([*pg_ctl, "-l", str(data / "log.txt"), "-w", "-t", "120",
-                    "-o", f"-p {port} -c listen_addresses=127.0.0.1", "start"],
+                    "-o", f"-p {port} -c listen_addresses=127.0.0.1{sockets}", "start"],
                    check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    timeout=180)
     try:
         env = {**os.environ, "PGPASSWORD": "test-only-password"}
-        reach = [str(folder / "psql.exe"), "-h", "127.0.0.1", "-p", str(port), "-U", "alankar", "-w"]
+        reach = [str(folder / f"psql{EXE}"), "-h", "127.0.0.1", "-p", str(port), "-U", "alankar", "-w"]
         psql = [*reach, "-d", "postgres", "-q"]
         for _ in range(300):
             if subprocess.run([*psql, "-c", "select 1"], capture_output=True, env=env).returncode == 0:
@@ -158,13 +169,36 @@ def test_records_are_kept_in_postgresql(programs, postgres, tmp_path):
     assert rows == ["Asha|88|t|2025-03-03", "Bea O'Brien'); DROP TABLE student; --|95|t|2025-05-09"]
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="(on Windows, PostgreSQL is there: libpq.dll)")
-def test_postgresql_is_not_on_linux_yet_and_says_so(programs, tmp_path):
+def _elf_interpreter(exe: Path) -> bool:
+    """Does this Linux program ask for a dynamic loader (is it linked dynamically)?"""
+    import struct
+    data = exe.read_bytes()
+    phoff, = struct.unpack_from("<Q", data, 0x20)
+    size, count = struct.unpack_from("<HH", data, 0x36)
+    return any(struct.unpack_from("<I", data, phoff + i * size)[0] == 3 for i in range(count))  # (PT_INTERP)
+
+
+@pytest.mark.skipif(not ON_LINUX, reason="(on Windows, PostgreSQL's libpq.dll is loaded by the program itself)")
+def test_on_linux_a_program_that_keeps_records_stays_one_file_with_its_postgresql_helper_beside_it(programs):
+    """libpq needs glibc; the program is one static file (musl) that runs on any Linux, so it reaches PostgreSQL
+    through alankar-postgres, beside it (glibc, dynamically linked, loading libpq when asked)."""
+    folder, school, _ = programs
+    assert not _elf_interpreter(school)
+    assert _elf_interpreter(folder / "alankar-postgres")
+
+
+@pytest.mark.skipif(not ON_LINUX, reason="(on Windows, PostgreSQL's libpq.dll is loaded by the program itself)")
+def test_on_linux_postgresql_without_its_helper_is_explained(programs, tmp_path):
     _, school, _ = programs
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    shutil.copy(school, alone / "school")
     env = {**os.environ, "ALANKAR_DATABASE": "postgresql://nobody:x@127.0.0.1:5432/school"}
-    done = subprocess.run([str(school)], capture_output=True, text=True, env=env, cwd=tmp_path, timeout=60)
+    done = subprocess.run([str(alone / "school")], capture_output=True, text=True, env=env, cwd=tmp_path, timeout=60)
     assert done.returncode == 1
-    assert "can't keep its records in PostgreSQL yet" in done.stderr and "sqlite:PATH" in done.stderr
+    assert "uses alankar-postgres, which 'alankar build' puts beside it, and it isn't in" in done.stderr, done.stderr
+    # (and with it, but no file or SQLite asked for, it never starts: records are kept in a file as ever)
+    assert run(alone / "school", None, tmp_path) == [ASHA, BEA]
 
 
 def test_a_database_that_cant_be_reached_is_explained(programs, tmp_path):
@@ -177,8 +211,9 @@ def test_a_database_that_cant_be_reached_is_explained(programs, tmp_path):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     if _postgres_bin() is not None:
-        env = {**os.environ, "ALANKAR_DATABASE": f"postgresql://nobody:x@127.0.0.1:{port}/school",
-               "ALANKAR_LIBPQ": str(_postgres_bin() / "libpq.dll")}
+        env = {**os.environ, "ALANKAR_DATABASE": f"postgresql://nobody:x@127.0.0.1:{port}/school"}
+        if not ON_LINUX:  # (on Linux, the system's libpq.so.5)
+            env["ALANKAR_LIBPQ"] = str(_postgres_bin() / "libpq.dll")
         done = subprocess.run([str(school)], capture_output=True, text=True, env=env, cwd=tmp_path, timeout=60)
         assert done.returncode == 1
         assert "I couldn't connect to the PostgreSQL database (ALANKAR_DATABASE)" in done.stderr

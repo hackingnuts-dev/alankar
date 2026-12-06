@@ -12,7 +12,8 @@
 and the sentences (each the general one, given a place, a list of places or a route):
 
     show trip in a window                   a map of it, in a window (drag to move, the wheel to come closer,
-                                            R for all of it again); the program waits until it is closed
+                                            R for all of it again); the program waits until it is closed (on
+                                            Linux: GTK 4's window, drawn by cairo)
     save trip to "trip.gpx"                 a GPX file, a GeoJSON file (.geojson) or a picture of the map (.png)
 
 Finding a place by name and finding a route use the map data ('alankar install maps'), which the program carries
@@ -82,3 +83,20 @@ def needs_data(sentences) -> bool:
     """Does the program find places by name or routes by road (so it can't work without the map data)?"""
     from ...reader.tree import MapValue
     return any(isinstance(n, MapValue) and n.op in NEEDS_DATA for n in map_nodes(sentences))
+
+
+def draws(sentences) -> bool:
+    """Does the program save a map as a picture (.png, or a name only known when it runs)? On Linux that needs cairo."""
+    from ...reader.tree import AiStep, TextLiteral
+    for node in map_nodes(sentences):
+        if isinstance(node, AiStep) and node.op == "map save":
+            name = node.values[1] if len(node.values) > 1 else None
+            if not (isinstance(name, TextLiteral) and not name.value.lower().endswith(".png")):
+                return True
+    return False
+
+
+def shows(sentences) -> bool:
+    """Does the program show a map in a window? On Linux that needs GTK 4."""
+    from ...reader.tree import DesignStep
+    return any(isinstance(node, DesignStep) and node.op == "map view" for node in map_nodes(sentences))

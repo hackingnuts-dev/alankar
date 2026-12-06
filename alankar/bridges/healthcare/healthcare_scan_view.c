@@ -25,6 +25,10 @@
 #include <string.h>
 
 #include "raylib.h"
+#ifndef _WIN32
+int alankar_has_desktop(void);  /* (in raylib for Linux: alankar/bridges/games/raylib_linux.c) */
+const char *alankar_no_desktop(void);
+#endif
 
 #include "healthcare.h"
 #include "healthcare_scan.h"
@@ -137,6 +141,14 @@ __declspec(dllexport) int alk_hc_view_scan(const int64_t *values, int64_t *answe
     char title[300];
     snprintf(title, sizeof title, "%s: a scan (Alankar) - " HC_NOTICE, name && *name ? name : "scan");
     const int width = 1100, height = 760, panel = 300;
+#ifndef _WIN32
+    if (!alankar_has_desktop()) {
+        char lacking[400];
+        snprintf(lacking, sizeof lacking, "The window couldn't be opened: %s", alankar_no_desktop());
+        *problem = said(lacking, alloc);
+        return 1;
+    }
+#endif
     InitWindow(width, height, title);
     if (!IsWindowReady()) {
         *problem = said("The window couldn't be opened: this computer's graphics card needs OpenGL 3.3.", alloc);
@@ -270,6 +282,14 @@ __declspec(dllexport) int alk_hc_save_slice(const int64_t *values, int64_t *answ
     double low = hc_scan_decimal(record[S_LOW]), high = hc_scan_decimal(record[S_HIGH]);
     SetTraceLogCallback(quiet_log);
     SetConfigFlags(FLAG_WINDOW_HIDDEN);
+#ifndef _WIN32
+    if (!alankar_has_desktop()) {
+        char lacking[400];
+        snprintf(lacking, sizeof lacking, "The picture couldn't be drawn: %s", alankar_no_desktop());
+        *problem = said(lacking, alloc);
+        return 1;
+    }
+#endif
     InitWindow(320, 200, "Alankar");
     if (!IsWindowReady()) {
         *problem = said("The picture couldn't be drawn: this computer's graphics card needs OpenGL 3.3.", alloc);

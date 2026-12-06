@@ -5,6 +5,7 @@ and a sign drawn for the tests). Faces are only found and counted: nothing recog
 import os
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from alankar.compiler import analyse, build
 
 ROOT = Path(__file__).resolve().parents[1]
 PHOTOS = ROOT / "examples" / "photos"
+ONNXRUNTIME = "libonnxruntime.so.1" if sys.platform.startswith("linux") else "onnxruntime.dll"  # (beside the program)
 
 
 @pytest.fixture(autouse=True)
@@ -255,7 +257,8 @@ show the length of the faces in private
 save private to "private.jpg"
 save crew with boxes around the faces to "boxes.png"
 """, tmp_path)
-    assert lines[:4] == ["astronaut_and_dogs.jpg 1", "crew.jpg 7", "parked_car.jpg 0", "sign.png 0"]
+    assert sorted(lines[:4]) == ["astronaut_and_dogs.jpg 1", "crew.jpg 7", "parked_car.jpg 0", "sign.png 0"]  # (a
+    #                                       folder's names come in the order its disk keeps them: by name on Windows)
     x, y, width = map(int, lines[4].split())
     assert 190 <= x <= 205 and 560 <= y <= 575 and 85 <= width <= 110  # (the face at the bottom left)
     assert lines[5] == "yes"
@@ -305,7 +308,7 @@ def test_the_models_go_with_the_program(tmp_path):
     needs_models()
     exe = build('show the length of the faces in a picture from "x.png"\n', tmp_path / "faces.exe").exe
     folder = tmp_path / "vision-models"
-    assert (tmp_path / "onnxruntime.dll").exists()
+    assert (tmp_path / ONNXRUNTIME).exists()
     for name in ("faces.onnx", "things.onnx", "text.onnx", "reading.onnx", "characters.txt", "NOTICE.txt",
                  "faces-LICENSE.txt", "things-LICENSE.txt", "text-LICENSE.txt", "reading-LICENSE.txt",
                  "ONNXRUNTIME-LICENSE.txt"):
@@ -316,7 +319,7 @@ def test_the_models_go_with_the_program(tmp_path):
     assert "nothing in Alankar recognises who a person is" in notice and "WIDER FACE" in notice
     plain = tmp_path / "plain"
     build('save a picture from "x.png" in grey to "y.png"\n', plain / "plain.exe")
-    assert not (plain / "onnxruntime.dll").exists() and not (plain / "vision-models").exists()
+    assert not (plain / ONNXRUNTIME).exists() and not (plain / "vision-models").exists()
     assert exe.exists()
 
 

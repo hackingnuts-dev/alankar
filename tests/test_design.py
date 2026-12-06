@@ -131,6 +131,15 @@ def test_a_size_that_cant_be_made_stops_with_a_message(tmp_path):
 @needs_occt
 def test_only_the_libraries_a_program_needs_are_put_next_to_it(tmp_path):
     run('show the volume of a box 1 by 2 by 3\n', tmp_path)
+    if sys.platform.startswith("linux"):  # (libalankar_design.so and OCCT's .so files, found there: $ORIGIN)
+        from alankar.bridges.design.linux import libraries
+        placed = sorted(p.name for p in tmp_path.glob("*.so*"))
+        assert placed == sorted(p.name for p in libraries())
+        assert {"libalankar_design.so", "libTKernel.so.8.0", "libTKDESTEP.so.8.0"} <= set(placed)
+        assert all(p.startswith("libTK") or p == "libalankar_design.so" for p in placed)  # (nothing else: no TBB,
+        #                                                                     FreeType, X11, ... and no libstdc++)
+        assert (tmp_path / "LICENSE_LGPL_21.txt").exists() and (tmp_path / "OCCT_LGPL_EXCEPTION.txt").exists()
+        return
     placed = sorted(p.name.lower() for p in tmp_path.glob("*.dll"))
     assert "alankar_design.dll" in placed and "tkernel.dll" in placed and "tkdestep.dll" in placed
     assert "vcruntime140.dll" in placed and "msvcp140.dll" in placed  # (so it runs where Visual Studio isn't)

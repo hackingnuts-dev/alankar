@@ -56,8 +56,17 @@ def libtorch_folder() -> Path:
     """Where LibTorch is unpacked: it has include/ and lib/ (ALANKAR_LIBTORCH chooses another)."""
     if os.environ.get("ALANKAR_LIBTORCH"):
         return Path(os.environ["ALANKAR_LIBTORCH"])
-    torch = pinned()["libtorch"]
+    torch = libtorch_pinned()
+    if "cuda" not in torch:  # (LibTorch for Linux, built for the processor: 2.12.1-cpu)
+        return alankar_home() / "libtorch" / f"{torch['version']}-{torch['device']}"
     return alankar_home() / "libtorch" / f"{torch['version']}-cu{torch['cuda'].replace('.', '')}"
+
+
+def libtorch_pinned() -> dict:
+    """The LibTorch this system uses: [libtorch] (for Windows, with CUDA), or on Linux [libtorch_linux] (built for
+    the processor, for now)."""
+    from ..platforms import on_linux
+    return pinned()["libtorch_linux" if on_linux() else "libtorch"]
 
 
 def mnist_folder() -> Path:
@@ -76,7 +85,7 @@ def libtorch_installed() -> bool:
     if os.environ.get("ALANKAR_LIBTORCH"):
         return (libtorch_folder() / "include").is_dir()
     marker = _marker(libtorch_folder())
-    return marker.exists() and marker.read_text().strip() == pinned()["libtorch"]["sha256"]
+    return marker.exists() and marker.read_text().strip() == libtorch_pinned()["sha256"]
 
 
 def mnist_installed() -> bool:
@@ -98,7 +107,7 @@ class Download:
 
 
 def downloads() -> list[Download]:
-    torch = pinned()["libtorch"]
+    torch = libtorch_pinned()
     mnist = pinned()["mnist"]
     return [Download(torch["file"], torch["url"], torch["size"], torch["sha256"], what=torch["what"]),
             *(Download("mnist-" + f["name"], f["url"], f["size"], f["sha256"], f["md5"], mnist["what"])
@@ -190,7 +199,7 @@ def _unpack_libtorch(download: Download, say) -> None:
     work = folder.with_name(folder.name + ".unpacking")
     if work.exists():
         shutil.rmtree(work)
-    say(f"  Unpacking LibTorch into {folder} ({size_text(pinned()['libtorch']['unpacked_size'])})...")
+    say(f"  Unpacking LibTorch into {folder} ({size_text(libtorch_pinned()['unpacked_size'])})...")
     with zipfile.ZipFile(download.cached) as z:
         for entry in z.infolist():
             inside = entry.filename.split("/", 1)[1] if "/" in entry.filename else ""
@@ -205,7 +214,7 @@ def _unpack_libtorch(download: Download, say) -> None:
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
-    _marker(folder).write_text(pinned()["libtorch"]["sha256"])
+    _marker(folder).write_text(libtorch_pinned()["sha256"])
 
 
 def _unpack_mnist(say) -> None:
@@ -230,6 +239,11 @@ class GpuCheck:
     right: bool        # its answer matched the processor's
     text: str          # all it said
 
+    @property
+    def processor_only(self) -> bool:
+        """Is this LibTorch the one built for the processor only (LibTorch for Linux, for now)?"""
+        return "build=processor" in self.text.splitlines()
+
 
 def check_gpu() -> GpuCheck:
     """Build and run a small LibTorch program: is CUDA there, and does a matrix multiply on the card give the
@@ -252,7 +266,7 @@ def install_ai(yes: bool = False, say=print, ask=input) -> int:
         for d in downloads():
             state = "already downloaded" if d not in wanted else size_text(d.size)
             say(f"  {d.name} ({state})")
-        say(f"LibTorch unpacks to {size_text(pinned()['libtorch']['unpacked_size'])} in {libtorch_folder()}.")
+        say(f"LibTorch unpacks to {size_text(libtorch_pinned()['unpacked_size'])} in {libtorch_folder()}.")
         if wanted:
             say(f"That is {size_text(total)} to download into {cache_folder()}.")
             if not yes:
@@ -263,14 +277,26 @@ def install_ai(yes: bool = False, say=print, ask=input) -> int:
                 if answer not in ("y", "yes"):
                     say("Nothing was downloaded.")
                     return 1
+        from ..platforms import on_linux
+        if on_linux():  # (before downloading: without libstdc++'s headers the bridge to LibTorch can't be built)
+            from ..bridges.torch.linux import libstdcxx_headers
+            libstdcxx_headers()
         for d in downloads():
             _get(d, say)
         _unpack_libtorch(downloads()[0], say)
         _unpack_mnist(say)
     else:
-        say(f"LibTorch {pinned()['libtorch']['version']} and the handwritten digits are already installed.")
+        say(f"LibTorch {libtorch_pinned()['version']} and the handwritten digits are already installed.")
     say("Checking the graphics card with LibTorch...")
     check = check_gpu()
+    if check.processor_only:  # (LibTorch for Linux, for now: no graphics card is looked for)
+        if not check.right:
+            say(f"Problem: LibTorch gave a wrong answer to a matrix multiply on the processor.\n{check.text}")
+            return 3
+        say(f"The AI pillar is ready. This LibTorch is the one built for the processor only (on Linux, for now), so "
+            f"networks train and run on the processor, not on a graphics card: they work the same, just more slowly "
+            f"(a 1024 by 1024 matrix multiply took {check.seconds * 1000:.1f} ms, and its answer was right).")
+        return 0
     if check.cuda and check.right:
         say(f"The AI pillar is ready. Networks will run on the graphics card: {check.device} "
             f"(a 4096 by 4096 matrix multiply took {check.seconds * 1000:.1f} ms, and its answer was right).")
@@ -362,6 +388,13 @@ def install_games(yes: bool = False, say=print, ask=input) -> int:
         _unpack_raylib(download, say)
     else:
         say(f"raylib {version} is already installed.")
+    from ..platforms import on_linux
+    if on_linux():  # (the same source, built by Zig for Linux: X11 and Wayland, OpenGL 3.3)
+        from ..bridges.games import raylib_linux_library
+        say("Building raylib for Linux with Zig (once; later games reuse it)...")
+        library = raylib_linux_library(say)
+        say(f"The graphics and games pillar is ready: {library} ({size_text(library.stat().st_size)}).")
+        return 0
     say("Building raylib with Microsoft's compiler (once; later games reuse it)...")
     from ..bridges.games import raylib_library
     library = raylib_library()
@@ -380,23 +413,31 @@ def media_pinned() -> dict:
         return tomllib.load(f)
 
 
+def _ffmpeg_pin() -> dict:
+    """FFmpeg for this system: the Windows build, or on Linux the Linux one ([ffmpeg_linux])."""
+    from ..platforms import on_linux
+    return media_pinned()["ffmpeg_linux" if on_linux() else "ffmpeg"]
+
+
 def ffmpeg_download() -> Download:
-    ffmpeg = media_pinned()["ffmpeg"]
+    ffmpeg = _ffmpeg_pin()
     return Download(ffmpeg["file"], ffmpeg["url"], ffmpeg["size"], ffmpeg["sha256"], what=ffmpeg["what"])
 
 
 def ffmpeg_folder() -> Path:
-    """Where FFmpeg is unpacked: it has include/, lib/ and bin/ (ALANKAR_FFMPEG chooses another)."""
+    """Where FFmpeg is unpacked: it has include/, lib/ and bin/ (ALANKAR_FFMPEG chooses another). On Linux:
+    include/, lib/ (the five libraries) and LICENSE.txt, in a folder of its own (8.1.4-linux)."""
     if os.environ.get("ALANKAR_FFMPEG"):
         return Path(os.environ["ALANKAR_FFMPEG"])
-    return alankar_home() / "ffmpeg" / media_pinned()["ffmpeg"]["version"]
+    from ..platforms import on_linux
+    return alankar_home() / "ffmpeg" / (_ffmpeg_pin()["version"] + ("-linux" if on_linux() else ""))
 
 
 def ffmpeg_installed() -> bool:
     if os.environ.get("ALANKAR_FFMPEG"):
         return (ffmpeg_folder() / "include" / "libavformat" / "avformat.h").exists()
     marker = _marker(ffmpeg_folder())
-    return marker.exists() and marker.read_text().strip() == media_pinned()["ffmpeg"]["sha256"]
+    return marker.exists() and marker.read_text().strip() == _ffmpeg_pin()["sha256"]
 
 
 def _unpack_ffmpeg(download: Download, say) -> None:
@@ -424,7 +465,99 @@ def _unpack_ffmpeg(download: Download, say) -> None:
     _marker(folder).write_text(media_pinned()["ffmpeg"]["sha256"])
 
 
+LGPL_SAYS = b"LGPL version 3 or later"         # (what each library's own av..._license() gives)
+NOT_LGPL = (b"--enable-gpl", b"--enable-nonfree")  # (in the configuration each library keeps inside itself)
+
+
+def check_ffmpeg_is_lgpl(folder: Path) -> str:
+    """FFmpeg's Linux libraries, checked before anything uses them: programs must never be linked with GPL code.
+    Its LICENSE.txt must be the LGPL, and each of the five libraries must say it is LGPL and have been configured
+    without --enable-gpl and --enable-nonfree. Gives what was checked (kept beside them); anything else is refused."""
+    licence = (folder / "LICENSE.txt").read_text(encoding="utf-8", errors="replace") if (
+        folder / "LICENSE.txt").exists() else ""
+    if "GNU LESSER GENERAL PUBLIC LICENSE" not in licence[:200]:
+        raise InstallError("FFmpeg's LICENSE.txt isn't the LGPL, so this isn't the LGPL build: nothing was used.")
+    said = ["LICENSE.txt: GNU LESSER GENERAL PUBLIC LICENSE, Version 3"]
+    for name in media_pinned()["ffmpeg_linux"]["libraries"]:
+        found = sorted((folder / "lib").glob(f"lib{name}.so.*"))
+        if not found:
+            raise InstallError(f"FFmpeg's lib{name} isn't in {folder / 'lib'}: run 'alankar install media' again.")
+        data = found[0].resolve().read_bytes()
+        bad = [flag.decode() for flag in NOT_LGPL if flag in data]
+        if bad or LGPL_SAYS not in data:
+            raise InstallError(f"FFmpeg's lib{name} isn't LGPL only ({', '.join(bad) or 'it says no LGPL licence'}): "
+                               f"programs are never linked with GPL code, so nothing was used.")
+        said.append(f"lib{name}: says '{LGPL_SAYS.decode()}'; its configuration has no --enable-gpl and no "
+                    f"--enable-nonfree")
+    return "\n".join(said) + "\n"
+
+
+def _unpack_ffmpeg_for_linux(download: Download, say) -> None:
+    """include/, the five libraries a program links to (with their links: libavcodec.so.62 -> ...) and LICENSE.txt,
+    checked to be LGPL only before the folder is used."""
+    import tarfile
+    pin = media_pinned()["ffmpeg_linux"]
+    folder = ffmpeg_folder()
+    top = pin["folder"] + "/"
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    libraries = tuple(f"lib/lib{name}.so" for name in pin["libraries"])
+    with tarfile.open(download.cached, "r:xz") as tar:
+        wanted = []
+        for entry in tar.getmembers():
+            inside = entry.name[len(top):] if entry.name.startswith(top) else ""
+            if (inside == "LICENSE.txt" or (inside.startswith("include/") and entry.isfile())
+                    or (inside.startswith(libraries) and (entry.isfile() or entry.issym()))):
+                entry.name = inside
+                wanted.append(entry)
+        tar.extractall(work, members=wanted, filter="data")  # ('data': nothing outside the folder, no odd files)
+    (work / ".alankar-lgpl-check").write_text(check_ffmpeg_is_lgpl(work))
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(pin["sha256"])
+
+
+def install_media_for_linux(yes: bool = False, say=print, ask=input) -> int:
+    """FFmpeg's Linux libraries (the LGPL build, never the system's own), and the media bridge built against them."""
+    download = ffmpeg_download()
+    version = media_pinned()["ffmpeg_linux"]["version"]
+    if ffmpeg_installed():
+        say(f"FFmpeg {version} for Linux is already installed.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"The media pillar needs FFmpeg {version} for Linux (LGPL, shared libraries): {download.name} "
+            f"({'already downloaded' if not needed else size_text(download.size)}).")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; only its five libraries, "
+                f"headers and licence are unpacked, into {ffmpeg_folder()} (about 140 MB).")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        say(f"  Unpacking FFmpeg into {ffmpeg_folder()}, and checking it is LGPL only...")
+        _unpack_ffmpeg_for_linux(download, say)
+    if not raylib_installed():
+        say("Video is shown, and sound played, through the graphics and games pillar: run 'alankar install games' "
+            "too.")
+        return 0
+    from ..bridges.media import linux_inputs
+    linux_inputs()
+    say("The media pillar is ready.")
+    return 0
+
+
 def install_media(yes: bool = False, say=print, ask=input) -> int:
+    from ..platforms import on_linux
+    if on_linux():
+        return install_media_for_linux(yes, say, ask)
     download = ffmpeg_download()
     version = media_pinned()["ffmpeg"]["version"]
     if ffmpeg_installed():
@@ -489,6 +622,10 @@ def _occt_stamp() -> str:
 
 
 def occt_installed() -> bool:
+    from ..platforms import on_linux
+    if on_linux():  # (OCCT built for Linux by Zig: alankar/bridges/design/linux.py)
+        from ..bridges.design.linux import occt_linux_installed
+        return occt_linux_installed()
     if os.environ.get("ALANKAR_OCCT"):
         return (occt_folder() / "inc" / "Standard_Version.hxx").exists()
     marker = _marker(occt_folder())
@@ -592,6 +729,10 @@ def _build_occt(download: Download, say) -> None:
 
 
 def install_design(yes: bool = False, say=print, ask=input) -> int:
+    from ..platforms import on_linux
+    if on_linux():
+        from ..bridges.design.linux import install_design_for_linux
+        return install_design_for_linux(yes, say, ask)
     download = occt_download()
     version = design_pinned()["occt"]["version"]
     if occt_installed():
@@ -1137,7 +1278,7 @@ def sound_model_installed() -> bool:
 
 
 def signals_installed() -> bool:
-    return onnxruntime_installed() and sound_model_installed()
+    return onnxruntime_ready() and sound_model_installed()
 
 
 def _unpack_onnxruntime(download: Download, say) -> None:
@@ -1174,6 +1315,112 @@ def _unpack_onnxruntime(download: Download, say) -> None:
     _marker(folder).write_text(ort["sha256"])
 
 
+# ONNX Runtime for Linux: the same NuGet package holds runtimes/linux-x64/native/libonnxruntime.so (built for glibc
+# 2.28 or newer; its own name, its SONAME, is libonnxruntime.so.1, which is what a program linked with it looks for)
+ONNXRUNTIME_LINUX_LIBRARY = "runtimes/linux-x64/native/libonnxruntime.so"
+ONNXRUNTIME_LINUX_SONAME = "libonnxruntime.so.1"
+
+
+def onnxruntime_linux_folder() -> Path:
+    """Where ONNX Runtime for Linux (x86-64, glibc) is unpacked: include/, lib/libonnxruntime.so.1 (with
+    lib/libonnxruntime.so, the name the linker looks for), LICENSE and ThirdPartyNotices.txt
+    (ALANKAR_ONNXRUNTIME_LINUX chooses another)."""
+    if os.environ.get("ALANKAR_ONNXRUNTIME_LINUX"):
+        return Path(os.environ["ALANKAR_ONNXRUNTIME_LINUX"])
+    return alankar_home() / "onnxruntime" / (signals_pinned()["onnxruntime"]["version"] + "-linux")
+
+
+def onnxruntime_linux_installed() -> bool:
+    if os.environ.get("ALANKAR_ONNXRUNTIME_LINUX"):
+        return (onnxruntime_linux_folder() / "lib" / ONNXRUNTIME_LINUX_SONAME).exists()
+    marker = _marker(onnxruntime_linux_folder())
+    return marker.exists() and marker.read_text().strip() == signals_pinned()["onnxruntime"]["sha256"]
+
+
+def onnxruntime_ready() -> bool:
+    """ONNX Runtime for this system: for Linux on Linux, otherwise for Windows."""
+    from ..platforms import on_linux
+    return onnxruntime_linux_installed() if on_linux() else onnxruntime_installed()
+
+
+def _unpack_onnxruntime_linux(download: Download, say) -> None:
+    """include/, the x86-64 Linux libonnxruntime.so (as lib/libonnxruntime.so.1, its SONAME, and lib/libonnxruntime.so
+    beside it for the linker) and the notices: nothing else from the package."""
+    ort = signals_pinned()["onnxruntime"]
+    folder = onnxruntime_linux_folder()
+    work = folder.with_name(folder.name + ".unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    include = ort["include"] + "/"
+    wanted = {ONNXRUNTIME_LINUX_LIBRARY: f"lib/{ONNXRUNTIME_LINUX_SONAME}", **{name: name for name in ort["notices"]}}
+    with zipfile.ZipFile(download.cached) as z:
+        for entry in z.infolist():
+            if entry.is_dir():
+                continue
+            if entry.filename.startswith(include):
+                target = work / "include" / entry.filename[len(include):]
+            elif entry.filename in wanted:
+                target = work / wanted.pop(entry.filename)
+            else:
+                continue
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"The ONNX Runtime package has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(entry) as source, open(target, "wb") as out:
+                shutil.copyfileobj(source, out, 1 << 22)
+    if wanted:
+        raise InstallError(f"The ONNX Runtime package is missing {', '.join(sorted(wanted))}.")
+    library = work / "lib" / ONNXRUNTIME_LINUX_SONAME
+    if library.read_bytes()[:4] != b"\x7fELF":
+        raise InstallError("The ONNX Runtime package's Linux library isn't a Linux library.")
+    library.chmod(0o755)
+    try:
+        (work / "lib" / "libonnxruntime.so").symlink_to(ONNXRUNTIME_LINUX_SONAME)
+    except OSError:  # (a disk without symbolic links: a copy)
+        shutil.copyfile(library, work / "lib" / "libonnxruntime.so")
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.replace(work, folder)
+    _marker(folder).write_text(ort["sha256"])
+
+
+def install_onnxruntime_for_linux(say=print) -> None:
+    """ONNX Runtime for Linux, from the pinned package (the one already in the cache, when its size and SHA-256
+    match, otherwise downloaded and checked): for the vision, signals and speech pillars' 'alankar install' on
+    Linux, which say what they download first."""
+    if onnxruntime_linux_installed():
+        return
+    download = onnxruntime_download()
+    _get(download, say)
+    say(f"  Unpacking ONNX Runtime for Linux into {onnxruntime_linux_folder()}...")
+    _unpack_onnxruntime_linux(download, say)
+
+
+def _onnxruntime_kept() -> str:
+    """What is kept of ONNX Runtime's package on this system (for the installers' words)."""
+    from ..platforms import on_linux
+    return ("x86-64 Linux library (about 35 MB)" if on_linux() else "64-bit Windows files (about 22 MB)")
+
+
+def _onnxruntime_file() -> str:
+    """ONNX Runtime's library beside a program on this system (for the notices)."""
+    from ..platforms import on_linux
+    return ONNXRUNTIME_LINUX_SONAME if on_linux() else "onnxruntime.dll"
+
+
+def _unpack_onnxruntime_here(say) -> None:
+    """ONNX Runtime for this system, from the package already in the cache (when it isn't unpacked yet)."""
+    from ..platforms import on_linux
+    if on_linux():
+        if not onnxruntime_linux_installed():  # (the package was checked when it was fetched, just before)
+            say(f"  Unpacking ONNX Runtime for Linux into {onnxruntime_linux_folder()}...")
+            _unpack_onnxruntime_linux(onnxruntime_download(), say)
+    elif not onnxruntime_installed():
+        say(f"  Unpacking ONNX Runtime into {onnxruntime_folder()}...")
+        _unpack_onnxruntime(onnxruntime_download(), say)
+
+
 NOTICE = """Powered by BirdNET
 
 The sounds this program names are named by BirdNET+ V3.0 (version {version}), a trained model made by The BirdNET
@@ -1189,7 +1436,7 @@ This program is not made or endorsed by the BirdNET team.
 
 Citation: {citation}
 
-The model is run by ONNX Runtime {ort_version} (onnxruntime.dll), Copyright (c) Microsoft Corporation, under the MIT
+The model is run by ONNX Runtime {ort_version} ({ort_file}), Copyright (c) Microsoft Corporation, under the MIT
 licence (ONNXRUNTIME-LICENSE.txt, with ONNXRUNTIME-ThirdPartyNotices.txt).
 """
 
@@ -1217,8 +1464,8 @@ def _make_sound_model(say) -> None:
             if any("\t" in f or "\n" in f for f in fields):
                 raise InstallError(f"A sound model label has a tab or a new line in it: {fields}.")
             out.write("\t".join(fields) + "\n")
-    (work / "NOTICE.txt").write_text(NOTICE.format(ort_version=signals_pinned()["onnxruntime"]["version"], **model),
-                                     encoding="utf-8")
+    (work / "NOTICE.txt").write_text(NOTICE.format(ort_version=signals_pinned()["onnxruntime"]["version"],
+                                                   ort_file=_onnxruntime_file(), **model), encoding="utf-8")
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
@@ -1232,13 +1479,13 @@ def install_signals(yes: bool = False, say=print, ask=input) -> int:
     if signals_installed():
         say(f"ONNX Runtime {ort['version']} and the BirdNET+ V3.0 sound model are already installed.")
     else:
-        downloads = ([] if onnxruntime_installed() else [onnxruntime_download()]) + \
+        downloads = ([] if onnxruntime_ready() else [onnxruntime_download()]) + \
             ([] if sound_model_installed() else sound_model_downloads())
         needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
         say("Recording, frequencies and events need nothing more. Naming what is heard ('the birds in clip') "
             "needs:")
-        say(f"  ONNX Runtime {ort['version']} (MIT licence, Microsoft), from its NuGet package: only the 64-bit "
-            f"Windows files (about 22 MB) are kept.")
+        say(f"  ONNX Runtime {ort['version']} (MIT licence, Microsoft), from its NuGet package: only the "
+            f"{_onnxruntime_kept()} are kept.")
         say(f"  BirdNET+ V3.0 (version {model['version']}, Apache License 2.0, by The BirdNET Team), the 72 MB "
             f"model, its labels, its licence and its acceptable-use guidance.")
         if needed:
@@ -1254,9 +1501,7 @@ def install_signals(yes: bool = False, say=print, ask=input) -> int:
                     return 1
         for download in downloads:
             _get(download, say)
-        if not onnxruntime_installed():
-            say(f"  Unpacking ONNX Runtime into {onnxruntime_folder()}...")
-            _unpack_onnxruntime(onnxruntime_download(), say)
+        _unpack_onnxruntime_here(say)
         if not sound_model_installed():
             say(f"  Putting the sound model in {sound_model_folder()}...")
             _make_sound_model(say)
@@ -1418,7 +1663,7 @@ def vision_models_installed() -> bool:
 
 
 def vision_installed() -> bool:
-    return onnxruntime_installed() and vision_models_installed()
+    return onnxruntime_ready() and vision_models_installed()
 
 
 def vision_is_small() -> bool:
@@ -1442,7 +1687,7 @@ reading.onnx  CRNN, {reading_file}: Apache License 2.0 (reading-LICENSE.txt). ch
 They were trained on public research datasets whose own terms are stricter than the models' licences (YuNet on
 WIDER FACE; YOLOX on COCO, whose pictures carry their Flickr licences). Neither dataset is part of this program.
 
-The models are run by ONNX Runtime {ort_version} (onnxruntime.dll), Copyright (c) Microsoft Corporation, under the MIT
+The models are run by ONNX Runtime {ort_version} ({ort_file}), Copyright (c) Microsoft Corporation, under the MIT
 licence (ONNXRUNTIME-LICENSE.txt, with ONNXRUNTIME-ThirdPartyNotices.txt).
 """
 
@@ -1467,7 +1712,8 @@ def _make_vision_models(small: bool, say) -> None:
     (work / "characters.txt").write_text(characters, encoding="utf-8", newline="")
     (work / "NOTICE.txt").write_text(VISION_NOTICE.format(
         small=" (their smaller int8 versions)" if small else "",
-        ort_version=signals_pinned()["onnxruntime"]["version"], **names), encoding="utf-8")
+        ort_version=signals_pinned()["onnxruntime"]["version"], ort_file=_onnxruntime_file(), **names),
+        encoding="utf-8")
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
@@ -1481,7 +1727,7 @@ def install_vision(yes: bool = False, say=print, ask=input, small: bool = False)
         say(f"The {kind}vision models and ONNX Runtime {ort['version']} are already installed.")
     else:
         models = vision_downloads(small)
-        downloads = ([] if onnxruntime_installed() else [onnxruntime_download()]) + models
+        downloads = ([] if onnxruntime_ready() else [onnxruntime_download()]) + models
         needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
         say("Opening, resizing, cropping, rotating, filtering and saving pictures need nothing more. Finding faces, "
             f"things and text needs four {kind}trained models from the OpenCV Zoo:")
@@ -1489,9 +1735,9 @@ def install_vision(yes: bool = False, say=print, ask=input, small: bool = False)
             model = vision_pinned()[name]
             size = model[("small_" if small else "") + "size"]
             say(f"  {model['what']}: {size_text(size)}, {model['licence']}")
-        if not onnxruntime_installed():
-            say(f"  and ONNX Runtime {ort['version']} (MIT licence, Microsoft), which runs them: only the 64-bit "
-                f"Windows files (about 22 MB) are kept.")
+        if not onnxruntime_ready():
+            say(f"  and ONNX Runtime {ort['version']} (MIT licence, Microsoft), which runs them: only the "
+                f"{_onnxruntime_kept()} are kept.")
         say("  (They were trained on public research datasets with stricter terms of their own: see "
             "docs/vision-licences.md. Faces are only ever found and counted, never recognised.)")
         if needed:
@@ -1506,9 +1752,7 @@ def install_vision(yes: bool = False, say=print, ask=input, small: bool = False)
                     return 1
         for download in downloads:
             _get(download, say)
-        if not onnxruntime_installed():
-            say(f"  Unpacking ONNX Runtime into {onnxruntime_folder()}...")
-            _unpack_onnxruntime(onnxruntime_download(), say)
+        _unpack_onnxruntime_here(say)
         say(f"  Putting the models in {vision_folder()}...")
         _make_vision_models(small, say)
     from ..bridges.vision import models_object
@@ -1605,6 +1849,9 @@ def _speech_fingerprint(small: bool) -> str:
 
 def speech_installed() -> bool:
     if os.environ.get("ALANKAR_SPEECH"):
+        from ..platforms import on_linux
+        if on_linux():  # (whisper.cpp built for Linux: _build_whisper_for_linux)
+            return (speech_folder() / "whisper" / "libwhisper.so.1").exists()
         return (speech_folder() / "whisper" / "whisper.dll").exists()
     marker = _marker(speech_folder())
     return marker.exists() and marker.read_text().split("\n")[0].strip() in (_speech_fingerprint(False),
@@ -1648,6 +1895,9 @@ def _build_whisper(say) -> Path:
     """whisper.cpp built with CMake and Ninja, as a DLL with ggml's backends beside it: the processor's (one for each
     generation of x86 processor; the best is chosen when the program starts) and, if the Vulkan SDK is installed,
     the graphics card's. Gives back the build folder's bin."""
+    from ..platforms import on_linux
+    if on_linux():
+        return _build_whisper_for_linux(say)
     from ..backend.msvc_linker import msvc_environment
     w = speech_pinned()["whisper_cpp"]
     home = speech_folder().parent / "speech-build"
@@ -1707,14 +1957,18 @@ def _make_speech(small: bool, say) -> None:
     source = build.parent / "s"
     say(f"  Putting whisper.cpp, Whisper and the translators in {folder}...")
     (work / "whisper" / "include").mkdir(parents=True)
-    (work / "whisper" / "lib").mkdir()
-    for dll in (build / "bin").glob("*.dll"):
-        shutil.copyfile(dll, work / "whisper" / dll.name)
-    for lib in ("whisper.lib", "ggml.lib", "ggml-base.lib"):
-        found = next(build.rglob(lib), None)
-        if found is None:
-            raise InstallError(f"whisper.cpp built, but {lib} isn't there.")
-        shutil.copyfile(found, work / "whisper" / "lib" / lib)
+    from ..platforms import on_linux
+    if on_linux():
+        _keep_whisper_for_linux(build, work / "whisper")
+    else:
+        (work / "whisper" / "lib").mkdir()
+        for dll in (build / "bin").glob("*.dll"):
+            shutil.copyfile(dll, work / "whisper" / dll.name)
+        for lib in ("whisper.lib", "ggml.lib", "ggml-base.lib"):
+            found = next(build.rglob(lib), None)
+            if found is None:
+                raise InstallError(f"whisper.cpp built, but {lib} isn't there.")
+            shutil.copyfile(found, work / "whisper" / "lib" / lib)
     for header in [source / "include" / "whisper.h", *(source / "ggml" / "include").glob("*.h")]:
         shutil.copyfile(header, work / "whisper" / "include" / header.name)
     shutil.copyfile(source / "LICENSE", work / "whisper" / "LICENSE")
@@ -1758,6 +2012,12 @@ def _make_speech(small: bool, say) -> None:
         weak=" (The small model is quicker, but hears Hindi less well.)" if small else "",
         small=", quantised to 8 bits" if small else "",
         ort_version=signals_pinned()["onnxruntime"]["version"]), encoding="utf-8")
+    if on_linux():
+        notice = work / "NOTICE.txt"
+        notice.write_text(notice.read_text(encoding="utf-8").replace("(onnxruntime.dll)", "(libonnxruntime.so.1)")
+                          .replace("Reading text aloud uses the voices that\ncome with Windows.",
+                                   "Reading text aloud uses eSpeak NG, or the\ndesktop's speech service "
+                                   "(speech-dispatcher)."), encoding="utf-8")
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
@@ -1765,7 +2025,159 @@ def _make_speech(small: bool, say) -> None:
     _marker(folder).write_text(_speech_fingerprint(small) + "\n" + ("vulkan" if speech_has_vulkan() else "processor"))
 
 
+def _linux_build_tools() -> tuple[Path, Path]:
+    """CMake and Ninja on Linux: the ones in this Python's own folder (python -m pip install cmake ninja), or the
+    system's."""
+    found = []
+    for name in ("cmake", "ninja"):
+        beside = Path(sys.executable).parent / name
+        tool = beside if beside.exists() else shutil.which(name)
+        if not tool:
+            raise InstallError(f"Building whisper.cpp on Linux needs CMake and Ninja, and {name} isn't there. Install "
+                               f"both into this Python with: {sys.executable} -m pip install cmake ninja")
+        found.append(Path(tool))
+    return found[0], found[1]
+
+
+def _zig_tools(folder: Path) -> dict[str, Path]:
+    """Little scripts CMake can take as its C and C++ compilers and its archiver: Zig's (the same Zig that builds
+    the programs), for x86-64 Linux at this computer's glibc."""
+    import shlex
+    from ..bridges.linux import for_glibc, zig, zig_target
+    with for_glibc():
+        target = zig_target()
+    command = " ".join(shlex.quote(part) for part in zig())
+    folder.mkdir(parents=True, exist_ok=True)
+    made = {}
+    for name, tool in (("cc", f"cc -target {target}"), ("c++", f"c++ -target {target}"), ("ar", "ar"),
+                       ("ranlib", "ranlib")):
+        script = folder / f"zig-{name}"
+        script.write_text(f'#!/bin/sh\nexec {command} {tool} "$@"\n', encoding="utf-8")
+        script.chmod(0o755)
+        made[name] = script
+    return made
+
+
+def _build_whisper_for_linux(say) -> Path:
+    """whisper.cpp built for Linux with CMake, Ninja and Zig, for this computer's glibc and the processor only:
+    libwhisper.so.1, libggml.so.1 and libggml-base.so.1 (each finds the others beside itself: $ORIGIN), and ggml's
+    processor backends, one for each generation of x86 processor (the best is chosen when the program starts).
+    Gives back the build folder."""
+    w = speech_pinned()["whisper_cpp"]
+    home = speech_folder().parent / "speech-build"
+    source, build = home / "s", home / "b"
+    for folder in (source, build, home / "zig"):
+        if folder.exists():
+            shutil.rmtree(folder)
+    source.mkdir(parents=True)
+    say("  Unpacking whisper.cpp's source...")
+    top = w["folder"] + "/"
+    with zipfile.ZipFile(whisper_source_download().cached) as archive:
+        for entry in archive.infolist():
+            inside = entry.filename[len(top):] if entry.filename.startswith(top) else ""
+            if entry.is_dir() or not inside or inside.split("/")[0] in ("samples", "models", "media"):
+                continue
+            target = source / inside
+            if not target.resolve().is_relative_to(source.resolve()):
+                raise InstallError(f"whisper.cpp's archive has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(entry) as data, open(target, "wb") as out:
+                shutil.copyfileobj(data, out)
+    cmake, ninja = _linux_build_tools()
+    tools = _zig_tools(home / "zig")
+    log = home / "build.log"
+    with open(log, "w", encoding="utf-8") as out:
+        say("  Setting up the build (CMake), for the processor...")
+        done = subprocess.run([str(cmake), "-G", "Ninja", "-S", str(source), "-B", str(build),
+                               f"-DCMAKE_MAKE_PROGRAM={ninja}", f"-DCMAKE_C_COMPILER={tools['cc']}",
+                               f"-DCMAKE_CXX_COMPILER={tools['c++']}", f"-DCMAKE_AR={tools['ar']}",
+                               f"-DCMAKE_RANLIB={tools['ranlib']}", "-DGGML_VULKAN=OFF", *w["cmake"],
+                               "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN",
+                               "-DCMAKE_SHARED_LINKER_FLAGS=-s",
+                               "-DCMAKE_MODULE_LINKER_FLAGS=-s"],
+                              stdout=out, stderr=subprocess.STDOUT, cwd=home, stdin=subprocess.DEVNULL)
+        if done.returncode != 0:
+            raise InstallError(f"CMake couldn't set up whisper.cpp's build; what it said is in {log}.")
+        say(f"  Building whisper.cpp with Zig, on {os.cpu_count()} processors (about a minute with many "
+            f"processors)...")
+        done = subprocess.run([str(ninja), "-C", str(build), "whisper"], stdout=out, stderr=subprocess.STDOUT,
+                              cwd=home, stdin=subprocess.DEVNULL)
+        if done.returncode != 0:
+            raise InstallError(f"whisper.cpp didn't build; what the compiler said is in {log}.")
+    return build
+
+
+def _keep_whisper_for_linux(build: Path, there: Path) -> None:
+    """whisper.cpp's shared libraries for Linux, each under its own name (its SONAME), and ggml's processor
+    backends."""
+    found = build / "bin"
+    for name in ("libwhisper.so.1", "libggml.so.1", "libggml-base.so.1"):
+        if not (found / name).exists():
+            raise InstallError(f"whisper.cpp built, but {name} isn't there.")
+        shutil.copyfile((found / name).resolve(), there / name)
+    backends = sorted(found.glob("libggml-cpu-*.so"))
+    if not backends:
+        raise InstallError("whisper.cpp built, but ggml's processor backends (libggml-cpu-*.so) aren't there.")
+    for backend in backends:
+        shutil.copyfile(backend, there / backend.name)
+    for library in there.glob("lib*.so*"):
+        library.chmod(0o755)
+
+
+def install_speech_for_linux(yes: bool = False, say=print, ask=input, small: bool = False) -> int:
+    """'alankar install speech' on Linux: whisper.cpp built here with Zig (for the processor), Whisper, Silero VAD,
+    Opus-MT and ONNX Runtime for Linux, from the same pinned files as on Windows (each already in the cache is used
+    when its size and SHA-256 match). Reading aloud needs none of it: eSpeak NG and speech-dispatcher come with Linux."""
+    ort = signals_pinned()["onnxruntime"]
+    pinned = speech_pinned()
+    if speech_installed() and speech_is_small() == small and onnxruntime_linux_installed():
+        say(f"The speech pillar is already installed{' (the smaller models)' if small else ''}, for the processor.")
+    else:
+        downloads = ([] if onnxruntime_linux_installed() else [onnxruntime_download()]) + speech_downloads(small)
+        needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
+        w = pinned["whisper"]
+        prefix = "small_" if small else ""
+        say("Reading text aloud needs nothing more: it uses eSpeak NG (sudo apt install espeak-ng, if it isn't there "
+            "yet) and the desktop's speech service. Hearing speech and translating need:")
+        say(f"  whisper.cpp {pinned['whisper_cpp']['version']}'s source (MIT licence), "
+            f"{size_text(pinned['whisper_cpp']['size'])}, built here with Zig, for the processor")
+        say(f"  OpenAI's Whisper {'small' if small else 'large-v3-turbo (5-bit)'} (MIT licence), "
+            f"{size_text(w[prefix + 'size'])}: it hears English and Hindi"
+            + (". Its Hindi is noticeably weaker than the full model's." if small else "."))
+        say(f"  Silero VAD v6.2.0 (MIT licence), {size_text(pinned['vad']['size'])}: it finds where someone is "
+            f"speaking, so silence and noise aren't heard as words")
+        for name in TRANSLATORS:
+            t = pinned[name]
+            size = sum(f[1] for f in t[prefix + "files"])
+            say(f"  Opus-MT {name.replace('-', ' to ')} ({t['original']}, Apache License 2.0, as ONNX files "
+                f"converted by Xenova){' in 8 bits' if small else ''}: {size_text(size)}")
+        if not onnxruntime_linux_installed():
+            say(f"  and ONNX Runtime {ort['version']} (MIT licence, Microsoft), which runs the translators: its "
+                f"{_onnxruntime_kept()} kept.")
+        if needed:
+            say(f"That is {size_text(sum(d.size for d in needed))} to download into {cache_folder()}.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        for download in downloads:
+            _get(download, say)
+        install_onnxruntime_for_linux(say)
+        _make_speech(small, say)
+    from ..bridges.speech import bridge_object
+    bridge_object()
+    say("The speech and language pillar can hear, translate and speak, on the processor.")
+    return 0
+
+
 def install_speech(yes: bool = False, say=print, ask=input, small: bool = False) -> int:
+    from ..platforms import on_linux
+    if on_linux():
+        return install_speech_for_linux(yes, say, ask, small)
     ort = signals_pinned()["onnxruntime"]
     pinned = speech_pinned()
     vulkan = vulkan_sdk()
@@ -1835,36 +2247,43 @@ def documents_pinned() -> dict:
         return tomllib.load(f)
 
 
+def _pdfium_pin() -> dict:
+    """PDFium for this system: [pdfium] for Windows, [pdfium_linux] for Linux."""
+    from ..platforms import on_linux
+    return documents_pinned()["pdfium_linux" if on_linux() else "pdfium"]
+
+
 def pdfium_download() -> Download:
-    pdfium = documents_pinned()["pdfium"]
+    pdfium = _pdfium_pin()
     return Download(pdfium["file"], pdfium["url"], pdfium["size"], pdfium["sha256"], what=pdfium["what"])
 
 
 def pdfium_folder() -> Path:
-    """Where PDFium is unpacked: bin/pdfium.dll, lib/pdfium.dll.lib, include/, licenses/ (ALANKAR_PDFIUM chooses
-    another)."""
+    """Where PDFium is unpacked: bin/pdfium.dll, lib/pdfium.dll.lib, include/, licenses/ (on Linux,
+    lib/libpdfium.so, in a folder of its own; ALANKAR_PDFIUM chooses another)."""
+    from ..platforms import on_linux
     if os.environ.get("ALANKAR_PDFIUM"):
         return Path(os.environ["ALANKAR_PDFIUM"])
-    return alankar_home() / "pdfium" / documents_pinned()["pdfium"]["version"].replace("/", "-")
+    return alankar_home() / "pdfium" / (_pdfium_pin()["version"].replace("/", "-") + ("-linux" if on_linux() else ""))
 
 
 def pdfium_installed() -> bool:
     if os.environ.get("ALANKAR_PDFIUM"):
         return (pdfium_folder() / "include" / "fpdfview.h").exists()
     marker = _marker(pdfium_folder())
-    return marker.exists() and marker.read_text().strip() == documents_pinned()["pdfium"]["sha256"]
+    return marker.exists() and marker.read_text().strip() == _pdfium_pin()["sha256"]
 
 
 PDFIUM_NOTICE = """PDFium, as used by this program to read and print PDFs
 ======================================================
 
-pdfium.dll is PDFium {version} (pdfium.googlesource.com), Google's PDF engine, built for 64-bit Windows by a third
+{library} is PDFium {version} (pdfium.googlesource.com), Google's PDF engine, built for {system} by a third
 party: pdfium-binaries (github.com/bblanchon/pdfium-binaries), release {release}. It is not Google's own build.
 
 PDFium: Copyright 2014 The PDFium Authors, under the BSD 3-clause licence and the Apache License 2.0 (pdfium.txt).
 pdfium-binaries' build scripts: Copyright 2014-2025 Benoit Blanchon, MIT licence (pdfium-binaries-LICENSE.txt).
 
-Built into pdfium.dll, each under the licence in this folder:
+Built into {library}, each under the licence in this folder:
   FreeType {freetype} (freetype.txt)          libjpeg-turbo (libjpeg_turbo.md, libjpeg_turbo.ijg)
   libpng (libpng.txt)                         zlib (zlib.txt)
   OpenJPEG (libopenjpeg.txt)                  Little CMS (lcms.txt)
@@ -1881,15 +2300,19 @@ This software is based in part on the work of the Independent JPEG Group.
 
 
 def _unpack_pdfium(download: Download, say) -> None:
-    """bin/pdfium.dll, lib/pdfium.dll.lib, include/, LICENSE and licenses/ (nothing else), then NOTICE.txt."""
+    """bin/pdfium.dll, lib/pdfium.dll.lib, include/, LICENSE and licenses/ (nothing else), then NOTICE.txt. (On
+    Linux, lib/libpdfium.so in place of the first two.)"""
     import tarfile
-    pdfium = documents_pinned()["pdfium"]
+    from ..platforms import on_linux
+    pdfium = _pdfium_pin()
     folder = pdfium_folder()
     work = folder.with_name(folder.name + ".unpacking")
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
     wanted = ("bin/pdfium.dll", "lib/pdfium.dll.lib", "LICENSE", "VERSION")
+    if on_linux():
+        wanted = ("lib/libpdfium.so", "LICENSE", "VERSION")
     with tarfile.open(download.cached, "r:gz") as archive:
         for entry in archive.getmembers():
             name = entry.name.removeprefix("./")
@@ -1911,7 +2334,12 @@ def _unpack_pdfium(download: Download, say) -> None:
         raise InstallError(f"The PDFium archive is missing {', '.join(missing)}.")
     (work / "NOTICE.txt").write_text(PDFIUM_NOTICE.format(version=pdfium["pdfium_version"], release=pdfium["version"],
                                                           freetype=pdfium["freetype_version"],
-                                                          credit=pdfium["freetype_credit"]), encoding="utf-8")
+                                                          credit=pdfium["freetype_credit"],
+                                                          library="libpdfium.so" if on_linux() else "pdfium.dll",
+                                                          system="64-bit Linux (x86-64, glibc)" if on_linux()
+                                                          else "64-bit Windows"), encoding="utf-8")
+    if on_linux():
+        (work / "lib" / "libpdfium.so").chmod(0o755)
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
@@ -1920,7 +2348,7 @@ def _unpack_pdfium(download: Download, say) -> None:
 
 def install_documents(yes: bool = False, say=print, ask=input) -> int:
     download = pdfium_download()
-    version = documents_pinned()["pdfium"]["version"]
+    version = _pdfium_pin()["version"]
     if pdfium_installed():
         say(f"PDFium ({version}) is already installed.")
     else:
@@ -1943,8 +2371,15 @@ def install_documents(yes: bool = False, say=print, ask=input) -> int:
         _get(download, say)
         say(f"  Unpacking PDFium into {pdfium_folder()}...")
         _unpack_pdfium(download, say)
-    from ..bridges.documents import bridge_object
-    bridge_object()
+    from ..platforms import on_linux
+    if on_linux():  # (built for glibc, as a program that reads PDFs is)
+        from ..bridges.documents import linux_read_object
+        from ..bridges.linux import for_glibc
+        with for_glibc():
+            linux_read_object()
+    else:
+        from ..bridges.documents import bridge_object
+        bridge_object()
     say("The documents and print pillar can read and print PDFs too.")
     return 0
 

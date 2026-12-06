@@ -954,13 +954,155 @@ __declspec(dllexport) int alk_sig_stop_listening(const int64_t *values, int64_t 
     return 0;
 }
 
+#elif defined(ALANKAR_PULSE)
+
+/* --- the microphone, on Linux ---------------------------------------------------------------------------------- */
+
+/* Through the sound server's client library (libpulse-simple), which PulseAudio, PipeWire (pipewire-pulse) and
+   WSLg all answer: the default input (or PULSE_SOURCE's), read a tenth of a second at a time on a thread of its own
+   into the same ring of samples as on Windows. Linux's sound servers don't clean a recording up for a voice unless
+   the person has set that up, so 'a recording' and 'a raw recording' are the same here: the sound as it comes.
+   (This part is built only into a program that records, which is linked with libpulse: alankar/bridges/signals.) */
+
+#include <pthread.h>
+#include <time.h>
+#include <unistd.h>
+#include <pulse/error.h>
+#include <pulse/simple.h>
+
+#define PIECE (MICROPHONE_RATE / 10)
+#define RING (MICROPHONE_RATE * 120)                /* two minutes kept, for a program slow to ask for more */
+
+static struct {
+    pa_simple *device;
+    pthread_t thread;
+    pthread_mutex_t lock;
+    float *ring;
+    int64_t written;                                 /* samples heard since it was turned on */
+    int64_t taken;                                   /* samples handed to the program */
+    volatile int stopping, failed;
+    int on, exits_made;
+} mic = {.lock = PTHREAD_MUTEX_INITIALIZER};
+
+static const char HOW_LINUX_HEARS[] = "Linux's sound server (PipeWire or PulseAudio) must be running, with a "
+                                      "microphone chosen for input and not muted, in the desktop's sound settings.";
+
+static void *listening(void *unused) {
+    (void)unused;
+    int16_t piece[PIECE];
+    while (!mic.stopping) {
+        int error = 0;
+        if (pa_simple_read(mic.device, piece, sizeof piece, &error) < 0) {
+            mic.failed = 1;
+            break;
+        }
+        pthread_mutex_lock(&mic.lock);
+        for (int j = 0; j < PIECE; j++) mic.ring[(mic.written + j) % RING] = piece[j] / 32768.0f;
+        mic.written += PIECE;
+        pthread_mutex_unlock(&mic.lock);
+    }
+    return NULL;
+}
+
+static void stop_listening(void) {
+    if (!mic.on) return;
+    mic.stopping = 1;
+    pthread_join(mic.thread, NULL);
+    pa_simple_free(mic.device);
+    mic.device = NULL;
+    free(mic.ring);
+    mic.ring = NULL;
+    mic.on = 0;
+}
+
+static int start_listening(char **problem, Alloc alloc) {
+    if (mic.on) return 0;
+    if (!mic.exits_made) {
+        mic.exits_made = 1;
+        atexit(stop_listening);
+    }
+    pa_sample_spec format = {PA_SAMPLE_S16LE, MICROPHONE_RATE, 1};
+    pa_buffer_attr sizes = {(uint32_t)-1, (uint32_t)-1, (uint32_t)-1, (uint32_t)-1, PIECE * 2};
+    const char *name = program_invocation_short_name;
+    int error = 0;
+    mic.device = pa_simple_new(NULL, name && name[0] ? name : "Alankar", PA_STREAM_RECORD, NULL, "recording",
+                               &format, NULL, &sizes, &error);
+    if (!mic.device)
+        return fail(problem, alloc, "The microphone couldn't be turned on (%s). %s", pa_strerror(error),
+                    HOW_LINUX_HEARS);
+    mic.ring = (float *)calloc(RING, sizeof(float));
+    mic.written = 0;
+    mic.taken = 0;
+    mic.stopping = 0;
+    mic.failed = 0;
+    if (pthread_create(&mic.thread, NULL, listening, NULL) != 0) {
+        pa_simple_free(mic.device);
+        free(mic.ring);
+        mic.device = NULL, mic.ring = NULL;
+        return fail(problem, alloc, "The microphone couldn't be started.");
+    }
+    mic.on = 1;
+    return 0;
+}
+
+static int64_t milliseconds(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* a recording of some seconds from the microphone: the next that many seconds it hears (from when it is turned on,
+   or from the end of the last recording); values: seconds, and 1 for a raw recording (on Linux, the same) */
+__declspec(dllexport) int alk_sig_record(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
+    double seconds = decimal(values[0]);
+    int64_t count;
+    if (samples_for(seconds, MICROPHONE_RATE, &count, "A recording", problem, alloc)) return 1;
+    if (count > RING) return fail(problem, alloc, "A recording can be at most %d seconds; record several and join "
+                                  "them ('a joined with b').", RING / MICROPHONE_RATE);
+    if (start_listening(problem, alloc)) return 1;
+    int64_t began = milliseconds(), allowed = (int64_t)(seconds * 1000) + 5000;
+    for (;;) {
+        pthread_mutex_lock(&mic.lock);
+        int64_t heard = mic.written;
+        pthread_mutex_unlock(&mic.lock);
+        if (heard - mic.taken >= count) break;
+        if (mic.failed || milliseconds() - began > allowed) {
+            stop_listening();
+            return fail(problem, alloc, "The microphone stopped giving sound (it was unplugged, or the sound server "
+                        "stopped). %s", HOW_LINUX_HEARS);
+        }
+        usleep(10000);
+    }
+    float *data = new_samples(count, alloc);
+    pthread_mutex_lock(&mic.lock);
+    if (mic.written - mic.taken > RING) mic.taken = mic.written - RING;  /* (too slow: the oldest is gone) */
+    for (int64_t i = 0; i < count; i++) data[i] = mic.ring[(mic.taken + i) % RING];
+    mic.taken += count;
+    pthread_mutex_unlock(&mic.lock);
+    int silent = 1;
+    for (int64_t i = 0; i < count && silent; i++) silent = data[i] == 0;
+    if (silent && count >= MICROPHONE_RATE / 2)
+        return fail(problem, alloc, "The microphone gave only silence (every sample 0): it is muted, or turned all "
+                    "the way down. %s", HOW_LINUX_HEARS);
+    *answer = (int64_t)(intptr_t)sound(data, count, MICROPHONE_RATE, alloc);
+    return 0;
+}
+
+/* stop listening: the microphone is turned off (the next recording turns it on again) */
+__declspec(dllexport) int alk_sig_stop_listening(const int64_t *values, int64_t *answer, char **problem,
+                                                 Alloc alloc) {
+    (void)values; (void)answer; (void)problem; (void)alloc;
+    stop_listening();
+    return 0;
+}
+
 #else
 
-/* On Linux the microphone isn't there yet (PipeWire or ALSA will be): a program that records is refused while it is
-   built (alankar/platforms.py), so these are only here to be linked. */
+/* (Linux, in a program that doesn't record: these are only here to be linked. A program that records is built with
+   the part above, and libpulse.) */
 __declspec(dllexport) int alk_sig_record(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     (void)values; (void)answer;
-    return fail(problem, alloc, "The microphone can't be used on Linux yet.");
+    return fail(problem, alloc, "This program was built without the microphone: build it again.");
 }
 
 __declspec(dllexport) int alk_sig_stop_listening(const int64_t *values, int64_t *answer, char **problem,

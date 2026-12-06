@@ -105,3 +105,144 @@ def bridge_object() -> Path:
 def link_inputs() -> list:
     """What a program that makes a game window is linked with."""
     return [bridge_object(), raylib_library(), *SYSTEM_LIBRARIES]
+
+
+# --- Linux: raylib built by Zig, for glibc, with GLFW's X11 and Wayland backends --------------------------------
+#
+# The same source (raylib_source), built once into ALANKAR_HOME/raylib/6.2-linux-gnu/lib/libraylib.a, and built
+# again only when raylib's version (its tarball's SHA-256) or how it is built changes. A program that draws (a
+# game, the robot simulator, heart signals and scans) is linked with it, so it is linked with glibc, dynamically:
+# GLFW opens X11's other libraries, Wayland's, OpenGL (libGL or libEGL) and the sound system (PulseAudio or ALSA,
+# through miniaudio) itself when the program runs, so the program needs only libX11 from the system to start.
+
+LINUX_GLUE = HERE / "raylib_linux.c"  # (X11 chosen over Wayland where both are, and whether there is a desktop)
+RAYLIB_LINUX_FLAGS = ["-O2", "-fno-sanitize=all", "-w", "-D_GNU_SOURCE", "-DPLATFORM_DESKTOP_GLFW",
+                      "-DGRAPHICS_API_OPENGL_33", "-DSUPPORT_FILEFORMAT_JPG=1", "-D_GLFW_X11"]
+# what building raylib needs from the system: X11's headers (and Wayland's, when they are there)
+RAYLIB_X11 = ["x11", "xrandr", "xinerama", "xcursor", "xi"]
+RAYLIB_WAYLAND = ["wayland-client", "wayland-cursor", "wayland-egl", "xkbcommon"]
+LINUX_SYSTEM = ["x11"]  # what a program that draws is linked with (pkg-config: compiler.linux_system_needs)
+
+
+def raylib_linux_folder() -> Path:
+    from ..build import alankar_home
+    from ...tools.install import games_pinned
+    return alankar_home() / "raylib" / (games_pinned()["raylib"]["version"] + "-linux-gnu")
+
+
+def _with_wayland() -> bool:
+    """Can GLFW's Wayland backend be built here (wayland-scanner, and Wayland's and xkbcommon's headers)?"""
+    import shutil
+    return shutil.which("wayland-scanner") is not None and all(
+        subprocess.run(["pkg-config", "--exists", m]).returncode == 0 for m in RAYLIB_WAYLAND)
+
+
+def _linux_stamp(wayland: bool) -> str:
+    """What raylib for Linux was built from and how: when any of it changes, it is built again."""
+    from ...tools.install import games_pinned
+    from importlib.metadata import PackageNotFoundError, version
+    from ..linux import zig_target
+    try:
+        zig_version = version("ziglang")
+    except PackageNotFoundError:
+        zig_version = "?"
+    return " ".join((games_pinned()["raylib"]["sha256"], _fingerprint(
+        zig_target(), zig_version, *RAYLIB_LINUX_FLAGS, str(wayland), LINUX_GLUE.read_text(encoding="utf-8"))))
+
+
+def raylib_linux_library(say=None) -> Path:
+    """raylib for Linux (libraylib.a), built by Zig the first time a program needs it (or by 'alankar install
+    games'), for glibc."""
+    import shutil
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    from ..linux import for_glibc, system_flags, zig, zig_target
+    with for_glibc():
+        source = raylib_source()
+        folder = raylib_linux_folder()
+        made, marker = folder / "lib" / "libraylib.a", folder / ".alankar-installed"
+        system_flags(RAYLIB_X11, "game windows (X11)")  # (a plain message, with the apt package, if one is missing)
+        wayland = _with_wayland()
+        stamp = _linux_stamp(wayland)
+        if made.exists() and marker.exists() and marker.read_text().strip() == stamp:
+            return made
+        if say:
+            say(f"  Building raylib for Linux with Zig (X11{' and Wayland' if wayland else ''}, OpenGL 3.3)...")
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=folder.name + ".building-", dir=folder.parent))
+        work.chmod(0o755)  # (mkdtemp makes it for its owner alone)
+        try:
+            flags = ["-target", zig_target(), *RAYLIB_LINUX_FLAGS, f"-I{source}",
+                     f"-I{source / 'external' / 'glfw' / 'include'}"]
+            if wayland:  # (GLFW's Wayland backend needs its protocols' code, made by wayland-scanner)
+                protocols = work / "wayland"
+                protocols.mkdir()
+                for xml in sorted((source / "external" / "glfw" / "deps" / "wayland").glob("*.xml")):
+                    for kind, suffix in (("client-header", "-client-protocol.h"),
+                                         ("private-code", "-client-protocol-code.h")):
+                        done = subprocess.run(["wayland-scanner", kind, str(xml), str(protocols / (xml.stem + suffix))],
+                                              capture_output=True, text=True)
+                        if done.returncode != 0:
+                            raise BuildError(f"wayland-scanner couldn't make {xml.name}'s code for raylib:\n"
+                                             f"{done.stdout}{done.stderr}".strip())
+                flags += ["-D_GLFW_WAYLAND", "-DALANKAR_GLFW_WAYLAND", f"-I{protocols}"]
+            flags += ["-idirafter", "/usr/include"]  # (X11's and Wayland's headers, after Zig's own glibc's)
+            pieces = [(source / name, (["-DglfwInit=alankar_glfw_init"] if name == "rcore.c" else []))
+                      for name in RAYLIB_SOURCES] + [(LINUX_GLUE, [])]
+
+            def compile_one(piece) -> Path:
+                path, extra = piece
+                result = work / (path.stem + ".o")
+                done = subprocess.run([*zig(), "cc", *flags, *extra, "-c", str(path), "-o", str(result)],
+                                      capture_output=True, text=True)
+                if done.returncode != 0:
+                    raise BuildError(f"Zig's compiler couldn't build raylib's {path.name} for Linux:\n"
+                                     f"{done.stdout}{done.stderr}".strip())
+                return result
+
+            with ThreadPoolExecutor(max_workers=min(len(pieces), os.cpu_count() or 1)) as pool:
+                objects = list(pool.map(compile_one, pieces))
+            (work / "lib").mkdir()
+            done = subprocess.run([*zig(), "ar", "rcs", str(work / "lib" / made.name), *map(str, objects)],
+                                  capture_output=True, text=True)
+            if done.returncode != 0:
+                raise BuildError(f"Zig couldn't put raylib together for Linux:\n{done.stdout}{done.stderr}".strip())
+            for piece in objects:
+                piece.unlink()
+            if wayland:
+                shutil.rmtree(work / "wayland")
+            shutil.copy2(source.parent / "LICENSE", work / "LICENSE")
+            (work / marker.name).write_text(stamp)
+            if folder.exists():
+                shutil.rmtree(folder)
+            os.replace(work, folder)
+        finally:
+            if work.exists():
+                shutil.rmtree(work, ignore_errors=True)
+        return made
+
+
+def linux_raylib_header_parts() -> list[Path]:
+    """raylib's headers a bridge that draws is built against (so a new raylib builds it again)."""
+    source = raylib_source()
+    return [source / "raylib.h", source / "rlgl.h", source / "raymath.h"]
+
+
+def linux_inputs() -> list:
+    """games_bridge.c, built for Linux (glibc) by Zig against raylib's headers."""
+    from ..linux import compile_bridge
+    return [compile_bridge(BRIDGE, flags=[f"-I{raylib_source()}"], parts=linux_raylib_header_parts())]
+
+
+def draws_on_linux(sentences) -> bool:
+    """Does the program draw with raylib: a game, the robot simulator shown in 3D, or heart signals and scans shown
+    in a window or saved as pictures?"""
+    from .pillar import uses_games
+    from ..healthcare.pillar import draws as health_draws
+    from ..robotics.pillar import shows_simulation
+    return uses_games(sentences) or shows_simulation(sentences) or health_draws(sentences)
+
+
+def linux_libraries() -> list[str]:
+    """What a program that draws is linked with on Linux, beside libX11 (LINUX_SYSTEM): raylib, built in."""
+    return [str(raylib_linux_library()), "-lm"]

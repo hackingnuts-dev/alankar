@@ -98,10 +98,11 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
                                fix="Build it for Windows.") from None
         from ..bridges.system.pillar import first_system_line
         if (line := first_system_line(program.sentences)) is not None:
-            raise AlankarError(f"Readings of the computer can only be taken in a program built for Windows, not for "
-                               f"{target}, for now.", at=line,
-                               why="They are taken through Windows' own functions, by a bridge built for Windows.",
-                               fix="Build it for Windows.") from None
+            raise AlankarError(f"Readings of the computer can only be taken in a program built for Windows or "
+                               f"Linux, not for {target}, for now.", at=line,
+                               why="They are taken through the system's own functions (Windows', or Linux's /proc "
+                                   "and /sys), by a bridge built for each.",
+                               fix="Build it for Windows or Linux.") from None
         from ..bridges.science.pillar import first_science_line
         if (line := first_science_line(program.sentences)) is not None:
             raise AlankarError(f"Algebra and astronomy can only be used in a program built for Windows, not for "

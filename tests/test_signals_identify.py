@@ -8,6 +8,7 @@ any bird or person is used: the sounds are made by the test (noise, tones, sweep
 
 import csv
 import subprocess
+import sys
 import wave
 from pathlib import Path
 
@@ -121,7 +122,7 @@ def test_the_usual_confidence_is_50_percent(tmp_path):
 
 def test_the_model_and_every_notice_go_next_to_the_program(tmp_path):
     run("show the length of the birds in a silence for 1 second\n", tmp_path, name="quiet")
-    assert (tmp_path / "onnxruntime.dll").exists()
+    assert (tmp_path / ("libonnxruntime.so.1" if sys.platform.startswith("linux") else "onnxruntime.dll")).exists()
     folder = tmp_path / "sound-model"
     for name in ("model.onnx", "labels.txt", "MODEL_LICENSE.txt", "ACCEPTABLE_USE.txt", "NOTICE.txt",
                  "ONNXRUNTIME-LICENSE.txt", "ONNXRUNTIME-ThirdPartyNotices.txt"):

@@ -33,3 +33,39 @@ libraries = ["avformat", "avcodec", "avutil", "swscale", "swresample"]
 licence = "LGPL version 3 (LICENSE.txt, unpacked with it): shared libraries, which any program may use"
 downloaded_on = "2026-12-02T20:40:00Z"
 what = "FFmpeg 8.1.4 (LGPL, shared libraries): reading and decoding video and sound in nearly every format"
+
+# FFmpeg for programs built for Linux (on Linux: 'alankar install media' there). The same release, built by the same
+# project for 64-bit Linux (glibc), and again the LGPL build as shared libraries. Programs must never be linked with
+# GPL code, so only this build is used, never the system's own FFmpeg (Ubuntu's is built with --enable-gpl).
+# Only include/, the five libraries a program links to (lib/libavformat.so.62, ...) and LICENSE.txt are unpacked;
+# the five are put next to a program that uses them, with LICENSE.txt (renamed FFMPEG-LICENSE.txt), as on Windows.
+#
+# Where the SHA-256 value comes from: GitHub publishes it for the release file ("digest", release
+# autobuild-2026-12-02-15-56), and on 2026-12-06 the file below was downloaded once over HTTPS, and accepted only
+# after:
+#   1. its size and SHA-256 matched what GitHub publishes for it;
+#   2. it opened completely (255 entries);
+#   3. include/libavutil/ffversion.h says FFMPEG_VERSION "n8.1.4-20261202", and LICENSE.txt is the GNU Lesser
+#      General Public License, version 3 (29 June 2007);
+#   4. the build's configuration, as 'bin/ffmpeg -buildconf' gives it and as each library keeps it inside itself,
+#      has --enable-version3 and no --enable-gpl and no --enable-nonfree (it says --disable-libx264, --disable-libx265,
+#      --disable-libxvid, --disable-libfdk-aac, --disable-frei0r, --disable-librubberband), and each of the five
+#      libraries says "LGPL version 3 or later" as its licence (avutil_license(), ...);
+#   5. the five need nothing from the system but glibc and libgcc_s (readelf -d: NEEDED), and the media bridge built
+#      against them decodes the test video to the same frames and sound as on Windows.
+# 'alankar install media' checks 4 again each time it unpacks the libraries: a library whose configuration has
+# --enable-gpl or --enable-nonfree, or that doesn't say it is LGPL, is refused and nothing is used.
+
+[ffmpeg_linux]
+version = "8.1.4"
+url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-02-15-56/ffmpeg-n8.1.4-linux64-lgpl-shared-8.1.tar.xz"
+file = "ffmpeg-n8.1.4-linux64-lgpl-shared-8.1.tar.xz"
+size = 48781644
+sha256 = "970daa948a79c9c1601925e96dee018fd884e3d9ba484400c712bd40a0d8f431"
+folder = "ffmpeg-n8.1.4-linux64-lgpl-shared-8.1"
+entries = 255
+libraries = ["avformat", "avcodec", "avutil", "swscale", "swresample"]
+licence = "LGPL version 3 (LICENSE.txt, unpacked with it): shared libraries, which any program may use"
+checked = "configuration: --enable-version3, no --enable-gpl, no --enable-nonfree; each library: LGPL version 3 or later"
+downloaded_on = "2026-12-06T01:20:00Z"
+what = "FFmpeg 8.1.4 for Linux (LGPL, shared libraries): reading and decoding video and sound"

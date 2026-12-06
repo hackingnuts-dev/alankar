@@ -8,6 +8,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import wave
 from pathlib import Path
 
@@ -166,6 +167,11 @@ def test_a_playing_video_shows_the_picture_due_each_frame(tmp_path):
     lines(done)
     shot, due = Picture(tmp_path / "shot.png"), Picture(tmp_path / "due.png")
     assert all(shot.at(x, y) == due.at(x, y) for x in range(0, 160, 7) for y in range(0, 120, 7))
+    if sys.platform.startswith("linux"):  # (libavcodec.so.62, ...: only the five, and the LGPL beside them)
+        assert {p.name.split(".")[0].removeprefix("lib") for p in tmp_path.glob("*.so*")} == {
+            "avcodec", "avformat", "avutil", "swscale", "swresample"}
+        assert "GNU LESSER GENERAL PUBLIC LICENSE" in (tmp_path / "FFMPEG-LICENSE.txt").read_text(encoding="utf-8")
+        return
     assert {p.name.split("-")[0] for p in tmp_path.glob("*.dll")} == {"avcodec", "avformat", "avutil", "swscale",
                                                                       "swresample"}
 
