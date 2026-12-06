@@ -550,9 +550,10 @@ static XID active_window(void) {
     return cardinals(x.root(x.display), "_NET_ACTIVE_WINDOW", got, 1) == 1 ? (XID)got[0] : 0;
 }
 
-/* Bring it to the front (as a taskbar does: _NET_ACTIVE_WINDOW), and wait (up to a second) until it is. */
-static int x_to_front(XID w) {
-    if (active_window() == w) return 1;
+/* Bring it to the front (as a taskbar does: _NET_ACTIVE_WINDOW), and wait until it is: asked again every half
+   second, for up to three seconds (a busy desktop's window manager can take its time, or miss the first asking),
+   then a moment more, so the keyboard and the pointer have followed it there. */
+static void x_ask_to_front(XID w) {
     XEventSpace e;
     memset(&e, 0, sizeof e);
     e.message.type = 33;   /* ClientMessage */
@@ -564,9 +565,17 @@ static int x_to_front(XID w) {
     e.message.data[0] = 2;   /* (asked by a tool working for the person, as a taskbar asks) */
     x.send(x.display, x.root(x.display), 0, (1L << 20) | (1L << 19), &e);
     x.flush(x.display);
-    for (int tries = 0; tries < 20; tries++) {
+}
+
+static int x_to_front(XID w) {
+    if (active_window() == w) return 1;
+    for (int tries = 0; tries < 60; tries++) {
+        if (tries % 10 == 0) x_ask_to_front(w);
         pause_ms(50);
-        if (active_window() == w) return 1;
+        if (active_window() == w) {
+            pause_ms(100);
+            return 1;
+        }
     }
     return 0;
 }
