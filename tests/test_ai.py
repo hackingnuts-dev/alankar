@@ -133,6 +133,40 @@ def test_without_a_graphics_card_it_runs_on_the_processor_and_says_so(tmp_path):
 
 
 @needs_libtorch
+def test_with_a_graphics_card_networks_run_on_it(tmp_path):
+    """With an NVIDIA card and LibTorch built for it (on Linux: [libtorch_linux_cuda], NVIDIA's libraries placed
+    beside the program, the ones LibTorch loads while it runs included), networks run on the card."""
+    from alankar.bridges.torch import libtorch
+    from alankar.tools.install import nvidia_card_here
+    if sys.platform.startswith("linux"):
+        if not (nvidia_card_here() and (libtorch() / "lib" / "libtorch_cuda.so").exists()):
+            pytest.skip("no NVIDIA graphics card here, or LibTorch for Linux built for the processor only")
+    elif not (libtorch() / "lib" / "torch_cuda.dll").exists() or not nvidia_card_here_windows():
+        pytest.skip("no NVIDIA graphics card here")
+    result = _run(TINY + "show where networks run\ntrain small on tiny 200 times\nask small about high\n"
+                  "show answer\n", tmp_path)
+    assert result.returncode == 0, result.stderr
+    where, answer = _out(result).splitlines()
+    assert where.startswith("the graphics card (NVIDIA ") and answer == "1", where
+    assert b"Note:" not in result.stderr
+    if sys.platform.startswith("linux"):
+        placed = {p.name for p in tmp_path.glob("*.so*")}
+        assert {"libtorch_cuda.so", "libcudart.so.13", "libcublas.so.13", "libcudnn.so.9",
+                "libcudnn_engines_precompiled.so.9", "libnvrtc-builtins.so.13.2"} <= placed
+        assert "libcuda.so.1" not in placed  # (the driver's: the system's own, never copied)
+
+
+def nvidia_card_here_windows() -> bool:
+    import ctypes
+    try:
+        driver = ctypes.WinDLL("nvcuda.dll")
+        count = ctypes.c_int(0)
+        return driver.cuInit(0) == 0 and driver.cuDeviceGetCount(ctypes.byref(count)) == 0 and count.value > 0
+    except OSError:
+        return False
+
+
+@needs_libtorch
 def test_problems_are_failures_that_try_can_handle(tmp_path):
     result = _run(TINY + 'try to ask small about the picture "missing.png"; if that fails:\n    show "no picture"\n'
                   "try to ask small about a list of 1, 2, 3; if that fails:\n    show \"wrong size\"\n"
@@ -186,8 +220,28 @@ def test_the_downloads_are_pinned_with_where_and_when_they_came_from():
     assert torch["downloaded_on"] and torch["downloaded_from"]
     for download in downloads():
         assert len(download.sha256) == 64 and int(download.sha256, 16) >= 0 and download.size > 0
-    assert all(len(d.md5) == 32 for d in downloads()[1:])  # torchvision's MD5 for each of the digits' files
+    digits = [d for d in downloads() if d.name.startswith("mnist-")]
+    assert len(digits) == 4 and all(len(d.md5) == 32 for d in digits)  # torchvision's MD5 for each of the digits' files
     assert all(f["downloaded_on"] for f in pinned()["mnist"]["files"])
+
+
+def test_linux_s_build_for_graphics_cards_pins_nvidia_s_libraries():
+    """LibTorch for Linux with CUDA comes without NVIDIA's libraries: each of their packages is pinned (from PyPI,
+    by size and SHA-256), with its licence, and none is GPL."""
+    cuda = __import__("alankar.tools.install", fromlist=["pinned"]).pinned()["libtorch_linux_cuda"]
+    assert cuda["version"] == pinned_version() and cuda["cuda"] == "13.2"
+    assert cuda["url"].startswith("https://download.pytorch.org/libtorch/cu132/")
+    names = {n["name"] for n in cuda["nvidia"]}
+    assert {"nvidia-cublas", "nvidia-cudnn-cu13", "nvidia-cuda-runtime", "nvidia-nccl-cu13"} <= names
+    for package in cuda["nvidia"]:
+        assert package["url"].startswith("https://files.pythonhosted.org/") and package["file"].endswith(".whl")
+        assert len(package["sha256"]) == 64 and package["size"] > 0
+        assert package["licence"] and "GPL" not in package["licence"]
+
+
+def pinned_version() -> str:
+    from alankar.tools.install import pinned
+    return pinned()["libtorch"]["version"]
 
 
 @pytest.mark.parametrize("content, said", [(b"x" * 4542, "its SHA-256 is"), (b"short", "it is 5 bytes")])

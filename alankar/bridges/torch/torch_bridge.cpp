@@ -110,7 +110,7 @@ static torch::Device device() {
             std::fprintf(stderr, processor
                 ? "Note: networks are running on the processor, because ALANKAR_AI_DEVICE says so.\n"
 #ifndef _WIN32
-                : !at::hasCUDA()  // (LibTorch for Linux, for now: the one built for the processor only)
+                : !at::hasCUDA()  // (LibTorch for Linux built for the processor only)
                 ? "Note: this LibTorch is the one built for the processor only, so networks run on the processor, "
                   "not on a graphics card. They work the same, just more slowly.\n"
 #endif

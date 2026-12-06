@@ -1,7 +1,8 @@
 """The AI pillar on Linux: the bridge (torch_bridge.cpp) built against LibTorch for Linux into libalankar_torch.so.
 
-LibTorch for Linux is, for now, the build for the processor only ([libtorch_linux] in alankar/toolchain/ai.toml;
-one for NVIDIA graphics cards can come later). It is C++ built by GCC, with GCC's C++ library, libstdc++, and its
+LibTorch for Linux is the build for NVIDIA graphics cards ([libtorch_linux_cuda] in alankar/toolchain/ai.toml, with
+NVIDIA's libraries unpacked beside it) on a computer with such a card, otherwise the build for the processor only
+([libtorch_linux]); 'alankar install ai' chooses. Either way it is C++ built by GCC, with GCC's C++ library, libstdc++, and its
 functions take and give that library's strings, vectors and shared pointers. Zig's C++ compiler (clang) would use
 its own C++ library, libc++, whose strings and vectors are laid out differently, and the bridge would not work with
 LibTorch at all. So the bridge is built by Zig's compiler with libc++ turned off (-nostdinc++, -nostdlib++),
@@ -168,11 +169,25 @@ def picture_inputs() -> list[Path]:
     return [compile_bridge(PICTURES, flags=[f"-I{stb}"], parts=[stb / "stb_image.h", stb / "stb_image_resize2.h"])]
 
 
+# LibTorch built for NVIDIA graphics cards loads these itself while it runs (dlopen), so no library names them as
+# needed: cuDNN's parts (its engines and kinds of layer), NVRTC's built-in functions, and LibTorch's linear algebra
+# on the card. (The patterns are matched against the names in LibTorch's lib/.)
+LOADED_WHILE_RUNNING = ["libcudnn_*.so.*", "libnvrtc-builtins.so.*", "libtorch_cuda_linalg.so", "libcaffe2_nvrtc.so",
+                        "libnvJitLink.so.*"]
+
+
 def libraries() -> list[Path]:
-    """libalankar_torch.so and exactly the LibTorch libraries it needs (and they need)."""
+    """libalankar_torch.so and exactly the LibTorch libraries it needs (and they need), and with LibTorch for NVIDIA
+    graphics cards, the ones it loads while it runs."""
     from . import libtorch
     from ..linux.shared import needed
-    return needed(bridge_library(), [libtorch() / "lib"])
+    lib = libtorch() / "lib"
+    found = needed(bridge_library(), [lib])
+    if (lib / "libtorch_cuda.so").exists():
+        for pattern in LOADED_WHILE_RUNNING:
+            for library in sorted(lib.glob(pattern)):
+                found += [p for p in needed(library, [lib]) if p.name not in {f.name for f in found}]
+    return found
 
 
 def place_libraries(exe: Path) -> list[Path]:

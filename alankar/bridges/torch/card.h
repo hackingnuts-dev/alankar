@@ -1,7 +1,7 @@
 // The graphics card's name and abilities, asked of NVIDIA's driver (nvcuda.dll) directly. LibTorch can tell
 // whether there is a card, but its function for the card's name needs CUDA's own headers, which come with the
 // CUDA toolkit, not with LibTorch; the driver's functions are stable and always there with an NVIDIA card.
-// (On Linux the driver is libcuda.so.1; with LibTorch for Linux built for the processor only, as it is for now,
+// (On Linux the driver is libcuda.so.1; with LibTorch for Linux built for the processor only
 // there is never a card to ask, and this gives back "".)
 #pragma once
 #ifdef _WIN32

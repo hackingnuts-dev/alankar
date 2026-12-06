@@ -128,11 +128,16 @@ command that installs it. The tools that build OpenCASCADE (CMake and Ninja) are
   glibc has makes the program a glibc one, and a note says so.
 - **Records in PostgreSQL**: a program that keeps records stays one static file. When `ALANKAR_DATABASE` names
   PostgreSQL, it starts `alankar-postgres`, a small helper `alankar build` puts beside it, which loads `libpq.so.5`.
-- **Networks (training and using them)**: LibTorch 2.12.1 for Linux, the build for the processor (BSD-3). It is
-  built with GCC's libstdc++, so its bridge, `libalankar_torch.so`, is compiled against libstdc++'s headers
-  (`libstdc++-15-dev`, GPL 3 with the GCC Runtime Library Exception, which leaves the programs under any licence).
-  Networks train and run on the processor, and the program and `alankar install ai` say so. A CUDA build for
-  NVIDIA cards is to come.
+- **Networks (training and using them)**: LibTorch 2.12.1 for Linux (BSD-3). On a computer with an NVIDIA graphics
+  card (WSL included: Windows' driver gives it `libcuda.so.1`), `alankar install ai` gets the build for CUDA 13.2
+  and the 15 NVIDIA libraries it needs, each pinned from PyPI by size and SHA-256 (2.47 GB to download, 3.7 GB
+  unpacked), and networks run on the card: on an RTX 5090 Laptop GPU in WSL, a 4096 by 4096 matrix multiply takes
+  4.3 ms. Without a card, or with `alankar install ai-for-processor`, it gets the build for the processor only
+  (128 MB), and the program says networks run on the processor. A program that uses the card gets exactly the
+  libraries it needs beside it, the ones LibTorch loads while it runs (cuDNN's parts, NVRTC's) included, hard-linked
+  from the cache; the driver's own `libcuda.so.1` is never copied. LibTorch is built with GCC's libstdc++, so its
+  bridge, `libalankar_torch.so`, is compiled against libstdc++'s headers (`libstdc++-15-dev`, GPL 3 with the GCC
+  Runtime Library Exception, which leaves the programs under any licence).
 - **Shapes and 3D (design)**: OpenCASCADE 8.0.2, built once from its pinned source by Zig, CMake and Ninja, into
   `~/.alankar/cache/occt-8.0.2-linux-gnu`, and rebuilt only when its version, settings, glibc or Zig change. A
   program that makes shapes gets `libalankar_design.so` and exactly the OCCT libraries it needs beside it.
@@ -171,7 +176,10 @@ licence, and can be replaced.
 | OpenCASCADE | 8.0.2 | LGPL 2.1 with Open CASCADE's exception (LICENSE_LGPL_21.txt and OCCT_LGPL_EXCEPTION.txt beside every program that makes shapes) | built from its pinned source |
 | PDFium | chromium/8193 | BSD-3 and Apache-2.0 | pdfium-binaries, pinned by SHA-256 |
 | ONNX Runtime | 1.32.0 | MIT | Microsoft's NuGet package, pinned by SHA-256 |
-| LibTorch (processor) | 2.12.1 | BSD-3, with its bundled libraries' own | download.pytorch.org, pinned by SHA-256 |
+| LibTorch (processor, or CUDA 13.2) | 2.12.1 | BSD-3, with its bundled libraries' own | download.pytorch.org, pinned by SHA-256 |
+| NVIDIA's CUDA libraries (cuBLAS, cuFFT, cuSOLVER, cuSPARSE, cuRAND, NVRTC, nvJitLink, CUPTI, cuFile, NVSHMEM, the CUDA runtime) | CUDA 13.2 | NVIDIA's CUDA Toolkit EULA: shippable unmodified inside an application that does more than they do (its 2.3 and Attachment A); not open source | PyPI (NVIDIA's packages), pinned by SHA-256 |
+| cuDNN, cuSPARSELt | 9.20, 0.8.1 | NVIDIA's own licences: their runtime libraries are shippable inside an application. cuDNN's rules out life-critical uses (medical, avionics, ...) without NVIDIA's agreement | PyPI, pinned by SHA-256 |
+| NCCL, NVTX | 2.29.7, 13.2 | BSD-3, Apache-2.0 | PyPI, pinned by SHA-256 |
 | raylib | 6.2 | zlib | built from its pinned source |
 | libstdc++, libgcc_s | the system's | GPL 3 with the GCC Runtime Library Exception (which lets a program linked with them be under any licence) | the system's, used by LibTorch itself |
 

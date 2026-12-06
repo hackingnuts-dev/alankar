@@ -7,7 +7,7 @@
    and no symbols, so it says the same things here. The table is a few hundred bytes; it changes nothing the
    program does. (alankar/understand/program.py reads it.)
 
-   Alankar's own code (MIT, like Alankar). */
+   Alankar's own code. */
 
 #ifndef ALANKAR_OUTLINE_NAMES_H
 #define ALANKAR_OUTLINE_NAMES_H

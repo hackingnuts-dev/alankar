@@ -62,11 +62,40 @@ def libtorch_folder() -> Path:
     return alankar_home() / "libtorch" / f"{torch['version']}-cu{torch['cuda'].replace('.', '')}"
 
 
+_linux_choice: str | None = None  # (while 'alankar install ai' runs on Linux: "libtorch_linux" or ..._cuda)
+
+
 def libtorch_pinned() -> dict:
-    """The LibTorch this system uses: [libtorch] (for Windows, with CUDA), or on Linux [libtorch_linux] (built for
-    the processor, for now)."""
+    """The LibTorch this system uses: [libtorch] (for Windows, with CUDA); on Linux [libtorch_linux_cuda] (for
+    NVIDIA graphics cards, with NVIDIA's libraries) once it is installed, otherwise [libtorch_linux] (built for the
+    processor only)."""
     from ..platforms import on_linux
-    return pinned()["libtorch_linux" if on_linux() else "libtorch"]
+    if not on_linux():
+        return pinned()["libtorch"]
+    if _linux_choice:
+        return pinned()[_linux_choice]
+    cuda = pinned()["libtorch_linux_cuda"]
+    marker = _marker(alankar_home() / "libtorch" / f"{cuda['version']}-cu{cuda['cuda'].replace('.', '')}")
+    if not os.environ.get("ALANKAR_LIBTORCH") and marker.exists() and marker.read_text().strip() == _stamp_of(cuda):
+        return cuda
+    return pinned()["libtorch_linux"]
+
+
+def _stamp_of(torch: dict) -> str:
+    """What an unpacked LibTorch's marker holds: its zip's SHA-256 (and, for Linux's CUDA build, those of NVIDIA's
+    libraries unpacked with it), so a change to any of them unpacks it again."""
+    return "\n".join([torch["sha256"], *(n["sha256"] for n in torch.get("nvidia", []))])
+
+
+def nvidia_card_here() -> bool:
+    """Is there an NVIDIA graphics card the driver can use (on Linux: libcuda.so.1 there, and a device)?"""
+    import ctypes
+    try:
+        driver = ctypes.CDLL("libcuda.so.1")
+        count = ctypes.c_int(0)
+        return driver.cuInit(0) == 0 and driver.cuDeviceGetCount(ctypes.byref(count)) == 0 and count.value > 0
+    except (OSError, AttributeError):
+        return False
 
 
 def mnist_folder() -> Path:
@@ -85,7 +114,7 @@ def libtorch_installed() -> bool:
     if os.environ.get("ALANKAR_LIBTORCH"):
         return (libtorch_folder() / "include").is_dir()
     marker = _marker(libtorch_folder())
-    return marker.exists() and marker.read_text().strip() == libtorch_pinned()["sha256"]
+    return marker.exists() and marker.read_text().strip() == _stamp_of(libtorch_pinned())
 
 
 def mnist_installed() -> bool:
@@ -111,7 +140,9 @@ def downloads() -> list[Download]:
     mnist = pinned()["mnist"]
     return [Download(torch["file"], torch["url"], torch["size"], torch["sha256"], what=torch["what"]),
             *(Download("mnist-" + f["name"], f["url"], f["size"], f["sha256"], f["md5"], mnist["what"])
-              for f in mnist["files"])]
+              for f in mnist["files"]),
+            *(Download(n["file"], n["url"], n["size"], n["sha256"], what=f"NVIDIA's {n['name']} {n['version']}")
+              for n in torch.get("nvidia", []))]  # (LibTorch for Linux with CUDA: NVIDIA's libraries)
 
 
 def size_text(size: int) -> str:
@@ -211,16 +242,47 @@ def _unpack_libtorch(download: Download, say) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             with z.open(entry) as source, open(target, "wb") as out:
                 shutil.copyfileobj(source, out, 1 << 22)
+    _unpack_nvidia(work, say)
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
-    _marker(folder).write_text(libtorch_pinned()["sha256"])
+    _marker(folder).write_text(_stamp_of(libtorch_pinned()))
+
+
+def _unpack_nvidia(work: Path, say) -> None:
+    """LibTorch for Linux with CUDA: NVIDIA's libraries, from their packages (wheels: zip files), into lib/ beside
+    LibTorch's own (which look for them there: their RUNPATH has $ORIGIN), and each package's licence into
+    licences/. Nothing else in the packages (Python files, headers) is unpacked."""
+    packages = libtorch_pinned().get("nvidia", [])
+    if not packages:
+        return
+    say(f"  Unpacking NVIDIA's libraries ({len(packages)} packages) beside it...")
+    lib, licences = work / "lib", work / "licences"
+    licences.mkdir(parents=True, exist_ok=True)
+    for package in packages:
+        with zipfile.ZipFile(cache_folder() / package["file"]) as z:
+            for entry in z.infolist():
+                parts = entry.filename.split("/")
+                name = parts[-1]
+                if entry.is_dir() or not name:
+                    continue
+                if len(parts) == 4 and parts[0] == "nvidia" and parts[2] == "lib" and ".so" in name:
+                    target = lib / name
+                    if target.exists():
+                        raise InstallError(f"Two of NVIDIA's packages both have {name} in them; {PINNED.name} "
+                                           f"needs checking.")
+                elif "license" in name.lower() and name.lower().endswith(".txt"):
+                    target = licences / f"{package['name']}.txt"
+                else:
+                    continue
+                with z.open(entry) as source, open(target, "wb") as out:
+                    shutil.copyfileobj(source, out, 1 << 22)
 
 
 def _unpack_mnist(say) -> None:
     folder = mnist_folder()
     folder.mkdir(parents=True, exist_ok=True)
-    for download in downloads()[1:]:
+    for download in (d for d in downloads() if d.name.startswith("mnist-")):
         target = folder / download.name.removeprefix("mnist-").removesuffix(".gz")
         if not target.exists():
             with gzip.open(download.cached) as source, open(target.with_suffix(".part"), "wb") as out:
@@ -258,7 +320,24 @@ def check_gpu() -> GpuCheck:
 
 # --- the command --------------------------------------------------------------------------------------
 
-def install_ai(yes: bool = False, say=print, ask=input) -> int:
+def install_ai(yes: bool = False, say=print, ask=input, processor: bool = False) -> int:
+    """On Linux it chooses which LibTorch: the one for NVIDIA graphics cards when there is a card the driver can use
+    (and 'alankar install ai-for-processor' didn't ask for the processor only), otherwise the processor's."""
+    global _linux_choice
+    from ..platforms import on_linux
+    if not on_linux():
+        return _install_ai(yes, say, ask)
+    _linux_choice = "libtorch_linux" if processor or not nvidia_card_here() else "libtorch_linux_cuda"
+    try:
+        if _linux_choice == "libtorch_linux_cuda":
+            say("There is an NVIDIA graphics card here, so this is LibTorch built for NVIDIA graphics cards, with "
+                "NVIDIA's libraries ('alankar install ai-for-processor' gets the smaller one for the processor only).")
+        return _install_ai(yes, say, ask)
+    finally:
+        _linux_choice = None
+
+
+def _install_ai(yes: bool, say, ask) -> int:
     wanted = [d for d in downloads() if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
     if not (libtorch_installed() and mnist_installed()):
         total = sum(d.size for d in wanted)
@@ -266,7 +345,9 @@ def install_ai(yes: bool = False, say=print, ask=input) -> int:
         for d in downloads():
             state = "already downloaded" if d not in wanted else size_text(d.size)
             say(f"  {d.name} ({state})")
-        say(f"LibTorch unpacks to {size_text(libtorch_pinned()['unpacked_size'])} in {libtorch_folder()}.")
+        unpacked = libtorch_pinned()["unpacked_size"] + libtorch_pinned().get("nvidia_unpacked_size", 0)
+        say(f"LibTorch unpacks to {size_text(unpacked)} in {libtorch_folder()}"
+            + (", NVIDIA's libraries included." if libtorch_pinned().get("nvidia") else "."))
         if wanted:
             say(f"That is {size_text(total)} to download into {cache_folder()}.")
             if not yes:
@@ -289,13 +370,13 @@ def install_ai(yes: bool = False, say=print, ask=input) -> int:
         say(f"LibTorch {libtorch_pinned()['version']} and the handwritten digits are already installed.")
     say("Checking the graphics card with LibTorch...")
     check = check_gpu()
-    if check.processor_only:  # (LibTorch for Linux, for now: no graphics card is looked for)
+    if check.processor_only:  # (LibTorch for Linux built for the processor only: no graphics card is looked for)
         if not check.right:
             say(f"Problem: LibTorch gave a wrong answer to a matrix multiply on the processor.\n{check.text}")
             return 3
-        say(f"The AI pillar is ready. This LibTorch is the one built for the processor only (on Linux, for now), so "
-            f"networks train and run on the processor, not on a graphics card: they work the same, just more slowly "
-            f"(a 1024 by 1024 matrix multiply took {check.seconds * 1000:.1f} ms, and its answer was right).")
+        say(f"The AI pillar is ready. This LibTorch is the one built for the processor only, so networks train and "
+            f"run on the processor, not on a graphics card: they work the same, just more slowly (a 1024 by 1024 "
+            f"matrix multiply took {check.seconds * 1000:.1f} ms, and its answer was right).")
         return 0
     if check.cuda and check.right:
         say(f"The AI pillar is ready. Networks will run on the graphics card: {check.device} "
@@ -2493,7 +2574,8 @@ def main(what: str | None, yes: bool = False, sample: bool = False, small: bool 
     if sample and what != "sample":
         code = main(what, yes)
         return code or main("sample", yes)
-    installers = {"ai": install_ai, "games": install_games, "media": install_media, "design": install_design,
+    installers = {"ai": install_ai, "ai-for-processor": lambda yes: install_ai(yes, processor=True),
+                  "games": install_games, "media": install_media, "design": install_design,
                   "security": install_security, "security-for-linux": install_security_for_linux,
                   "records": install_records, "internet": install_internet,
                   "internet-for-linux": install_internet_for_linux,

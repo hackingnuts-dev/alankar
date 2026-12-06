@@ -17,3 +17,34 @@ bottleneck.log
 examples/**/*.data
 test-output/
 .scratch/
+
+# Downloaded and built libraries, archives and models: never in this (public) repository. Alankar downloads each
+# into ~/.alankar (its cache), checked against the size and SHA-256 pinned in alankar/toolchain/*.toml.
+.alankar/
+*.so
+*.so.*
+*.o
+*.a
+*.dylib
+*.pdb
+*.whl
+*.zip
+*.nupkg
+*.tgz
+*.tar
+*.tar.gz
+*.tar.xz
+*.tar.bz2
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.bin
+
+# Secrets, should one ever be put in the project folder
+.env
+.env.*
+*.pem
+*.key
+credentials*.json

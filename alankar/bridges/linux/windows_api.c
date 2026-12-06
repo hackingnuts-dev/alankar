@@ -10,7 +10,7 @@
    runtime uses (not every flag each takes). Text: Windows' "wide" functions take UTF-16; here, as there, it is
    turned into UTF-8 for the system, and back.
 
-   Alankar's own code (MIT, like Alankar). */
+   Alankar's own code. */
 
 #define _GNU_SOURCE
 #include <dirent.h>

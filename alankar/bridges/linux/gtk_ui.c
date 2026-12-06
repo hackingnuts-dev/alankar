@@ -10,7 +10,7 @@
    never inside GTK's own code. A message on a live connection wakes that loop too (alkgtk_post, from the web
    bridge's thread).
 
-   Alankar's own code (MIT, like Alankar). GTK 4 is the LGPL 2.1 (or later), linked dynamically: it comes with
+   Alankar's own code. GTK 4 is the LGPL 2.1 (or later), linked dynamically: it comes with
    Linux. */
 
 #include <fcntl.h>

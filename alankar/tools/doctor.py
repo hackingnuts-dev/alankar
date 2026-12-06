@@ -552,14 +552,20 @@ def check_games_linux() -> list[Finding]:
 
 
 def check_ai_linux() -> list[Finding]:
-    """On Linux: LibTorch for Linux (built for the processor, for now), the digits, and libstdc++'s headers, which
-    the bridge to LibTorch is built against (alankar/bridges/torch/linux.py)."""
-    from .install import libtorch_folder, libtorch_installed, libtorch_pinned, mnist_folder, mnist_installed
+    """On Linux: LibTorch for Linux (built for NVIDIA graphics cards, or for the processor only), the digits, and
+    libstdc++'s headers, which the bridge to LibTorch is built against (alankar/bridges/torch/linux.py)."""
+    from .install import (libtorch_folder, libtorch_installed, libtorch_pinned, mnist_folder, mnist_installed,
+                          nvidia_card_here)
     from ..bridges.torch.linux import APT_PACKAGE, libstdcxx_headers
     torch = libtorch_pinned()
-    found = [Finding(f"LibTorch {torch['version']} for Linux (the processor)", libtorch_installed(),
-                     f"for networks, which train and run on the processor (LibTorch for Linux with CUDA isn't used "
-                     f"yet); {'in' if libtorch_installed() else 'not yet in'} {libtorch_folder()}",
+    cuda = "cuda" in torch
+    card = nvidia_card_here()
+    built_for = f"CUDA {torch['cuda']}" if cuda else "the processor"
+    found = [Finding(f"LibTorch {torch['version']} for Linux ({built_for})", libtorch_installed(),
+                     ("for networks, which run on the NVIDIA graphics card" if cuda else
+                      "for networks, which run on the processor"
+                      + (" (there is an NVIDIA card here: 'alankar install ai' gets the build for it)" if card else ""))
+                     + f"; {'in' if libtorch_installed() else 'not yet in'} {libtorch_folder()}",
                      "alankar install ai"),
              Finding("The handwritten digits (MNIST)", mnist_installed(),
                      f"for 'the handwritten digits'; {'in' if mnist_installed() else 'not yet in'} {mnist_folder()}",
