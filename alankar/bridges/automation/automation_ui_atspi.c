@@ -903,6 +903,29 @@ static int x_click(AtspiAccessible *frame, unsigned pid, AtspiAccessible *contro
     return 0;
 }
 
+static int ticked(AtspiAccessible *e) {
+    AtspiStateSet *states = atspi_accessible_get_state_set(e);
+    int yes = states && atspi_state_set_contains(states, ATSPI_STATE_CHECKED);
+    if (states) g_object_unref(states);
+    return yes;
+}
+
+/* After a tick box (or switch) was clicked with the mouse: did it change? A click made with XTest can be lost while
+   the computer is busy (the pointer not yet over the box when the button goes down), so it waits up to 2 seconds
+   for the tick to change, and clicks again if it didn't, at most twice; if it never changes, it says so. (Only a
+   box that hasn't changed is clicked again, so a slow one is never ticked twice.) */
+static int tick_took(AtspiAccessible *frame, unsigned pid, AtspiAccessible *e, int was, const char *name,
+                     char **problem, Alloc alloc) {
+    AtspiRole role = atspi_accessible_get_role(e, NULL);
+    if (role != ATSPI_ROLE_CHECK_BOX && role != ATSPI_ROLE_SWITCH) return 0;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        for (int waited = 0; waited < 2000 && ticked(e) == was; waited += 50) pause_ms(50);
+        if (ticked(e) != was) return 0;
+        if (attempt < 2 && x_click(frame, pid, e, problem, alloc)) return 1;
+    }
+    return au_fail(problem, alloc, "\"%s\" was clicked, but it didn't change.", name);
+}
+
 int alk_au_click(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     (void)answer;
     unsigned pid = 0;
@@ -927,7 +950,9 @@ int alk_au_click(const int64_t *values, int64_t *answer, char **problem, Alloc a
                 failed = au_fail(problem, alloc, "\"%s\" couldn't be clicked.", name);
             if (error) g_error_free(error);
         } else {
+            int was = ticked(e);
             failed = x_click(frame, pid, e, problem, alloc);   /* (a control with no action of its own) */
+            failed = failed || tick_took(frame, pid, e, was, name, problem, alloc);
         }
         if (action) g_object_unref(action);
         pause_ms(which >= 0 ? 350 : 100);  /* (what it does starts: GTK shows a button pressed for a quarter of a
