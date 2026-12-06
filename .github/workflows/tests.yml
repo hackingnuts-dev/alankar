@@ -1,0 +1,68 @@
+# Builds Alankar and runs every test on Windows and Linux, on every push and pull request.
+# Standard GitHub-hosted runners only (free for public repositories); nothing paid.
+#
+# These runners already have Python, Visual Studio's C++ tools, Node and much more installed, so they check that
+# the tests pass, not that Alankar needs nothing else: that is checked on clean machines
+# (docs/plan-self-contained.md, part 8). Pillars that download large libraries (AI, design, speech, ...) aren't
+# installed here, so their tests are skipped, each saying why.
+
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2025
+          - name: Linux
+            os: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install the pinned packages
+        shell: bash
+        run: |
+          python -m pip install --require-hashes -r requirements.lock
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python -m pip install --require-hashes -r requirements-linux-build.lock
+          fi
+          python -m pip install --no-deps -e .
+
+      - name: alankar doctor
+        shell: bash
+        run: alankar doctor || true
+
+      - name: Run the tests
+        shell: bash
+        run: python -m pytest tests -q -p no:cacheprovider -rfEs --junitxml=test-results.xml < /dev/null
+
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: test-results-${{ matrix.name }}
+          path: test-results.xml
+          retention-days: 14
