@@ -50,11 +50,16 @@ def link_inputs(shows: bool = False) -> list:
     return found
 
 
-def linux_inputs() -> list:
-    """The core and the simulator, built for Linux by Zig ('show the simulation' is still Windows only:
-    alankar/platforms.py)."""
+def linux_inputs(shows: bool = False) -> list:
+    """The core and the simulator, built for Linux by Zig; and 'show the simulation' (robot_view.c, against
+    raylib's headers: the program is then linked with raylib for Linux, games.linux_libraries)."""
     from ..linux import compile_bridge
-    return [compile_bridge(BRIDGE, flags=[f"-I{HERE}"], parts=CORE)]
+    found = [compile_bridge(BRIDGE, flags=[f"-I{HERE}"], parts=CORE)]
+    if shows:
+        from ..games import linux_raylib_header_parts, raylib_source
+        found.append(compile_bridge(VIEW, flags=[f"-I{HERE}", f"-I{raylib_source()}"],
+                                    parts=[HERE / "robot_sim.h", HERE / "robot_core.h", *linux_raylib_header_parts()]))
+    return found
 
 
 # --- a real robot, on a board --------------------------------------------------------------------------------------

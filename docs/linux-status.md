@@ -130,8 +130,6 @@ Also Windows only for now, chosen when a program runs rather than when it is bui
 
 Also Windows only, being about Windows programs themselves:
 
-- `alankar outline` and the other tools that read built programs: they read Windows' PE files. Reading Linux's ELF
-  files is to come.
 - A program's name and version (`--version-info`): Windows keeps them in the program (Explorer shows them);
   Linux programs have no such place.
 - `build for windows` from Linux: it links with Microsoft's linker, which is only on Windows.
@@ -151,7 +149,16 @@ Linux's desktop last):
    notifications, AT-SPI for working other programs, ONNX Runtime and LibTorch): these libraries come with the
    system and use glibc, which a static musl program can't load. Programs that use them will be linked
    dynamically with glibc (Zig can target `x86_64-linux-gnu` too), and the rest stay static.
-5. **Reading Linux programs**: `alankar outline` for ELF files.
+5. **Reading Linux programs**: done. `alankar outline`, `alankar functions` and `alankar instructions` read
+   Linux programs (ELF) as well as Windows ones (PE), on either system: the file's sections, the libraries it is
+   linked with, its functions (from its `.eh_frame` unwind table, Linux's `.pdata`), and a small table every
+   Alankar program for Linux carries in a section of its own, `.alankar`
+   ([outline_names.h](../alankar/bridges/linux/outline_names.h)): which Alankar made it, where its own steps
+   start, and the names of the runtime's functions it calls (`WriteFile`, `fgets`, `alkgtk_window`, ...), since
+   a Linux program has no imports or symbols to say so. The instructions come from GNU objdump (binutils, which
+   Linux has); on Windows, reading a Linux program's header works, and its instructions are read in Linux (or
+   WSL). Its outline says the same things as the Windows one: what it asks and shows, the window and its parts,
+   the files it uses, and the lines it keeps to say which one stopped it.
 
 Each step moves its pillar's row out of [alankar/platforms.py](../alankar/platforms.py), so the refusal, the
 doctor, the skipped tests and this page all change together.

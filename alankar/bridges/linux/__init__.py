@@ -42,10 +42,16 @@ GLIBC_TRIPLE = "x86_64-unknown-linux-gnu"
 # brings what building with it needs: a program that uses one is linked with glibc, dynamically (see above).
 SYSTEM = {
     "gtk4": "libgtk-4-dev", "libpulse-simple": "libpulse-dev", "libpulse": "libpulse-dev", "alsa": "libasound2-dev",
+    "speech-dispatcher": "libspeechd-dev",
     "cups": "libcups2-dev", "dbus-1": "libdbus-1-dev", "atspi-2": "libatspi2.0-dev", "cairo": "libcairo2-dev",
     "fontconfig": "libfontconfig-dev", "freetype2": "libfreetype-dev", "icu-uc": "libicu-dev",
     "icu-i18n": "libicu-dev", "libpq": "libpq-dev", "python3-embed": "libpython3-dev", "x11": "libx11-dev",
-    "gl": "libgl-dev", "glib-2.0": "libglib2.0-dev", "gio-2.0": "libglib2.0-dev"}
+    "gl": "libgl-dev", "glib-2.0": "libglib2.0-dev", "gio-2.0": "libglib2.0-dev",
+    "gobject-2.0": "libglib2.0-dev",
+    "harfbuzz": "libharfbuzz-dev", "gdk-pixbuf-2.0": "libgdk-pixbuf-2.0-dev",
+    "xrandr": "libxrandr-dev", "xinerama": "libxinerama-dev", "xcursor": "libxcursor-dev", "xi": "libxi-dev",
+    "wayland-client": "libwayland-dev", "wayland-cursor": "libwayland-dev", "wayland-egl": "libwayland-dev",
+    "xkbcommon": "libxkbcommon-dev"}
 
 # where Linux keeps its own libraries (pkg-config leaves these out, as every compiler but Zig looks there anyway)
 SYSTEM_LIBRARY_FOLDERS = ("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib")
@@ -93,6 +99,12 @@ def system_flags(modules, what: str = "") -> tuple[list[str], list[str]]:
     import shutil
     import sys
     modules = list(dict.fromkeys(modules))
+    if not sys.platform.startswith("linux") and not modules:  # (only glibc: a library that comes with Alankar's
+        #                                                        downloads, such as ONNX Runtime, built for it)
+        raise BuildError(f"This program uses {what or 'a library built for Linux'}, which needs Linux's own C library "
+                         f"(glibc), so it can only be built on Linux (or in WSL): run 'alankar build' there.")
+    if not modules:
+        return [], []
     if not sys.platform.startswith("linux"):
         raise BuildError(f"This program uses {what or 'Linux libraries'}, which come with Linux itself "
                          f"({', '.join(modules)}), so it can only be built on Linux (or in WSL): run 'alankar build' "
@@ -122,12 +134,13 @@ def zig() -> list[str]:
 
 
 def _flags() -> list[str]:
-    return ["-target", zig_target(), *FLAGS[2:]]
+    from ... import __version__
+    return ["-target", zig_target(), *FLAGS[2:], f'-DALANKAR_VERSION="{__version__}"']  # (outline_names.h)
 
 
 def _fingerprint() -> str:
     made = hashlib.sha256()
-    for name in SOURCES:
+    for name in (*SOURCES, "outline_names.h"):
         made.update(name.encode() + b"\0" + (HERE / name).read_bytes() + b"\1")
     made.update("\0".join(_flags()).encode())
     try:
@@ -209,7 +222,7 @@ GTK = HERE / "gtk_ui.c"
 def gtk_inputs() -> list[Path]:
     """Windows, buttons, text boxes, labels, lists and menus, on GTK 4 (gtk_ui.c), built for glibc."""
     cflags, _ = system_flags(["gtk4"], "windows (GTK 4)")
-    return [compile_bridge(GTK, flags=cflags)]
+    return [compile_bridge(GTK, flags=cflags, parts=[HERE / "outline_names.h"])]
 
 
 def link(program_object: Path, exe: Path, extra: list | tuple = (), libraries: list | tuple = ()) -> None:

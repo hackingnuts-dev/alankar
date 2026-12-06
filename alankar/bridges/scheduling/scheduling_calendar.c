@@ -21,9 +21,21 @@ a month ('3MO', '-1FR'), given days of the month ('BYMONTHDAY=15', '-1' for the 
 of times (COUNT) or a day (UNTIL); with days left out (EXDATE) and days changed (an appointment with the same UID
 and a RECURRENCE-ID). Cancelled ones (STATUS:CANCELLED) are left out. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <icu.h>
+#else
+/* On Linux: files with the C library, local time from localtime_r, and time zones with the system's own ICU
+   (libicu: a program that reads calendars is linked with it, and so with glibc). Built with ALANKAR_NO_ICU for a
+   program that only makes and saves calendars, which never moves a time from one zone to another. */
+#include <errno.h>
+#include <time.h>
+#ifndef ALANKAR_NO_ICU
+#include <unicode/ucal.h>
+#include <unicode/ustring.h>
+#endif
+#endif
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -95,6 +107,75 @@ static int parse_moment(const char *v, Moment *m) {
 
 /* --- time zones (ICU, which comes with Windows) ----------------------------------------------------------------- */
 
+#ifndef _WIN32
+#ifdef ALANKAR_NO_ICU
+typedef uint16_t UChar;  /* (never used: such a program reads no calendar) */
+#endif
+
+/* A time zone's name, as ICU knows it (an IANA name, from Outlook's own Windows names too), or 0 if unknown. */
+static int known_zone(const char *tzid, UChar *zone, int room) {
+#ifdef ALANKAR_NO_ICU
+    (void)tzid, (void)zone, (void)room;
+    return 0;
+#else
+    if (!tzid || !*tzid) return 0;
+    const char *name = tzid[0] == '/' ? tzid + 1 : tzid;  /* (some calendars write "/Europe/London") */
+    UChar given[128];
+    UErrorCode status = U_ZERO_ERROR;
+    int32_t length = 0;
+    u_strFromUTF8(given, 128, &length, name, -1, &status);
+    if (U_FAILURE(status) || length >= 128) return 0;
+    UBool system = 0;
+    int n = ucal_getCanonicalTimeZoneID(given, length, zone, room, &system, &status);
+    if (U_FAILURE(status) || n <= 0 || !system) {
+        status = U_ZERO_ERROR;
+        n = ucal_getTimeZoneIDForWindowsID(given, length, NULL, zone, room, &status);
+        if (U_FAILURE(status)) n = 0;
+    }
+    if (n > 0 && n < room) zone[n] = 0;
+    return n > 0 && n < room;
+#endif
+}
+
+/* UTC milliseconds -> this computer's local wall-clock moment */
+static void utc_to_local(double utc_ms, Moment *m) {
+    int64_t ms = (int64_t)utc_ms;
+    time_t seconds = (time_t)(ms >= 0 ? ms / 1000 : -((-ms + 999) / 1000));
+    struct tm local;
+    localtime_r(&seconds, &local);
+    m->day = tm_days(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+    m->second = local.tm_hour * 3600 + local.tm_min * 60 + (local.tm_sec > 59 ? 59 : local.tm_sec);
+    m->utc = 0;
+}
+
+/* A moment as the calendar wrote it (in its own zone, or UTC, or floating) -> this computer's local time. */
+static Moment to_local(Moment m, const char *tzid) {
+    if (m.second < 0) return m;
+    if (m.utc) {
+        utc_to_local((double)(m.day * 86400LL + m.second) * 1000.0, &m);
+        return m;
+    }
+#ifdef ALANKAR_NO_ICU
+    (void)tzid;
+    return m;
+#else
+    UChar zone[128];
+    if (!known_zone(tzid, zone, 128)) return m;  /* (floating, or a zone not known: as written) */
+    UErrorCode status = U_ZERO_ERROR;
+    UCalendar *c = ucal_open(zone, -1, "en", UCAL_GREGORIAN, &status);
+    if (U_FAILURE(status)) return m;
+    int y, mo, d;
+    tm_civil(m.day, &y, &mo, &d);
+    ucal_clear(c);
+    ucal_setDateTime(c, y, mo - 1, d, m.second / 3600, m.second / 60 % 60, m.second % 60, &status);
+    double utc = ucal_getMillis(c, &status);
+    ucal_close(c);
+    if (U_FAILURE(status)) return m;
+    utc_to_local(utc, &m);
+    return m;
+#endif
+}
+#else
 /* A time zone's name, as ICU knows it (an IANA name, from Outlook's own Windows names too), or 0 if unknown. */
 static int known_zone(const char *tzid, UChar *zone, int room) {
     if (!tzid || !*tzid) return 0;
@@ -149,6 +230,7 @@ static Moment to_local(Moment m, const char *tzid) {
     utc_to_local(utc, &m);
     return m;
 }
+#endif
 
 /* --- repeats (RRULE) -------------------------------------------------------------------------------------------- */
 
@@ -423,6 +505,20 @@ static char **unfold(char *data, int *count) {
 }
 
 static int read_events(const char *path, Event **found, char **problem, Alloc alloc) {
+#ifndef _WIN32
+    FILE *file = fopen(path, "rb");
+    if (!file) {
+        tm_fail(problem, alloc, "The calendar \"%s\" isn't there.", path);
+        return -1;
+    }
+    fseeko(file, 0, SEEK_END);
+    long long size = ftello(file);
+    fseeko(file, 0, SEEK_SET);
+    char *data = (char *)malloc((size_t)(size > 0 ? size : 0) + 1);
+    size_t got = size > 0 ? fread(data, 1, (size_t)size, file) : 0;
+    fclose(file);
+    data[got] = 0;
+#else
     wchar_t *wide = tm_wide(path);
     HANDLE file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     free(wide);
@@ -437,6 +533,7 @@ static int read_events(const char *path, Event **found, char **problem, Alloc al
     ReadFile(file, data, (DWORD)size.QuadPart, &got, NULL);
     CloseHandle(file);
     data[got] = 0;
+#endif
     int n_lines;
     char **lines = unfold(data, &n_lines);
     int room = 64, n = 0, inside = 0, calendar = 0;
@@ -892,10 +989,18 @@ __declspec(dllexport) int alk_tm_calendar_save(const int64_t *values, int64_t *a
     const char *path = tm_text_of(values[1]);
     Text out = {0};
     char stamp[32], when[48], field[64];
+#ifdef _WIN32
     SYSTEMTIME now;
     GetSystemTime(&now);
     snprintf(stamp, sizeof stamp, "%04d%02d%02dT%02d%02d%02dZ", now.wYear, now.wMonth, now.wDay, now.wHour,
              now.wMinute, now.wSecond);
+#else
+    time_t seconds = time(NULL);
+    struct tm now;
+    gmtime_r(&seconds, &now);
+    snprintf(stamp, sizeof stamp, "%04d%02d%02dT%02d%02d%02dZ", now.tm_year + 1900, now.tm_mon + 1, now.tm_mday,
+             now.tm_hour, now.tm_min, now.tm_sec > 59 ? 59 : now.tm_sec);
+#endif
     puts_(&out, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Alankar//Alankar calendar//EN\r\nCALSCALE:GREGORIAN\r\n");
     for (int64_t i = 0; i < list->length; i++) {
         const int64_t *r = (const int64_t *)(intptr_t)list->items[i];
@@ -960,6 +1065,23 @@ __declspec(dllexport) int alk_tm_calendar_save(const int64_t *values, int64_t *a
         puts_(&out, "END:VEVENT\r\n");
     }
     puts_(&out, "END:VCALENDAR\r\n");
+#ifndef _WIN32
+    FILE *file = fopen(path, "wb");
+    if (!file) {
+        int why = errno;
+        free(out.text);
+        return tm_fail(problem, alloc, "The calendar \"%s\" couldn't be saved%s.", path,
+                       why == ENOENT || why == ENOTDIR ? ": its folder isn't there"
+                       : why == EACCES || why == EPERM || why == EROFS ? ": that place can't be written to"
+                       : why == EISDIR ? ": a folder has that name" : "");
+    }
+    size_t wrote = fwrite(out.text, 1, out.length, file);
+    int closed = fclose(file);
+    free(out.text);
+    if (wrote != out.length || closed != 0)
+        return tm_fail(problem, alloc, "The calendar \"%s\" couldn't be saved whole: the disk may be full.", path);
+    return 0;
+#else
     wchar_t *wide = tm_wide(path);
     HANDLE file = CreateFileW(wide, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     free(wide);
@@ -976,4 +1098,5 @@ __declspec(dllexport) int alk_tm_calendar_save(const int64_t *values, int64_t *a
     CloseHandle(file);
     free(out.text);
     return 0;
+#endif
 }

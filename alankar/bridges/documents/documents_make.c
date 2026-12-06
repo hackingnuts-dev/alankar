@@ -8,11 +8,22 @@
    Alloc alloc). A document is held by the program as a pointer (an outside value); it lives as long as the
    program. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
 #include <wincodec.h>
 #include <winspool.h>
+#else  /* Linux: pictures read by gdk-pixbuf, the printers CUPS knows of (each only in a program that uses them) */
+#include <errno.h>
+#include <sys/stat.h>
+#ifdef ALANKAR_DOC_PICTURES
+#include <gdk-pixbuf/gdk-pixbuf.h>
+#endif
+#ifdef ALANKAR_DOC_PRINTERS
+#include <cups/cups.h>
+#endif
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -185,6 +196,7 @@ __declspec(dllexport) char *alk_doc_document_text(void *value, Alloc alloc) {
 
 /* --- pictures, read by Windows (WIC) ------------------------------------------------------------------------------ */
 
+#ifdef _WIN32
 static IWICImagingFactory *imaging(void) {
     static IWICImagingFactory *factory;
     if (!factory) {
@@ -310,6 +322,145 @@ static Image *read_picture(const char *path, char *problem, size_t room) {
     free(rgba);
     return im;
 }
+#else
+
+/* --- pictures on Linux, read by gdk-pixbuf (which comes with GTK) -------------------------------------------------
+   What WIC tells on Windows is read from the file itself here: whether a JPEG is grey or in colour, which way up a
+   phone's photo is (its EXIF orientation), and the picture's resolution (a PNG's pHYs, a JPEG's JFIF density). */
+
+static unsigned be16(const unsigned char *p) { return (unsigned)p[0] << 8 | p[1]; }
+
+/* A JPEG's colour components (from its frame header), its EXIF orientation and its resolution, if it says. */
+static void jpeg_facts(const unsigned char *d, size_t n, int *components, int *orientation, double *dpi) {
+    *components = 0, *orientation = 1;
+    size_t at = 2;
+    while (at + 4 <= n && d[at] == 0xFF) {
+        unsigned marker = d[at + 1], length = be16(d + at + 2);
+        if (marker == 0xD8 || (marker >= 0xD0 && marker <= 0xD7)) { at += 2; continue; }
+        if (marker == 0xDA || marker == 0xD9 || length < 2 || at + 2 + length > n) break;
+        const unsigned char *seg = d + at + 4;
+        size_t len = length - 2;
+        if (marker == 0xE0 && len >= 12 && memcmp(seg, "JFIF\0", 5) == 0) {  /* (units: 1 dots an inch, 2 a cm) */
+            unsigned density = be16(seg + 8);
+            if (seg[7] == 1 && density) *dpi = density;
+            else if (seg[7] == 2 && density) *dpi = density * 2.54;
+        } else if (marker == 0xE1 && len >= 14 && memcmp(seg, "Exif\0\0", 6) == 0) {
+            const unsigned char *t = seg + 6;
+            size_t tn = len - 6;
+            int little = t[0] == 'I';
+#define U16(p) (little ? (unsigned)(p)[0] | (unsigned)(p)[1] << 8 : be16(p))
+#define U32(p) (little ? (uint32_t)(p)[0] | (uint32_t)(p)[1] << 8 | (uint32_t)(p)[2] << 16 | (uint32_t)(p)[3] << 24 \
+                       : (uint32_t)(p)[0] << 24 | (uint32_t)(p)[1] << 16 | (uint32_t)(p)[2] << 8 | (p)[3])
+            uint32_t ifd = U32(t + 4);
+            if (ifd + 2 <= tn) {
+                unsigned count = U16(t + ifd);
+                for (unsigned k = 0; k < count && ifd + 2 + 12 * (k + 1) <= tn; k++) {
+                    const unsigned char *e = t + ifd + 2 + 12 * k;
+                    if (U16(e) == 274) *orientation = (int)U16(e + 8);
+                }
+            }
+#undef U16
+#undef U32
+        } else if ((marker >= 0xC0 && marker <= 0xCF) && marker != 0xC4 && marker != 0xC8 && marker != 0xCC &&
+                   len >= 6) {
+            *components = seg[5];
+        }
+        at += 2 + length;
+    }
+}
+
+static double png_dpi(const unsigned char *d, size_t n) {
+    size_t at = 8;
+    while (at + 12 <= n) {
+        uint32_t length = (uint32_t)d[at] << 24 | (uint32_t)d[at + 1] << 16 | (uint32_t)d[at + 2] << 8 | d[at + 3];
+        if (memcmp(d + at + 4, "pHYs", 4) == 0 && length >= 9 && at + 8 + 9 <= n) {
+            const unsigned char *p = d + at + 8;
+            uint32_t x = (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+            return p[8] == 1 ? x * 0.0254 : 96;
+        }
+        if (memcmp(d + at + 4, "IDAT", 4) == 0) break;
+        at += 12 + (size_t)length;
+    }
+    return 96;
+}
+
+static Image *read_picture(const char *path, char *problem, size_t room) {
+    struct stat about;
+    if (stat(path, &about) != 0) {
+        snprintf(problem, room, "The picture \"%s\" isn't there.", path);
+        return NULL;
+    }
+#ifndef ALANKAR_DOC_PICTURES
+    snprintf(problem, room, "\"%s\" couldn't be read: this program was built without pictures.", path);
+    return NULL;
+#else
+    unsigned char *file = NULL;
+    size_t size = 0;
+    if (doc_read_file(path, &file, &size) != 0) {
+        snprintf(problem, room, "The picture \"%s\" couldn't be read.", path);
+        return NULL;
+    }
+    int jpeg = size > 3 && file[0] == 0xFF && file[1] == 0xD8 && file[2] == 0xFF, components = 0, orientation = 1;
+    double dpi = 96;
+    if (jpeg) jpeg_facts(file, size, &components, &orientation, &dpi);
+    else if (size > 8 && memcmp(file, "\x89PNG", 4) == 0) dpi = png_dpi(file, size);
+    GError *error = NULL;
+    GdkPixbuf *read = gdk_pixbuf_new_from_file(path, &error);
+    if (!read) {
+        if (error) g_error_free(error);
+        free(file);
+        snprintf(problem, room, "\"%s\" isn't a picture this computer can read (PNG, JPEG, BMP, GIF and TIFF are).",
+                 path);
+        return NULL;
+    }
+    Image *im = (Image *)calloc(1, sizeof *im);
+    im->path = copy(path);
+    im->dpi = dpi >= 50 && dpi <= 1200 ? dpi : 96;
+    if (jpeg && orientation == 1 && (components == 1 || components == 3)) {  /* a JPEG goes in as it is */
+        im->jpeg = 1;
+        im->grey = components == 1;
+        im->width = gdk_pixbuf_get_width(read), im->height = gdk_pixbuf_get_height(read);
+        bytes_add(&im->data, file, size);
+        free(file);
+        g_object_unref(read);
+        return im;
+    }
+    free(file);
+    GdkPixbuf *turned = gdk_pixbuf_apply_embedded_orientation(read);  /* (a phone's photo, the right way up) */
+    g_object_unref(read);
+    int w = turned ? gdk_pixbuf_get_width(turned) : 0, h = turned ? gdk_pixbuf_get_height(turned) : 0;
+    if (!turned || w <= 0 || h <= 0 || (uint64_t)w * (uint64_t)h > 200000000 ||
+        gdk_pixbuf_get_bits_per_sample(turned) != 8 || gdk_pixbuf_get_n_channels(turned) < 3) {
+        if (turned) g_object_unref(turned);
+        free(im->path);
+        free(im);
+        snprintf(problem, room, "The picture \"%s\" couldn't be read (it may be damaged, or too big).", path);
+        return NULL;
+    }
+    im->width = w, im->height = h;
+    const unsigned char *pixels = gdk_pixbuf_read_pixels(turned);
+    int stride = gdk_pixbuf_get_rowstride(turned), channels = gdk_pixbuf_get_n_channels(turned);
+    int has_alpha = gdk_pixbuf_get_has_alpha(turned);
+    size_t count = (size_t)w * h;
+    unsigned char *rgb = (unsigned char *)malloc(count * 3), *alpha = (unsigned char *)malloc(count);
+    int see_through = 0;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const unsigned char *p = pixels + (size_t)y * stride + (size_t)x * channels;
+            size_t i = (size_t)y * w + x;
+            memcpy(rgb + 3 * i, p, 3);
+            alpha[i] = has_alpha ? p[3] : 255;
+            see_through |= alpha[i] != 255;
+        }
+    g_object_unref(turned);
+    doc_deflate(rgb, count * 3, &im->data);
+    if (see_through) doc_deflate(alpha, count, &im->alpha);
+    free(rgb);
+    free(alpha);
+    return im;
+#endif
+}
+#endif
 
 /* --- adding parts ------------------------------------------------------------------------------------------------- */
 
@@ -1142,7 +1293,15 @@ static void colour(Bytes *b, unsigned rgb, const char *op) {
 }
 
 static void utf16_hex(Bytes *b, const wchar_t *text, int length) {
+#ifdef _WIN32
     for (int i = 0; i < length; i++) bytes_printf(b, "%04X", (unsigned)text[i]);
+#else  /* (a wchar_t is a whole character on Linux: one past U+FFFF is written as UTF-16's two halves) */
+    for (int i = 0; i < length; i++) {
+        unsigned c = (unsigned)text[i];
+        if (c > 0xFFFF) bytes_printf(b, "%04X%04X", 0xD800 + ((c - 0x10000) >> 10), 0xDC00 + ((c - 0x10000) & 0x3FF));
+        else bytes_printf(b, "%04X", c);
+    }
+#endif
 }
 
 typedef struct { const Image *image; int number; } Placed_image;
@@ -1347,6 +1506,25 @@ static int write_pdf(Layout *L, const char *path, char *problem, size_t room) {
         for (int n = 1; n < next; n++) bytes_printf(&pdf.out, "%010zu 00000 n \n", pdf.offsets[n]);
         bytes_printf(&pdf.out, "trailer\n<< /Size %d /Root 1 0 R /Info 3 0 R >>\nstartxref\n%zu\n%%%%EOF\n", next,
                      xref);
+#ifndef _WIN32
+        FILE *file = fopen(path, "wb");
+        if (!file) {
+            int why = errno;
+            snprintf(problem, room, "The PDF couldn't be saved as \"%s\": %s.", path,
+                     why == ENOENT || why == ENOTDIR ? "its folder isn't there (make it first: 'make the folder ...')"
+                     : why == EACCES || why == EPERM || why == EROFS ? "this program isn't allowed to write there"
+                     : why == EISDIR ? "there is a folder of that name"
+                                     : "Linux wouldn't write the file");
+            failed = 1;
+        } else {
+            size_t wrote = fwrite(pdf.out.data, 1, pdf.out.length, file);
+            if (fclose(file) != 0 || wrote != pdf.out.length) {
+                snprintf(problem, room, "The PDF couldn't be saved as \"%s\": the disk may be full.", path);
+                failed = 1;
+            }
+        }
+    }
+#else
         wchar_t *wide = doc_wide(path);
         HANDLE file = CreateFileW(wide, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
         free(wide);
@@ -1368,6 +1546,7 @@ static int write_pdf(Layout *L, const char *path, char *problem, size_t room) {
             CloseHandle(file);
         }
     }
+#endif
     for (int k = 0; k < L->count; k++) bytes_free(&contents[k]);
     free(contents);
     for (int f = 0; f < FONTS; f++) free(used[f]);
@@ -1406,6 +1585,45 @@ __declspec(dllexport) int alk_doc_save(const int64_t *values, int64_t *answer, c
 
 /* --- printers ------------------------------------------------------------------------------------------------------ */
 
+#ifndef _WIN32
+/* On Linux: the printers CUPS knows of (none, and no default, if CUPS isn't running), in a program built with them.
+   A printer's instance (CUPS' saved settings for it) is named as lp names it: printer/instance. */
+__declspec(dllexport) int alk_doc_printers(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
+    (void)values, (void)problem;
+#ifdef ALANKAR_DOC_PRINTERS
+    cups_dest_t *dests = NULL;
+    int count = cupsGetDests2(CUPS_HTTP_DEFAULT, &dests);
+    List *list = doc_list(count > 0 ? count : 0, alloc);
+    for (int i = 0; i < count; i++) {
+        char name[600];
+        snprintf(name, sizeof name, "%s%s%s", dests[i].name, dests[i].instance ? "/" : "",
+                 dests[i].instance ? dests[i].instance : "");
+        list->items[i] = (int64_t)(intptr_t)doc_text(name, alloc);
+    }
+    cupsFreeDests(count, dests);
+#else
+    List *list = doc_list(0, alloc);
+#endif
+    *answer = (int64_t)(intptr_t)list;
+    return 0;
+}
+
+__declspec(dllexport) int alk_doc_default_printer(const int64_t *values, int64_t *answer, char **problem,
+                                                  Alloc alloc) {
+    (void)values, (void)problem;
+    char name[600] = "";
+#ifdef ALANKAR_DOC_PRINTERS
+    cups_dest_t *found = cupsGetNamedDest(CUPS_HTTP_DEFAULT, NULL, NULL);
+    if (found) {
+        snprintf(name, sizeof name, "%s%s%s", found->name, found->instance ? "/" : "",
+                 found->instance ? found->instance : "");
+        cupsFreeDests(1, found);
+    }
+#endif
+    *answer = (int64_t)(intptr_t)doc_text(name, alloc);
+    return 0;
+}
+#else
 /* the printers on this computer: each one's name, as Windows shows it */
 __declspec(dllexport) int alk_doc_printers(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     (void)values, (void)problem;
@@ -1437,3 +1655,4 @@ __declspec(dllexport) int alk_doc_default_printer(const int64_t *values, int64_t
     free(said);
     return 0;
 }
+#endif

@@ -31,8 +31,25 @@
 #include "raylib.h"
 #include "rlgl.h"
 
+#ifdef _WIN32
 /* Windows' own functions used here (windows.h can't be included with raylib.h: both name a Rectangle). */
 __declspec(dllimport) unsigned long __stdcall GetModuleFileNameA(void *module, char *name, unsigned long size);
+#define SLASH '\\'
+#else
+#include <unistd.h>
+/* (in raylib for Linux: alankar/bridges/games/raylib_linux.c) */
+int alankar_has_desktop(void);
+const char *alankar_no_desktop(void);
+#define SLASH '/'
+/* the program's own file, as Windows' GetModuleFileNameA gives it */
+static unsigned long GetModuleFileNameA(void *module, char *name, unsigned long size) {
+    (void)module;
+    long length = (long)readlink("/proc/self/exe", name, size - 1);
+    if (length <= 0) return 0;
+    name[length] = 0;
+    return (unsigned long)length;
+}
+#endif
 
 /* On a laptop with two graphics cards, run on the faster one (NVIDIA's and AMD's drivers look for these). */
 __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
@@ -103,7 +120,7 @@ static const char *find_file(const char *name, char *found, size_t size) {
     char exe[1024];
     unsigned long length = GetModuleFileNameA(NULL, exe, sizeof exe);
     if (length > 0 && length < sizeof exe) {
-        char *slash = strrchr(exe, '\\');
+        char *slash = strrchr(exe, SLASH);
         if (slash) {
             slash[1] = 0;
             snprintf(found, size, "%s%s", exe, name);
@@ -111,7 +128,7 @@ static const char *find_file(const char *name, char *found, size_t size) {
         }
     }
     if (program_folder[0]) {
-        snprintf(found, size, "%s\\%s", program_folder, name);
+        snprintf(found, size, "%s%c%s", program_folder, SLASH, name);
         if (exists(found)) return found;
     }
     return NULL;
@@ -189,6 +206,9 @@ void alkg_window(const char *title, double width, double height) {
     if (setting("ALANKAR_GAME_HIDDEN")) flags |= FLAG_WINDOW_HIDDEN;
     SetTraceLogCallback(quiet_log);
     SetConfigFlags(flags);
+#ifndef _WIN32
+    if (!alankar_has_desktop()) stopf("The game window couldn't be opened: %s", alankar_no_desktop());
+#endif
     InitWindow((int)width, (int)height, title);
     if (!IsWindowReady()) stop("The game window couldn't be opened: this computer's graphics card needs OpenGL 3.3.");
     opened = 1;
@@ -361,9 +381,19 @@ static Font text_font(void) {
     if (!font_ready) {
         font_ready = 1;
         font = GetFontDefault();
+#ifdef _WIN32
         const char *windows = getenv("WINDIR");
         char path[1024];
         snprintf(path, sizeof path, "%s\\Fonts\\segoeui.ttf", windows ? windows : "C:\\Windows");
+#else   /* (on Linux: DejaVu Sans, where Debian and Ubuntu, Fedora or Arch keep it) */
+        static const char *const places[] = {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                                             "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+                                             "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                                             "/usr/share/fonts/TTF/DejaVuSans.ttf"};
+        const char *path = places[0];
+        for (size_t i = 0; i < sizeof places / sizeof *places; i++)
+            if (exists(places[i])) { path = places[i]; break; }
+#endif
         if (exists(path)) {
             Font loaded = LoadFontEx(path, 96, NULL, 0);
             if (loaded.texture.id != 0 && loaded.glyphCount > 0) {

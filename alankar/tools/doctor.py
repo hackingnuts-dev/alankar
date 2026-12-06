@@ -58,7 +58,9 @@ OWN_FILES = [
     "bridges/science/solving.c", "bridges/science/astronomy.cpp", "bridges/science/sgp4/SGP4.cpp",
     "bridges/science/sgp4/SGP4.h", "bridges/science/sgp4/LICENSE", "bridges/design/design_bridge.cpp",
     "bridges/design/design_view.c", "bridges/system/system_bridge.c", "bridges/system/graphics_card.c",
-    "bridges/system/heat.c", "bridges/system/changes.c", "toolchain/security.toml", "toolchain/records.toml",
+    "bridges/system/heat.c", "bridges/system/changes.c", "bridges/system/system_linux.c",
+    "bridges/system/system_linux_card.c", "bridges/system/system_linux_heat.c",
+    "bridges/system/system_linux_changes.c", "toolchain/security.toml", "toolchain/records.toml",
     "bridges/security/security_bridge.c", "bridges/security/old_hashes.h", "bridges/security/LICENSE-libsodium",
     "bridges/signals/signals_bridge.c", "bridges/signals/signals_classify.c", "toolchain/signals.toml",
     "bridges/robotics/robot_core.h", "bridges/robotics/robot_core.c", "bridges/robotics/robot_sim.h",
@@ -80,7 +82,8 @@ OWN_FILES = [
     "bridges/documents/documents_make.c", "bridges/documents/documents_read.c", "toolchain/documents.toml",
     "bridges/scheduling/scheduling.h", "bridges/scheduling/scheduling_common.c", "bridges/scheduling/scheduling_clock.c",
     "bridges/scheduling/scheduling_tasks.c", "bridges/scheduling/scheduling_calendar.c",
-    "bridges/scheduling/scheduling_launcher.c",
+    "bridges/scheduling/scheduling_launcher.c", "bridges/scheduling/scheduling_timers_linux.c",
+    "bridges/scheduling/scheduling_notify_linux.c",
     "bridges/automation/automation.h", "bridges/automation/automation_common.c",
     "bridges/automation/automation_files.c", "bridges/automation/automation_ui.c",
     "bridges/music/music.c", "bridges/maps/maps.c", "toolchain/maps.toml", "bridges/cloud/cloud.c", "bridges/cloud/function_runner.mjs",
@@ -210,11 +213,13 @@ def check_python() -> list[Finding]:
     found = [Finding(f"Python {version}", sys.version_info >= (3, 11), f"at {sys.executable}",
                      f"{UV} python install 3.14   (then make the venv again with it: docs/linux.md)" if ON_LINUX else
                      "winget install Python.Python.3.14   (then make the .venv again with it)")]
-    if not ON_LINUX:  # (Python functions inside a program are Windows only, for now)
+    if not ON_LINUX:  # (Python functions inside a program)
         dll = Path(sys.base_prefix) / "python3.dll"
         found.append(Finding("python3.dll", dll.exists(), f"for programs that use Python functions; "
                              + (f"in {dll.parent}" if dll.exists() else f"not in {dll.parent}"),
                              "winget install Python.Python.3.14   (the python.org Python has it)"))
+    else:  # (on Linux: Python's shared library, which such a program loads)
+        found.append(check_libpython())
     try:
         reqs = requirements()
     except metadata.PackageNotFoundError:
@@ -507,6 +512,84 @@ def check_games() -> list[Finding]:
                     "alankar install games")]
 
 
+def check_games_linux() -> list[Finding]:
+    """On Linux: raylib built by Zig (games, the robot simulator in 3D, heart signals' and scans' pictures), X11's
+    headers to build it, a desktop to draw on, and FFmpeg's Linux libraries (the LGPL build) for video."""
+    from .install import ffmpeg_folder, ffmpeg_installed, games_pinned, media_pinned, raylib_installed
+    from ..bridges.games import RAYLIB_X11, raylib_linux_folder
+    version = games_pinned()["raylib"]["version"]
+    source = raylib_installed()
+    built = (raylib_linux_folder() / "lib" / "libraylib.a").exists()
+    found = [Finding(f"raylib {version}, built for Linux", source and built,
+                     f"for game windows, the robot simulator in 3D and heart signals' pictures; "
+                     + (f"in {raylib_linux_folder()}" if built else "its source is there, and it is built by the "
+                        "first program that draws" if source else "not yet installed"), "alankar install games")]
+    missing = [m for m in RAYLIB_X11 if shutil.which("pkg-config") is None
+               or subprocess.run(["pkg-config", "--exists", m]).returncode != 0]
+    from ..bridges.linux import SYSTEM
+    found.append(Finding("X11's headers", not missing, "to build raylib's windows" + (
+        f"; missing: {', '.join(missing)}" if missing else ""),
+        "sudo apt install " + " ".join(dict.fromkeys(SYSTEM.get(m, m) for m in missing))))
+    desktop = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    found.append(Finding("A desktop to draw on", True, (
+        f"games, views and pictures are drawn on it (DISPLAY={os.environ.get('DISPLAY', '')!r}, "
+        f"WAYLAND_DISPLAY={os.environ.get('WAYLAND_DISPLAY', '')!r})") if desktop else
+        "neither DISPLAY nor WAYLAND_DISPLAY is set here, so programs can't open game windows or draw pictures",
+        note=not desktop))
+    ffmpeg = media_pinned()["ffmpeg_linux"]
+    has = ffmpeg_installed()
+    checked = has and (ffmpeg_folder() / ".alankar-lgpl-check").exists()
+    found.append(Finding(f"FFmpeg {ffmpeg['version']} for Linux (LGPL only)", has and checked,
+                         f"for video and sound in other formats; " + (
+                             f"in {ffmpeg_folder()}, checked to have no GPL code" if checked else "not yet installed"),
+                         "alankar install media"))
+    return found
+
+
+def check_ai_linux() -> list[Finding]:
+    """On Linux: LibTorch for Linux (built for the processor, for now), the digits, and libstdc++'s headers, which
+    the bridge to LibTorch is built against (alankar/bridges/torch/linux.py)."""
+    from .install import libtorch_folder, libtorch_installed, libtorch_pinned, mnist_folder, mnist_installed
+    from ..bridges.torch.linux import APT_PACKAGE, libstdcxx_headers
+    torch = libtorch_pinned()
+    found = [Finding(f"LibTorch {torch['version']} for Linux (the processor)", libtorch_installed(),
+                     f"for networks, which train and run on the processor (LibTorch for Linux with CUDA isn't used "
+                     f"yet); {'in' if libtorch_installed() else 'not yet in'} {libtorch_folder()}",
+                     "alankar install ai"),
+             Finding("The handwritten digits (MNIST)", mnist_installed(),
+                     f"for 'the handwritten digits'; {'in' if mnist_installed() else 'not yet in'} {mnist_folder()}",
+                     "alankar install ai")]
+    try:
+        headers = libstdcxx_headers()[0]
+        found.append(Finding("GCC's C++ library's headers (libstdc++)", True,
+                             f"to build the bridge to LibTorch, which is built with them; in {headers}"))
+    except BuildError:
+        found.append(Finding("GCC's C++ library's headers (libstdc++)", False,
+                             "LibTorch for Linux is built with libstdc++, so the bridge to it is built against its "
+                             "headers, which aren't here", f"sudo apt install {APT_PACKAGE}"))
+    return found
+
+
+def check_design_linux() -> list[Finding]:
+    """On Linux: OpenCASCADE built by Zig, and CMake and Ninja to build it."""
+    from .install import design_pinned, InstallError
+    from ..bridges.design.linux import cmake_and_ninja, occt_linux_folder, occt_linux_installed
+    version = design_pinned()["occt"]["version"]
+    installed = occt_linux_installed()
+    found = [Finding(f"OpenCASCADE {version} for Linux", installed,
+                     f"for shapes; {'built, in' if installed else 'not yet built into'} {occt_linux_folder()}",
+                     "alankar install design")]
+    if not installed:
+        try:
+            cmake_and_ninja()
+            found.append(Finding("CMake and Ninja", True, "to build OpenCASCADE (from Alankar's Python)"))
+        except InstallError as problem:
+            found.append(Finding("CMake and Ninja", False, str(problem),
+                                 "uv pip install --python ~/.venvs/alankar --require-hashes -r "
+                                 "requirements-linux-build.lock"))
+    return found
+
+
 def check_design() -> list[Finding]:
     from ..bridges.design import runtime_folder
     from .install import build_tools, design_pinned, occt_folder, occt_installed, InstallError
@@ -550,6 +633,74 @@ def check_security_linux() -> list[Finding]:
                     f"{sodium_linux_folder()}", "alankar install security")]
 
 
+def _pkg_config_has(module: str) -> bool:
+    return shutil.which("pkg-config") is not None and subprocess.run(["pkg-config", "--exists", module]).returncode == 0
+
+
+def linux_printers() -> tuple[list[str], str]:
+    """The printers CUPS knows of, and the default one ("" if there is none): empty if CUPS's own commands (lpstat)
+    aren't installed or CUPS isn't running."""
+    if shutil.which("lpstat") is None:
+        return [], ""
+    names = subprocess.run(["lpstat", "-e"], capture_output=True, text=True, timeout=20)
+    default = subprocess.run(["lpstat", "-d"], capture_output=True, text=True, timeout=20)
+    found = [line.strip() for line in names.stdout.splitlines() if line.strip()] if names.returncode == 0 else []
+    said = default.stdout.strip() if default.returncode == 0 else ""
+    return found, said.split(":", 1)[1].strip() if ":" in said and found else ""
+
+
+def check_documents_linux() -> list[Finding]:
+    """On Linux: making PDFs (Alankar's own C, with fontconfig, FreeType and HarfBuzz for fonts, and gdk-pixbuf for
+    pictures), the fonts it may put in them, reading and printing them (PDFium for Linux), and CUPS."""
+    from ..bridges.linux import SYSTEM
+    findings = []
+    for module, what in (("fontconfig", "finding fonts (fontconfig)"), ("freetype2", "reading fonts (FreeType)"),
+                         ("harfbuzz", "shaping words, such as Hindi's joined letters (HarfBuzz)"),
+                         ("gdk-pixbuf-2.0", "pictures in documents (gdk-pixbuf)"),
+                         ("cups", "printing (CUPS)")):
+        ok = _pkg_config_has(module) or (module == "cups" and Path("/usr/include/cups/cups.h").exists())
+        findings.append(Finding(f"PDFs: {what}", ok, "" if ok else f"{module} isn't installed for building",
+                                "" if ok else f"sudo apt install {SYSTEM[module]}"))
+    if shutil.which("fc-list"):
+        for what, language, package in (("English text", "en", "fonts-dejavu-core"),
+                                        ("Hindi text", "hi", "fonts-noto-core")):
+            listed = subprocess.run(["fc-list", f":lang={language}:outline=true", "family"], capture_output=True,
+                                    text=True, timeout=60).stdout.split("\n")
+            families = sorted({line.split(",")[0].strip() for line in listed if line.strip()})
+            findings.append(Finding(f"A font for {what} in PDFs", bool(families) or language == "hi",
+                                    ", ".join(families[:4]) + (" and more" if len(families) > 4 else "")
+                                    if families else f"there is no font for {what} on this computer",
+                                    "" if families else f"sudo apt install {package}",
+                                    note=not families and language == "hi"))
+    from .install import pdfium_folder, pdfium_installed
+    ready = pdfium_installed()
+    findings.append(Finding("Reading and printing PDFs", ready,
+                            f"PDFium for Linux, in {pdfium_folder()}" if ready else
+                            "PDFium for Linux (4 MB) isn't installed", "" if ready else "alankar install documents"))
+    names, default = linux_printers()
+    findings.append(Finding("Printers", True,
+                            f"{len(names)} (CUPS); the default is {default or 'not chosen'}" if names else
+                            "none that CUPS knows of (or CUPS isn't running): PDFs can still be printed to a file",
+                            note=not names))
+    return findings
+
+
+def check_maps_linux() -> list[Finding]:
+    """On Linux: maps drawn as pictures (cairo) and shown in windows (GTK 4), and the map data."""
+    findings = []
+    from ..bridges.linux import SYSTEM
+    for module, what in (("cairo", "Maps saved as pictures (cairo)"), ("gtk4", "Maps shown in a window (GTK 4)")):
+        ok = _pkg_config_has(module)
+        findings.append(Finding(what, ok, "" if ok else f"{module} isn't installed for building",
+                                "" if ok else f"sudo apt install {SYSTEM[module]}"))
+    from .install import maps_folder, maps_installed
+    findings.append(Finding("Map data (towns, major roads, outlines)", maps_installed(),
+                            f"Natural Earth, public domain, in {maps_folder()}" if maps_installed() else
+                            "not installed: needed only to find places by name and routes by road",
+                            "" if maps_installed() else "alankar install maps (about 11 MB; it asks first)"))
+    return findings
+
+
 def check_internet_linux() -> list[Finding]:
     """On Linux: Mbed TLS, built into programs that reach the internet (alankar install internet), and the
     certificates this computer trusts, which they check every server against."""
@@ -567,6 +718,51 @@ def check_internet_linux() -> list[Finding]:
                     "sudo apt install ca-certificates")]
 
 
+def check_scheduling_linux() -> list[Finding]:
+    """On Linux: systemd's user manager (schedules kept after a restart, as timers), and the libraries a program
+    that shows notifications (libdbus-1) or reads calendars (libicu, for their time zones) is built with."""
+    import shutil
+    findings = []
+    try:
+        said = subprocess.run(["systemctl", "--user", "is-system-running"], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=30).stdout.strip() if shutil.which("systemctl") else ""
+    except (OSError, subprocess.TimeoutExpired):
+        said = ""
+    ready = said in ("running", "degraded", "starting", "initializing")
+    findings.append(Finding("systemd for this user", True,  # (without it, only ', even after a restart' is missing)
+                            f"schedules kept after a restart are its timers ({said}; 'alankar schedules' lists them)"
+                            if ready else f"not running here ({said or 'no systemctl'}), so ', even after a "
+                            "restart' can't be kept (schedules a program runs itself still work). On WSL: "
+                            "[boot] systemd=true in /etc/wsl.conf, then wsl --shutdown", note=not ready))
+    try:
+        from .schedules import kept
+        gone = [k for k in kept() if not k.program_there]
+        if gone:
+            findings.append(Finding("Schedules whose program is gone", False, ", ".join(k.name for k in gone),
+                                    "alankar schedules remove " + gone[0].program, note=True))
+    except Exception:  # noqa: BLE001 (only a note: the timers themselves are checked above)
+        pass
+    for modules, what, package in ((["dbus-1"], "notifications (D-Bus, libdbus-1)", "libdbus-1-dev"),
+                                   (["icu-i18n", "icu-uc"], "calendars' time zones (ICU)", "libicu-dev")):
+        there = shutil.which("pkg-config") is not None and subprocess.run(
+            ["pkg-config", "--exists", *modules], stdin=subprocess.DEVNULL).returncode == 0
+        findings.append(Finding(f"Building programs with {what}", there,
+                                "found (pkg-config)" if there else "not here: programs that use them can't be built",
+                                f"sudo apt install {package}"))
+    if shutil.which("busctl"):
+        try:
+            names = subprocess.run(["busctl", "--user", "list", "--acquired"], capture_output=True, text=True,
+                                   stdin=subprocess.DEVNULL, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            names = ""
+        shows = "org.freedesktop.Notifications" in names
+        findings.append(Finding("The desktop's notification service", True,
+                                "running (notifications are shown)" if shows else "not running in this session, so "
+                                "'show a notification' stops with a plain message (a desktop such as GNOME or KDE "
+                                "has one)", note=not shows))
+    return findings
+
+
 def check_records_linux() -> list[Finding]:
     """On Linux: SQLite's source, built into programs that keep records in SQLite (alankar install records)."""
     from .install import records_pinned, sqlite_folder, sqlite_installed
@@ -574,7 +770,97 @@ def check_records_linux() -> list[Finding]:
     installed = sqlite_installed()
     return [Finding(f"SQLite {version}, built into programs", installed,
                     f"for records kept in SQLite (ALANKAR_DATABASE=sqlite:PATH); {'in' if installed else 'not yet in'} "
-                    f"{sqlite_folder()}", "alankar install records")]
+                    f"{sqlite_folder()}", "alankar install records"), check_libpq_linux()]
+
+
+def check_system_linux() -> list[Finding]:
+    """On Linux: what the system pillar reads (/proc and /sys), and what it can read and change here: NVIDIA's
+    management library (graphics cards), the sensors Linux is given (temperatures and fans), power-profiles-daemon
+    (power modes) and whether a priority lowered could be raised again (so changed at all). All but /proc are notes:
+    a program says plainly what it can't read or change."""
+    import ctypes
+    import resource
+    import shutil
+    readable = all(os.access(path, os.R_OK) for path in ("/proc/stat", "/proc/meminfo", "/proc/self/mounts"))
+    found = [Finding("/proc and /sys", readable, "the processor, memory, drives, battery, network and running programs"
+                     if readable else "/proc can't be read here, so a program can't read the computer",
+                     "mount -t proc proc /proc (in a container: give it /proc)")]
+    try:
+        ctypes.CDLL("libnvidia-ml.so.1")
+        found.append(Finding("NVIDIA's management library (libnvidia-ml.so.1)", True, "for the graphics card"))
+    except OSError:
+        found.append(Finding("NVIDIA's management library (libnvidia-ml.so.1)", True, "not here (it comes with "
+                             "NVIDIA's driver), so a program says there is no NVIDIA graphics card to read", note=True))
+    sensors = any(Path("/sys/class/hwmon").glob("hwmon*/temp*_input")) or any(
+        Path("/sys/class/thermal").glob("thermal_zone*/temp"))
+    found.append(Finding("Temperature sensors", True, "Linux is given some (hwmon, thermal zones)" if sensors else
+                         "Linux is given none here (in WSL, Windows keeps them), so each says why it can't be read",
+                         note=not sensors))
+    found.append(Finding("Power modes (power-profiles-daemon)", True, "for the computer's power mode"
+                         if shutil.which("powerprofilesctl") else "not here, so a program says the computer has no "
+                         "power modes for Linux to read (Linux has no power plans: they are Windows')",
+                         note=not shutil.which("powerprofilesctl")))
+    soft = resource.getrlimit(resource.RLIMIT_NICE)[0]
+    raises = os.geteuid() == 0 or soft == resource.RLIM_INFINITY or soft >= 20
+    found.append(Finding("Changing priorities", True, "a program may lower and raise them" if raises else
+                         "Linux lets this user lower a priority but not raise it again, so a program that would "
+                         "lower one says it can't put it back, and changes nothing", note=not raises))
+    return found
+
+
+def check_libpq_linux() -> Finding:
+    """On Linux: PostgreSQL's libpq.so.5, which alankar-postgres (beside a program that keeps records) loads when the
+    program is asked for PostgreSQL. Without it, records are still kept in a file or SQLite: a note, not missing."""
+    import ctypes
+    try:
+        ctypes.CDLL("libpq.so.5")
+        return Finding("PostgreSQL's libpq.so.5", True, "for records kept in PostgreSQL (ALANKAR_DATABASE=postgresql://...)")
+    except OSError:
+        return Finding("PostgreSQL's libpq.so.5", True, "not here, so a program asked for PostgreSQL says how to get it "
+                       "(sudo apt install libpq5); records are still kept in a file or SQLite", note=True)
+
+
+def check_libpython() -> Finding:
+    """On Linux: the shared library of the Python a program that uses Python functions loads (python_setup)."""
+    from ..bridges.python import python_setup
+    from ..errors import BuildError
+    try:
+        setup = python_setup()
+    except BuildError as problem:
+        return Finding("Python's library (libpython3)", False, f"for programs that use Python functions: {problem}",
+                       f"sudo apt install libpython{sys.version_info[0]}.{sys.version_info[1]}")
+    return Finding(f"Python's library ({Path(setup.library).name})", True,
+                   f"for programs that use Python functions; in {Path(setup.library).parent}")
+
+
+def check_models_linux() -> list[Finding]:
+    """On Linux: pictures (stb_image, from raylib's source), and ONNX Runtime for Linux with the models it runs: the
+    OpenCV Zoo's (faces, things and text) and BirdNET+ V3.0 (naming what is heard)."""
+    from .install import (ONNXRUNTIME_LINUX_SONAME, onnxruntime_linux_folder, onnxruntime_linux_installed,
+                          raylib_folder, raylib_installed, signals_installed, signals_pinned, sound_model_folder,
+                          vision_folder, vision_installed, vision_is_small)
+    stb = raylib_installed()
+    findings = [Finding("Reading and saving pictures", stb,
+                        "PNG, JPEG, BMP and more, with stb_image (from raylib's source, in "
+                        f"{raylib_folder()})" if stb else "pictures are read and written with the stb_image files "
+                        "that come with raylib's source", "alankar install games")]
+    ort = onnxruntime_linux_installed()
+    version = signals_pinned()["onnxruntime"]["version"]
+    findings.append(Finding(f"ONNX Runtime {version} for Linux", ort,
+                            f"{ONNXRUNTIME_LINUX_SONAME}, which runs the trained models; "
+                            f"{'in' if ort else 'not yet in'} {onnxruntime_linux_folder()}",
+                            "alankar install vision (or alankar install signals)"))
+    ready = vision_installed()
+    findings.append(Finding("Finding faces, things and text", ready,
+                            f"the OpenCV Zoo's models{' (the smaller int8 ones)' if ready and vision_is_small() else ''}"
+                            f", in {vision_folder()}; faces are found and counted, never recognised"
+                            if ready else "the trained models (67.7 MiB, or 34 MiB with --small) aren't installed",
+                            "" if ready else "alankar install vision"))
+    ready = signals_installed()
+    findings.append(Finding("Naming what is heard (BirdNET+ V3.0)", ready,
+                            f"{'in' if ready else 'not yet in'} {sound_model_folder()}",
+                            "" if ready else "alankar install signals"))
+    return findings
 
 
 def check_signals() -> list[Finding]:
@@ -705,6 +991,30 @@ def check_automation() -> list[Finding]:
     except Exception as problem:  # (the C compiler's own message)
         return [Finding("Planned file changes and UI Automation", False, str(problem).splitlines()[0][:200],
                         "check the C compiler above")]
+
+
+def check_automation_linux() -> list[Finding]:
+    """On Linux: planned file changes (Alankar's own C, nothing needed), and other programs through AT-SPI (its
+    development files, for building; the bus itself, at run time) with X11's XTest for keys."""
+    from ..bridges.linux import SYSTEM
+    findings = [Finding("Planned file changes", True, "Alankar's own C, with the desktop's Trash: nothing needed")]
+    there = shutil.which("pkg-config") is not None and subprocess.run(
+        ["pkg-config", "--exists", "atspi-2", "gobject-2.0"]).returncode == 0
+    findings.append(Finding("AT-SPI, for working other programs", there,
+                            "libatspi, Linux desktops' accessibility bus" if there else "its files for building "
+                            "programs that use other programs aren't installed",
+                            f"sudo apt install {SYSTEM['atspi-2']}"))
+    bus = bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS"))
+    x11 = bool(os.environ.get("DISPLAY")) and any(
+        Path(folder, "libXtst.so.6").exists() for folder in ("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu",
+                                                             "/usr/lib64", "/usr/lib"))
+    findings.append(Finding("Using other programs here", True, "a desktop session (its D-Bus) is here" +
+                            ("; keys and clicks in X11 windows through XTest" if x11 else
+                             "; keys can't be pressed in other programs' windows here (Wayland only, or no "
+                             "libXtst): typing, filling in and clicking buttons still work") if bus else
+                            "no desktop session here (DBUS_SESSION_BUS_ADDRESS isn't set): programs that use other "
+                            "programs need to run on the desktop", note=not (bus and x11)))
+    return findings
 
 
 def check_music() -> list[Finding]:
@@ -1033,6 +1343,85 @@ def check_wsl() -> list[Finding]:
                     "which asks for administrator rights, adds it)", note=not there)]
 
 
+def linux_voices() -> list[tuple[str, str]]:
+    """On Linux: eSpeak NG's voices (the ones 'the voices on this computer' gives, and 'the speech of' speaks with),
+    each one's name and language ("en-us", "hi"); none if eSpeak NG isn't installed. (Those that need MBROLA are
+    left out, as the bridge leaves them out: speech_voice_linux.c.)"""
+    try:
+        done = subprocess.run(["espeak-ng", "--voices"], capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    found = []
+    for line in done.stdout.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 5 and not parts[4].startswith("mb/"):
+            found.append((parts[3].replace("_", " "), parts[1]))
+    return found
+
+
+def _speaks(language: str, code: str) -> bool:
+    return language == code or language.startswith(code + "-")
+
+
+def check_speech_linux() -> list[Finding]:
+    """On Linux: the voices (eSpeak NG, and speech-dispatcher's), the sound server that plays sounds and records
+    from the microphone, what building such programs needs, and hearing and translating (whisper.cpp built for
+    Linux, Whisper, Opus-MT and ONNX Runtime for Linux)."""
+    from .install import onnxruntime_linux_installed, speech_folder, speech_installed, speech_is_small
+    voices = linux_voices()
+    english = [name for name, language in voices if _speaks(language, "en")]
+    hindi = [name for name, language in voices if _speaks(language, "hi")]
+    findings = [Finding("Reading English aloud", bool(english),
+                        f"{len(english)} eSpeak NG voice{'s' if len(english) != 1 else ''}: {', '.join(english[:3])}"
+                        if english else "eSpeak NG isn't installed, so there is no voice",
+                        "" if english else "sudo apt install espeak-ng"),
+                Finding("Reading Hindi aloud", True, f"eSpeak NG: {', '.join(hindi)}" if hindi else
+                        "there is no Hindi voice yet: eSpeak NG speaks Hindi (sudo apt install espeak-ng)",
+                        note=not hindi)]
+    modules: list[str] = []
+    try:
+        done = subprocess.run(["spd-say", "-O"], capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL)
+        modules = [line.strip() for line in done.stdout.splitlines()[1:] if line.strip()]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    findings.append(Finding("The desktop's speech service (speech-dispatcher)", True,
+                            f"it speaks with {', '.join(modules)}" if modules else
+                            "it has no voices of its own, so 'read ... aloud' reads with eSpeak NG directly. So that "
+                            "it speaks too (screen readers use it): sudo apt install speech-dispatcher-espeak-ng",
+                            note=not modules))
+    server, details = "", {}
+    try:
+        done = subprocess.run(["pactl", "info"], capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL)
+        details = dict(line.split(": ", 1) for line in done.stdout.splitlines() if ": " in line)
+        server = details.get("Server Name", "")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    findings.append(Finding("Playing sounds and the microphone", bool(server),
+                            f"the sound server is {server}: speakers {details.get('Default Sink', 'none')}, "
+                            f"microphone {details.get('Default Source', 'none')}" if server else
+                            "no sound server answered (or pactl isn't installed)",
+                            "" if server else "start PipeWire or PulseAudio (they come with Linux desktops); pactl "
+                            "comes with pulseaudio-utils"))
+    missing = [package for module, package in (("speech-dispatcher", "libspeechd-dev"),
+                                               ("libpulse-simple", "libpulse-dev"))
+               if subprocess.run(["pkg-config", "--exists", module], capture_output=True).returncode != 0]
+    findings.append(Finding("Building programs that speak, play or record", not missing,
+                            "libspeechd's and libpulse's headers are installed" if not missing else
+                            f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} missing",
+                            "" if not missing else f"sudo apt install {' '.join(missing)}"))
+    ready = speech_installed() and onnxruntime_linux_installed()
+    findings.append(Finding("Hearing and translating speech", ready,
+                            f"whisper.cpp (built for Linux, for the processor) with Whisper "
+                            f"{'small (its Hindi is weaker)' if speech_is_small() else 'large-v3-turbo'} and Opus-MT, "
+                            f"in {speech_folder()}" if ready else
+                            "whisper.cpp, Whisper and Opus-MT aren't installed for Linux",
+                            "" if ready else "alankar install speech"))
+    return findings
+
+
 def windows_only_notes() -> list[Finding]:
     """On Linux: what is Windows only for now, and what Linux would use (alankar/platforms.py)."""
     from ..platforms import WINDOWS_ONLY
@@ -1073,6 +1462,16 @@ LINUX_SECTIONS = [
     ("Security and encryption", check_security_linux),
     ("Remembered records", check_records_linux),
     ("The internet", check_internet_linux),
+    ("Readings of the computer and its settings", check_system_linux),
+    ("Schedules, notifications and calendars", check_scheduling_linux),
+    ("Planned file changes, and other programs (AT-SPI)", check_automation_linux),
+    ("Documents and printing (PDFs)", check_documents_linux),
+    ("Maps", check_maps_linux),
+    ("Games, video, and drawing (raylib and FFmpeg)", check_games_linux),
+    ("Pictures, and trained models (vision, naming what is heard)", check_models_linux),
+    ("Networks (AI, with LibTorch)", check_ai_linux),
+    ("Shapes and 3D (design, with OpenCASCADE)", check_design_linux),
+    ("Speech and sound (voices, playing, the microphone)", check_speech_linux),
     ("Building for other computers", lambda: [*check_zig(), *check_arduino(), *check_wokwi(), *check_qemu()]),
     ("Windows only, for now (see docs/linux-status.md)", windows_only_notes),
     ("The editor", check_editor),

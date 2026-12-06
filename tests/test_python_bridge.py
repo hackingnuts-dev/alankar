@@ -2,6 +2,8 @@
 
 import os
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -112,6 +114,57 @@ def test_threads_take_turns_with_python(tmp_path):
               "    send isqrt of n to results\n"
               "set total to 0\ndo this 4 times:\n    add the next message from results to total\nshow total\n")
     assert _out(_run(source, tmp_path)).split() == ["14"]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"),
+                    reason="(on Windows such a program stops without its message for now: a known bug of the "
+                           "Windows bridge, which this test will cover once it is fixed)")
+def test_a_python_that_isnt_there_is_explained(tmp_path):
+    nowhere = tmp_path / "no-python-here"
+    nowhere.mkdir()
+    result = _run(MEDIAN + "show median of a list of 1, 2\n", tmp_path, env={"ALANKAR_PYTHON_HOME": str(nowhere)})
+    assert result.returncode != 0
+    assert f"I can't find Python at {nowhere}" in result.stderr.decode(), result.stderr.decode()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="(about Linux's Python)")
+def test_on_linux_python_is_loaded_when_needed_from_its_library(tmp_path):
+    """The program is linked with glibc (as Python is), but not with libpython: it loads Python's library when it
+    first needs it, so a computer without Python gets a plain message, and ALANKAR_PYTHON_HOME can choose another
+    Python, by its folder or by its library."""
+    import sysconfig
+    from alankar.bridges.python import python_setup
+    program = tmp_path / "program.alk"
+    source = MEDIAN + "show median of a list of 3, 1, 4\n"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "program", path=program).exe
+    needed = subprocess.run(["readelf", "-d", str(exe)], capture_output=True, text=True).stdout
+    assert "libc.so.6" in needed and "libpython" not in needed
+    library = python_setup().library
+    assert Path(library).name == sysconfig.get_config_var("INSTSONAME")
+    for home in (python_setup().home, library):
+        done = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60,
+                              env={**os.environ, "ALANKAR_PYTHON_HOME": home})
+        assert done.stdout.split() == ["3"], done.stderr
+    # Python's prefix is the chosen Python's, not an active virtual environment's (found on the PATH), as on Windows
+    source = ("use the Python function import_module from importlib, which takes text and gives back a Python value\n"
+              "use the Python function getattr from builtins, which takes a Python value and text and gives back text\n"
+              'show getattr of (import_module of "sys") and "prefix"\n')
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "prefix", path=program).exe
+    venv = Path(sys.prefix)
+    done = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60,
+                          env={**os.environ, "VIRTUAL_ENV": str(venv),
+                               "PATH": f"{venv / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"})
+    assert done.stdout.strip() == python_setup().home, done.stderr
+
+
+@pytest.mark.skipif(sys.platform.startswith("linux"), reason="(about building for Linux from Windows)")
+def test_from_windows_a_program_for_linux_with_python_is_explained(tmp_path):
+    from alankar.errors import BuildError
+    with pytest.raises(BuildError) as refused:
+        build(MEDIAN + "show median of a list of 1, 2\n", tmp_path / "program", target="linux")
+    assert "Python functions" in str(refused.value) and "can only be built on Linux" in str(refused.value)
 
 
 def test_python_speed_is_labelled_on_every_bridged_line():

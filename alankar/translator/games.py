@@ -22,7 +22,8 @@ from ..reader.tree import ColourWords, GameEvent, GameStep, GameValue
 from . import instructions as ins
 from .instructions import Constant
 
-GAME_TARGETS = ("windows", "web")
+GAME_TARGETS = ("windows", "web", "linux")
+MEDIA_TARGETS = ("windows", "linux")  # (video and sound through FFmpeg: not in a browser yet)
 
 
 class GameTranslation:
@@ -34,17 +35,18 @@ class GameTranslation:
     def _for_games(self, line) -> None:
         if self.target not in GAME_TARGETS:
             raise AlankarError(f"Games can't be built for {self.target} yet.", at=line,
-                               fix="Build it for Windows, or put the game's steps inside 'if building for "
-                                   "windows:'.")
+                               fix="Build it for Windows or Linux, or put the game's steps inside 'if building "
+                                   "for windows:'.")
 
     def game_call(self, op: str, values: list, node):
         """One of the pillar's operations: a call to its helper (see alankar/bridges/games/pillar.py)."""
         from ..bridges.games.pillar import COLOUR, NUMBER, OPERATIONS, SHOWN, SPRITES
         self._for_games(node.line)
         from ..bridges.media.pillar import MEDIA_OPS
-        if op in MEDIA_OPS and self.target != "windows":
+        if op in MEDIA_OPS and self.target not in MEDIA_TARGETS:
             raise AlankarError(f"Video and sound through FFmpeg can't be built for {self.target} yet.", at=node.line,
-                               fix="Build it for Windows, or put these steps inside 'if building for windows:'.")
+                               fix="Build it for Windows or Linux, or put these steps inside 'if building for "
+                                   "windows:'.")
         operation = OPERATIONS[op]
         operands = []
         for value, wanted in zip(values, operation.takes):

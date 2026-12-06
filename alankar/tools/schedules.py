@@ -6,15 +6,26 @@ removing them.
     alankar schedules remove --all          every one
 
 They are all in Task Scheduler's folder \\Alankar, named after the program ("daily_reminder 1"), so they can be seen
-and removed in Task Scheduler itself too. Nothing here needs an administrator."""
+and removed in Task Scheduler itself too. Nothing here needs an administrator.
+
+On Linux they are systemd user timers instead, in ~/.config/systemd/user, each named "alankar-daily_reminder-1"
+(.timer and .service: alankar/bridges/scheduling/scheduling_timers_linux.c), so 'systemctl --user list-timers' shows
+them too; only the ones named "alankar-..." are ever looked at or removed."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+ON_LINUX = sys.platform.startswith("linux")
+PLACE = "systemd's user timers" if ON_LINUX else "Windows Task Scheduler"  # (where they are kept, in messages)
+WHERE = "~/.config/systemd/user, each named alankar-..." if ON_LINUX else r"its folder \Alankar"
+TIMER = re.compile(r"^alankar-(?P<program>.+)-(?P<number>\d+)\.timer$")
 
 FOLDER = "\\Alankar\\"
 NAMED = re.compile(r"^(?P<program>.+) (?P<number>\d+)$")
@@ -59,8 +70,70 @@ def _powershell(script: str) -> str:
     return done.stdout
 
 
+def unit_folder() -> Path:
+    """Where systemd keeps a person's own timers (Linux)."""
+    config = os.environ.get("XDG_CONFIG_HOME", "")
+    return (Path(config) if config.startswith("/") else Path.home() / ".config") / "systemd" / "user"
+
+
+def _unit_escape(name: str) -> str:
+    """A program's name as part of a unit's name, as the bridge writes it (systemd-escape's way)."""
+    return "".join(c if c.isascii() and (c.isalnum() or c in "_.:-") else "".join(f"\\x{b:02x}" for b in c.encode())
+                   for c in name)
+
+
+def _unit_unescape(name: str) -> str:
+    return re.sub(rb"\\x([0-9a-f]{2})", lambda m: bytes([int(m[1], 16)]), name.encode()).decode("utf-8", "replace")
+
+
+def _systemctl(*words: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["systemctl", "--user", *words], capture_output=True, text=True, errors="replace",
+                          stdin=subprocess.DEVNULL, timeout=60)
+
+
+def _shown(unit: str, *properties: str) -> dict[str, str]:
+    """Some of what systemd says about a unit ({} if it can't be asked)."""
+    try:
+        done = _systemctl("show", unit, *(f"--property={p}" for p in properties))
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    return dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
+
+
+def _minute(said: str | None) -> str | None:
+    """'Sun 2026-12-06 09:00:00 EST' -> '2026-12-06 09:00'"""
+    found = re.search(r"(\d{4}-\d\d-\d\d \d\d:\d\d)", said or "")
+    return found[1] if found else None
+
+
+def _kept_on_linux() -> list[Kept]:
+    """Every systemd user timer an Alankar program keeps (named alankar-PROGRAM-N)."""
+    found = []
+    folder = unit_folder()
+    for timer in sorted(folder.glob("alankar-*.timer")) if folder.is_dir() else []:
+        named = TIMER.match(timer.name)
+        if not named:
+            continue
+        fields = {}
+        for line in timer.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("X-Alankar-") and "=" in line:
+                key, value = line.split("=", 1)
+                fields[key] = value.replace("%%", "%")
+        unit = timer.stem
+        about = _shown(timer.name, "NextElapseUSecRealtime", "LastTriggerUSec", "UnitFileState")
+        result = _shown(unit + ".service", "ExecMainStatus").get("ExecMainStatus")
+        last = _minute(about.get("LastTriggerUSec"))
+        found.append(Kept(f"{_unit_unescape(named['program'])} {named['number']}", _unit_unescape(named["program"]),
+                          fields.get("X-Alankar-When", "?"), _minute(about.get("NextElapseUSecRealtime")), last,
+                          int(result) if last and result and result.isdigit() else None,
+                          fields.get("X-Alankar-Program", ""), about.get("UnitFileState", "enabled") != "disabled"))
+    return found
+
+
 def kept() -> list[Kept]:
-    """Every schedule in Task Scheduler's folder \\Alankar."""
+    """Every schedule in Task Scheduler's folder \\Alankar (on Linux: every systemd user timer named alankar-...)."""
+    if ON_LINUX:
+        return sorted(_kept_on_linux(), key=lambda k: (k.program.lower(), int(NAMED.match(k.name)["number"])))
     out = _powershell(LIST).strip()
     found = []
     for task in json.loads(out) if out else []:
@@ -77,6 +150,22 @@ def kept() -> list[Kept]:
 
 
 def remove(name: str) -> None:
+    if ON_LINUX:  # (alankar-PROGRAM-N: stopped, disabled, and its two files removed)
+        named = NAMED.match(name)
+        if not named:
+            raise RuntimeError(f"'{name}' isn't the name of a schedule an Alankar program keeps.")
+        unit = f"alankar-{_unit_escape(named['program'])}-{named['number']}"
+        try:
+            _systemctl("disable", "--now", unit + ".timer")
+        except (OSError, subprocess.TimeoutExpired):
+            pass  # (no systemd here: its files are removed all the same)
+        for ending in (".timer", ".service"):
+            (unit_folder() / (unit + ending)).unlink(missing_ok=True)
+        try:
+            _systemctl("daemon-reload")
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return
     done = subprocess.run(["schtasks", "/delete", "/tn", FOLDER + name, "/f"], capture_output=True, text=True,
                           errors="replace")
     if done.returncode != 0:
@@ -97,18 +186,18 @@ def main(action: str | None, program: str | None, everything: bool, say=print) -
     try:
         schedules = kept()
     except (RuntimeError, OSError, json.JSONDecodeError) as problem:
-        say(f"Windows Task Scheduler couldn't be asked which schedules there are: {problem}")
+        say(f"{PLACE[0].upper() + PLACE[1:]} couldn't be asked which schedules there are: {problem}")
         return 1
     if action is None:
         if not schedules:
-            say("No Alankar program keeps a schedule in Windows Task Scheduler.")
+            say(f"No Alankar program keeps a schedule in {PLACE}.")
             return 0
-        say(f"Schedules kept in Windows Task Scheduler (its folder \\Alankar), {len(schedules)} in all:")
+        say(f"Schedules kept in {PLACE} ({WHERE}), {len(schedules)} in all:")
         for k in schedules:
             say(f"\n  {k.name}: {k.when}")
             say(f"      next: {k.next or 'not again'}" + (f"   last: {k.last}{_ended(k.result)}" if k.last else ""))
             if not k.enabled:
-                say("      turned off in Task Scheduler")
+                say("      turned off in " + ("systemd" if ON_LINUX else "Task Scheduler"))
             if not k.program_there:
                 say(f"      its program isn't there any more ({k.exe or 'unknown'}): "
                     f"'alankar schedules remove {k.program}' removes it")
@@ -130,7 +219,7 @@ def main(action: str | None, program: str | None, everything: bool, say=print) -
     chosen = [k for k in schedules if everything or k.program.lower() == wanted]
     if not chosen:
         names = ", ".join(sorted({k.program for k in schedules})) or "none"
-        say(f"{program} keeps no schedules in Windows Task Scheduler (the programs that do: {names}).")
+        say(f"{program} keeps no schedules in {PLACE} (the programs that do: {names}).")
         return 1
     failed = 0
     for k in chosen:

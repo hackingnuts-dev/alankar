@@ -1,6 +1,6 @@
 """The maps and location pillar's bridge (maps.c): places, distances over the globe, routes by road, GPX and GeoJSON
 files, and maps drawn in a window or saved as pictures. Only Windows is used (GDI to draw, WIC to save PNG
-pictures); nothing here uses the network.
+pictures; on Linux, cairo draws and saves them, in GTK 4's windows); nothing here uses the network.
 
 Finding a place by name, finding a route, and the land, lakes and borders drawn under a map need the map data: a
 folder made by 'alankar install maps' (alankar/bridges/maps/data.py), put next to every program that needs it as
@@ -49,12 +49,26 @@ def link_inputs(needs_data: bool = False) -> list:
     return [bridge_object(), *SYSTEM_LIBRARIES]
 
 
-def linux_inputs(needs_data: bool = False) -> list:
-    """maps.c built for Linux by Zig: everything but drawing (still Windows only: alankar/platforms.py)."""
+def linux_system_modules(sentences) -> list[str]:
+    """Linux's own libraries (pkg-config's names) a program's maps need: cairo to draw a map as a picture, GTK 4 (and
+    cairo with it) to show one in a window; none for places, distances, routes and their files."""
+    from .pillar import draws, shows
+    return ["gtk4", "cairo"] if shows(sentences) else ["cairo"] if draws(sentences) else []
+
+
+def linux_inputs(needs_data: bool = False, sentences=()) -> list:
+    """maps.c built for Linux by Zig: with cairo (for glibc) if the program draws maps as pictures, and GTK 4 if it
+    shows them in a window; otherwise on its own (for musl, one static program)."""
     if needs_data and data_folder() is None:
         raise MapDataMissing(NOT_INSTALLED)
-    from ..linux import compile_bridge
-    return [compile_bridge(SOURCE)]
+    from ..linux import compile_bridge, system_flags
+    from .pillar import shows
+    modules = linux_system_modules(sentences)
+    if not modules:
+        return [compile_bridge(SOURCE)]
+    cflags, _ = system_flags(modules, "maps drawn (cairo) or shown in a window (GTK 4)")
+    return [compile_bridge(SOURCE, flags=[*cflags, "-DALANKAR_MAPS_DRAW",
+                                          *(["-DALANKAR_MAPS_WINDOW"] if shows(sentences) else [])])]
 
 
 def data_folder() -> Path | None:

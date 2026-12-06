@@ -9,6 +9,17 @@
 
 It is built once into an .obj (kept in Alankar's cache) and linked into a program that uses the pillar, with the
 Windows libraries it calls; nothing needs installing.
+
+For Linux (linux_inputs), the same readings come from /proc and /sys:
+
+    system_linux.c          the processor, memory, drives, battery, network and running programs
+    system_linux_card.c     NVIDIA graphics cards, through NVIDIA's management library (libnvidia-ml.so.1)
+    system_linux_heat.c     temperatures and fans (hwmon, thermal zones), and why not, where Linux isn't told
+    system_linux_changes.c  the power mode (power-profiles-daemon) and priorities (nice), each put back by a guard;
+                            Linux has no power plans, and says so
+
+Built by Zig, as one file that needs nothing installed (musl, static); a program that reads graphics cards,
+temperatures or fans is linked with glibc instead, so it can load NVIDIA's library as it reads one (as on Windows).
 """
 
 from __future__ import annotations
@@ -39,3 +50,13 @@ def bridge_object() -> Path:
 def link_inputs() -> list:
     """What a program that uses the pillar is linked with."""
     return [bridge_object(), *SYSTEM_LIBRARIES]
+
+
+LINUX = HERE / "system_linux.c"
+LINUX_PARTS = ["system_linux_card.c", "system_linux_heat.c", "system_linux_changes.c"]  # (what it includes)
+
+
+def linux_inputs() -> list:
+    """The bridge, built for Linux by Zig (for glibc, when the program loads NVIDIA's library: see loads_nvml)."""
+    from ..linux import compile_bridge
+    return [compile_bridge(LINUX, flags=[f"-I{HERE}"], parts=[HERE / name for name in LINUX_PARTS])]

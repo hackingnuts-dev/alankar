@@ -46,3 +46,35 @@ licences = ["abseil.txt", "agg23.txt", "dragonbox-Apache2-LLVM.txt", "dragonbox-
             "zlib.txt"]
 downloaded_on = "2026-12-04T13:00:00Z"
 what = "PDFium (BSD 3-clause and Apache 2.0, built by pdfium-binaries, MIT): reading and printing PDFs"
+
+# For programs built for Linux (x86-64, glibc): the same release of pdfium-binaries, built for Linux (args.gn:
+# target_os = "linux", pdf_enable_v8 = false, pdf_enable_xfa = false). 'alankar install documents' on Linux gets it,
+# and refuses it unless its size and SHA-256 match exactly; lib/libpdfium.so (which needs only glibc, libm and
+# libgcc_s) is put next to every program that reads or prints PDFs, with the folder pdfium-licences, as on Windows.
+#
+# Its licences are the same eighteen files as Windows' (licenses/ in the archive), with the same FreeType 2.15.0 built
+# in: none is copyleft or forbids commercial use.
+#
+# Where the SHA-256 value comes from: on 2026-12-06 the file below was downloaded once over HTTPS, and accepted only
+# after:
+#   1. its size (3,959,400 bytes) and SHA-256 matched what GitHub's release API publishes for it (release
+#      chromium/8193, "digest");
+#   2. it opened completely, and its VERSION file says PDFium 160.0.8193.0;
+#   3. its licenses/ folder holds the same eighteen licences as the Windows archive's.
+# From now on it is the reference.
+
+[pdfium_linux]
+version = "chromium/8193"
+url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8193/pdfium-linux-x64.tgz"
+file = "pdfium-linux-x64-chromium-8193.tgz"
+size = 3959400
+sha256 = "36c4e0662cd8189e43a67632dc39ed895ff80d68d51213058f17cc2d186845d3"
+pdfium_version = "160.0.8193.0"
+freetype_version = "2.15.0"
+freetype_credit = "Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved."
+licences = ["abseil.txt", "agg23.txt", "dragonbox-Apache2-LLVM.txt", "dragonbox-Boost.txt", "fast_float.txt",
+            "freetype.txt", "harfbuzz.txt", "highway.txt", "icu.txt", "lcms.txt", "libjpeg_turbo.ijg",
+            "libjpeg_turbo.md", "libopenjpeg.txt", "libpng.txt", "llvm-libc.txt", "pdfium.txt", "simdutf.txt",
+            "zlib.txt"]
+downloaded_on = "2026-12-06T12:00:00Z"
+what = "PDFium for Linux (BSD 3-clause and Apache 2.0, built by pdfium-binaries, MIT): reading and printing PDFs"

@@ -5,6 +5,8 @@ window or saved as pictures. Everything here works offline: the tests make a sma
 import json
 import struct
 import subprocess
+import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -315,7 +317,6 @@ def png_size(path: Path) -> tuple[int, int]:
     return struct.unpack(">II", data[16:24])
 
 
-@pytest.mark.windows_only("map windows")
 def test_a_picture_of_the_map(tmp_path, sample):
     run('trip is the route from the place "Alpha" to the place "Gamma"\n'
         'save trip to "trip.png"\n'
@@ -326,16 +327,69 @@ def test_a_picture_of_the_map(tmp_path, sample):
         assert (tmp_path / name).stat().st_size > 5000
 
 
-@pytest.mark.windows_only("map windows")
+def png_pixels(path: Path) -> tuple[int, int, list[tuple[int, int, int]]]:
+    """A PNG's width, height and pixels (red, green, blue), read here (8 bits a colour, RGB or RGBA)."""
+    data = path.read_bytes()
+    width, height, depth, kind = struct.unpack(">IIBB", data[16:26])
+    assert depth == 8 and kind in (2, 6), (depth, kind)
+    at, packed = 8, b""
+    while at < len(data):
+        length, name = struct.unpack(">I4s", data[at:at + 8])
+        if name == b"IDAT":
+            packed += data[at + 8:at + 8 + length]
+        at += 12 + length
+    raw, size = zlib.decompress(packed), 3 if kind == 2 else 4
+    stride, rows, previous = width * size, [], bytearray(width * size)
+    for y in range(height):
+        kind_of_filter, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - size] if i >= size else 0
+            b, c = previous[i], previous[i - size] if i >= size else 0
+            if kind_of_filter == 1:
+                line[i] = (line[i] + a) & 255
+            elif kind_of_filter == 2:
+                line[i] = (line[i] + b) & 255
+            elif kind_of_filter == 3:
+                line[i] = (line[i] + (a + b) // 2) & 255
+            elif kind_of_filter == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(bytes(line))
+        previous = line
+    return width, height, [tuple(row[x * size:x * size + 3]) for row in rows for x in range(width)]
+
+
+def test_the_picture_shows_the_map(tmp_path, sample):
+    """What is in the picture, as Windows draws it: the land (the sample's covers the route's view) with the route in
+    red on it, and the sea round the land when the view is wider. (Each colour's share is checked only roughly: the
+    fonts differ from one computer to another, and edges are smoothed differently on Windows and Linux.)"""
+    run('trip is the route from the place "Alpha" to the place "Gamma"\nsave trip to "trip.png"\n'
+        'save a list of the place "Alpha", the place "Island" to "wide.png"\n', tmp_path)
+    land, sea, route = (242, 239, 233), (170, 211, 223), (200, 40, 50)
+    for name, wanted in (("trip.png", {land: 0.3, route: 0.0005}), ("wide.png", {sea: 0.1, land: 0.01})):
+        width, height, pixels = png_pixels(tmp_path / name)
+        assert (width, height) == (1200, 800)
+        count = {}
+        for pixel in pixels:
+            count[pixel] = count.get(pixel, 0) + 1
+        for colour, share in wanted.items():
+            assert count.get(colour, 0) > share * len(pixels), (name, colour, count.get(colour, 0))
+
+
 def test_a_map_without_the_map_data_is_still_drawn(tmp_path, no_data):
     run('home is a place "Home" at latitude 51.5 and longitude minus 0.12\n'
         'save home to "home.png"\n', tmp_path)
     assert png_size(tmp_path / "home.png") == (1200, 800)
 
 
-@pytest.mark.windows_only("map windows")
 def test_the_map_window(tmp_path, sample):
-    from window_driver import start
+    if sys.platform.startswith("linux"):  # (GTK 4's window, driven through AT-SPI)
+        from window_driver_linux import ready, start
+        if why := ready():
+            pytest.skip(f"Windows can't be tested here: {why}")
+    else:
+        from window_driver import start
     source = ('trip is the route from the place "Alpha" to the place "Gamma"\n'
               'show trip in a window\n'
               'show "closed"\n')

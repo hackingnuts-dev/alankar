@@ -1,5 +1,5 @@
 """The system and device pillar: readings of the computer a program runs on, checked against what Windows tells
-Python (through ctypes and the standard library) at the same moment.
+Python (through ctypes and the standard library) at the same moment, or on Linux, what /proc and /sys say.
 
 Readings that change from moment to moment (usage, speeds, free memory) are checked to be in range and close to
 Python's, not equal; ones that don't (the number of threads, a drive's size, the processor's name) must be equal.
@@ -9,13 +9,17 @@ import ctypes
 import os
 import shutil
 import subprocess
+import sys
 import time
-from ctypes import wintypes
 from pathlib import Path
 
 import pytest
 
 from alankar.compiler import analyse, build
+
+ON_LINUX = sys.platform.startswith("linux")
+if not ON_LINUX:
+    from ctypes import wintypes
 
 
 def problem(source) -> str:
@@ -27,7 +31,7 @@ def problem(source) -> str:
 def built(source, tmp_path, name="program") -> Path:
     program = tmp_path / f"{name}.alk"
     program.write_text(source, encoding="utf-8")
-    return build(source, tmp_path / f"{name}.exe", path=program).exe
+    return build(source, tmp_path / (name if ON_LINUX else f"{name}.exe"), path=program).exe
 
 
 def run(source, tmp_path) -> list[str]:
@@ -47,29 +51,46 @@ def build_for_web(source):
     return "no problem"
 
 
-class MemoryStatus(ctypes.Structure):
-    _fields_ = [("length", wintypes.DWORD), ("load", wintypes.DWORD), ("total", ctypes.c_ulonglong),
-                ("free", ctypes.c_ulonglong), ("page_total", ctypes.c_ulonglong), ("page_free", ctypes.c_ulonglong),
-                ("virtual_total", ctypes.c_ulonglong), ("virtual_free", ctypes.c_ulonglong),
-                ("extended", ctypes.c_ulonglong)]
+if not ON_LINUX:
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [("length", wintypes.DWORD), ("load", wintypes.DWORD), ("total", ctypes.c_ulonglong),
+                    ("free", ctypes.c_ulonglong), ("page_total", ctypes.c_ulonglong),
+                    ("page_free", ctypes.c_ulonglong), ("virtual_total", ctypes.c_ulonglong),
+                    ("virtual_free", ctypes.c_ulonglong), ("extended", ctypes.c_ulonglong)]
+
+    class PowerStatus(ctypes.Structure):
+        _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
+                    ("saver", ctypes.c_ubyte), ("life", wintypes.DWORD), ("full_life", wintypes.DWORD)]
 
 
-def memory_now() -> MemoryStatus:
+def memory_now():
+    if ON_LINUX:  # (/proc/meminfo: MemAvailable is what Windows calls available)
+        found = {line.split(":")[0]: int(line.split()[1]) * 1024 for line in Path("/proc/meminfo").read_text().splitlines()}
+        return type("MemoryStatus", (), {"total": found["MemTotal"], "free": found["MemAvailable"]})
     status = MemoryStatus()
     status.length = ctypes.sizeof(MemoryStatus)
     assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
     return status
 
 
-class PowerStatus(ctypes.Structure):
-    _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
-                ("saver", ctypes.c_ubyte), ("life", wintypes.DWORD), ("full_life", wintypes.DWORD)]
-
-
-def power_now() -> PowerStatus:
+def power_now():
     status = PowerStatus()
     assert ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status))
     return status
+
+
+def supplies() -> dict:
+    """On Linux: each power supply's files (/sys/class/power_supply), by its name."""
+    found = {}
+    folder = Path("/sys/class/power_supply")
+    for supply in sorted(folder.iterdir()) if folder.is_dir() else []:
+        found[supply.name] = {}
+        for item in supply.iterdir():
+            try:
+                found[supply.name][item.name] = item.read_text().strip() if item.is_file() else ""
+            except OSError:
+                pass
+    return found
 
 
 GB = 1024 ** 3
@@ -119,6 +140,20 @@ def test_the_processor(tmp_path):
                 "for each usage in p's core usage:\n    if usage is less than 0 or usage is more than 100:\n"
                 "        show \"out of range\"\n", tmp_path)
     name, cores, threads, usage, speed, base, each = lines
+    if ON_LINUX:
+        info = Path("/proc/cpuinfo").read_text()
+        assert name == next(line.split(":", 1)[1].strip() for line in info.splitlines()
+                            if line.startswith("model name"))
+        assert int(threads) == os.cpu_count() == int(each)
+        assert 1 <= int(cores) <= int(threads)
+        assert 0 <= float(usage) <= 100
+        bases = [int(f.read_text()) for f in Path("/sys/devices/system/cpu").glob("cpu*/cpufreq/base_frequency")]
+        if bases:  # (Intel's driver gives each thread's base speed: their average, as Windows works it out)
+            assert abs(float(base) - sum(bases) / len(bases) / 1e6) < 0.01, (base, bases)
+        else:
+            assert 0.1 < float(base) < 10
+        assert 0.1 < float(speed) < 10
+        return
     import winreg
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
         assert name == winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
@@ -151,6 +186,18 @@ def test_drives(tmp_path):
                 "    show d's read speed\n    show d's write speed\n", tmp_path)
     drives = [lines[i:i + 9] for i in range(0, len(lines), 9)]
     names = [d[0] for d in drives]
+    if ON_LINUX:  # (each disk's file systems, by where they are mounted: Linux itself is on "/")
+        assert "/" in names, names
+        for name, label, kind, model, total, free, usage, read, write in drives:
+            disk = shutil.disk_usage(name)
+            assert abs(float(total) - disk.total / GB) < 1e-6
+            assert abs(float(free) - disk.free / GB) < 1, (name, free, disk.free / GB)
+            assert 0 <= float(usage) <= 100
+            assert float(read) >= 0 and float(write) >= 0
+            assert kind in ("SSD", "hard disk", "drive", "RAM disk", "removable", "CD or DVD"), kind
+        root = drives[names.index("/")]
+        assert root[2] in ("SSD", "hard disk", "drive"), root
+        return
     assert "C:" in names
     for name, label, kind, model, total, free, usage, read, write in drives:
         if kind in ("CD or DVD", "removable"):
@@ -170,6 +217,29 @@ def test_the_battery_and_power(tmp_path):
         "b is the computer's battery\nshow b's present\nshow b's plugged in\nshow b's charging\nshow b's charge\n"
         "show b's power\nshow b's minutes left\nshow b's capacity\nshow b's full capacity\n"
         "show b's design capacity\nshow b's health\n", tmp_path)
+    if ON_LINUX:
+        found = supplies()
+        batteries = [s for s in found.values() if s.get("type") == "Battery" and s.get("scope") != "Device"
+                     and s.get("present", "1") == "1"]
+        mains = [s for s in found.values() if s.get("type") == "Mains" or s.get("type", "").startswith("USB")]
+        assert present == ("yes" if batteries else "no")
+        if mains and not (batteries and batteries[0].get("status") == "Charging"):
+            assert plugged == ("yes" if any(s.get("online") == "1" for s in mains) else "no")
+        if batteries:
+            battery = batteries[0]
+            if "capacity" in battery:
+                assert abs(float(charge) - int(battery["capacity"])) <= 1
+            assert 0 < float(full) <= float(design) * 1.2 and float(design) > 0
+            assert 0 <= float(capacity) <= float(full) * 1.01
+            assert abs(float(health) - float(full) / float(design) * 100) < 1e-6
+            assert charging == ("yes" if battery.get("status") == "Charging" else "no")
+            if plugged == "yes":
+                assert int(minutes) == 0 and float(power) >= 0
+            else:
+                assert charging == "no" and float(power) <= 0
+        else:
+            assert charging == "no" and float(charge) == 0 and int(minutes) == 0
+        return
     now = power_now()
     assert plugged == ("yes" if now.ac == 1 else "no")
     has_one = now.flag not in (128, 255)
@@ -196,6 +266,16 @@ def test_the_network(tmp_path):
         assert name == "" and float(link) == 0
         return
     assert name and kind in ("Wi-Fi", "Ethernet", "mobile", "other")
+    if ON_LINUX:  # (the interface: its name, and its link speed where /sys gives it; Wi-Fi's it doesn't)
+        assert Path("/sys/class/net", name).is_dir(), name
+        speed = Path("/sys/class/net", name, "speed")
+        try:
+            given = int(speed.read_text())
+        except (OSError, ValueError):
+            given = 0
+        assert float(link) == max(given, 0)
+        assert float(down) >= 0 and float(up) >= 0 and float(received) >= 0 and float(sent) >= 0
+        return
     assert float(link) > 0
     assert 0 <= float(down) <= float(link) * 1.5 and 0 <= float(up) <= float(link) * 1.5
     assert float(received) >= 0 and float(sent) >= 0
@@ -212,7 +292,8 @@ def test_running_programs_the_largest_first(tmp_path):
     memories = [float(row[2]) for row in rows]
     assert memories == sorted(memories, reverse=True)
     assert all(0 <= float(row[3]) <= 100 for row in rows)
-    assert any(row[0] == "program.exe" for row in rows)  # (itself, as Task Manager lists it)
+    assert any(row[0] == ("program" if ON_LINUX else "program.exe") for row in rows)  # (itself, as Task Manager
+    #                                                                                     lists it, or Linux's ps)
     assert all(int(row[1]) > 0 for row in rows)  # (no System Idle Process: it is the processor's idle time)
 
 
@@ -232,7 +313,7 @@ def test_readings_after_the_first_are_quick(tmp_path):
 def nvml():
     """NVIDIA's management library, called directly (None where there is no NVIDIA driver)."""
     try:
-        library = ctypes.WinDLL("nvml.dll")
+        library = ctypes.CDLL("libnvidia-ml.so.1") if ON_LINUX else ctypes.WinDLL("nvml.dll")
     except OSError:
         return None
     return library if library.nvmlInit_v2() == 0 else None
@@ -329,8 +410,12 @@ def test_temperatures(tmp_path):
             assert 5 <= float(degrees) <= 110 and why == "", (name, degrees)
         else:
             assert float(degrees) == 0 and len(why) > 40, (name, why)  # (a reason, in words)
-    assert any(name.startswith("drive C:") for name in names), names  # (Windows' own drive: always listed)
-    assert "processor" in names or any(name.startswith("thermal zone") for name in names), names
+    if ON_LINUX:  # (the disk Linux is on, named by where its file systems are: "drive / (...)")
+        assert any(name.startswith("drive ") and "/" in name.split(" (")[0][6:].split(" and ") for name in names), names
+        assert "processor" in names or any(name.startswith(("thermal zone", "processor (")) for name in names), names
+    else:
+        assert any(name.startswith("drive C:") for name in names), names  # (Windows' own drive: always listed)
+        assert "processor" in names or any(name.startswith("thermal zone") for name in names), names
     if nvml() is not None:
         card = next(row for row in rows if row[0].startswith("graphics card ("))
         assert card[2] == "yes"
@@ -351,6 +436,7 @@ def test_fans(tmp_path):
             assert float(speed) == 0 and len(why) > 40, (name, why)
 
 
+@pytest.mark.windows_only("what Windows gives on the laptop the notes were written on (in WSL, Linux is given none of its sensors)")
 def test_temperatures_are_left_out_of_nothing_on_this_laptop(tmp_path):
     """What this laptop gives, as the pillar's notes say (skipped on another computer)."""
     lines = run("for each t in the computer's temperatures:\n    show t's name joined with \"|\" joined with "
@@ -430,6 +516,7 @@ def test_set_still_gives_names_values(tmp_path):
     assert "'set a name to ...'" in problem("set the total to 6\n")
 
 
+@pytest.mark.windows_only("Windows' power plans (Linux has none, and says so: test_linux_has_no_power_plans)")
 def test_the_power_plan(tmp_path):
     plan, *plans = run("allow hardware changes\nshow the computer's power plan\nfor each plan in the computer's "
                        "power plans:\n    show plan\nset the power plan to the computer's power plan\n", tmp_path)
@@ -446,6 +533,7 @@ def problem_running(source, tmp_path) -> str:
     return (done.stdout + done.stderr).decode("utf-8", "replace")
 
 
+@pytest.mark.windows_only("Windows' power modes (on Linux, power-profiles-daemon's: test_power_modes_on_linux)")
 def test_the_power_mode_is_put_back_when_the_program_ends(tmp_path, mode_kept):
     wanted = other_mode(mode_kept)
     assert run(f"allow hardware changes\nset the power mode to {wanted}\nshow the computer's power mode\n",
@@ -453,6 +541,7 @@ def test_the_power_mode_is_put_back_when_the_program_ends(tmp_path, mode_kept):
     assert put_back_soon(mode_kept)
 
 
+@pytest.mark.windows_only("Windows' power modes (on Linux, power-profiles-daemon's: test_power_modes_on_linux)")
 def test_the_power_mode_is_put_back_when_the_program_stops_at_a_mistake(tmp_path, mode_kept):
     said = problem_running(f"allow hardware changes\nset the power mode to {other_mode(mode_kept)}\n"
                            "show 1 divided by (2 minus 2)\n", tmp_path)
@@ -460,6 +549,7 @@ def test_the_power_mode_is_put_back_when_the_program_stops_at_a_mistake(tmp_path
     assert put_back_soon(mode_kept)
 
 
+@pytest.mark.windows_only("Windows' power modes (on Linux, power-profiles-daemon's: test_power_modes_on_linux)")
 def test_the_power_mode_is_put_back_when_the_program_is_closed_from_outside(tmp_path, mode_kept):
     """As Task Manager closes a program: at once, with nothing of it run after."""
     wanted = other_mode(mode_kept)
@@ -475,6 +565,7 @@ def test_the_power_mode_is_put_back_when_the_program_is_closed_from_outside(tmp_
     assert put_back_soon(mode_kept)
 
 
+@pytest.mark.windows_only("Windows' power modes and priority classes (on Linux: the tests after test_power_modes_on_linux)")
 def test_undo_puts_changes_back_at_once(tmp_path, mode_kept):
     wanted = other_mode(mode_kept)
     assert run(f"allow hardware changes\nset the power mode to {wanted}\nshow the computer's power mode\n"
@@ -492,6 +583,7 @@ def priority_of(pid: int) -> int:
         ctypes.windll.kernel32.CloseHandle(handle)
 
 
+@pytest.mark.windows_only("Windows' priority classes (on Linux, nice values: test_a_priority_left_changed_is_put_back_on_linux)")
 def test_another_programs_priority_is_put_back(tmp_path):
     import sys
     other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
@@ -520,7 +612,141 @@ def test_another_programs_priority_is_put_back(tmp_path):
 def test_a_program_that_isnt_running_is_said_plainly(tmp_path):
     said = problem_running("allow hardware changes\nset the priority of 4 to low\n", tmp_path)
     assert "Windows didn't let this program change program 4" in said or "There is no running program with id" \
-        in said, said
+        in said or "Linux lets a program lower a priority, but not raise it again" in said \
+        or "Linux didn't let this program change program 4" in said, said
+
+
+# --- safe changes on Linux: power modes (power-profiles-daemon), priorities (nice), and the guard ---------------------
+
+linux_only = pytest.mark.skipif(not ON_LINUX, reason="about Linux (the tests above are Windows')")
+
+
+def run_with_state(source, tmp_path, name="program"):
+    """Build and run a program whose notes of what it changes go in the test's own folder (XDG_STATE_HOME)."""
+    exe = built(source, tmp_path, name)
+    done = subprocess.run([str(exe)], capture_output=True, timeout=120, cwd=tmp_path,
+                          env={**os.environ, "XDG_STATE_HOME": str(tmp_path / "state")})
+    return done.returncode, (done.stdout + done.stderr).decode("utf-8", "replace")
+
+
+def notes(tmp_path) -> list[Path]:
+    folder = tmp_path / "state" / "alankar" / "hardware"
+    return sorted(folder.glob("*.txt")) if folder.is_dir() else []
+
+
+@linux_only
+def test_linux_has_no_power_plans(tmp_path):
+    for source in ("show the computer's power plan\n", "show the computer's power plans\n",
+                   "allow hardware changes\nset the power plan to \"Balanced\"\n"):
+        code, said = run_with_state(source, tmp_path)
+        assert code != 0
+        assert "Linux has no power plans" in said and "power-profiles-daemon" in said, said
+    assert not notes(tmp_path)  # (nothing was changed, so nothing is noted)
+
+
+@linux_only
+def test_power_modes_on_linux(tmp_path):
+    names = {"power-saver": "best power efficiency", "balanced": "balanced", "performance": "best performance"}
+    try:
+        now = subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True, timeout=30)
+    except OSError:
+        now = None
+    if now is None or now.returncode != 0:  # (no power-profiles-daemon: as in WSL)
+        for source in ("show the computer's power mode\n",
+                       "allow hardware changes\nset the power mode to best performance\n"):
+            code, said = run_with_state(source, tmp_path)
+            assert code != 0
+            assert "Linux in WSL has no power modes" in said or "power-profiles-daemon (which Linux desktops' power " \
+                "modes come from) isn't installed or isn't running" in said, said
+        assert not notes(tmp_path)
+        return
+    started = names.get(now.stdout.strip(), "other")
+    code, said = run_with_state("show the computer's power mode\n", tmp_path)
+    assert code == 0 and said.strip() == started, said
+    wanted = "best performance" if started != "best performance" else "balanced"
+    code, said = run_with_state(f"allow hardware changes\nset the power mode to {wanted}\n"
+                                f"show the computer's power mode\n", tmp_path)
+    deadline = time.monotonic() + 10
+    while names.get(subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True,
+                                   timeout=30).stdout.strip(), "other") != started:
+        assert time.monotonic() < deadline, "the power mode wasn't put back"
+        time.sleep(0.1)
+    assert code != 0 or said.strip() == wanted, said  # (or the computer hasn't that mode: said plainly)
+    assert code == 0 or "Linux didn't change the power mode to" in said, said
+
+
+@linux_only
+def test_priorities_on_linux(tmp_path):
+    if os.getpriority(os.PRIO_PROCESS, 0) != 0:
+        pytest.skip("the tests run at a priority that isn't normal")
+    code, said = run_with_state("allow hardware changes\nshow the priority of this program\n"
+                                "set the priority of this program to below normal\n"
+                                "show the priority of this program\nundo the hardware changes\n"
+                                "show the priority of this program\n", tmp_path)
+    lines = said.splitlines()
+    assert lines[0] == "normal", said
+    if code == 0:  # (a program that may raise a priority again: an administrator, or with a 'nice' limit)
+        assert lines[1:] == ["below normal", "normal"], said
+    else:  # (an ordinary user's: the change couldn't be put back, so it isn't made)
+        assert "Linux lets a program lower a priority, but not raise it again without administrator rights" in said
+        assert "couldn't put this program's priority back when it ends, as it promises: it changes nothing" in said
+    code, said = run_with_state("allow hardware changes\nset the priority of this program to high\n", tmp_path)
+    if code != 0:
+        assert "Linux didn't let this program give this program a higher priority: that needs administrator " \
+               "rights" in said, said
+    assert "doesn't give a program realtime priority" in problem(
+        "allow hardware changes\nset the priority of this program to realtime\n")
+    assert not notes(tmp_path)  # (each guard put back what there was, and took its note away)
+
+
+@linux_only
+def test_the_guard_ends_with_the_program_on_linux(tmp_path):
+    """The guard starts with the first change, keeps its note while the program runs, and puts back what it says
+    (and takes it away) when the program ends, however it ends: here, killed (kill -9), with nothing of it run
+    after."""
+    if os.getpriority(os.PRIO_PROCESS, 0) != 0:
+        pytest.skip("the tests run at a priority that isn't normal")
+    exe = built("allow hardware changes\nset the priority of this program to normal\nshow \"changed\"\n"
+                "wait 60 seconds\n", tmp_path)
+    program = subprocess.Popen([str(exe)], stdout=subprocess.PIPE, cwd=tmp_path,
+                               env={**os.environ, "XDG_STATE_HOME": str(tmp_path / "state")})
+    try:
+        assert program.stdout.readline().strip() == b"changed"
+        kept = notes(tmp_path)
+        assert [note.name.split("-")[0] for note in kept] == [str(program.pid)], kept
+    finally:
+        program.kill()
+        program.wait()
+    deadline = time.monotonic() + 10
+    while notes(tmp_path):
+        assert time.monotonic() < deadline, "the guard didn't end with the program"
+        time.sleep(0.05)
+
+
+@linux_only
+def test_a_priority_left_changed_is_put_back_on_linux(tmp_path):
+    """A note whose program and guard have both ended (here: one written by hand, for a program that can't be
+    running) is put back by the next program that changes something: another program's priority, lowered back to
+    what the note says (an ordinary user may lower one)."""
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        assert os.getpriority(os.PRIO_PROCESS, other.pid) == 0
+        stat = Path(f"/proc/{other.pid}/stat").read_text()
+        started = stat[stat.rindex(")") + 2:].split()[19]
+        folder = tmp_path / "state" / "alankar" / "hardware"
+        folder.mkdir(parents=True)
+        (folder / "999999999-1.txt").write_text(f"priority {other.pid} {started} 10\n")
+        if os.getpriority(os.PRIO_PROCESS, 0) == 0:
+            code, said = run_with_state("allow hardware changes\nset the priority of this program to normal\n",
+                                        tmp_path)
+            assert code == 0, said
+            assert os.getpriority(os.PRIO_PROCESS, other.pid) == 10
+            assert not notes(tmp_path)
+        code, said = run_with_state(f"allow hardware changes\nshow the priority of {other.pid}\n", tmp_path)
+        assert said.strip() == ("below normal" if os.getpriority(os.PRIO_PROCESS, 0) == 0 else "normal"), said
+    finally:
+        other.kill()
+        other.wait()
 
 
 # --- the examples ---------------------------------------------------------------------------------------------

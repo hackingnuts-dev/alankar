@@ -3,6 +3,8 @@
     database_bridge.c   built once into database_bridge.obj (kept in Alankar's cache) and linked into a program that
                         keeps its records: a local file, SQLite (Windows' own winsqlite3.dll) or PostgreSQL (its
                         libpq.dll), chosen when the program runs by ALANKAR_DATABASE, so the program never changes.
+    postgres_helper.c   on Linux: alankar-postgres, placed beside a program that keeps records, through which it
+                        reaches PostgreSQL (libpq needs glibc; the program stays one static file that runs anywhere)
 """
 
 from __future__ import annotations
@@ -44,6 +46,65 @@ def linux_inputs() -> list:
     if sqlite_installed():
         return [compile_bridge(BRIDGE), sqlite_object()]
     return [compile_bridge(BRIDGE, flags=["-DALANKAR_NO_SQLITE=1"])]
+
+
+HELPER = HERE / "postgres_helper.c"
+HELPER_NAME = "alankar-postgres"
+HELPER_GLIBC = "2.28"  # (the oldest glibc it needs: 2018's, so it runs on nearly every Linux)
+
+
+def postgres_helper() -> Path:
+    """alankar-postgres (postgres_helper.c), built by Zig once, for glibc, and kept in Alankar's cache: how a
+    program built for Linux (one static file, with musl) keeps records in PostgreSQL, whose libpq needs glibc.
+    Zig builds it from Windows too: it uses nothing of this computer's, only dlopen."""
+    import hashlib
+    import os
+    import subprocess
+    import tempfile
+    from ...errors import BuildError
+    from ..build import cache_folder
+    from ..linux import zig
+    flags = ["-target", f"x86_64-linux-gnu.{HELPER_GLIBC}", "-std=gnu11", "-O2", "-s", "-fno-sanitize=all", "-ldl"]
+    made = hashlib.sha256(HELPER.read_bytes() + "\0".join(flags).encode())
+    try:
+        import ziglang
+        made.update(str(Path(ziglang.__file__).parent).encode())
+    except ImportError:
+        pass
+    folder = cache_folder() / "linux-bridges"
+    folder.mkdir(parents=True, exist_ok=True)
+    result = folder / f"{HELPER_NAME}-{made.hexdigest()[:16]}"
+    if result.exists():
+        return result
+    work = Path(tempfile.mkdtemp(prefix=f"{HELPER_NAME}.building-", dir=folder))
+    try:
+        done = subprocess.run([*zig(), "cc", *flags, str(HELPER), "-o", str(work / HELPER_NAME)],
+                              capture_output=True, text=True)
+        if done.returncode != 0:
+            raise BuildError(f"Zig's compiler couldn't build Alankar's {HELPER.name} for Linux:\n"
+                             f"{done.stdout}{done.stderr}".strip())
+        os.replace(work / HELPER_NAME, result)
+    finally:
+        for piece in work.iterdir():
+            piece.unlink()
+        work.rmdir()
+    return result
+
+
+def place_linux_files(exe: Path) -> None:
+    """alankar-postgres beside a program for Linux that keeps records (it is started only if PostgreSQL is asked
+    for, when the program runs)."""
+    import os
+    import shutil
+    target = Path(exe).parent / HELPER_NAME
+    import threading
+    fresh = target.with_name(f"{HELPER_NAME}.{os.getpid()}-{threading.get_ident()}.new")  # (then in its place: one running is left alone)
+    shutil.copyfile(postgres_helper(), fresh)
+    try:
+        fresh.chmod(0o755)
+    except OSError:
+        pass
+    os.replace(fresh, target)
 
 
 def keeps_records(sentences) -> bool:

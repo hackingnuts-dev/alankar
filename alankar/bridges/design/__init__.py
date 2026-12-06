@@ -11,6 +11,8 @@ library as a DLL (/MD); the bridge is built the same way. Its functions are plai
 own copy of the C library) never shares memory with it. 'alankar build' puts alankar_design.dll next to the program,
 with only the OCCT DLLs it needs and Microsoft's C++ runtime (allowed to be copied with a program), so the program
 runs on a computer with nothing installed.
+
+On Linux, OCCT and the bridge are built by Zig into shared libraries instead (libalankar_design.so): see linux.py.
 """
 
 from __future__ import annotations

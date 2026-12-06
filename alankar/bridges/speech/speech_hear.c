@@ -8,10 +8,17 @@
    time it hears something the program says so once. ALANKAR_SPEECH_DEVICE=processor makes it use the processor.
 
    Each sentence is one bridge call: int alk_sp_...(const int64_t *values, int64_t *answer, char **problem,
-   Alloc alloc). */
+   Alloc alloc).
 
+   On Linux the same, with whisper.cpp's shared libraries beside the program (libwhisper.so.1, libggml.so.1,
+   libggml-base.so.1 and libggml-cpu-*.so, one for each generation of processor), built for the processor only. */
+
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #include <ctype.h>
 #include <math.h>
@@ -57,6 +64,7 @@ static struct whisper_context *model(char **problem, Alloc alloc) {
         return NULL;
     }
     tried = 1;
+#ifdef _WIN32
     wchar_t folder[MAX_PATH * 2], path[MAX_PATH * 2];
     sp_exe_folder(folder, MAX_PATH * 2);
     swprintf(path, MAX_PATH * 2, L"%sspeech-models\\whisper.bin", folder);
@@ -72,6 +80,20 @@ static struct whisper_context *model(char **problem, Alloc alloc) {
     swprintf(path, MAX_PATH * 2, L"%sspeech-models\\vad.bin", folder);  /* (Silero VAD, where it is there) */
     if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES)
         WideCharToMultiByte(CP_UTF8, 0, path, -1, vad_path, sizeof vad_path, NULL, NULL);
+#else
+    char folder8[MAX_PATH], narrow[MAX_PATH + 64], vad[MAX_PATH + 64];
+    sp_exe_folder8(folder8, sizeof folder8);
+    snprintf(narrow, sizeof narrow, "%sspeech-models/whisper.bin", folder8);
+    if (access(narrow, R_OK) != 0) {
+        snprintf(loaded_problem, sizeof loaded_problem, "The speech model (speech-models/whisper.bin) isn't next to "
+                 "this program. Building the program puts it there; copy that folder, and the libraries (.so files) "
+                 "beside the program, with it.");
+        sp_fail(problem, alloc, "%s", loaded_problem);
+        return NULL;
+    }
+    snprintf(vad, sizeof vad, "%sspeech-models/vad.bin", folder8);  /* (Silero VAD, where it is there) */
+    if (access(vad, R_OK) == 0) snprintf(vad_path, sizeof vad_path, "%s", vad);
+#endif
     whisper_log_set(quiet, NULL);
     ggml_log_set(quiet, NULL);
     ggml_backend_load_all_from_path(folder8);
@@ -184,9 +206,14 @@ static char *transcribe(struct whisper_context *ctx, const float *pcm, int64_t c
         params.vad = true;
         params.vad_model_path = vad_path;
     }
+#ifdef _WIN32
     SYSTEM_INFO info;
     GetSystemInfo(&info);
     params.n_threads = on_card ? 4 : (int)(info.dwNumberOfProcessors > 1 ? info.dwNumberOfProcessors / 2 : 1);
+#else
+    long processors = sysconf(_SC_NPROCESSORS_ONLN);
+    params.n_threads = on_card ? 4 : (int)(processors > 1 ? processors / 2 : 1);
+#endif
     if (whisper_full(ctx, params, pcm, (int)count) != 0) return NULL;
     size_t used = 0, capacity = 256;
     char *out = (char *)malloc(capacity);
@@ -219,8 +246,13 @@ static int hear(int64_t sound, const char *wanted, char **words, char *language,
         told = 1;
         const char *device = getenv("ALANKAR_SPEECH_DEVICE");
         if (!(device && _stricmp(device, "processor") == 0))
+#ifdef _WIN32
             fprintf(stderr, "(Speech is being heard on the processor: this computer has no graphics card that "
                     "Vulkan can use for it, or this program was built without it. It works, more slowly.)\n");
+#else
+            fprintf(stderr, "(Speech is being heard on the processor: on Linux, Alankar builds whisper.cpp for the "
+                    "processor only, for now. It works, more slowly.)\n");
+#endif
     }
     int64_t count;
     float *pcm = at_whisper_rate(sp_samples(sound), &count);

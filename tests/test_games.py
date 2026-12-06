@@ -6,6 +6,7 @@ don't. A game runs here with its window hidden, for a fixed number of frames of 
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -122,10 +123,17 @@ def test_steps_after_every_frame_run_first(tmp_path):
 
 @needs_raylib
 def test_a_game_is_one_exe_on_the_faster_graphics_card(tmp_path):
-    from alankar.bridges.pe import imports
     result = play(WINDOW, tmp_path)
     assert result.returncode == 0, result.stderr
     exe = tmp_path / "game.exe"
+    if sys.platform.startswith("linux"):  # raylib built in: to start, it needs only glibc and libX11 (GLFW opens
+        import re                          # OpenGL, X11's other libraries and the sound system itself)
+        dynamic = subprocess.run(["readelf", "-d", str(exe)], capture_output=True, text=True, check=True).stdout
+        needed = re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", dynamic)
+        assert "libX11.so.6" in needed and not [name for name in needed if "raylib" in name or "glfw" in name]
+        assert exe.stat().st_size < 2_000_000
+        return
+    from alankar.bridges.pe import imports
     assert not [name for name in imports(exe) if "raylib" in name.lower() or "msvcr" in name.lower()
                 or "vcruntime" in name.lower()]
     assert b"NvOptimusEnablement" in exe.read_bytes()  # (exported: laptops then use the NVIDIA card)
@@ -159,6 +167,53 @@ def test_games_are_for_windows_for_now():
     from alankar.translator import translate
     with pytest.raises(AlankarError, match="Games can't be built for arduino"):
         translate(check_source(WINDOW), target="arduino")
+
+
+# --- Linux: raylib built by Zig, on X11 (or Wayland), and a desktop to draw on ---------------------------------
+
+ON_LINUX = sys.platform.startswith("linux")
+linux_only = pytest.mark.skipif(not ON_LINUX, reason="about Linux's desktops (X11, Wayland)")
+
+
+def test_a_game_for_linux_is_built_on_linux(tmp_path):
+    """raylib for Linux is linked with glibc and X11 (Linux's own), so from Windows a game can't be built for Linux,
+    and says where it can be."""
+    if ON_LINUX:
+        pytest.skip("this is about building for Linux from Windows")
+    from alankar.errors import BuildError
+    with pytest.raises(BuildError) as refused:
+        build(WINDOW, tmp_path / "game", target="linux")
+    assert "can only be built on Linux" in str(refused.value) and "raylib" in str(refused.value)
+
+
+@needs_raylib
+@linux_only
+def test_with_no_desktop_a_game_says_so(tmp_path):
+    exe = build(WINDOW + 'show "made"\n', tmp_path / "game", path=tmp_path / "game.alk").exe
+    settings = {name: value for name, value in os.environ.items() if name not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    done = subprocess.run([str(exe)], capture_output=True, timeout=60, env={**settings, "ALANKAR_GAME_FRAMES": "2"})
+    assert done.returncode == 1
+    assert ("The game window couldn't be opened: there is no desktop to show it on (neither DISPLAY nor "
+            "WAYLAND_DISPLAY is set).") in done.stdout.decode() + done.stderr.decode()
+
+
+@needs_raylib
+@linux_only
+@pytest.mark.parametrize("wayland", [False, True])
+def test_x11_is_chosen_and_wayland_works_too(tmp_path, wayland):
+    """Where there is an X server (every Wayland desktop has XWayland), windows are X11 ones; ALANKAR_WAYLAND=1
+    chooses Wayland, and drawing is the same."""
+    from alankar.bridges.games import _with_wayland
+    if wayland and not (os.environ.get("WAYLAND_DISPLAY") and _with_wayland()):
+        pytest.skip("no Wayland desktop here (or raylib was built without Wayland's headers)")
+    result = play(WINDOW + "every frame:\n    fill the screen with sky blue\n"
+                           "    draw a rectangle 100 by 50 in dark green at 10, 10\n", tmp_path, frames=3,
+                  env={"ALANKAR_GAME_SCREENSHOT": "shot.png", "ALANKAR_GAME_LOG": "1",
+                       **({"ALANKAR_WAYLAND": "1"} if wayland else {})})
+    assert result.returncode == 0, result.stderr.decode()
+    assert f"(GLFW - {'Wayland' if wayland else 'X11'})" in result.stderr.decode()
+    shot = Picture(tmp_path / "shot.png")
+    assert near(shot.at(5, 190), (102, 191, 255)) and near(shot.at(60, 35), (0, 117, 44))
 
 
 # --- drawing --------------------------------------------------------------------------------------------------

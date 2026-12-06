@@ -34,53 +34,9 @@ class WindowsOnly:
 
 
 WINDOWS_ONLY = [
-    WindowsOnly("python", "Python functions inside a program", "the Python bridge and python3.dll",
-                "the same bridge, built with Zig, embedding libpython3", (), ("test_python_bridge.py",)),
-    WindowsOnly("c", "C functions from .obj and .lib files", "Microsoft's object files (COFF)",
-                ".o and .a files built for Linux", (), ("test_c_functions.py",)),
     WindowsOnly("ai", "networks (training and using them)", "LibTorch for Windows (CUDA)",
                 "LibTorch for Linux (CUDA or the processor)", ("AiValue", "AiStep"), ("test_ai.py",),
                 not_ops=("sound save", "map save", "health save", "shape save", "document save", "calendar save", "cloud save", "picture save")),
-    WindowsOnly("games", "games, sounds and videos", "raylib and FFmpeg, built for Windows",
-                "raylib for Linux (X11 or Wayland) and FFmpeg's Linux libraries",
-                ("GameValue", "GameStep", "GameEvent"), ("test_games.py", "test_media.py")),
-    WindowsOnly("design", "shapes and 3D (design)", "OpenCASCADE, built for Windows", "OpenCASCADE built for Linux",
-                ("DesignValue", "DesignStep"), ("test_design.py",), not_ops=("map view", "health view"),
-                also=(("AiStep", "shape save"),)),
-    WindowsOnly("system", "readings of the computer and its settings", "Windows' own functions (PDH, WMI, the registry)",
-                "/proc and /sys", ("SystemValue", "SystemStep", "AllowHardware"), ("test_system.py",)),
-    WindowsOnly("microphone", "recording from the microphone", "waveIn and WASAPI", "PipeWire or ALSA",
-                ("SignalValue", "SignalStep"), ops=("record", "stop listening")),
-    WindowsOnly("identify", "naming what is heard (the bird-sound model)", "ONNX Runtime for Windows",
-                "ONNX Runtime for Linux", ("SignalValue",), ("test_signals_identify.py",), ops=("identify",)),
-    WindowsOnly("playing", "playing sounds", "WASAPI (the speech pillar's)", "PipeWire or ALSA", ("GameStep",),
-                ops=("play sound",)),
-    WindowsOnly("robot view", "the robot simulator shown in 3D", "raylib, built for Windows", "raylib for Linux",
-                ("RobotStep",), ops=("show",)),
-    WindowsOnly("health views", "heart signals and scans shown in a window, or saved as pictures",
-                "raylib, built for Windows", "raylib for Linux", ("HealthStep",), ops=("save slice",),
-                also=(("AiStep", "health save"), ("DesignStep", "health view"))),
-    WindowsOnly("vision", "pictures, and finding faces, things and text in them",
-                "stb_image and ONNX Runtime for Windows", "the same, with ONNX Runtime for Linux", ("VisionValue",),
-                ("test_vision.py",), also=(("AiStep", "picture save"),)),
-    WindowsOnly("speech", "reading aloud, and hearing and translating speech",
-                "Windows' voices (SAPI), whisper.cpp and ONNX Runtime for Windows",
-                "speech-dispatcher or Piper for voices, and whisper.cpp and ONNX Runtime for Linux",
-                ("SpeechValue", "SpeechStep"), ("test_speech.py",)),
-    WindowsOnly("documents", "making, reading and printing PDFs",
-                "Windows' fonts and pictures (WIC), PDFium for Windows, and Windows' printing",
-                "fontconfig and FreeType, PDFium for Linux, and CUPS", ("DocumentValue", "DocumentStep"),
-                ("test_documents.py",), also=(("AiStep", "document save"),)),
-    WindowsOnly("scheduling", "schedules, notifications, Task Scheduler and calendars",
-                "Task Scheduler, Windows' notifications and its ICU",
-                "systemd user timers (or cron), desktop notifications over D-Bus, and libicu",
-                ("TimeValue", "TimeStep", "Schedule"), ("test_scheduling.py",),
-                also=(("AiStep", "calendar save"),)),
-    WindowsOnly("automation", "planned file changes, and working other programs", "UI Automation",
-                "AT-SPI (Linux desktops' accessibility bus)", ("AutoValue", "AutoStep", "Plan"),
-                ("test_automation.py",)),
-    WindowsOnly("map windows", "maps shown in a window, or saved as pictures", "Windows' drawing (GDI and WIC)",
-                "cairo", also=(("DesignStep", "map view"),)),
 ]
 
 class WindowsOnlyForNow(AlankarError):
@@ -125,12 +81,8 @@ def refuse_for_linux(program) -> None:
     """A program for Linux that uses a pillar that is Windows only (for now) is refused, by the first line that
     uses it (steps inside 'if building for windows:' are left out, so they don't count)."""
     from .checker.bare_metal import _nodes
-    from .reader.tree import UseC
     for node in _nodes(program.sentences, "linux"):
         entry = entry_for(node)
-        if entry is None and isinstance(node, UseC):
-            function = getattr(node, "function", None)
-            entry = BY_KEY["python"] if function is not None and getattr(function, "bridged", False) else None
         if entry is not None:
             raise windows_only_for_now(entry, node.line)
 

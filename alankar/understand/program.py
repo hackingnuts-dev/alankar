@@ -1,6 +1,6 @@
 """Reading a 64-bit Windows program (a PE file): its sections, what it imports from Windows, what it exports, where
 its functions are (the .pdata exception table), its version information, whether it is signed, and whether its code
-looks packed (hidden until it runs)."""
+looks packed (hidden until it runs). A 64-bit Linux program (ELF) is read into the same Program by elf.py."""
 
 from __future__ import annotations
 
@@ -42,6 +42,10 @@ class Program:
     function_ranges: list[tuple[int, int]]      # from .pdata: (start, end), chained pieces joined to their parent
     about: dict[str, str] = field(default_factory=dict)   # the version information's strings
     signed: bool = False                        # it carries an Authenticode signature
+    kind: str = "pe"                            # "pe" (Windows) or "elf" (Linux)
+    libraries: list[str] = field(default_factory=list)    # (Linux) the libraries it is linked with
+    named: dict[int, str] = field(default_factory=dict)   # (Linux) Alankar's runtime's functions, by address
+    main_address: int | None = None             # (Linux) where the program's own steps start, as it says
 
     # --- reading bytes at an address ---------------------------------------------------------------------------
 
@@ -88,7 +92,13 @@ class Program:
 
     @property
     def code(self) -> Section:
+        if self.kind == "elf":
+            return next((s for s in self.sections if s.name == ".text"), None) or                 next(s for s in self.sections if s.executable)
         return next(s for s in self.sections if s.executable)
+
+    @property
+    def system(self) -> str:
+        return "Linux" if self.kind == "elf" else "Windows"
 
     def packed_reason(self) -> str | None:
         """Why the program looks packed or protected (its code hidden until it runs), or None."""
@@ -123,9 +133,12 @@ def read_program(path: Path) -> Program:
         data = path.read_bytes()
     except OSError as problem:
         raise AlankarError(f"I couldn't read {path}: {problem.strerror or problem}.") from None
+    if data[:4] == b"ELF":
+        from .elf import read_elf
+        return read_elf(path, data)
     if data[:2] != b"MZ" or len(data) < 0x40:
-        raise AlankarError(f"{path.name} isn't a Windows program.",
-                           why="A Windows program starts with the letters MZ.")
+        raise AlankarError(f"{path.name} isn't a Windows or Linux program.",
+                           why="A Windows program starts with the letters MZ, and a Linux one with ELF.")
     pe = struct.unpack_from("<I", data, 0x3C)[0]
     if data[pe:pe + 4] != b"PE\0\0":
         raise AlankarError(f"{path.name} isn't a Windows program.")

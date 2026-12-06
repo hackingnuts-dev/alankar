@@ -1,9 +1,13 @@
 /* The speech and language pillar: what its bridge files share (making text, problems and sounds, finding the
    program's folder), and understanding simple commands: which of a list of commands someone said, allowing for
-   small differences in how it was heard. Needs only Windows. */
+   small differences in how it was heard. Needs only Windows (on Linux, only the C library). */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #include <ctype.h>
 #include <math.h>
@@ -63,11 +67,45 @@ int64_t *sp_sound(float *data, int64_t count, int64_t rate, Alloc alloc) {  /* (
     return r;
 }
 
+#ifdef _WIN32
 void sp_exe_folder(wchar_t *out, size_t size) {
     DWORD n = GetModuleFileNameW(NULL, out, (DWORD)size);
     while (n > 0 && out[n - 1] != L'\\' && out[n - 1] != L'/') n--;
     out[n] = 0;
 }
+#else
+void sp_exe_folder8(char *out, size_t size) {
+    ssize_t n = readlink("/proc/self/exe", out, size - 1);
+    if (n < 0) n = 0;
+    while (n > 0 && out[n - 1] != '/') n--;
+    out[n] = 0;
+}
+
+int sp_read_path(const char *path, char **text, size_t *length) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return 1;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *data = n >= 0 ? (char *)malloc((size_t)n + 1) : NULL;
+    if (!data || fread(data, 1, (size_t)n, f) != (size_t)n) {
+        fclose(f);
+        free(data);
+        return 1;
+    }
+    fclose(f);
+    data[n] = 0;
+    *text = data, *length = (size_t)n;
+    return 0;
+}
+
+/* ALANKAR_SPEECH_SILENT=1 (for tests): 'read ... aloud' still uses the voice, but into memory, and 'play' plays
+   nothing (as on Windows: speech_voice.c) */
+int sp_silent(void) {
+    const char *quiet = getenv("ALANKAR_SPEECH_SILENT");
+    return quiet && quiet[0] && strcmp(quiet, "0") != 0;
+}
+#endif
 
 int sp_read_file(const wchar_t *path, char **text, size_t *length) {
     FILE *f = _wfopen(path, L"rb");

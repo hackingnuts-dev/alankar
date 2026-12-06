@@ -12,8 +12,12 @@
    becomes a record: name, scientific name, group, confidence (a percentage), start, end (seconds). They are in
    order of time, and the most likely first within each piece. The model is loaded once, the first time. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include "windows_files.h"  /* (alankar/bridges/linux: the program's folder, wide file names, ORT_PATH) */
+#endif
 
 #include <math.h>
 #include <stdarg.h>
@@ -23,6 +27,11 @@
 #include <string.h>
 
 #include <onnxruntime_c_api.h>
+
+#ifndef _WIN32
+/* (ONNX Runtime takes a model's path as UTF-8 on Linux, as wide text on Windows) */
+#define CreateSession(env, path, options, session) CreateSession(env, ORT_PATH(path), options, session)
+#endif
 
 typedef void *(*Alloc)(int64_t);
 typedef struct { int64_t length, capacity; int64_t *items; } List;
@@ -76,12 +85,21 @@ static int label_count;
 static char loaded_problem[700];
 static int tried;
 
+#ifdef _WIN32
 static void folder_of_program(wchar_t *out, size_t size) {
     GetModuleFileNameW(NULL, out, (DWORD)size);
     wchar_t *slash = wcsrchr(out, L'\\');
     if (slash) slash[1] = 0;
     wcscat_s(out, size, L"sound-model\\");
 }
+#else
+static void folder_of_program(wchar_t *out, size_t size) {
+    if (!GetModuleFileNameW(NULL, out, (DWORD)size)) out[0] = 0;
+    wchar_t *slash = wcsrchr(out, L'/');
+    if (slash) slash[1] = 0;
+    wcsncat(out, L"sound-model/", size - wcslen(out) - 1);
+}
+#endif
 
 static const char *ort_problem(OrtStatus *status) {
     static char said[500];
@@ -150,8 +168,13 @@ static int load(void) {
     const OrtApiBase *base = OrtGetApiBase();
     ort = base ? base->GetApi(ORT_API_VERSION) : NULL;
     if (!ort) {
+#ifdef _WIN32
         snprintf(loaded_problem, sizeof loaded_problem, "The onnxruntime.dll next to this program is older than "
                  "the one it was built with (%s). Build the program again.", base ? base->GetVersionString() : "?");
+#else
+        snprintf(loaded_problem, sizeof loaded_problem, "The " ORT_LIBRARY " next to this program is older than "
+                 "the one it was built with (%s). Build the program again.", base ? base->GetVersionString() : "?");
+#endif
         return 0;
     }
     OrtStatus *status;

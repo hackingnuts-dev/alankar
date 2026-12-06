@@ -28,7 +28,7 @@
 #include <windowsx.h>
 #include <wincodec.h>
 #define SLASH L"\\"
-#else  /* (on Linux, everything but drawing: see "drawing a map") */
+#else  /* (on Linux: maps drawn with cairo, and shown with GTK 4, in a program that does so: see "drawing a map") */
 #include <sys/stat.h>
 #include <unistd.h>
 #define SLASH L"/"
@@ -1171,7 +1171,7 @@ __declspec(dllexport) int alk_map_save_place(const int64_t *values, int64_t *ans
     return save(&s, text_of(values[1]), problem, alloc);
 }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(ALANKAR_MAPS_DRAW)  /* (on Linux, cairo draws: see below) */
 
 /* --- drawing a map -------------------------------------------------------------------------------------------- */
 
@@ -1233,6 +1233,8 @@ static View fit(const Shown *s, int width, int height) {
     if (v.scale < width) v.scale = width;  /* (the whole world, at most) */
     return v;
 }
+
+#ifdef _WIN32
 
 static const COLORREF SEA = RGB(170, 211, 223), LAND = RGB(242, 239, 233), LAKE = RGB(170, 211, 223),
                       BORDER = RGB(160, 150, 170), GRID = RGB(205, 205, 210), ROUTE = RGB(200, 40, 50),
@@ -1627,8 +1629,380 @@ static int show(const Shown *s, char **problem, Alloc alloc) {
 
 #else
 
-/* On Linux maps aren't drawn yet (cairo will draw them): a program that shows one in a window is refused while it
-   is built (alankar/platforms.py), and one saved as a picture says so when it is saved. */
+/* --- drawing a map on Linux: cairo ------------------------------------------------------------------------------
+   The same map as Windows draws with GDI: the sea, the land, lakes and borders, the grid, the route (white under red)
+   or the places, the title, the scale and the data's credit, in the same colours, sizes and places. cairo smooths
+   its edges itself, so the map is drawn once, at its own size (Windows draws it twice as big and makes it smaller).
+   Its text is in the desktop's sans-serif font (fontconfig's choice), where Windows uses Segoe UI. */
+
+#include <cairo.h>
+#ifdef ALANKAR_MAPS_WINDOW
+#include <gtk/gtk.h>
+#endif
+
+typedef struct { double r, g, b; } Colour;
+#define COLOUR(r, g, b) {(r) / 255.0, (g) / 255.0, (b) / 255.0}
+static const Colour SEA = COLOUR(170, 211, 223), LAND = COLOUR(242, 239, 233), LAKE = COLOUR(170, 211, 223),
+                    BORDER = COLOUR(160, 150, 170), GRID = COLOUR(205, 205, 210), ROUTE = COLOUR(200, 40, 50),
+                    HALO = COLOUR(255, 255, 255), INK = COLOUR(40, 40, 50), START = COLOUR(40, 140, 70),
+                    PLACE = COLOUR(50, 90, 180);
+
+static void use(cairo_t *cr, Colour c) { cairo_set_source_rgb(cr, c.r, c.g, c.b); }
+
+static void font_of(cairo_t *cr, double size, int bold) {
+    cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL,
+                           bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, size);
+}
+
+static int good_utf8(const char *s) {  /* (cairo stops drawing altogether if given text that isn't UTF-8) */
+    const unsigned char *u = (const unsigned char *)s;
+    while (*u) {
+        int more = *u < 0x80 ? 0 : (*u & 0xE0) == 0xC0 ? 1 : (*u & 0xF0) == 0xE0 ? 2 : (*u & 0xF8) == 0xF0 ? 3 : -1;
+        if (more < 0) return 0;
+        u++;
+        for (int k = 0; k < more; k++, u++)
+            if ((*u & 0xC0) != 0x80) return 0;
+    }
+    return 1;
+}
+
+/* text whose top left is at (x, y), as Windows' TextOut places it, with a white halo round it */
+static void text_with_halo(cairo_t *cr, double x, double y, const char *utf8, double halo) {
+    if (!utf8[0] || !good_utf8(utf8)) return;
+    cairo_font_extents_t font;
+    cairo_font_extents(cr, &font);
+    cairo_new_path(cr);
+    cairo_move_to(cr, x, y + font.ascent);
+    cairo_text_path(cr, utf8);
+    use(cr, HALO);
+    cairo_set_line_width(cr, 2 * halo);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+    cairo_stroke_preserve(cr);
+    use(cr, INK);
+    cairo_fill(cr);
+}
+
+static void draw_rings(cairo_t *cr, const View *v, int kind, const Colour *fill, const Colour *edge, double width) {
+    double west, east, south, north;
+    to_place(v, 0, v->height, &south, &west);
+    to_place(v, v->width, 0, &north, &east);
+    cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);  /* (as Windows' Polygon fills) */
+    cairo_set_line_width(cr, width);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
+    for (int i = 0; i < data.rings_count; i++) {
+        const Ring *r = &data.rings[i];
+        if (r->kind != kind || r->east < west || r->west > east || r->north < south || r->south > north) continue;
+        cairo_new_path(cr);
+        for (int k = 0; k < r->count; k++) {
+            double px, py;
+            to_pixel(v, r->xy[2 * k + 1], r->xy[2 * k], &px, &py);
+            if (k) cairo_line_to(cr, px, py);
+            else cairo_move_to(cr, px, py);
+        }
+        if (fill) {
+            cairo_close_path(cr);
+            use(cr, *fill);
+            cairo_fill(cr);
+        } else {
+            use(cr, *edge);
+            cairo_stroke(cr);
+        }
+    }
+}
+
+static void draw_grid(cairo_t *cr, const View *v) {
+    double west, east, south, north;
+    to_place(v, 0, v->height, &south, &west);
+    to_place(v, v->width, 0, &north, &east);
+    double span = east - west, step = span > 120 ? 30 : span > 40 ? 10 : span > 15 ? 5 : span > 6 ? 2 : span > 2 ? 1
+                                                                                         : 0.5;
+    use(cr, GRID);
+    cairo_set_line_width(cr, 1);
+    cairo_new_path(cr);
+    for (double lon = ceil(west / step) * step; lon <= east; lon += step) {
+        double px, py;
+        to_pixel(v, 0, lon, &px, &py);
+        cairo_move_to(cr, (int)px + 0.5, 0), cairo_line_to(cr, (int)px + 0.5, v->height);
+    }
+    for (double lat = ceil(south / step) * step; lat <= north; lat += step) {
+        double px, py;
+        to_pixel(v, lat, 0, &px, &py);
+        cairo_move_to(cr, 0, (int)py + 0.5), cairo_line_to(cr, v->width, (int)py + 0.5);
+    }
+    cairo_stroke(cr);
+}
+
+static void draw_scale(cairo_t *cr, const View *v, int unit) {
+    double lat, lon, lat2, lon2;
+    to_place(v, v->width / 2.0 - 50 * unit, v->height / 2.0, &lat, &lon);
+    to_place(v, v->width / 2.0 + 50 * unit, v->height / 2.0, &lat2, &lon2);
+    double km_per_pixel = great_circle_km(lat, lon, lat, lon2) / (100.0 * unit);
+    double want = km_per_pixel * 120 * unit, nice = 1;
+    while (nice * 10 <= want) nice *= 10;
+    if (nice * 5 <= want) nice *= 5;
+    else if (nice * 2 <= want) nice *= 2;
+    int length = (int)(nice / km_per_pixel);
+    int x = 16 * unit, y = v->height - 22 * unit;
+    use(cr, INK);
+    cairo_set_line_width(cr, 2 * unit);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
+    cairo_new_path(cr);
+    cairo_move_to(cr, x, y - 5 * unit), cairo_line_to(cr, x, y), cairo_line_to(cr, x + length, y);
+    cairo_line_to(cr, x + length, y - 5 * unit);
+    cairo_stroke(cr);
+    char said[40];
+    snprintf(said, sizeof said, nice >= 1 ? "%.0f km" : "%.1f km", nice);
+    font_of(cr, 12 * unit, 0);
+    text_with_halo(cr, x + 4 * unit, y - 20 * unit, said, unit);
+}
+
+static void draw_place(cairo_t *cr, const View *v, Point p, int unit, Colour colour) {
+    double px, py;
+    to_pixel(v, p.latitude, p.longitude, &px, &py);
+    int r = 6 * unit;
+    cairo_new_path(cr);
+    cairo_arc(cr, (int)px, (int)py, r - 0.5, 0, 2 * PI);
+    use(cr, colour);
+    cairo_fill_preserve(cr);
+    use(cr, HALO);
+    cairo_set_line_width(cr, 2 * unit);
+    cairo_stroke(cr);
+    if (p.name[0]) {
+        font_of(cr, 14 * unit, 1);
+        text_with_halo(cr, (int)px + r + 3 * unit, (int)py - 10 * unit, p.name, unit);
+    }
+}
+
+/* the map, drawn with cr at this size */
+static void draw_map(cairo_t *cr, const Shown *s, const View *v, int unit) {
+    cairo_save(cr);
+    cairo_set_antialias(cr, CAIRO_ANTIALIAS_GOOD);
+    use(cr, data.rings_count ? SEA : LAND);
+    cairo_rectangle(cr, 0, 0, v->width, v->height);
+    cairo_fill(cr);
+    if (data.rings_count) {
+        draw_rings(cr, v, 1, &LAND, NULL, 1);
+        draw_rings(cr, v, 2, &LAKE, NULL, 1);
+        draw_rings(cr, v, 3, NULL, &BORDER, unit);
+    }
+    draw_grid(cr, v);
+    int count = shown_count(s);
+    if (s->route && count >= 2) {
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+        cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+        for (int pass = 0; pass < 2; pass++) {
+            cairo_new_path(cr);
+            for (int i = 0; i < count; i++) {
+                Point p = shown_point(s, i);
+                double px, py;
+                to_pixel(v, p.latitude, p.longitude, &px, &py);
+                if (i) cairo_line_to(cr, (double)lround(px), (double)lround(py));
+                else cairo_move_to(cr, (double)lround(px), (double)lround(py));
+            }
+            use(cr, pass ? ROUTE : HALO);
+            cairo_set_line_width(cr, (pass ? 4 : 8) * unit);
+            cairo_stroke(cr);
+        }
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
+        draw_place(cr, v, point_of(s->route[R_START]), unit, START);
+        draw_place(cr, v, point_of(s->route[R_END]), unit, ROUTE);
+    } else {
+        for (int i = 0; i < count; i++) draw_place(cr, v, shown_point(s, i), unit, PLACE);
+    }
+    /* what it is, at the top; the scale and the data's credit at the bottom */
+    char title[600];
+    if (s->route) {
+        Point a = point_of(s->route[R_START]), b = point_of(s->route[R_END]);
+        snprintf(title, sizeof title, "%s to %s: %s", a.name[0] ? a.name : "Start", b.name[0] ? b.name : "End",
+                 text_of(s->route[R_DESCRIPTION]));
+    } else if (s->points) {
+        snprintf(title, sizeof title, "%d place%s", count, count == 1 ? "" : "s");
+    } else {
+        Point p = point_of(s->one);
+        snprintf(title, sizeof title, "%s%s%.4f, %.4f", p.name, p.name[0] ? ": " : "", p.latitude, p.longitude);
+    }
+    font_of(cr, 18 * unit, 1);
+    text_with_halo(cr, 14 * unit, 10 * unit, title, unit);
+    font_of(cr, 11 * unit, 0);
+    if (data.credit[0] && good_utf8(data.credit)) {
+        cairo_text_extents_t size;
+        cairo_font_extents_t font;
+        cairo_text_extents(cr, data.credit, &size);
+        cairo_font_extents(cr, &font);
+        text_with_halo(cr, v->width - size.x_advance - 10 * unit, v->height - (font.ascent + font.descent) - 6 * unit,
+                       data.credit, unit);
+    }
+    draw_scale(cr, v, unit);
+    cairo_restore(cr);
+}
+
+static int save_picture(const Shown *s, const char *name, char **problem, Alloc alloc) {
+    map_data();
+    const int width = 1200, height = 800;
+    cairo_surface_t *picture = cairo_image_surface_create(CAIRO_FORMAT_RGB24, width, height);  /* (no see-through) */
+    if (cairo_surface_status(picture) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(picture);
+        return fail(problem, alloc, "The map couldn't be drawn (there wasn't enough memory for it).");
+    }
+    cairo_t *cr = cairo_create(picture);
+    View v = fit(s, width, height);
+    draw_map(cr, s, &v, 1);
+    cairo_status_t drawn = cairo_status(cr);
+    cairo_destroy(cr);
+    cairo_surface_flush(picture);
+    cairo_status_t saved = drawn == CAIRO_STATUS_SUCCESS ? cairo_surface_write_to_png(picture, name) : drawn;
+    cairo_surface_destroy(picture);
+    if (drawn != CAIRO_STATUS_SUCCESS)
+        return fail(problem, alloc, "The map couldn't be drawn (cairo said: %s).", cairo_status_to_string(drawn));
+    if (saved != CAIRO_STATUS_SUCCESS) {
+        struct stat about;
+        char folder[1024];
+        snprintf(folder, sizeof folder, "%s", name);
+        char *slash = strrchr(folder, '/');
+        if (slash) *slash = 0;
+        int no_folder = slash && slash != folder && stat(folder, &about) != 0;
+        return fail(problem, alloc, "The map couldn't be saved to \"%s\" (%s).", name,
+                    no_folder ? "its folder isn't there" : saved == CAIRO_STATUS_WRITE_ERROR
+                    ? "the file couldn't be written there" : cairo_status_to_string(saved));
+    }
+    return 0;
+}
+
+/* --- the map in a window: GTK 4 ----------------------------------------------------------------------------------
+   Its own window, drawn by cairo, which works as Windows' does: drag to move, the wheel to come closer or go further
+   (round the point under the mouse), R for all of it again, Escape to close; the program waits until it is closed. */
+
+#ifdef ALANKAR_MAPS_WINDOW
+typedef struct {
+    const Shown *s;
+    View view;
+    int fitted, closed;
+    double mouse_x, mouse_y, from_cx, from_cy;
+    GtkWidget *window, *area;
+} Window;
+
+static void paint(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer data) {
+    (void)area;
+    Window *w = (Window *)data;
+    if (width < 1) width = 1;
+    if (height < 1) height = 1;
+    if (!w->fitted) w->view = fit(w->s, width, height), w->fitted = 1;  /* (the first time: all of it) */
+    w->view.width = width, w->view.height = height;  /* (then the same scale, at the new size) */
+    draw_map(cr, w->s, &w->view, 1);
+}
+
+static void moved(GtkEventControllerMotion *motion, double x, double y, gpointer data) {
+    (void)motion;
+    Window *w = (Window *)data;
+    w->mouse_x = x, w->mouse_y = y;
+}
+
+static gboolean wheel(GtkEventControllerScroll *scroll, double dx, double dy, gpointer data) {
+    (void)scroll, (void)dx;
+    Window *w = (Window *)data;
+    if (dy == 0) return FALSE;
+    double lat, lon;
+    to_place(&w->view, w->mouse_x, w->mouse_y, &lat, &lon);
+    double scale = w->view.scale * (dy < 0 ? 1.5 : 1 / 1.5);
+    if (scale < w->view.width * 0.8) scale = w->view.width * 0.8;
+    if (scale > 1 << 24) scale = 1 << 24;
+    w->view.scale = scale;
+    double px, py;
+    to_pixel(&w->view, lat, lon, &px, &py);  /* (keep that place under the mouse) */
+    w->view.centre_x += (px - w->mouse_x) / scale;
+    w->view.centre_y -= (py - w->mouse_y) / scale;
+    gtk_widget_queue_draw(w->area);
+    return TRUE;
+}
+
+static void drag_begin(GtkGestureDrag *drag, double x, double y, gpointer data) {
+    (void)drag, (void)x, (void)y;
+    Window *w = (Window *)data;
+    w->from_cx = w->view.centre_x, w->from_cy = w->view.centre_y;
+}
+
+static void drag_update(GtkGestureDrag *drag, double dx, double dy, gpointer data) {
+    (void)drag;
+    Window *w = (Window *)data;
+    w->view.centre_x = w->from_cx - dx / w->view.scale;
+    w->view.centre_y = w->from_cy + dy / w->view.scale;
+    gtk_widget_queue_draw(w->area);
+}
+
+static gboolean key(GtkEventControllerKey *keys, guint value, guint code, GdkModifierType state, gpointer data) {
+    (void)keys, (void)code, (void)state;
+    Window *w = (Window *)data;
+    if (value == GDK_KEY_Escape) {
+        gtk_window_destroy(GTK_WINDOW(w->window));
+        return TRUE;
+    }
+    if (value == GDK_KEY_r || value == GDK_KEY_R) {  /* (back to all of it) */
+        w->view = fit(w->s, gtk_widget_get_width(w->area), gtk_widget_get_height(w->area));
+        gtk_widget_queue_draw(w->area);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void gone(GtkWidget *window, gpointer data) {
+    (void)window;
+    ((Window *)data)->closed = 1;
+    g_main_context_wakeup(NULL);
+}
+
+static int show(const Shown *s, char **problem, Alloc alloc) {
+    map_data();
+    if (!gtk_init_check())
+        return fail(problem, alloc, "There is no screen to show the map on: this program needs a desktop (Wayland or "
+                    "X11), and neither WAYLAND_DISPLAY nor DISPLAY leads to one.");
+    char title[600];
+    if (s->route) {
+        Point a = point_of(s->route[R_START]), b = point_of(s->route[R_END]);
+        snprintf(title, sizeof title, "Map: %s to %s", a.name[0] ? a.name : "start", b.name[0] ? b.name : "end");
+    } else {
+        snprintf(title, sizeof title, "Map");
+    }
+    Window w = {s};
+    w.window = gtk_window_new();
+    if (!w.window) return fail(problem, alloc, "The map's window couldn't be made.");
+    gtk_window_set_title(GTK_WINDOW(w.window), good_utf8(title) ? title : "Map");
+    gtk_window_set_default_size(GTK_WINDOW(w.window), 1000, 700);
+    w.area = gtk_drawing_area_new();
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(w.area), paint, &w, NULL);
+    gtk_widget_set_cursor_from_name(w.area, "grab");
+    GtkEventController *motion = gtk_event_controller_motion_new();
+    g_signal_connect(motion, "motion", G_CALLBACK(moved), &w);
+    gtk_widget_add_controller(w.area, motion);
+    GtkEventController *scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+    g_signal_connect(scroll, "scroll", G_CALLBACK(wheel), &w);
+    gtk_widget_add_controller(w.area, scroll);
+    GtkGesture *drag = gtk_gesture_drag_new();
+    g_signal_connect(drag, "drag-begin", G_CALLBACK(drag_begin), &w);
+    g_signal_connect(drag, "drag-update", G_CALLBACK(drag_update), &w);
+    gtk_widget_add_controller(w.area, GTK_EVENT_CONTROLLER(drag));
+    GtkEventController *keys = gtk_event_controller_key_new();
+    g_signal_connect(keys, "key-pressed", G_CALLBACK(key), &w);
+    gtk_widget_add_controller(w.window, keys);
+    gtk_window_set_child(GTK_WINDOW(w.window), w.area);
+    g_signal_connect(w.window, "destroy", G_CALLBACK(gone), &w);
+    gtk_window_present(GTK_WINDOW(w.window));
+    while (!w.closed) g_main_context_iteration(NULL, TRUE);
+    return 0;
+}
+#else
+static int show(const Shown *s, char **problem, Alloc alloc) {  /* (never reached: built with GTK 4 when used) */
+    (void)s;
+    return fail(problem, alloc, "This program was built without windows, so the map can't be shown in one.");
+}
+#endif
+
+#endif  /* (_WIN32) */
+
+#else
+
+/* (maps.c built for Linux without cairo: in a program that neither saves a map as a picture nor shows one, so
+   these are never reached) */
 static int save_picture(const Shown *s, const char *name, char **problem, Alloc alloc) {
     (void)s;
     return fail(problem, alloc, "\"%s\" couldn't be saved: maps can't be drawn as pictures on Linux yet; save it as "

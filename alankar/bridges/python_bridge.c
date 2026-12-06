@@ -8,10 +8,24 @@
    number's bits, a pointer to text (UTF-8, ending in 0), 0 or 1 for yes or no, a pointer to a list
    ({length, capacity, items}), or a Python object of its own ("a Python value"). Everything made for the
    program is made with the program's own memory function (alloc), so the program can keep it, grow it and
-   let it go exactly as it does its own values. See alankar/bridges/python.py. */
+   let it go exactly as it does its own values. See alankar/bridges/python.py.
 
+   On Linux, Python is loaded the same way, from its shared library (libpython3.X.so.1.0, with dlopen), so the
+   program is linked with glibc (as Python is) and stays able to say plainly when Python isn't there. Python is
+   started with its home set (the folder it is installed in), so its own libraries are found whichever Python it
+   is. */
+
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#include <glob.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <wchar.h>
+#endif
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -62,7 +76,12 @@ enum { K_NOTHING = 0, K_WHOLE = 1, K_DECIMAL = 2, K_TEXT = 3, K_YES_NO = 4, K_PY
 #define DECLARE(ret, name, params) static ret (*p_##name) params;
 PY_FUNCTIONS(DECLARE)
 
+#ifdef _WIN32
 static INIT_ONCE started = INIT_ONCE_STATIC_INIT;
+#else
+static pthread_once_t started = PTHREAD_ONCE_INIT;
+static const char *start_config;  /* (what start_python is given: pthread_once passes nothing) */
+#endif
 static char start_problem[2048];  /* why Python couldn't be started ("" when it was) */
 static PyObject *str_type, *bool_type, *float_type;
 
@@ -131,6 +150,7 @@ static void python_error(char *into, size_t room) {
 
 /* --- starting Python ---------------------------------------------------------------------------- */
 
+#ifdef _WIN32
 static int load_python(const char *home) {
     wchar_t wide_home[MAX_PATH], dll[MAX_PATH + 32];
     if (!MultiByteToWideChar(CP_UTF8, 0, home, -1, wide_home, MAX_PATH)) return 0;
@@ -189,6 +209,173 @@ static BOOL CALLBACK start_python(PINIT_ONCE once, void *config_text, void **unu
     p_PyEval_SaveThread();  /* let go of Python's lock: each call takes it while it runs */
     return TRUE;
 }
+#else
+/* Linux. The config's first line is Python's library, a tab, then Python's home (its sys.base_prefix); then
+   the folders its libraries are in, one a line (alankar/bridges/python.py: PythonSetup.config). */
+static void *python_library;
+
+static int load_python(const char *library, const char *home) {
+    python_library = dlopen(library, RTLD_NOW | RTLD_GLOBAL);  /* (GLOBAL: Python's own modules, such as
+                                                                   _ctypes or numpy's, find its functions) */
+    if (!python_library) return 0;
+#define FIND(ret, name, params) \
+    p_##name = (ret (*) params)dlsym(python_library, #name); \
+    if (!p_##name) { snprintf(start_problem, sizeof start_problem, \
+        "the Python at %s is too old: Alankar needs Python 3.10 or newer (it has no %s).", home, #name); \
+        return -1; }
+    PY_FUNCTIONS(FIND)
+#undef FIND
+    return 1;
+}
+
+/* Python's library in this folder (Python's home, such as /usr or /opt/python3.13), or 0 */
+static int library_in(const char *folder, char *into, size_t room) {
+    static const char *const places[] = {"%s/lib/x86_64-linux-gnu/libpython3.*.so.1.0", "%s/lib64/libpython3.*.so.1.0",
+                                         "%s/lib/libpython3.*.so.1.0", "%s/lib/libpython3.*.so", "%s/libpython3.*.so*"};
+    for (size_t i = 0; i < sizeof places / sizeof *places; i++) {
+        char pattern[4200];
+        glob_t found;
+        snprintf(pattern, sizeof pattern, places[i], folder);
+        if (glob(pattern, 0, NULL, &found) == 0 && found.gl_pathc > 0) {
+            snprintf(into, room, "%s", found.gl_pathv[found.gl_pathc - 1]);
+            globfree(&found);
+            return 1;
+        }
+        globfree(&found);
+    }
+    return 0;
+}
+
+/* The Ubuntu (Debian) package a Python library comes in: libpython3.14.so.1.0 -> libpython3.14 */
+static void package_of(const char *library, char *into, size_t room) {
+    const char *name = strrchr(library, '/');
+    snprintf(into, room, "%s", name ? name + 1 : library);
+    char *so = strstr(into, ".so");
+    if (so) *so = 0;
+    if (strncmp(into, "libpython3", 10) != 0) snprintf(into, room, "libpython3-dev");
+}
+
+typedef struct PyInitConfig PyInitConfig;
+
+/* Start Python with its home set: through PyInitConfig (Python 3.14 and newer), which says what went wrong rather
+   than stopping the program; or, before 3.14, Py_SetPythonHome and Py_InitializeEx. 0 (and why, in start_problem)
+   if Python couldn't start. */
+static int initialize(const char *home) {
+    PyInitConfig *(*create)(void) = (PyInitConfig *(*)(void))dlsym(python_library, "PyInitConfig_Create");
+    int (*set_int)(PyInitConfig *, const char *, int64_t) =
+        (int (*)(PyInitConfig *, const char *, int64_t))dlsym(python_library, "PyInitConfig_SetInt");
+    int (*set_text)(PyInitConfig *, const char *, const char *) =
+        (int (*)(PyInitConfig *, const char *, const char *))dlsym(python_library, "PyInitConfig_SetStr");
+    int (*start)(PyInitConfig *) = (int (*)(PyInitConfig *))dlsym(python_library, "Py_InitializeFromInitConfig");
+    int (*error)(PyInitConfig *, const char **) =
+        (int (*)(PyInitConfig *, const char **))dlsym(python_library, "PyInitConfig_GetError");
+    void (*done)(PyInitConfig *) = (void (*)(PyInitConfig *))dlsym(python_library, "PyInitConfig_Free");
+    /* Python's idea of the program it runs in: this one, as on Windows (otherwise it looks for python3 on the PATH,
+       and would take an active virtual environment's libraries, which the program wasn't built with) */
+    char program[4096];
+    ssize_t got = readlink("/proc/self/exe", program, sizeof program - 1);
+    program[got > 0 ? got : 0] = 0;
+    if (create && set_int && set_text && start && error && done) {
+        PyInitConfig *config = create();
+        if (!config) {
+            snprintf(start_problem, sizeof start_problem, "Python couldn't start: there wasn't enough memory.");
+            return 0;
+        }
+        /* as Py_InitializeEx(0) does on Windows: PYTHONPATH and the user's own libraries count; Ctrl+C still
+           stops the program, as it always does */
+        int failed = set_int(config, "isolated", 0) < 0 || set_int(config, "use_environment", 1) < 0
+                     || set_int(config, "user_site_directory", 1) < 0 || set_int(config, "safe_path", 0) < 0
+                     || set_int(config, "install_signal_handlers", 0) < 0
+                     || (program[0] && set_text(config, "program_name", program) < 0)
+                     || (home && *home && set_text(config, "home", home) < 0) || start(config) < 0;
+        if (failed) {
+            const char *said = NULL;
+            error(config, &said);
+            snprintf(start_problem, sizeof start_problem, "Python (at %s) couldn't start: %s.", home && *home ? home : "?",
+                     said && *said ? said : "it didn't say why");
+            done(config);
+            return 0;
+        }
+        done(config);
+        return 1;
+    }
+    void (*set_home)(const wchar_t *) = (void (*)(const wchar_t *))dlsym(python_library, "Py_SetPythonHome");
+    wchar_t *(*decode)(const char *, size_t *) = (wchar_t *(*)(const char *, size_t *))dlsym(python_library, "Py_DecodeLocale");
+    void (*set_name)(const wchar_t *) = (void (*)(const wchar_t *))dlsym(python_library, "Py_SetProgramName");
+    if (home && *home && set_home && decode) {
+        wchar_t *wide = decode(home, NULL);  /* (kept: Python goes on using it) */
+        if (wide) set_home(wide);
+    }
+    if (program[0] && set_name && decode) {
+        wchar_t *wide = decode(program, NULL);  /* (kept too) */
+        if (wide) set_name(wide);
+    }
+    p_Py_InitializeEx(0);  /* 0: Ctrl+C still stops the program, as it always does */
+    return 1;
+}
+
+static void start_python(void) {
+    char config[8192], library_found[4200], package[256];
+    snprintf(config, sizeof config, "%s", start_config);
+    char *library = config, *sites = strchr(config, '\n');
+    if (sites) *sites++ = 0;
+    char *home = strchr(library, '\t');
+    if (home) *home++ = 0;
+    const char *override = getenv("ALANKAR_PYTHON_HOME");  /* another Python, chosen when the program runs: the
+                                                              folder it is in (or its library itself) */
+    if (override && *override) {
+        sites = NULL;
+        home = (char *)override;
+        if (library_in(override, library_found, sizeof library_found)) {
+            library = library_found;
+        } else {
+            snprintf(library_found, sizeof library_found, "%s", override);
+            library = library_found;
+            static char derived[4200];  /* its home: the folder before its lib folder (/usr for /usr/lib/...) */
+            snprintf(derived, sizeof derived, "%s", override);
+            char *lib = strstr(derived, "/lib/");
+            home = lib ? (*lib = 0, derived) : NULL;
+            if (home && !*home) home = (char *)"/";
+        }
+    }
+    int loaded = load_python(library, home ? home : library);
+    if (loaded == 0) {
+        package_of(library, package, sizeof package);
+        if (override && *override)
+            snprintf(start_problem, sizeof start_problem,
+                     "this program uses Python, but I can't find Python at %s (ALANKAR_PYTHON_HOME). Set it to the "
+                     "folder Python 3.10 or newer is in, or to its libpython3 library.", override);
+        else
+            snprintf(start_problem, sizeof start_problem,
+                     "this program uses Python, but I can't find Python's library %s. Install Python 3.10 or newer "
+                     "with its library (on Ubuntu and Debian: sudo apt install %s), or set ALANKAR_PYTHON_HOME to "
+                     "the folder Python is in.", library, package);
+        return;
+    }
+    if (loaded < 0) return;
+    if (!p_Py_IsInitialized() && !initialize(home)) return;
+    PyObject *site = p_PyImport_ImportModule("site");
+    PyObject *add = site ? p_PyObject_GetAttrString(site, "addsitedir") : NULL;
+    for (char *folder = sites; add && folder && *folder;) {
+        char *next = strchr(folder, '\n');
+        if (next) *next++ = 0;
+        PyObject *arguments = p_PyTuple_New(1);
+        p_PyTuple_SetItem(arguments, 0, p_PyUnicode_FromString(folder));
+        PyObject *done = p_PyObject_CallObject(add, arguments);
+        if (done) p_Py_DecRef(done); else p_PyErr_Clear();
+        p_Py_DecRef(arguments);
+        folder = next;
+    }
+    if (add) p_Py_DecRef(add);
+    if (site) p_Py_DecRef(site); else p_PyErr_Clear();
+    PyObject *builtins = p_PyImport_ImportModule("builtins");
+    str_type = p_PyObject_GetAttrString(builtins, "str");
+    bool_type = p_PyObject_GetAttrString(builtins, "bool");
+    float_type = p_PyObject_GetAttrString(builtins, "float");
+    p_Py_DecRef(builtins);
+    p_PyEval_SaveThread();  /* let go of Python's lock: each call takes it while it runs */
+}
+#endif
 
 /* Python's own output (print inside a library), written out now so it appears where it was made. */
 static void flush_python_output(void) {
@@ -378,7 +565,12 @@ int alk_py_call(PyObject **slot, const char *module, const char *name, int metho
                                       int count, const int *kinds, const int64_t *values, int answer_kind,
                                       int64_t *answer, char **problem, Alloc alloc, const char *config) {
     char why[2048] = "";
+#ifdef _WIN32
     InitOnceExecuteOnce(&started, start_python, (void *)config, NULL);
+#else
+    start_config = config;  /* (the same text in every call) */
+    pthread_once(&started, start_python);
+#endif
     if (start_problem[0]) { *problem = made_text(alloc, start_problem); return 1; }
     int lock = p_PyGILState_Ensure();
     int failed = 1;

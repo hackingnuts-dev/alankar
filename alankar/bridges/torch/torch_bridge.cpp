@@ -13,8 +13,12 @@
 // processor, with a note saying so the first time (ALANKAR_AI_DEVICE=processor chooses the processor).
 
 #include <torch/torch.h>
+#ifdef _WIN32
 #include <windows.h>
 #include <wincodec.h>
+#else
+#include <sys/stat.h>
+#endif
 #include "card.h"
 #include <cmath>
 #include <cstdint>
@@ -27,7 +31,11 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 #define EXPORT extern "C" __declspec(dllexport)
+#else
+#define EXPORT extern "C" __attribute__((visibility("default")))
+#endif
 
 typedef void *(*Alloc)(int64_t);
 struct AlkList { int64_t length, capacity; int64_t *items; };
@@ -101,6 +109,11 @@ static torch::Device device() {
         } else {
             std::fprintf(stderr, processor
                 ? "Note: networks are running on the processor, because ALANKAR_AI_DEVICE says so.\n"
+#ifndef _WIN32
+                : !at::hasCUDA()  // (LibTorch for Linux, for now: the one built for the processor only)
+                ? "Note: this LibTorch is the one built for the processor only, so networks run on the processor, "
+                  "not on a graphics card. They work the same, just more slowly.\n"
+#endif
                 : "Note: there is no NVIDIA graphics card here that LibTorch can use, so networks run on the "
                   "processor. They work the same, just more slowly.\n");
             std::fflush(stderr);
@@ -240,8 +253,9 @@ EXPORT int alk_ai_ask(const int64_t *values, int64_t *answer, char **problem, Al
     return choose(net, torch::from_blob(row.data(), {(int64_t)row.size()}).clone(), answer, problem, alloc);
 }
 
-// --- pictures (read with Windows' own imaging, WIC) --------------------------------------------------------
+// --- pictures (read with Windows' own imaging, WIC; on Linux, with stb_image: torch_pictures.c) ------------
 
+#ifdef _WIN32
 static std::wstring wide(const char *utf8) {
     int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
     std::wstring out(n > 0 ? n - 1 : 0, L'\0');
@@ -282,6 +296,24 @@ static std::string read_picture(const char *path, int side, std::vector<float> &
         for (float &p : out) p = 1.0f - p;
     return "";
 }
+#else
+// On Linux the picture is read by torch_pictures.c (stb_image and stb_image_resize2, from raylib's source, as the
+// vision pillar's pictures are), which is built into a program that asks about a picture, and which the program
+// lends this library (it exports it): a program that doesn't ask about pictures has none, and is never asked to.
+extern "C" __attribute__((weak)) int alk_ai_read_picture(const char *path, int side, float *grey, char *why, int room);
+
+static std::string read_picture(const char *path, int side, std::vector<float> &out) {
+    if (!alk_ai_read_picture) return "This program can't read pictures: it was built without them.";
+    out.resize((size_t)side * side);
+    char why[1024] = "";
+    if (alk_ai_read_picture(path, side, out.data(), why, (int)sizeof why) != 0) return why;
+    double total = 0;
+    for (float p : out) total += p;
+    if (total / out.size() > 0.5)  // dark writing on light paper: turned round, to light on dark, as MNIST is
+        for (float &p : out) p = 1.0f - p;
+    return "";
+}
+#endif
 
 // values: network, a picture file's name -> its answer
 EXPORT int alk_ai_ask_picture(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
@@ -318,7 +350,12 @@ EXPORT int alk_ai_save(const int64_t *values, int64_t *answer, char **problem, A
 // values: file name -> the network saved in it
 EXPORT int alk_ai_load(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     const char *path = text_of(values[0]);
+#ifdef _WIN32
     if (GetFileAttributesW(wide(path).c_str()) == INVALID_FILE_ATTRIBUTES)
+#else
+    struct stat found;
+    if (stat(path, &found) != 0)
+#endif
         return fail(problem, alloc, std::string("There is no file '") + path + "' to load a network from.");
     try {
         torch::serialize::InputArchive archive;
@@ -341,7 +378,11 @@ EXPORT int alk_ai_load(const int64_t *values, int64_t *answer, char **problem, A
 // --- data sets ------------------------------------------------------------------------------------------------
 
 static bool read_idx(const std::string &path, int dimensions, std::vector<int64_t> &shape, std::vector<uint8_t> &bytes) {
+#ifdef _WIN32
     std::ifstream file(std::filesystem::path(wide(path.c_str())), std::ios::binary);
+#else
+    std::ifstream file(path, std::ios::binary);
+#endif
     if (!file) return false;
     auto big_endian = [&file]() {
         unsigned char b[4];
@@ -366,8 +407,13 @@ EXPORT int alk_ai_digits(const int64_t *values, int64_t *answer, char **problem,
     std::string stem = which == "training" ? "train" : "t10k";
     std::vector<int64_t> picture_shape, label_shape;
     std::vector<uint8_t> pictures, labels;
-    if (!read_idx(folder + "\\" + stem + "-images-idx3-ubyte", 3, picture_shape, pictures) ||
-        !read_idx(folder + "\\" + stem + "-labels-idx1-ubyte", 1, label_shape, labels))
+#ifdef _WIN32
+    const std::string between = "\\";
+#else
+    const std::string between = "/";
+#endif
+    if (!read_idx(folder + between + stem + "-images-idx3-ubyte", 3, picture_shape, pictures) ||
+        !read_idx(folder + between + stem + "-labels-idx1-ubyte", 1, label_shape, labels))
         return fail(problem, alloc, "The handwritten digits aren't in " + folder + ". Run 'alankar install ai' to "
                                     "get them (or set ALANKAR_MNIST to the folder they are in).");
     try {

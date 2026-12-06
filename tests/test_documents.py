@@ -1,13 +1,19 @@
 """The documents and print pillar: making PDFs (text, Hindi, tables, charts, pictures, labels), reading their text
 (PDFium) and printing them. Every PDF here is made by the tests themselves, in each test's own folder, and nothing
 needs the internet. Nothing is ever printed on paper: printing is tested only 'to the file', with Windows' own
-Microsoft Print to PDF, and with the answer to the program's question typed in."""
+Microsoft Print to PDF (on Linux, Alankar's own, with PDFium), and with the answer to the program's question typed
+in.
+
+On Linux the fonts are the computer's own (fontconfig's): the tests check what doesn't depend on which they are. If
+there is no font with Hindi's letters installed, but Windows' Nirmala UI is there (WSL), the programs are run with a
+fontconfig file that adds it (nothing is installed); with neither, the tests with Hindi are skipped."""
 
 import os
 import re
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
@@ -17,6 +23,37 @@ from alankar.compiler import analyse, build
 
 ROOT = Path(__file__).resolve().parent.parent
 HINDI = "नमस्ते दोस्तों, क्षमा कीजिए"
+LINUX = sys.platform.startswith("linux")
+PDFIUM = "libpdfium.so" if LINUX else "pdfium.dll"
+PRINT_TO_PDF = "Alankar's own Print to PDF" if LINUX else "Microsoft Print to PDF"
+WINDOWS_FONTS = Path("/mnt/c/Windows/Fonts")
+
+
+@pytest.fixture(autouse=True)
+def hindi_font(tmp_path_factory, monkeypatch):
+    """On Linux with no font for Hindi: Windows' Nirmala UI, if it is there (WSL), through a fontconfig file of the
+    tests' own."""
+    if not LINUX or not shutil.which("fc-list"):
+        return
+    if subprocess.run(["fc-list", ":lang=hi:outline=true"], capture_output=True, text=True).stdout.strip():
+        return
+    nirmala = WINDOWS_FONTS / "Nirmala.ttc"
+    if not nirmala.exists():
+        return
+    folder = tmp_path_factory.mktemp("fonts")
+    (folder / "Nirmala.ttc").symlink_to(nirmala)
+    config = folder / "fonts.conf"
+    config.write_text('<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n'
+                      '  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n'
+                      f'  <dir>{folder}</dir>\n  <cachedir>{folder / "cache"}</cachedir>\n</fontconfig>\n',
+                      encoding="utf-8")
+    monkeypatch.setenv("FONTCONFIG_FILE", str(config))
+
+
+def needs_hindi():
+    if LINUX and shutil.which("fc-list") and not subprocess.run(
+            ["fc-list", ":lang=hi:outline=true"], capture_output=True, text=True).stdout.strip():
+        pytest.skip("There is no font with Hindi's letters on this computer (sudo apt install fonts-noto-core)")
 
 
 def needs_pdfium():
@@ -26,6 +63,8 @@ def needs_pdfium():
 
 
 def needs_print_to_pdf():
+    if LINUX:
+        return  # (Alankar's own, with PDFium)
     from alankar.tools.doctor import windows_printers
     if "Microsoft Print to PDF" not in windows_printers()[0]:
         pytest.skip("Windows' Microsoft Print to PDF isn't turned on")
@@ -150,9 +189,10 @@ def test_ordinary_add_is_unchanged():
 # --- making PDFs (nothing to install) -----------------------------------------------------------------------------
 
 def test_a_report_is_made_and_saved(tmp_path):
+    needs_hindi()
     png(tmp_path / "stripes.png", 64, 40)
     assert run(REPORT, tmp_path) == ["a document (A4), with 13 parts"]
-    assert not (tmp_path / "pdfium.dll").exists()  # (making PDFs needs nothing installed)
+    assert not (tmp_path / PDFIUM).exists()  # (making PDFs needs nothing installed)
     data, streams = pdf_parts(tmp_path / "report.pdf")
     assert len(re.findall(rb"/Type /Page\b(?!s)", data)) == 3
     assert b"/Subtype /Image" in data and b"/Subtype /Type0" in data and b"/Encoding /Identity-H" in data
@@ -162,6 +202,7 @@ def test_a_report_is_made_and_saved(tmp_path):
 
 
 def test_only_the_letters_used_are_embedded(tmp_path):
+    needs_hindi()
     source = f'r is a new document\nadd "Hi {HINDI}" to r\nsave r to "small.pdf"\n'
     run(source, tmp_path)
     data, _ = pdf_parts(tmp_path / "small.pdf")
@@ -209,11 +250,12 @@ def test_saving_where_there_is_no_folder_is_a_failure(tmp_path):
 
 def test_the_text_comes_back(tmp_path):
     needs_pdfium()
+    needs_hindi()
     png(tmp_path / "stripes.png", 64, 40)
     source = REPORT + ('text is the text of the PDF "report.pdf"\nshow the length of the pages of the PDF "report.pdf"\n'
                        'show text\n')
     said = run(source, tmp_path)
-    assert (tmp_path / "pdfium.dll").exists() and (tmp_path / "pdfium-licences" / "freetype.txt").exists()
+    assert (tmp_path / PDFIUM).exists() and (tmp_path / "pdfium-licences" / "freetype.txt").exists()
     assert (tmp_path / "pdfium-licences" / "NOTICE.txt").exists()
     assert said[1] == "3"
     text = "\n".join(said[2:])
@@ -245,7 +287,7 @@ def test_printing_asks_first_and_no_means_no(tmp_path):
     needs_pdfium()
     needs_print_to_pdf()
     said = run(PRINTING, tmp_path, typed="no\n")
-    assert said[0].startswith('Print "r.pdf" (1 page) to the file "printed.pdf", with Microsoft Print to PDF? '
+    assert said[0].startswith(f'Print "r.pdf" (1 page) to the file "printed.pdf", with {PRINT_TO_PDF}? '
                               'Type yes to print it')
     assert said[0].endswith("Not printed.")
     assert not (tmp_path / "printed.pdf").exists()
@@ -268,8 +310,8 @@ def test_printing_on_a_printer_that_isnt_there(tmp_path):
 
 
 def test_the_printers_are_listed(tmp_path):
-    from alankar.tools.doctor import windows_printers
-    names, default = windows_printers()
+    from alankar.tools.doctor import linux_printers, windows_printers
+    names, default = linux_printers() if LINUX else windows_printers()
     said = run("show the printers on this computer\nshow the default printer\n", tmp_path)
     for name in names:
         assert name in said[0]
@@ -280,13 +322,19 @@ def test_the_printers_are_listed(tmp_path):
 
 def test_the_invoice_maker(tmp_path):
     needs_pdfium()
+    needs_hindi()
     shutil.copy(ROOT / "examples" / "invoice_maker" / "invoice_maker.alk", tmp_path)
     source = (tmp_path / "invoice_maker.alk").read_text(encoding="utf-8")
     typed = ("Sharma Traders\nAsha Rao\n12 Park Road, Pune 411001\n18\n"
              "Masala tea, 250 g\n3\n120.50\nचाय का कप\n6\n45\nGift box\n1\n0.10\n\nno\n")
-    said = run(source, tmp_path, name="invoice_maker", typed=typed)
+    from alankar.tools.doctor import linux_printers
+    no_printer = LINUX and not linux_printers()[1]  # (on Linux without CUPS running, such as WSL: no default printer)
+    said = run(source, tmp_path, name="invoice_maker", typed=typed, ok=not no_printer)
     assert "Saved invoices/invoice-1.pdf." in said
-    assert said[-1].endswith("Not printed.")  # (it asked, and the answer was no)
+    if no_printer:
+        assert "This computer has no default printer" in said[-1]  # (so it couldn't ask)
+    else:
+        assert said[-1].endswith("Not printed.")  # (it asked, and the answer was no)
     check = ('text is the text of the PDF "invoices/invoice-1.pdf"\nshow text\n')
     text = "\n".join(run(check, tmp_path, name="check"))
     for words in ("Sharma Traders", "Invoice 1", "Asha Rao", "चाय का कप 6 45.00 270.00", "Gift box 1 0.10 0.10",
@@ -296,3 +344,17 @@ def test_the_invoice_maker(tmp_path):
     again = subprocess.run([str(exe)], capture_output=True, timeout=600, cwd=tmp_path,
                            input="Sharma Traders\nRavi\nMumbai\n0\nPen\n2\n10\n\nno\n".encode("utf-8"))
     assert "Saved invoices/invoice-2.pdf." in again.stdout.decode("utf-8")
+
+
+def test_printing_on_the_default_printer_asks_first(tmp_path):
+    """With no default printer, the program says so; with one, it asks, and the answer here is no (nothing is ever
+    printed on paper)."""
+    needs_pdfium()
+    source = 'r is a new document\nadd "x" to r\nsave r to "r.pdf"\nprint the PDF "r.pdf"\n'
+    program = tmp_path / "default.alk"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "default.exe", path=program).exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=600, cwd=tmp_path, input=b"no\n")
+    said = (done.stdout + done.stderr).decode("utf-8", "replace")
+    assert "This computer has no default printer" in said or said.rstrip().endswith("Not printed."), said
+    assert "Sent" not in said

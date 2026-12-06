@@ -459,3 +459,14 @@ void alkgtk_stop_box(const char *message) {
     while (!done) g_main_context_iteration(NULL, TRUE);
     g_object_unref(dialog);
 }
+
+/* --- what 'alankar outline' reads (outline_names.h) ----------------------------------------------------------- */
+
+#include "outline_names.h"
+ALANKAR_NAME(alkgtk_window)
+ALANKAR_NAME(alkgtk_add)
+ALANKAR_NAME(alkgtk_menu)
+ALANKAR_NAME(alkgtk_menu_item)
+ALANKAR_NAME(alkgtk_show)
+ALANKAR_NAME(alkgtk_next_event)
+ALANKAR_NAME(alkgtk_stop_box)

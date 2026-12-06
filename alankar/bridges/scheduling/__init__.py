@@ -13,6 +13,15 @@ schedules that last after a restart, and calendars (.ics files).
 
 Everything is part of Windows (Task Scheduler, the notification area, ICU): nothing is downloaded. A program with a
 schedule that lasts after a restart has alankar-scheduled.exe put next to it when it is built.
+
+On Linux (linux_inputs), the same C, with Linux's own in place of Windows':
+
+    scheduling_timers_linux.c   schedules kept after a restart as systemd user timers (~/.config/systemd/user,
+                                each named "alankar-PROGRAM-N"), included in scheduling_tasks.c; systemd starts the
+                                program itself, so no launcher is needed
+    scheduling_notify_linux.c   notifications, from the desktop's notification service over D-Bus (libdbus-1)
+
+and calendars' time zones with the system's ICU (libicu). Nothing is downloaded.
 """
 
 from __future__ import annotations
@@ -67,6 +76,32 @@ def launcher() -> Path:
 def link_inputs() -> list:
     """What a program that uses the pillar is linked with."""
     return [common_object(), clock_object(), tasks_object(), calendar_object(), *SYSTEM_LIBRARIES]
+
+
+NOTIFY_LINUX = HERE / "scheduling_notify_linux.c"
+TIMERS_LINUX = HERE / "scheduling_timers_linux.c"
+LINUX_NOTIFICATIONS = ["dbus-1"]          # (pkg-config's names: the desktop's notifications, over D-Bus)
+LINUX_TIME_ZONES = ["icu-i18n", "icu-uc"]  # (reading calendars: their times moved between time zones)
+
+
+def linux_inputs(notifies: bool = False, reads_calendars: bool = False) -> list[Path]:
+    """The pillar's bridge, built for Linux by Zig: the clock and dates (Alankar's own C), schedules kept after a
+    restart as systemd user timers (scheduling_timers_linux.c, which runs systemctl --user), calendars, and, only in
+    a program that uses them, notifications over D-Bus (libdbus-1) and time zones with the system's ICU (libicu):
+    those two make the program one linked with glibc (alankar/compiler.py: linux_system_needs)."""
+    from ..linux import compile_bridge, system_flags
+    found = [compile_bridge(source, flags=[f"-I{HERE}"], parts=[HEADER, TIMERS_LINUX])
+             for source in (COMMON, CLOCK, TASKS)]
+    if reads_calendars:
+        cflags, _ = system_flags(LINUX_TIME_ZONES, "calendars' time zones (ICU)")
+        found.append(compile_bridge(CALENDAR, flags=[f"-I{HERE}", *cflags, "-idirafter", "/usr/include"],
+                                    parts=[HEADER]))  # (ICU's headers, in /usr/include/unicode: after Zig's glibc's)
+    else:
+        found.append(compile_bridge(CALENDAR, flags=[f"-I{HERE}", "-DALANKAR_NO_ICU"], parts=[HEADER]))
+    if notifies:
+        cflags, _ = system_flags(LINUX_NOTIFICATIONS, "notifications (D-Bus)")
+        found.append(compile_bridge(NOTIFY_LINUX, flags=[f"-I{HERE}", *cflags], parts=[HEADER]))
+    return found
 
 
 def place_files(exe: Path) -> list[Path]:

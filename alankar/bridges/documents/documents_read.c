@@ -6,9 +6,18 @@
    happens only if the answer was yes. Pages are printed at their true size, centred on the paper (shrunk only if the
    paper is smaller), so a sheet of labels lines up with the labels. */
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winspool.h>
+#else  /* Linux: printing through CUPS (in a program that prints), and to a file with PDFium itself */
+#include <errno.h>
+#include <sys/stat.h>
+#ifdef ALANKAR_DOC_PRINTERS
+#include <cups/cups.h>
+#endif
+#include "fpdf_save.h"
+#endif
 
 #include <ctype.h>
 #include <stdio.h>
@@ -42,10 +51,15 @@ static int open_pdf(const char *path, Opened *o, char **problem, Alloc alloc) {
     start();
     memset(o, 0, sizeof *o);
     size_t size;
+#ifdef _WIN32
     wchar_t *wide = doc_wide(path);
     DWORD attributes = GetFileAttributesW(wide);
     free(wide);
     if (attributes == INVALID_FILE_ATTRIBUTES) return doc_fail(problem, alloc, "The PDF \"%s\" isn't there.", path);
+#else
+    struct stat about;
+    if (stat(path, &about) != 0) return doc_fail(problem, alloc, "The PDF \"%s\" isn't there.", path);
+#endif
     if (doc_read_file(path, &o->data, &size)) return doc_fail(problem, alloc, "The PDF \"%s\" couldn't be read.", path);
     o->document = FPDF_LoadMemDocument64(o->data, size, NULL);
     if (!o->document) {
@@ -84,7 +98,22 @@ static char *page_text(FPDF_DOCUMENT document, int k) {
                 buffer[kept++] = buffer[i] == '\r' ? '\n' : buffer[i];
             }
             while (kept && (buffer[kept - 1] == ' ' || buffer[kept - 1] == '\n')) kept--;
+#ifdef _WIN32
             out = kept ? doc_utf8((const wchar_t *)buffer, kept) : NULL;
+#else  /* (PDFium gives UTF-16; a wchar_t on Linux is a whole character, so its halves are joined first) */
+            if (kept) {
+                wchar_t *whole = (wchar_t *)malloc(((size_t)kept + 1) * sizeof(wchar_t));
+                int n = 0;
+                for (int i = 0; i < kept; i++) {
+                    unsigned c = buffer[i];
+                    if (c >= 0xD800 && c < 0xDC00 && i + 1 < kept && buffer[i + 1] >= 0xDC00 && buffer[i + 1] < 0xE000)
+                        c = 0x10000 + ((c - 0xD800) << 10) + (buffer[++i] - 0xDC00u);
+                    whole[n++] = (wchar_t)c;
+                }
+                out = doc_utf8(whole, n);
+                free(whole);
+            }
+#endif
             free(buffer);
             FPDFText_ClosePage(text);
         }
@@ -132,6 +161,7 @@ __declspec(dllexport) int alk_doc_pdf_pages(const int64_t *values, int64_t *answ
 
 /* --- printing ------------------------------------------------------------------------------------------------------- */
 
+#ifdef _WIN32
 static const wchar_t TO_FILE[] = L"Microsoft Print to PDF";
 
 /* Which printer: the one named, the default (if none is named), or Windows' own Print to PDF (to a file). */
@@ -162,6 +192,7 @@ static int printer_for(const char *named, const char *file, wchar_t *name, size_
     ClosePrinter(printer);
     return 0;
 }
+#endif
 
 static const char *file_name(const char *path) {
     const char *name = path;
@@ -170,6 +201,7 @@ static const char *file_name(const char *path) {
     return name;
 }
 
+#ifdef _WIN32
 /* the question 'print the PDF ...' asks first: which PDF, how many pages, and where */
 __declspec(dllexport) int alk_doc_print_question(const int64_t *values, int64_t *answer, char **problem,
                                                  Alloc alloc) {
@@ -191,6 +223,7 @@ __declspec(dllexport) int alk_doc_print_question(const int64_t *values, int64_t 
     *answer = (int64_t)(intptr_t)doc_text(said, alloc);
     return 0;
 }
+#endif
 
 static int said_yes(const char *answer) {
     char word[8];
@@ -202,6 +235,7 @@ static int said_yes(const char *answer) {
     return strcmp(word, "yes") == 0 || strcmp(word, "y") == 0;
 }
 
+#ifdef _WIN32
 /* printing, only if the answer to the question was yes: what happened, to show */
 __declspec(dllexport) int alk_doc_print(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
     const char *path = text_of(values[0]), *named = text_of(values[1]), *file = text_of(values[2]);
@@ -293,3 +327,125 @@ __declspec(dllexport) int alk_doc_print(const int64_t *values, int64_t *answer, 
     *answer = (int64_t)(intptr_t)doc_text(said, alloc);
     return 0;
 }
+#endif
+
+#ifndef _WIN32
+/* --- printing on Linux --------------------------------------------------------------------------------------------
+   On a printer: through CUPS, which takes the PDF as it is (its own filters make it ready for the printer; pages
+   keep their true size unless the paper is smaller: print-scaling auto). To a file: there is no printer that writes
+   where it is told on every Linux, so the file is written by PDFium itself, a copy of the PDF's pages, as they are:
+   "Alankar's own Print to PDF". */
+
+static const char TO_FILE[] = "Alankar's own Print to PDF";
+
+/* Which printer: the one named, the default (if none is named), or the file. */
+static int printer_for(const char *named, const char *file, char *name, size_t room, char **problem, Alloc alloc) {
+    if (file[0]) {
+        snprintf(name, room, "%s", TO_FILE);
+        return 0;
+    }
+#ifdef ALANKAR_DOC_PRINTERS
+    cups_dest_t *found = cupsGetNamedDest(CUPS_HTTP_DEFAULT, named[0] ? named : NULL, NULL);
+    if (found) {
+        snprintf(name, room, "%s%s%s", found->name, found->instance ? "/" : "", found->instance ? found->instance : "");
+        cupsFreeDests(1, found);
+        return 0;
+    }
+#endif
+    if (!named[0])
+        return doc_fail(problem, alloc, "This computer has no default printer. Choose one in the desktop's printer "
+                        "settings (or with 'lpoptions -d' and the printer's name), or name one: 'print the PDF "
+                        "\"invoice.pdf\" on the printer \"...\"' ('the printers on this computer' lists them).");
+    return doc_fail(problem, alloc, "There is no printer called \"%s\" on this computer ('the printers on this "
+                    "computer' lists them).", named);
+}
+
+/* the question 'print the PDF ...' asks first: which PDF, how many pages, and where */
+__declspec(dllexport) int alk_doc_print_question(const int64_t *values, int64_t *answer, char **problem,
+                                                 Alloc alloc) {
+    const char *path = text_of(values[0]), *named = text_of(values[1]), *file = text_of(values[2]);
+    Opened o;
+    if (open_pdf(path, &o, problem, alloc)) return 1;
+    int pages = o.pages;
+    close_pdf(&o);
+    char printer[600], said[2000];
+    if (printer_for(named, file, printer, sizeof printer, problem, alloc)) return 1;
+    if (file[0])
+        snprintf(said, sizeof said, "Print \"%s\" (%d page%s) to the file \"%s\", with %s? Type yes to print it, or "
+                 "anything else not to:", file_name(path), pages, pages == 1 ? "" : "s", file, printer);
+    else
+        snprintf(said, sizeof said, "Print \"%s\" (%d page%s) on the printer \"%s\"? Type yes to print it, or "
+                 "anything else not to:", file_name(path), pages, pages == 1 ? "" : "s", printer);
+    *answer = (int64_t)(intptr_t)doc_text(said, alloc);
+    return 0;
+}
+
+typedef struct { FPDF_FILEWRITE write; FILE *file; int failed; } Writer;
+
+static int write_block(FPDF_FILEWRITE *self, const void *data, unsigned long size) {
+    Writer *w = (Writer *)self;
+    if (fwrite(data, 1, size, w->file) != size) w->failed = 1;
+    return !w->failed;
+}
+
+/* printing, only if the answer to the question was yes: what happened, to show */
+__declspec(dllexport) int alk_doc_print(const int64_t *values, int64_t *answer, char **problem, Alloc alloc) {
+    const char *path = text_of(values[0]), *named = text_of(values[1]), *file = text_of(values[2]);
+    if (!said_yes(text_of(values[3]))) {
+        *answer = (int64_t)(intptr_t)doc_text("Not printed.", alloc);
+        return 0;
+    }
+    Opened o;
+    if (open_pdf(path, &o, problem, alloc)) return 1;
+    char printer[600];
+    if (printer_for(named, file, printer, sizeof printer, problem, alloc)) {
+        close_pdf(&o);
+        return 1;
+    }
+    int pages = o.pages;
+    char said[1600];
+    if (file[0]) {
+        Writer w = {{1, write_block}, fopen(file, "wb"), 0};
+        if (!w.file) {
+            int why = errno;
+            close_pdf(&o);
+            return doc_fail(problem, alloc, "\"%s\" couldn't be printed to the file \"%s\": %s.", path, file,
+                            why == ENOENT || why == ENOTDIR ? "its folder isn't there"
+                            : why == EACCES || why == EPERM || why == EROFS
+                                ? "this program isn't allowed to write there"
+                                : "Linux wouldn't write the file");
+        }
+        int saved = FPDF_SaveAsCopy(o.document, &w.write, FPDF_NO_INCREMENTAL);
+        int closed = fclose(w.file) == 0;
+        close_pdf(&o);
+        if (!saved || w.failed || !closed) {
+            remove(file);
+            return doc_fail(problem, alloc, "\"%s\" couldn't be printed to the file \"%s\" (the disk may be full).",
+                            path, file);
+        }
+        snprintf(said, sizeof said, "Printed \"%s\" (%d page%s) to the file \"%s\".", file_name(path), pages,
+                 pages == 1 ? "" : "s", file);
+        *answer = (int64_t)(intptr_t)doc_text(said, alloc);
+        return 0;
+    }
+    close_pdf(&o);
+    int job = 0;
+#ifdef ALANKAR_DOC_PRINTERS
+    cups_option_t *options = NULL;
+    int count = cupsAddOption("print-scaling", "auto", 0, &options);
+    char destination[600];
+    snprintf(destination, sizeof destination, "%s", printer);
+    char *instance = strchr(destination, '/');
+    if (instance) *instance = 0;  /* (CUPS is given the printer; its instance's settings are its own) */
+    job = cupsPrintFile2(CUPS_HTTP_DEFAULT, destination, path, file_name(path), count, options);
+    cupsFreeOptions(count, options);
+#endif
+    if (job <= 0)
+        return doc_fail(problem, alloc, "\"%s\" couldn't be printed on \"%s\" (is the printer switched on, connected "
+                        "and not out of paper?).", path, printer);
+    snprintf(said, sizeof said, "Sent \"%s\" (%d page%s) to the printer \"%s\".", file_name(path), pages,
+             pages == 1 ? "" : "s", printer);
+    *answer = (int64_t)(intptr_t)doc_text(said, alloc);
+    return 0;
+}
+#endif

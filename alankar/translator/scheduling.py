@@ -116,9 +116,9 @@ def keep_done(translator, schedules) -> None:
 def loop(translator, schedules) -> None:
     """After the program's other steps: the steps of each schedule when it is due, until none is left."""
     own = [s for s in schedules if not s.lasting]
-    timers = translator.board_handlers if translator.target == "windows" and translator.board_handlers and all(
+    timers = translator.board_handlers if translator.target in ("windows", "linux") and translator.board_handlers and all(
         h.event == "every" for h in translator.board_handlers) else []
-    for handler in timers:  # 'every 2 seconds:' (the boards' timer), on Windows: added to the clock after the others
+    for handler in timers:  # 'every 2 seconds:' (the boards' timer), on Windows and Linux: added to the clock after the others
         ms = _whole(translator, translator.value(handler.value))
         call(translator, "add", [Constant(Kind.WHOLE, SCHEDULE_KINDS["every"]), ms, Constant(Kind.WHOLE, 0),
                                  Constant(Kind.WHOLE, 0)])

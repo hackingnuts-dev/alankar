@@ -54,6 +54,16 @@ WINDOWS = {
     "LoadLibraryW": ("library", "loads a library (a DLL) while it runs"),
     "LoadLibraryExW": ("library", "loads a library (a DLL) while it runs"),
     "ExitProcess": ("stop", "stops the program"),
+    # a program for Linux: Alankar's own runtime there (alankar/bridges/linux/outline_names.h names these)
+    "_wpopen": ("run", "runs another program"), "_wsystem": ("run", "runs another program"),
+    "fgets": ("ask", "reads what is typed"), "_getwch": ("ask", "reads a key"), "_wfopen": ("file", "opens a file"),
+    "alkgtk_window": ("window", "opens a window"), "alkgtk_add": ("window", "puts a part in the window"),
+    "alkgtk_menu": ("window", "adds a menu"), "alkgtk_menu_item": ("window", "adds a menu item"),
+    "alkgtk_show": ("window", "shows its windows"), "alkgtk_next_event": ("window", "waits for clicks and keys"),
+    "alkgtk_stop_box": ("window", "shows a message box"),
+    "alk_net_request": ("web", "gets or sends a web page"), "alk_net_request_bytes": ("web", "gets a file from "
+    "the web"), "alk_net_request_head": ("web", "sends to a web page"), "alk_net_exchange": ("web", "opens a live "
+    "connection"),
 }
 
 # What a whole program uses, by library: the libraries' plain names.
@@ -68,6 +78,23 @@ LIBRARIES = {
     "powrprof.dll": "power plans", "ntdll.dll": "Windows' lowest level", "winmm.dll": "sound and timers",
     "opengl32.dll": "3D graphics (OpenGL)", "ole32.dll": "COM objects", "oleaut32.dll": "COM objects",
 }
+# ... and a Linux program's (by the start of their names)
+LINUX_LIBRARIES = {
+    "libc.so": "the C library (glibc: files, memory, threads)", "libm.so": "the C library's maths",
+    "libgtk-4.so": "windows, buttons and menus (GTK 4)", "libgio-2.0.so": "GTK's input and output (GIO)",
+    "libglib-2.0.so": "GTK's foundations (GLib)", "libgobject-2.0.so": "GTK's objects (GObject)",
+    "libpulse": "sound (PulseAudio)", "libcups.so": "printing (CUPS)", "libdbus-1.so": "the desktop's message bus "
+    "(D-Bus)", "libatspi.so": "working other programs (AT-SPI)", "libcairo.so": "drawing (cairo)",
+    "libpython3": "Python", "libpq.so": "PostgreSQL", "libonnxruntime.so": "trained models (ONNX Runtime)",
+    "libtorch": "networks (LibTorch)", "libav": "sound and video (FFmpeg)", "libpdfium.so": "reading PDFs (PDFium)",
+    "libTK": "shapes and 3D (OpenCASCADE)", "libstdc++.so": "the C++ library", "libspeechd.so": "voices "
+    "(speech-dispatcher)", "libicu": "calendars and languages (ICU)", "libfontconfig.so": "fonts (fontconfig)",
+    "libfreetype.so": "fonts (FreeType)", "ld-linux": "Linux's loader (it starts a program linked with libraries)",
+}
+
+
+def _linux_library(name: str) -> str:
+    return next((words for start, words in LINUX_LIBRARIES.items() if name.startswith(start)), "a library")
 
 
 @dataclass
@@ -100,17 +127,20 @@ def _quote(text: str, longest: int = 70) -> str:
     return f'"{one_line}"'
 
 
-def _part_name(f: Function) -> str:
-    return {"program": "the program's own code", "runtime": "the C runtime and libraries", "thunk": "a jump to "
-            "Windows", "code": "code"}[f.part]
+def _part_name(f: Function, program=None) -> str:
+    linux = program is not None and program.kind == "elf"
+    return {"program": "the program's own code", "runtime": "the C runtime and libraries",
+            "thunk": "Alankar's runtime for Linux" if linux else "a jump to Windows", "code": "code"}[f.part]
 
 
 # --- alankar functions ----------------------------------------------------------------------------------------
 
 def functions_text(examined: Examined, every: bool = False) -> str:
     a, program = examined.analysis, examined.program
-    lines = [f"{program.path.name}: {len(a.functions)} functions ({sum(f.part == 'thunk' for f in a.functions)} of "
-             f"them jumps to Windows functions)."]
+    thunks = sum(f.part == 'thunk' for f in a.functions)
+    lines = [f"{program.path.name}: {len(a.functions)} functions ({thunks} of them "
+             + ("Alankar's runtime's, named by the program)." if program.kind == "elf" else
+                "jumps to Windows functions).")]
     if program.made_by_alankar:
         lines.append(f"{program.made_by_alankar}; the program's own code is first, then the libraries'.")
     lines.append("")
@@ -120,10 +150,11 @@ def functions_text(examined: Examined, every: bool = False) -> str:
         if not every and f.part in ("thunk", "runtime"):
             continue
         uses = sorted(f.imports)
-        what = f.name or ("part of " + _part_name(f) if f.part != "code" else "")
+        what = f.name or ("part of " + _part_name(f, program) if f.part != "code" else "")
         detail = []
         if uses:
-            detail.append("calls Windows' " + ", ".join(uses[:6]) + (", ..." if len(uses) > 6 else ""))
+            detail.append(("calls " if program.kind == "elf" else "calls Windows' ") + ", ".join(uses[:6])
+                          + (", ..." if len(uses) > 6 else ""))
         if f.texts:
             detail.append("uses " + ", ".join(_quote(t, 30) for _, t in f.texts[:3]) + (", ..." if len(f.texts) > 3
                                                                                         else ""))
@@ -133,8 +164,9 @@ def functions_text(examined: Examined, every: bool = False) -> str:
     if not every:
         hidden = len(a.functions) - shown
         lines.append("")
-        lines.append(f"(and {hidden} functions of the C runtime and libraries, and jumps to Windows: --all lists "
-                     f"them too)")
+        lines.append(f"(and {hidden} functions of the C runtime and libraries, and "
+                     + ("Alankar's runtime's" if program.kind == "elf" else "jumps to Windows")
+                     + ": --all lists them too)")
     return "\n".join(lines)
 
 
@@ -164,7 +196,7 @@ def instructions_text(examined: Examined, which: str | None = None) -> str:
         chosen = [f]
     lines = []
     for f in chosen:
-        lines.append(f"{f.name or 'function'} at 0x{f.start:X} ({f.size} bytes, {_part_name(f)})")
+        lines.append(f"{f.name or 'function'} at 0x{f.start:X} ({f.size} bytes, {_part_name(f, examined.program)})")
         for i in f.instructions:
             note = ""
             if i.target is not None and (i.mnemonic == "call" or a.function_at(i.target) is not f):
@@ -198,7 +230,8 @@ def _wording(text: str) -> bool:
 
 
 # How Alankar's own messages start (the ones a program stops with, from the helpers Alankar adds to it)
-_ALANKAR_MESSAGES = ("The program ", "Windows couldn't", "Windows didn't", "\nThe program", "There was no ")
+_ALANKAR_MESSAGES = ("The program ", "Windows couldn't", "Windows didn't", "\nThe program", "There was no ",
+                     "GTK couldn't", "There is no screen")
 
 
 def _message(text: str) -> bool:
@@ -214,9 +247,11 @@ def _describe_call(a: Analysis, callee: Function, texts: list[str], own: dict[in
     quoted = ", ".join(_quote(t) for t in texts)
     if callee.part == "thunk":
         name = callee.name.split(" ")[0]
-        if name == "CreateWindowExW":
+        if name in ("CreateWindowExW", "alkgtk_window"):
             windowed[0] = True
             return "opens a window" + (f" called {quoted}" if quoted else "")
+        if name == "alkgtk_add" and quoted:
+            return f"puts a part in the window showing {quoted}"
         if name in WINDOWS:
             return WINDOWS[name][1] + (f": {quoted}" if quoted else "")
         return None
@@ -307,10 +342,17 @@ def outline_text(examined: Examined) -> str:
     lines.append(f"  {len(a.functions)} functions, {program.code.size:,} bytes of machine code.")
     lines.append("")
 
-    libraries = sorted({imp.library for imp in program.imports.values()}, key=str.lower)
-    lines.append("What it uses from Windows:")
-    for library in libraries:
-        lines.append(f"  {library}: {LIBRARIES.get(library.lower(), 'a library')}")
+    if program.kind == "elf":
+        lines.append("What it uses from Linux:")
+        if not program.libraries:
+            lines.append("  only Linux itself: it is one file, with everything it uses built in")
+        for library in program.libraries:
+            lines.append(f"  {library}: {_linux_library(library)}")
+    else:
+        libraries = sorted({imp.library for imp in program.imports.values()}, key=str.lower)
+        lines.append("What it uses from Windows:")
+        for library in libraries:
+            lines.append(f"  {library}: {LIBRARIES.get(library.lower(), 'a library')}")
     lines.append("")
 
     if a.main is None:

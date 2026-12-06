@@ -1,5 +1,6 @@
 """A program's machine instructions, read with Microsoft's own disassembler (dumpbin /disasm, from the Build Tools
-Alankar already needs), and the functions they make up.
+Alankar already needs), or for a Linux program with GNU objdump (from binutils, which Linux has), and the functions
+they make up. (objdump's way of writing instructions is turned into dumpbin's, so the rest is the same for both.)
 
 A function's start and end come from the program's exception table (.pdata: every 64-bit Windows function that
 calls another, or uses the stack, is listed there, so Windows can unwind it), and functions too small to be listed
@@ -67,8 +68,88 @@ def dumpbin() -> Path:
     return tool
 
 
+def objdump() -> str:
+    import shutil
+    import sys
+    found = shutil.which("objdump")
+    if found is None:
+        if not sys.platform.startswith("linux"):
+            raise AlankarError("Reading a Linux program's instructions needs GNU objdump, which comes with Linux.",
+                               fix="Run this in Linux (or WSL): 'alankar outline' there reads the same file.")
+        raise AlankarError("Reading a Linux program's instructions needs GNU objdump, which isn't installed.",
+                           fix="Install it with: sudo apt install binutils")
+    return found
+
+
+_OBJDUMP_LINE = re.compile(r"^\s*([0-9a-f]+):\s+(.*)$")
+_HEX = re.compile(r"\b0x([0-9a-f]+)\b")
+_RIP = re.compile(r"\[rip[+-]0x[0-9a-f]+\]")
+_COMMENT_ADDRESS = re.compile(r"#\s*([0-9a-f]+)")
+_CONSTANT = re.compile(r",([0-9A-F]+)h$")
+_PREFIXES = {"bnd", "notrack", "ds", "cs", "lock", "rep", "repz", "repnz", "repe", "repne", "data16", "addr32"}
+
+
+def _from_objdump(line: str) -> tuple[int, str, str] | None:
+    """One of objdump's lines ('  401020:\tcall   401234 <x>') as dumpbin writes it (address, mnemonic, operands:
+    addresses as 16 hex digits, numbers as 6C6Ch, 'dword ptr', and [rip+...] as the address it reaches)."""
+    m = _OBJDUMP_LINE.match(line)
+    if not m or "\t" not in line:
+        return None
+    address, rest = int(m.group(1), 16), m.group(2).strip()
+    comment = ""
+    if "#" in rest:
+        rest, comment = rest.split("#", 1)
+    rest = re.sub(r"<[^>]*>", "", rest).strip()
+    words = rest.split(None, 1)
+    if not words:
+        return None
+    mnemonic, operands = words[0], words[1] if len(words) > 1 else ""
+    while mnemonic in _PREFIXES and operands:
+        prefix = mnemonic
+        mnemonic, _, operands = operands.partition(" ")
+        if prefix in ("rep", "repz", "repnz", "repe", "repne", "lock"):
+            mnemonic = f"{prefix} {mnemonic}"
+    operands = operands.strip()
+    if (mnemonic == "call" or mnemonic in JUMPS) and (t := re.fullmatch(r"(?:0x)?([0-9a-f]+)", operands)):
+        return address, mnemonic, f"{int(t.group(1), 16):016X}"
+    reached = _COMMENT_ADDRESS.search(comment)
+    if reached and _RIP.search(operands):
+        operands = _RIP.sub(f"[{int(reached.group(1), 16):016X}h]", operands)
+    operands = re.sub(r"\b(BYTE|WORD|DWORD|QWORD|XMMWORD|YMMWORD|TBYTE) PTR\b", lambda w: w.group(0).lower(),
+                      operands)
+    operands = re.sub(r"\bds:0x([0-9a-f]+)\b", lambda h: f"[{int(h.group(1), 16):016X}h]", operands)
+    operands = _HEX.sub(lambda h: f"{int(h.group(1), 16):X}h", operands)
+    return address, mnemonic, operands
+
+
 def instructions(program: Program) -> list[Instruction]:
     """Every instruction in the program's code, in order."""
+    if program.kind == "elf":
+        done = subprocess.run([objdump(), "-d", "-M", "intel", "--no-show-raw-insn", "-w", "-j", program.code.name,
+                               str(program.path)], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace")
+        if done.returncode != 0:
+            raise AlankarError(f"objdump couldn't read {program.path.name}: "
+                               f"{(done.stdout + done.stderr).strip()[:300]}")
+        found = []
+        for line in done.stdout.splitlines():
+            read = _from_objdump(line)
+            if read is None:
+                continue
+            address, mnemonic, operands = read
+            made = Instruction(address, mnemonic, operands)
+            if (mnemonic == "call" or mnemonic in JUMPS) and (t := _ADDRESS.fullmatch(operands)):
+                made.target = int(t.group(1), 16)
+            if m2 := _MEMORY.search(operands):
+                made.memory = int(m2.group(1), 16)
+            elif mnemonic in ("mov", "lea") and (m3 := _CONSTANT.search(operands)):
+                # (a program that isn't position-independent reaches its text by its address, as a number)
+                constant = int(m3.group(1), 16)
+                section = program.section_at(constant)
+                if section is not None and not section.executable:
+                    made.memory = constant
+            found.append(made)
+        return found
     done = subprocess.run([str(dumpbin()), "/nologo", "/disasm:nobytes", str(program.path)], capture_output=True,
                           text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
@@ -128,6 +209,9 @@ def analyse(program: Program) -> Analysis:
     ends = dict(program.function_ranges)
     starts.add(program.entry)
     starts |= set(program.exports)
+    starts |= {address for address in program.named if code.address <= address < code.address + code.size}
+    if program.main_address is not None:
+        starts.add(program.main_address)
     starts |= {i.target for i in every if i.mnemonic == "call" and i.target is not None
                and code.address <= i.target < code.address + code.size}
     ordered = sorted(starts)
@@ -147,9 +231,15 @@ def analyse(program: Program) -> Analysis:
 
     # what each function calls, which Windows functions, and which text it uses
     thunks: dict[int, str] = {}
+    for address, name in program.named.items():  # (a Linux program: Alankar's runtime's functions, by their names)
+        if (f := by_start.get(address)) is not None:
+            thunks[f.start] = name
+            f.name, f.part = f"{name} (in Alankar's runtime for Linux)", "thunk"
+        elif not code.address <= address < code.address + code.size:
+            thunks[address] = name  # (one of glibc's, called through the PLT)
     for f in functions:
-        if len(f.instructions) == 1 and f.instructions[0].mnemonic == "jmp" and f.instructions[0].memory in \
-                program.imports:
+        if f.part != "thunk" and f.instructions and f.instructions[0].mnemonic == "jmp" and \
+                f.instructions[0].memory in program.imports and (len(f.instructions) == 1 or program.kind == "elf"):
             imported = program.imports[f.instructions[0].memory]
             thunks[f.start] = imported.name
             f.name, f.part = f"{imported.name} (in {imported.library})", "thunk"
@@ -198,9 +288,22 @@ def _name(analysis: Analysis) -> None:
         if (f := analysis.by_start.get(address)) is not None:
             f.name = name
     if analysis.entry is not None:
-        analysis.entry.name = "start (where Windows starts the program: the C runtime's)"
+        analysis.entry.name = (f"start (where {program.system} starts the program: the C "
+                               f"{'library' if program.kind == 'elf' else 'runtime'}'s)")
     code_start = program.code.address
     first = analysis.by_start.get(code_start)
+    if program.kind == "elf":
+        # A Linux program says where its own steps start (Alankar's table), and the runtime's functions it names
+        # come straight after the program's own code (the linker puts the program's object file first).
+        main = analysis.by_start.get(program.main_address) if program.made_by_alankar else None
+        if main is not None:
+            analysis.main = main
+            main.name = "main (the program's own steps)"
+            low = min((a for a in program.named if a > main.start), default=program.code.address + program.code.size)
+        for f in analysis.functions:
+            if f.part == "code":
+                f.part = "program" if main is not None and main.start <= f.start < low else "runtime"
+        return
     if program.made_by_alankar and first is not None and first.part != "thunk":
         # Alankar puts the program's own steps first: its object file is the linker's first, and main comes first
         # in it. (Checked: it must also be reached from the start.)

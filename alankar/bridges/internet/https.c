@@ -725,3 +725,11 @@ int64_t alk_net_read(Net *n, char *into, size_t room) {
 
 /* stop the other side's reads and writes (from another thread, to end a read that is waiting) */
 void alk_net_shutdown(Net *n) { shutdown(n->fd, SHUT_RDWR); }
+
+/* --- what 'alankar outline' reads (alankar/bridges/linux/outline_names.h) ------------------------------------- */
+
+#include "../linux/outline_names.h"
+ALANKAR_NAME(alk_net_request)
+ALANKAR_NAME(alk_net_request_bytes)
+ALANKAR_NAME(alk_net_request_head)
+ALANKAR_NAME(alk_net_exchange)

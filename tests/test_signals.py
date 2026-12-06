@@ -219,7 +219,8 @@ FAKE_MODES = {
 }
 
 
-@pytest.mark.windows_only("microphone")
+@pytest.mark.windows_only("Windows' waveIn and WASAPI, against a fake microphone (Linux's microphone, through the "
+                           "sound server, is tested with a made-up one in tests/test_speech.py)")
 @pytest.mark.parametrize("mode", list(FAKE_MODES))
 def test_every_recording_from_a_fake_microphone_has_its_sound_in_order(mode):
     """The bridge's microphone code against a fake microphone (tests/fake_microphone.c; no real one): half seconds

@@ -35,9 +35,15 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#else  /* Linux: SQLite is built into the program (alankar install records); PostgreSQL isn't there yet */
+#else  /* Linux: SQLite is built into the program (alankar install records); PostgreSQL is reached through
+          alankar-postgres, a helper beside the program that loads libpq (see postgres_helper.c) */
 #include <errno.h>
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <sys/types.h>
 #include <unistd.h>
+extern char **environ;
 #endif
 #include <stdarg.h>
 #include <stdint.h>
@@ -386,10 +392,181 @@ static void open_sqlite(const wchar_t *path) {
 }
 #endif
 #ifndef _WIN32
+/* PostgreSQL, on Linux: libpq needs glibc, which this program (one static file, with musl) can't load, so it is
+   used through alankar-postgres, a helper beside the program, over a socket (postgres_helper.c says how). These
+   stand in for libpq's functions, so the code that keeps records is the same as on Windows. */
+struct pg_conn { int status; char error[2048]; };
+struct pg_result { int status, rows, columns; char *error; char **values; };
+static struct pg_conn connection;
+static int helper = -1;
+
+static void helper_gone(void) {
+    stop("alankar-postgres (beside the program), through which it keeps its records in PostgreSQL, stopped "
+         "unexpectedly, so the records can't be kept.");
+}
+
+static void send_bytes(const void *data, size_t n) {
+    const char *p = (const char *)data;
+    while (n) {
+        ssize_t sent = send(helper, p, n, MSG_NOSIGNAL);
+        if (sent < 0 && errno == EINTR) continue;
+        if (sent <= 0) helper_gone();
+        p += sent;
+        n -= (size_t)sent;
+    }
+}
+
+static void receive_bytes(void *data, size_t n) {
+    char *p = (char *)data;
+    while (n) {
+        ssize_t got = recv(helper, p, n, 0);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) helper_gone();
+        p += got;
+        n -= (size_t)got;
+    }
+}
+
+static void send_int(int32_t v) { send_bytes(&v, 4); }
+static int32_t receive_int(void) { int32_t v; receive_bytes(&v, 4); return v; }
+
+static void send_text(const char *text) {
+    if (!text) { send_int(-1); return; }
+    int32_t n = (int32_t)strlen(text);
+    send_int(n);
+    send_bytes(text, (size_t)n);
+}
+
+static char *receive_text(void) {  /* (NULL for none) */
+    int32_t n = receive_int();
+    if (n < 0) return NULL;
+    char *text = (char *)malloc((size_t)n + 1);
+    if (!text) stop("There isn't enough memory to keep the records.");
+    receive_bytes(text, (size_t)n);
+    text[n] = 0;
+    return text;
+}
+
+static void start_helper(void) {
+    char exe[MAX_PATH], helper_path[MAX_PATH + 32];
+    ssize_t got = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    exe[got > 0 ? got : 0] = 0;
+    char *slash = strrchr(exe, '/');
+    if (slash) *slash = 0;
+    snprintf(helper_path, sizeof helper_path, "%s/alankar-postgres", slash ? exe : ".");
+    if (access(helper_path, X_OK) != 0)
+        stopf("To keep records in PostgreSQL, a program built for Linux uses alankar-postgres, which 'alankar build' "
+              "puts beside it, and it isn't in %s: copy it there from the folder the program was built in. (It "
+              "loads PostgreSQL's libpq, which needs Linux's own C library; the program itself is one file that runs "
+              "on any Linux, so it can't.)", slash ? exe : ".");
+    int ends[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends) != 0)
+        stopf("I couldn't start alankar-postgres, to keep records in PostgreSQL (%s).", strerror(errno));
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, ends[1], 0);
+    posix_spawn_file_actions_adddup2(&actions, ends[1], 1);
+    char *arguments[] = {helper_path, NULL};
+    pid_t child;
+    int failed = posix_spawn(&child, helper_path, &actions, NULL, arguments, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(ends[1]);
+    if (failed) stopf("I couldn't start %s, to keep records in PostgreSQL (%s).", helper_path, strerror(failed));
+    helper = ends[0];
+}
+
+static PGconn *helper_connectdb(const char *address) {
+    if (helper < 0) start_helper();
+    send_bytes("C", 1);
+    send_text(address);
+    connection.status = receive_int();
+    char *said = receive_text();
+    snprintf(connection.error, sizeof connection.error, "%s", said ? said : "");
+    free(said);
+    if (connection.status == -2) stop(connection.error);  /* (libpq isn't there: what to install) */
+    return &connection;
+}
+
+static int helper_status(const PGconn *db) { return db->status; }
+static char *helper_error_message(const PGconn *db) { return (char *)db->error; }
+
+static PGresult *helper_result(void) {
+    int status = receive_int();
+    char *error = receive_text();
+    int rows = receive_int(), columns = receive_int();
+    if (status == -1) {  /* no result: the connection's error says why */
+        snprintf(connection.error, sizeof connection.error, "%s", error ? error : "");
+        free(error);
+        return NULL;
+    }
+    PGresult *result = (PGresult *)calloc(1, sizeof *result);
+    char **values = (char **)calloc((size_t)rows * (size_t)columns + 1, sizeof *values);
+    if (!result || !values) stop("There isn't enough memory to keep the records.");
+    result->status = status;
+    result->error = error;
+    result->rows = rows;
+    result->columns = columns;
+    result->values = values;
+    for (int i = 0; i < rows * columns; i++) values[i] = receive_text();
+    return result;
+}
+
+static PGresult *helper_exec(PGconn *db, const char *query) {
+    (void)db;
+    send_bytes("Q", 1);
+    send_text(query);
+    return helper_result();
+}
+
+static PGresult *helper_exec_params(PGconn *db, const char *query, int count, const unsigned int *types,
+                                    const char *const *values, const int *lengths, const int *formats, int format) {
+    (void)db; (void)lengths; (void)formats; (void)format;  /* (always text, as database_bridge.c gives them) */
+    send_bytes("E", 1);
+    send_text(query);
+    send_int(count);
+    for (int i = 0; i < count; i++) send_int(types ? (int32_t)types[i] : 0);
+    for (int i = 0; i < count; i++) send_text(values[i]);
+    return helper_result();
+}
+
+static int helper_result_status(const PGresult *result) { return result->status; }
+static char *helper_result_error(const PGresult *result) { return result->error ? result->error : (char *)""; }
+static int helper_ntuples(const PGresult *result) { return result->rows; }
+
+static char *helper_getvalue(const PGresult *result, int row, int column) {
+    if (row < 0 || row >= result->rows || column < 0 || column >= result->columns) return (char *)"";
+    char *value = result->values[row * result->columns + column];
+    return value ? value : (char *)"";  /* (libpq gives "" for a value that is NULL) */
+}
+
+static void helper_clear(PGresult *result) {
+    if (!result) return;
+    for (int i = 0; i < result->rows * result->columns; i++) free(result->values[i]);
+    free(result->values);
+    free(result->error);
+    free(result);
+}
+
 static void open_postgres(const char *address) {
-    (void)address;
-    stop("A program built for Linux can't keep its records in PostgreSQL yet (it will use libpq.so): leave "
-         "ALANKAR_DATABASE out to keep them in a file, or give sqlite:PATH.");
+    pg.connectdb = helper_connectdb;
+    pg.status = helper_status;
+    pg.error_message = helper_error_message;
+    pg.exec = helper_exec;
+    pg.exec_params = helper_exec_params;
+    pg.result_status = helper_result_status;
+    pg.result_error = helper_result_error;
+    pg.ntuples = helper_ntuples;
+    pg.getvalue = helper_getvalue;
+    pg.clear = helper_clear;
+    pg.db = pg.connectdb(address);
+    if (!pg.db || pg.status(pg.db) != 0) {
+        char said[1024];
+        snprintf(said, sizeof said, "%s", pg.db ? pg.error_message(pg.db) : "no memory");
+        for (size_t n = strlen(said); n && (said[n - 1] == '\n' || said[n - 1] == '\r'); n--) said[n - 1] = 0;
+        stopf("I couldn't connect to the PostgreSQL database (ALANKAR_DATABASE): %s", said);
+    }
+    PGresult *quiet = pg.exec(pg.db, "SET client_min_messages TO warning");  /* ('already exists' notices) */
+    pg.clear(quiet);
 }
 #else
 static FARPROC needed(HMODULE library, const char *name, const char *what) {

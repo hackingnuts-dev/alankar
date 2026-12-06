@@ -27,6 +27,29 @@ downloaded_on = "2026-12-02T17:10:02Z"
 downloaded_from = "download.pytorch.org, redirected to download-r2.pytorch.org (PyTorch's official mirror)"
 what = "LibTorch, PyTorch's C++ core, built for NVIDIA graphics cards (CUDA 13.2, which includes the RTX 50 series); it also runs on the processor"
 
+# LibTorch for Linux (x86-64), for now the build for the processor only (one for NVIDIA graphics cards can come
+# later). The same as for Windows: PyTorch publishes no checksum, so on 2026-12-06 the zip below was downloaded once
+# over HTTPS (from download.pytorch.org, redirected to download-r2.pytorch.org) and accepted only after:
+#   1. its byte size, 127,970,402, matched the Content-Length the official server reported for it (a HEAD request
+#      just before; the server's ETag was "ae521dbe5944cc49f6b1947832d7dc76", Last-Modified 17 June 2026);
+#   2. the zip opened completely: all 9,512 entries read back with correct CRC-32 checks (484,537,978 bytes
+#      unpacked).
+# Only then was this SHA-256 computed and recorded. From now on it is the reference. It is built with GCC's C++
+# library (libstdc++, its C++11 strings): see alankar/bridges/torch/linux.py for how the bridge is built to match.
+[libtorch_linux]
+version = "2.12.1"
+device = "cpu"
+url = "https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-2.12.1%2Bcpu.zip"
+file = "libtorch-shared-with-deps-2.12.1+cpu.zip"
+size = 127970402
+sha256 = "78b99d296e0557742c780266a3fb94824ec382e8a285f4d8edf92e033572c5d4"
+unpacked_size = 484537978
+entries = 9512
+downloaded_on = "2026-12-06T06:07:43Z"
+downloaded_from = "download.pytorch.org, redirected to download-r2.pytorch.org (PyTorch's official mirror)"
+licence = "BSD-3-Clause (PyTorch), with its bundled libraries' own licences (in the zip)"
+what = "LibTorch, PyTorch's C++ core, for Linux (x86-64), built for the processor"
+
 [mnist]
 what = "MNIST: 70,000 pictures of handwritten digits (60,000 to learn from, 10,000 to test with)"
 folder = "mnist"

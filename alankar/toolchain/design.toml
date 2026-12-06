@@ -54,3 +54,6 @@ cmake = ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_LIBRARY_TYPE=Shared", "-DBUILD_M
          "-DUSE_OPENVR=OFF", "-DUSE_TBB=OFF", "-DUSE_OPENGL=OFF", "-DUSE_GLES2=OFF", "-DUSE_VTK=OFF",
          "-DUSE_RAPIDJSON=OFF", "-DUSE_DRACO=OFF", "-DUSE_TK=OFF", "-DUSE_TCL=OFF", "-DUSE_D3D=OFF",
          "-DBUILD_DOC_Overview=OFF", "-DBUILD_GTEST=OFF"]
+# On Linux (built by Zig, with the same settings and these): no X11 either (the toolkits above don't show anything),
+# so the libraries need nothing but glibc; and no symbols for a debugger in them (-s), as on Windows.
+cmake_linux = ["-DUSE_XLIB=OFF", "-DCMAKE_SHARED_LINKER_FLAGS=-s"]

@@ -6,6 +6,9 @@
 
 A program that uses a network links with alankar_torch.lib, and 'alankar build' puts alankar_torch.dll next to
 the .exe, with only the LibTorch libraries it needs (see libraries_needed).
+
+On Linux the bridge is libalankar_torch.so, built against LibTorch for Linux (for the processor, for now), with
+torch_pictures.c reading pictures: see linux.py.
 """
 
 from __future__ import annotations
@@ -34,6 +37,11 @@ class LibTorchMissing(BuildError):
     pass
 
 
+def _on_linux() -> bool:
+    from ...platforms import on_linux
+    return on_linux()
+
+
 def libtorch() -> Path:
     from ...tools.install import libtorch_folder, libtorch_installed
     if not libtorch_installed():
@@ -55,6 +63,9 @@ def _link_flags() -> list[str]:
 
 def build_tool(source: Path) -> Path:
     """A small C++ program built against LibTorch (kept in the cache, built again only if it changes)."""
+    if _on_linux():
+        from .linux import build_tool as for_linux
+        return for_linux(source)
     from ..build import compile_once
     return compile_once(source, _compile_flags(), ".exe", link_flags=_link_flags(), fingerprint_extra=_extra())
 
@@ -69,7 +80,11 @@ def run_tool(exe: Path, *words: str, timeout: float = 600) -> str:
 
 
 def bridge_library() -> Path:
-    """alankar_torch.dll, built (once) from torch_bridge.cpp; its .lib, for linking a program, is next to it."""
+    """alankar_torch.dll, built (once) from torch_bridge.cpp; its .lib, for linking a program, is next to it.
+    (On Linux: libalankar_torch.so, see linux.py.)"""
+    if _on_linux():
+        from .linux import bridge_library as for_linux
+        return for_linux()
     from ..build import compile_once
     return compile_once(BRIDGE, [*_compile_flags(), "/LD"], ".dll", link_flags=_link_flags(),
                         fingerprint_extra=_extra(), named="alankar_torch.dll")
@@ -88,6 +103,9 @@ LOADED_LATER: list[str] = []
 
 def libraries() -> list[Path]:
     """alankar_torch.dll and exactly the LibTorch DLLs it needs, to put next to a program that uses it."""
+    if _on_linux():
+        from .linux import libraries as for_linux
+        return for_linux()
     from ..pe import needed
     lib = libtorch() / "lib"
     found = needed(bridge_library(), [lib])
@@ -97,6 +115,9 @@ def libraries() -> list[Path]:
 def place_libraries(exe: Path) -> list[Path]:
     """Put the libraries next to the program: as hard links where the disk allows it (no copying, no extra
     space), otherwise as copies; ones already there and unchanged are left alone."""
+    if _on_linux():
+        from .linux import place_libraries as for_linux
+        return for_linux(exe)
     import shutil
     placed = []
     for library in libraries():
