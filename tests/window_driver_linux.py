@@ -35,6 +35,11 @@ def ready() -> str | None:
     return None
 
 
+# A button GTK 4 is asked to press (by AT-SPI, as by the keyboard) shows itself pressed for a quarter of a second,
+# and only then is clicked; asked again meanwhile, it does nothing. So each click waits that long.
+PRESSED = 0.3
+
+
 def _ask(**command):
     global _driver
     if _driver is None or _driver.poll() is not None:
@@ -79,6 +84,7 @@ class Window:
         """Click the button showing this text, and wait until the program has run its steps."""
         button = self.find("Button", text)
         self._ask(do="click", kind="Button", index=button.index)
+        time.sleep(PRESSED)
         self.settle()
 
     def type_into(self, box: Control, text: str) -> None:
