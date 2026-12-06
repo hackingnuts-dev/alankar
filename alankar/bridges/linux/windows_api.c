@@ -428,23 +428,43 @@ typedef struct {
     uint16_t finder_flags;
 } FindData;
 
+/* A folder's names come in the order Windows (NTFS) keeps them: by their UTF-16 letters, with small letters taken
+   as capitals (a-z, and Latin-1's à-þ), so a program lists a folder the same way on both systems. (Linux's readdir
+   gives them in no order at all.) */
 typedef struct {
-    DIR *dir;
+    char **names;
+    size_t count, at;
     char *folder;
 } Finding;
 
+static unsigned capital(unsigned c) {
+    if ((c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7)) return c - 32;
+    return c;
+}
+
+static int windows_order(const void *a, const void *b) {
+    wchar16 x[260], y[260];
+    to_wide(*(char *const *)a, -1, x, 259);
+    to_wide(*(char *const *)b, -1, y, 259);
+    x[259] = y[259] = 0;
+    for (size_t i = 0;; i++) {
+        unsigned p = capital(x[i]), q = capital(y[i]);
+        if (p != q) return p < q ? -1 : 1;
+        if (!p) return 0;
+    }
+}
+
 static int next_found(Finding *f, FindData *data) {
-    struct dirent *entry;
-    while ((entry = readdir(f->dir))) {
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+    while (f->at < f->count) {
+        const char *name = f->names[f->at++];
         memset(data, 0, sizeof *data);
-        char *path = malloc(strlen(f->folder) + strlen(entry->d_name) + 2);
-        sprintf(path, "%s/%s", f->folder, entry->d_name);
+        char *path = malloc(strlen(f->folder) + strlen(name) + 2);
+        sprintf(path, "%s/%s", f->folder, name);
         struct stat s;
-        int folder = stat(path, &s) == 0 ? S_ISDIR(s.st_mode) : entry->d_type == DT_DIR;
+        int folder = stat(path, &s) == 0 && S_ISDIR(s.st_mode);
         free(path);
         data->attributes = folder ? ATTRIBUTE_DIRECTORY : ATTRIBUTE_NORMAL;
-        to_wide(entry->d_name, -1, data->name, 259);
+        to_wide(name, -1, data->name, 259);
         data->name[259] = 0;
         return 1;
     }
@@ -458,9 +478,20 @@ void *FindFirstFileW(const wchar16 *pattern, FindData *data) {
     if (!*folder) strcpy(folder, "/");
     DIR *dir = opendir(folder);
     if (!dir) { free(folder); return INVALID_HANDLE; }
-    Finding *f = malloc(sizeof *f);
-    f->dir = dir;
+    Finding *f = calloc(1, sizeof *f);
     f->folder = folder;
+    size_t room = 0;
+    struct dirent *entry;
+    while ((entry = readdir(dir))) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+        if (f->count == room) {
+            room = room ? room * 2 : 32;
+            f->names = realloc(f->names, room * sizeof *f->names);
+        }
+        f->names[f->count++] = strdup(entry->d_name);
+    }
+    closedir(dir);
+    if (f->count > 1) qsort(f->names, f->count, sizeof *f->names, windows_order);
     if (!next_found(f, data)) {  /* (an empty folder: Windows still finds "." in it, so the folder is there) */
         memset(data, 0, sizeof *data);
         data->attributes = ATTRIBUTE_DIRECTORY;
@@ -473,7 +504,8 @@ BOOL FindNextFileW(void *handle, FindData *data) { return next_found(handle, dat
 
 BOOL FindClose(void *handle) {
     Finding *f = handle;
-    closedir(f->dir);
+    for (size_t i = 0; i < f->count; i++) free(f->names[i]);
+    free(f->names);
     free(f->folder);
     free(f);
     return 1;

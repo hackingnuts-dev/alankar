@@ -43,14 +43,8 @@ def run(source, folder, name="program", ok=True, typed="", arguments=()) -> list
 
 
 def planned(line: str, shown: list[str]) -> bool:
-    """Is this change in the plan shown? On Linux, at any place in it: Linux lists a folder's files in the order
-    they are kept on the disk (not by name, as Windows' NTFS does), so a plan made from a folder's files is in that
-    order."""
-    if not LINUX:
-        return line in shown
-    import re
-    unnumbered = re.compile(r"^ +\d+\. ")
-    return unnumbered.sub("", line) in [unnumbered.sub("", each) for each in shown]
+    """Is this change in the plan shown? (A folder's files come in the same order on Windows and Linux: by name.)"""
+    return line in shown
 
 
 def files(folder: Path) -> list[str]:

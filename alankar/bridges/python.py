@@ -140,7 +140,9 @@ def linux_glue_object() -> Path:
 def glue_object() -> Path:
     """The bridge's C, built (once) for linking into a program."""
     from .build import compile_once
-    return compile_once(GLUE, ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS"])
+    # (/we4013 and the others: a function used without being declared, or given the wrong kind of value, is an
+    # error, not a warning: an undeclared getenv once cut a pointer to 32 bits and crashed the program)
+    return compile_once(GLUE, ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/we4013", "/we4047", "/we4024"])
 
 
 def is_python(function) -> bool:

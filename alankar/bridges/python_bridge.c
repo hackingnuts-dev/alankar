@@ -27,6 +27,8 @@
 #include <wchar.h>
 #endif
 #include <stdint.h>
+#include <stdlib.h>  /* (getenv: undeclared, C took it to give back an int, and on Windows its 64-bit answer was cut to
+                        32 bits, so a program with ALANKAR_PYTHON_HOME set stopped with an access violation) */
 #include <string.h>
 #include <stdio.h>
 
@@ -180,9 +182,16 @@ static BOOL CALLBACK start_python(PINIT_ONCE once, void *config_text, void **unu
     if (override && *override) { home = (char *)override; sites = NULL; }
     int loaded = load_python(home);
     if (loaded == 0) {
-        snprintf(start_problem, sizeof start_problem,
-                 "this program uses Python, but I can't find Python at %s. Install Python 3.10 or newer there, or "
-                 "set ALANKAR_PYTHON_HOME to the folder Python is in.", home);
+        if (override && *override)
+            snprintf(start_problem, sizeof start_problem,
+                     "this program uses Python, but ALANKAR_PYTHON_HOME says Python is at %s, and there is no Python "
+                     "there (no python3.dll in that folder). Set ALANKAR_PYTHON_HOME to the folder Python 3.10 or "
+                     "newer is installed in (the one with python.exe in it), or remove the setting to use the Python "
+                     "this program was built with.", home);
+        else
+            snprintf(start_problem, sizeof start_problem,
+                     "this program uses Python, but I can't find Python at %s. Install Python 3.10 or newer there, "
+                     "or set ALANKAR_PYTHON_HOME to the folder Python is in.", home);
         return TRUE;
     }
     if (loaded < 0) return TRUE;
@@ -343,8 +352,10 @@ static void start_python(void) {
         package_of(library, package, sizeof package);
         if (override && *override)
             snprintf(start_problem, sizeof start_problem,
-                     "this program uses Python, but I can't find Python at %s (ALANKAR_PYTHON_HOME). Set it to the "
-                     "folder Python 3.10 or newer is in, or to its libpython3 library.", override);
+                     "this program uses Python, but ALANKAR_PYTHON_HOME says Python is at %s, and there is no Python "
+                     "there (no libpython3 library in that folder). Set ALANKAR_PYTHON_HOME to the folder Python 3.10 "
+                     "or newer is installed in, or to its libpython3 library, or remove the setting to use the "
+                     "Python this program was built with.", override);
         else
             snprintf(start_problem, sizeof start_problem,
                      "this program uses Python, but I can't find Python's library %s. Install Python 3.10 or newer "

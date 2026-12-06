@@ -257,8 +257,7 @@ show the length of the faces in private
 save private to "private.jpg"
 save crew with boxes around the faces to "boxes.png"
 """, tmp_path)
-    assert sorted(lines[:4]) == ["astronaut_and_dogs.jpg 1", "crew.jpg 7", "parked_car.jpg 0", "sign.png 0"]  # (a
-    #                                       folder's names come in the order its disk keeps them: by name on Windows)
+    assert lines[:4] == ["astronaut_and_dogs.jpg 1", "crew.jpg 7", "parked_car.jpg 0", "sign.png 0"]  # (by name)
     x, y, width = map(int, lines[4].split())
     assert 190 <= x <= 205 and 560 <= y <= 575 and 85 <= width <= 110  # (the face at the bottom left)
     assert lines[5] == "yes"

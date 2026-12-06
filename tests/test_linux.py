@@ -318,3 +318,15 @@ def test_splitting_a_long_text_into_lines_is_quick(linux, tmp_path):
     exe = build(source, tmp_path / "lines", target="linux").exe
     [result] = linux([{"program": exe, "folder": tmp_path / "run", "seconds": 5}], tmp_path)
     assert (result["out"], result["code"]) == ("100001\n1\n", 0), result["err"]
+
+
+def test_a_folder_is_listed_by_name_as_on_windows(tmp_path):
+    """A folder's files come in the order Windows (NTFS) lists them: by name, small letters taken as capitals, on
+    Linux too (where the disk keeps them in no order)."""
+    files = tmp_path / "files"
+    files.mkdir()
+    for name in ["b.txt", "Zebra.txt", "a10.txt", "A2.txt", "_under.txt", "éclair.txt", "Apple.txt", "a1.txt"]:
+        (files / name).write_text("x", encoding="utf-8")
+    exe = build('for each name in the folder "files":\n    show name\n', tmp_path / "listing").exe
+    shown = subprocess.run([str(exe)], capture_output=True, cwd=tmp_path, timeout=60).stdout.decode("utf-8").split()
+    assert shown == ["a1.txt", "a10.txt", "A2.txt", "Apple.txt", "b.txt", "Zebra.txt", "_under.txt", "éclair.txt"]

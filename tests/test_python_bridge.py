@@ -116,15 +116,25 @@ def test_threads_take_turns_with_python(tmp_path):
     assert _out(_run(source, tmp_path)).split() == ["14"]
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"),
-                    reason="(on Windows such a program stops without its message for now: a known bug of the "
-                           "Windows bridge, which this test will cover once it is fixed)")
 def test_a_python_that_isnt_there_is_explained(tmp_path):
-    nowhere = tmp_path / "no-python-here"
-    nowhere.mkdir()
-    result = _run(MEDIAN + "show median of a list of 1, 2\n", tmp_path, env={"ALANKAR_PYTHON_HOME": str(nowhere)})
-    assert result.returncode != 0
-    assert f"I can't find Python at {nowhere}" in result.stderr.decode(), result.stderr.decode()
+    """ALANKAR_PYTHON_HOME naming a folder with no Python in it (an empty one, one that isn't there, or a relative
+    name): the program stops with a plain message saying what is wrong and how to fix it, never a crash. (On
+    Windows it once stopped with an access violation and nothing said: the bridge used getenv undeclared.)"""
+    program = tmp_path / "program.alk"
+    source = MEDIAN + "show \"before\"\nshow median of a list of 1, 2\n"
+    program.write_text(source, encoding="utf-8")
+    exe = build(source, tmp_path / "program.exe", path=program).exe
+    empty = tmp_path / "no-python-here"
+    empty.mkdir()
+    for home in (str(empty), str(tmp_path / "not-a-folder"), "relative-nowhere"):
+        result = subprocess.run([str(exe)], capture_output=True, timeout=60, cwd=tmp_path,
+                                env={**os.environ, "ALANKAR_PYTHON_HOME": home})
+        said = result.stderr.decode("utf-8", "replace")
+        assert result.returncode == 1, (hex(result.returncode & 0xFFFFFFFF), said)  # (a failure, not a crash)
+        assert _out(result).split() == ["before"]
+        assert "Line 3: 'show median of a list of 1, 2'." in said, said
+        assert f"ALANKAR_PYTHON_HOME says Python is at {home}, and there is no Python there" in said, said
+        assert "remove the setting to use the Python this program was built with" in said, said
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="(about Linux's Python)")
