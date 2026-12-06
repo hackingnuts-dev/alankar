@@ -163,11 +163,12 @@ static void drive_heat(List *found, Alloc alloc) {
         else snprintf(name, sizeof name, "drive %s%s%s%s", disks[k], model[0] ? " (" : "", model, model[0] ? ")" : "");
         double degrees = 0;
         int read = disk_sensor(disks[k], &degrees);
-        int no_reading = read && degrees < -50;  /* (a cloud or virtual disk's NVMe "sensor" gives 0 kelvin) */
+        /* (a cloud or virtual machine's NVMe "sensor" gives 0 kelvin, or 0 degrees: a working drive is warmer) */
+        int no_reading = read && degrees < 1;
         if (no_reading) read = 0;
         const char *why = no_reading
-            ? "This drive lists a temperature sensor, but it gives no real reading (-273 degrees): it is a cloud "
-              "or virtual machine's disk, whose real drive's temperature stays with the computer it runs on."
+            ? "This drive lists a temperature sensor, but it gives no real reading (0 degrees or below): it is a "
+              "cloud or virtual machine's disk, whose real drive's temperature stays with the computer it runs on."
             : in_wsl() && strstr(model, "Virtual")
             ? "This is a virtual disk WSL gives Linux (a file on one of Windows' drives): the real drive's "
               "temperature stays with Windows."

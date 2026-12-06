@@ -59,10 +59,12 @@ jobs:
             libfreetype-dev libgdk-pixbuf-2.0-dev libgl-dev libglib2.0-dev libgtk-4-dev libharfbuzz-dev \
             libicu-dev libpq-dev libpulse-dev libpython3-dev libspeechd-dev libwayland-dev libx11-dev \
             libxcursor-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev
-          # a desktop to open windows on (Xvfb, with Mesa's OpenGL in software), a sound server with a silent
-          # output, and voices: what a Linux desktop has, so the window, game and speech tests run
+          # a desktop to open windows on (Xvfb, with Mesa's OpenGL in software; AT-SPI, through which the window
+          # tests click and type, on a D-Bus session), a sound server with a silent output, and voices: what a
+          # Linux desktop has, so the window, game and speech tests run
           sudo apt-get install -y -q --no-install-recommends \
-            xvfb xauth libgl1-mesa-dri pulseaudio espeak-ng speech-dispatcher speech-dispatcher-espeak-ng
+            xvfb xauth libgl1-mesa-dri pulseaudio espeak-ng speech-dispatcher speech-dispatcher-espeak-ng \
+            at-spi2-core python3-gi gir1.2-atspi-2.0 dbus-x11
           echo "pkg-config's settings for the pillars' libraries:"
           pkg-config --cflags gtk4 cairo fontconfig freetype2 harfbuzz dbus-1 libpulse speech-dispatcher x11
 
@@ -104,7 +106,7 @@ jobs:
             pulseaudio --start --exit-idle-time=-1
             pactl load-module module-null-sink sink_name=silent > /dev/null
             pactl set-default-sink silent
-            xvfb-run -a -s "-screen 0 1920x1080x24" \
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24" \
               python -m pytest tests -q -p no:cacheprovider -rfEs --junitxml=test-results.xml < /dev/null
           else
             python -m pytest tests -q -p no:cacheprovider -rfEs --junitxml=test-results.xml < /dev/null
