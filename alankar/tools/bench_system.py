@@ -14,13 +14,14 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("processor", "memory", "drives", "battery", "network", "graphics_card", "running_programs", "temperatures")
 NAMES = {"graphics_card": "graphics card", "running_programs": "running programs"}
 FACTS = 5   # (threads, memory, drives, graphics cards, temperatures)
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     cl, env = msvc_environment()

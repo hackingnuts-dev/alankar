@@ -16,12 +16,13 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 from .bench_science import time_it
 
 MODELS = ("the bracket", "the wing", "the plate with 100 holes")
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     """design.cpp against OpenCASCADE's headers and import libraries, its DLLs (and the C++ runtime) beside it."""
     from ..backend.msvc_linker import msvc_environment

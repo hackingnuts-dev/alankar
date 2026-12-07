@@ -13,13 +13,14 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("find", "distance", "route", "gpx", "picture")
 NAMES = {"find": "find 10 towns by name", "distance": "100,000 distances", "route": "five routes by road",
          "gpx": "save a route as GPX, read it", "picture": "draw a map as a picture"}
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.maps import SYSTEM_LIBRARIES, bridge_object

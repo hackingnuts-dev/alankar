@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("make", "read", "expand", "dates")
 NAMES = {"make": "make and save 500 appointments", "read": "read a calendar as written",
@@ -23,6 +23,7 @@ NAMES = {"make": "make and save 500 appointments", "read": "read a calendar as w
 FACTS = 3
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.scheduling import HERE, SYSTEM_LIBRARIES, calendar_object, clock_object, common_object, tasks_object

@@ -74,6 +74,26 @@ class Timing:
         return self.alankar / self.clang if self.clang and self.alankar else None
 
 
+def microsofts_objects(build):
+    """For a C++ program built by Microsoft's compiler (cl /O2, the fixed baseline): Alankar's C it is linked with (a
+    bridge's glue, raylib) is the copy Microsoft's compiler made too, whichever tools build the Alankar side, since
+    Microsoft's linker can't read every object Zig's makes, and the baseline is then the same in every comparison."""
+    from functools import wraps
+
+    @wraps(build)
+    def built_with_microsofts(*args, **kwargs):
+        before = os.environ.get("ALANKAR_TOOLCHAIN")
+        os.environ["ALANKAR_TOOLCHAIN"] = "msvc"
+        try:
+            return build(*args, **kwargs)
+        finally:
+            if before is None:
+                os.environ.pop("ALANKAR_TOOLCHAIN", None)
+            else:
+                os.environ["ALANKAR_TOOLCHAIN"] = before
+    return built_with_microsofts
+
+
 def _msvc_environment():
     """cl.exe, and the INCLUDE and LIB folders it needs (found the same way the Alankar linker finds them)."""
     from ..backend.msvc_linker import msvc_environment

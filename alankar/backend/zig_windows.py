@@ -46,6 +46,47 @@ def program_triple() -> str:
     return TRIPLE
 
 
+# The C runtime's functions that Zig would otherwise build into a program from its own code, taken instead from
+# Windows' ucrtbase.dll, as Microsoft's build takes them (from the same code, built in): Zig's own are much slower
+# (fmod 12 times, strlen 5 times, a large memcpy 2.5 times, sinf, exp and floor 2 to 3.5 times), and Windows'
+# give exactly the answers Microsoft's build gives. Only double and float maths: MinGW's long double has 80 bits
+# where Windows' has 64, so those stay Zig's, as do the floating-point settings (fe...), which are MinGW's own.
+WINDOWS_OWN = (
+    "memcpy", "memmove", "memset", "memcmp", "strlen", "strnlen", "wcsnlen",
+    "sin", "sinf", "cos", "cosf", "tan", "tanf", "exp", "expf", "exp2", "exp2f",
+    "log", "logf", "log10", "log10f", "log2", "log2f", "lgamma", "lgammaf",
+    "floor", "floorf", "ceil", "ceilf", "trunc", "truncf", "round", "roundf", "fmod", "fmodf",
+)
+
+
+def windows_c_functions() -> Path:
+    """An import library, made once by Zig's dlltool, that takes WINDOWS_OWN from Windows' ucrtbase.dll. Given to
+    the linker before Zig's own C library, it is the one the linker uses."""
+    import hashlib
+    from ..bridges.build import _zig_version, cache_folder
+    definition = "LIBRARY ucrtbase.dll\nEXPORTS\n" + "".join(f"{name}\n" for name in WINDOWS_OWN)
+    fingerprint = hashlib.sha256((_zig_version() + "\1" + definition).encode()).hexdigest()[:16]
+    made = cache_folder() / "zig" / f"windows-c-functions-{fingerprint}.a"
+    if made.exists():
+        return made
+    made.parent.mkdir(parents=True, exist_ok=True)
+    work = made.with_name(f"{made.stem}.{os.getpid()}.building")
+    work.mkdir(exist_ok=True)
+    try:
+        (work / "ucrtbase.def").write_text(definition, encoding="ascii")
+        done = subprocess.run([*zig(), "dlltool", "-d", "ucrtbase.def", "-l", "made.a", "-m", "i386:x86-64"],
+                              capture_output=True, text=True, cwd=work)
+        if done.returncode != 0 or not (work / "made.a").exists():
+            raise BuildError(f"Zig couldn't make the list of Windows' C functions a program uses:\n"
+                             f"{done.stdout}{done.stderr}".strip())
+        os.replace(work / "made.a", made)
+    finally:
+        for piece in work.iterdir():
+            piece.unlink()
+        work.rmdir()
+    return made
+
+
 def compat_object() -> Path:
     """msvc_compat.c, compiled once: what objects made by Microsoft's compiler ask of its C runtime."""
     from ..bridges.build import compile_once
@@ -66,7 +107,7 @@ def link(object_file: Path, exe_file: Path, extra: list | tuple = (), windowed: 
     inputs = [f"-l{piece[:-4]}" if piece.lower().endswith(".lib") and not re.search(r"[/\\]", piece) else piece
               for piece in map(str, extra)]   # (winmm.lib, one of Windows' own, is -lwinmm; a path stays a path)
     command = [*zig(), "c++" if cplusplus else "cc", "-target", TARGET, "-o", str(exe_file), str(object_file),
-               *inputs, str(compat_object()), *LIBRARIES, f"-Wl,--stack,{STACK}", "-s",
+               *inputs, str(compat_object()), str(windows_c_functions()), *LIBRARIES, f"-Wl,--stack,{STACK}", "-s",
                *(["-Wl,--subsystem,windows"] if windowed else ["-Wl,--subsystem,console"])]
     # (MinGW's linker leaves an import library beside a program that exports something, as a game does for the
     # faster graphics card: only the program is wanted, as Microsoft's linker with /NOIMPLIB leaves it)
@@ -127,7 +168,11 @@ def gnu_flags(flags) -> list[str]:
     return made
 
 
-COMMON = ["-target", TARGET, "-fno-sanitize=all"]   # (Zig's clang would otherwise check for undefined behaviour)
+# -fno-sanitize=all: Zig's clang would otherwise check for undefined behaviour. -fno-math-errno: as Microsoft's
+# compiler (and clang for Microsoft's Windows) build it, sqrt, sin and the rest are treated as maths, not as
+# something that may set errno, so they can be kept in registers, moved and joined: the satellite passes take 0.44 s
+# instead of 0.58 s (Microsoft's build: 0.52 s), with the same answers. No bridge reads errno after a maths function.
+COMMON = ["-target", TARGET, "-fno-sanitize=all", "-fno-math-errno"]
 
 
 def compile_c(source: Path, flags, output: Path, cwd: Path) -> None:

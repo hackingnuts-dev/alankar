@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("plan", "tidy", "read", "fill")
 NAMES = {"plan": "plan 1,000 moves, show, no", "tidy": "tidy 1,000 files and undo",
@@ -25,6 +25,7 @@ TYPED = b"no\n" * 5 + b"yes\n" * 10
 FORM = Path(__file__).resolve().parents[2] / "tests" / "automation_form.c"
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.automation import HERE, SYSTEM_LIBRARIES, common_object, files_object, ui_object

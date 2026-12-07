@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("upload", "list", "fetch", "run", "everything")
 NAMES = {"upload": "put a file in the cloud", "list": "list the cloud files", "fetch": "fetch a cloud file",
@@ -24,6 +24,7 @@ NOTES = "\n".join(["Alankar measures its own work here, not the internet's."] * 
 TYPED = b"yes\n" * 40  # (each question the Alankar program asks, answered)
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.cloud import SYSTEM_LIBRARIES, bridge_object

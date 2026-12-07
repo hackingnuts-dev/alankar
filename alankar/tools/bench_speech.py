@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("hear", "translate", "back", "speak", "command")
 NAMES = {"hear": "hear 11 s of speech", "translate": "translate into Hindi", "back": "translate into English",
@@ -27,6 +27,7 @@ NAMES = {"hear": "hear 11 s of speech", "translate": "translate into Hindi", "ba
 FACTS = 5
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.speech import _installed

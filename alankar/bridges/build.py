@@ -115,14 +115,16 @@ def _link_flags_for_zig(link_flags) -> list[str]:
 
 def _compile_with_zig(source: Path, flags, output_suffix, extra_inputs, link_flags, fingerprint_extra,
                       named) -> Path:
-    from ..backend.zig_windows import COMMON, TARGET, gnu_flags, zig
+    from ..backend.zig_windows import COMMON, WINDOWS_OWN, gnu_flags, windows_c_functions, zig
     cplusplus = source.suffix.lower() in (".cpp", ".cc", ".cxx")
     library = "/LD" in flags
     flags = [f for f in flags if f != "/LD"]
     fingerprint = hashlib.sha256()
-    for part in (source.read_bytes(), b"zig " + _zig_version().encode() + TARGET.encode(),
+    for part in (source.read_bytes(), b"zig " + _zig_version().encode() + "\0".join(COMMON).encode(),
                  "\0".join(flags).encode(), "\0".join(map(str, extra_inputs)).encode(),
-                 "\0".join(link_flags).encode(), fingerprint_extra.encode()):
+                 "\0".join(link_flags).encode(), fingerprint_extra.encode(),
+                 # (a library or program is linked with Windows' own C functions: built again if that list changes)
+                 b"" if output_suffix == ".obj" else "\0".join(WINDOWS_OWN).encode()):
         fingerprint.update(part)
         fingerprint.update(b"\1")
     # (a C++ object is named .cpp.obj: the program is then linked with Zig's C++ library too)
@@ -145,8 +147,8 @@ def _compile_with_zig(source: Path, flags, output_suffix, extra_inputs, link_fla
             command = [*zig(), "c++" if cplusplus else "cc", *COMMON, *gnu_flags(flags),
                        *(["-municode"] if unicode_start else []),   # (it starts at wWinMain)
                        *(["-shared", f"-Wl,--out-implib,{output.with_suffix('.lib')}"] if library else []),
-                       str(source), *map(str, extra_inputs), *_link_flags_for_zig(link_flags), "-s",
-                       "-o", str(output)]
+                       str(source), *map(str, extra_inputs), *_link_flags_for_zig(link_flags),
+                       str(windows_c_functions()), "-s", "-o", str(output)]
         done = subprocess.run(command, capture_output=True, text=True, cwd=work)
         if done.returncode != 0:
             raise BuildError(f"Zig's compiler couldn't build Alankar's {source.name}:\n"

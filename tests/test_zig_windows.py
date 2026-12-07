@@ -1,0 +1,71 @@
+"""Building for Windows with Zig (alankar/backend/zig_windows.py): Microsoft's compiler's settings in clang's words,
+the C functions taken from Windows' own ucrtbase.dll, libsodium's own build, and the speed test's C++ baseline,
+which stays built by Microsoft's tools whichever builds the Alankar side."""
+
+import os
+from pathlib import Path
+
+import pytest
+
+from alankar.backend.zig_windows import COMMON, WINDOWS_OWN, gnu_flags, use_msvc
+from alankar.errors import BuildError
+
+HERE = Path(__file__).parent
+
+
+def test_microsofts_settings_are_given_to_clang_in_its_own_words():
+    assert gnu_flags(["/O2", "/MT", "/W0", "/DNAME=1", "/Ifolder", "/std:c11", "/wd4996"]) == \
+        ["-O2", "-w", "-DNAME=1", "-Ifolder", "-std=c11"]
+
+
+def test_a_setting_zig_has_no_words_for_is_refused_not_dropped():
+    with pytest.raises(BuildError, match="/arch:AVX2"):
+        gnu_flags(["/O2", "/arch:AVX2"])
+
+
+def test_maths_is_compiled_as_microsofts_compiler_does():
+    """sqrt, sin and the rest as maths, not as something that may set errno (the satellite passes: 0.44 s, not
+    0.58 s; Microsoft's build: 0.52 s)."""
+    assert "-fno-math-errno" in COMMON
+
+
+def test_only_double_and_float_maths_comes_from_windows():
+    """MinGW's long double has 80 bits, Windows' 64: a long double function from Windows would give wrong answers."""
+    assert not [name for name in WINDOWS_OWN if name.endswith("l") and name[:-1] in WINDOWS_OWN]
+    assert not [name for name in WINDOWS_OWN if name.startswith("fe")]
+
+
+@pytest.mark.windows_only("it builds a Windows program with Zig and reads what it imports.")
+def test_a_program_takes_the_c_functions_from_windows(tmp_path):
+    """Zig's own memcpy, strlen and fmod are much slower than Windows' (a large memcpy 2.5 times, strlen 5 times,
+    fmod 12 times): a program built by Zig imports them from ucrtbase.dll, as Microsoft's build has them."""
+    if use_msvc():
+        pytest.skip("ALANKAR_TOOLCHAIN=msvc: programs are built by Microsoft's tools")
+    from alankar.compiler import build, read_source
+    from alankar.understand.program import read_program
+    exe = build(read_source(HERE / "programs" / "01_hello.alk"), tmp_path / "hello.exe").exe
+    from_windows = {i.name for i in read_program(exe).imports.values() if i.library.lower() == "ucrtbase.dll"}
+    assert {"memcpy", "strlen"} <= from_windows
+    assert from_windows <= set(WINDOWS_OWN)
+
+
+def test_libsodium_for_windows_asks_the_processor_about_avx():
+    """Without HAVE_AVX_ASM in runtime.c, libsodium never uses AVX2: encrypting took 19% and storing a password
+    36% longer. Only there: elsewhere it would ask for assembly files Windows' build doesn't have."""
+    from alankar.tools.install import SODIUM_WINDOWS_DEFINES, SODIUM_WINDOWS_FILE_DEFINES, _sodium_windows_stamp
+    assert SODIUM_WINDOWS_FILE_DEFINES == {"runtime.c": ["HAVE_AVX_ASM=1"]}
+    assert "HAVE_AVX_ASM=1" not in SODIUM_WINDOWS_DEFINES and "HAVE_AMD64_ASM=1" not in SODIUM_WINDOWS_DEFINES
+    assert " windows-" in _sodium_windows_stamp()   # (a libsodium built before the change is built again)
+
+
+@pytest.mark.parametrize("before", [None, "zig"])
+def test_the_speed_tests_cpp_is_built_with_microsofts_objects(monkeypatch, before):
+    from alankar.tools.bench import microsofts_objects
+    if before is None:
+        monkeypatch.delenv("ALANKAR_TOOLCHAIN", raising=False)
+    else:
+        monkeypatch.setenv("ALANKAR_TOOLCHAIN", before)
+    seen = []
+    microsofts_objects(lambda: seen.append(os.environ.get("ALANKAR_TOOLCHAIN")))()
+    assert seen == ["msvc"]
+    assert os.environ.get("ALANKAR_TOOLCHAIN") == before

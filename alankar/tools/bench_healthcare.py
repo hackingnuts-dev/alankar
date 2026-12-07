@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("load", "made", "beats", "scan")
 NAMES = {"load": "read half an hour", "made": "make up half an hour", "beats": "find its beats",
@@ -81,6 +81,7 @@ def scan_files(folder: Path) -> None:
         (study / name).write_bytes(b"\0" * 128 + b"DICM" + meta + body)
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     cl, env = msvc_environment()

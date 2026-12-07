@@ -13,13 +13,14 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("notes", "tune", "pitch", "heard", "tempo")
 NAMES = {"notes": "make 200 short notes", "tune": "make a tune, fade it out", "pitch": "find a note's pitch",
          "heard": "hear a tune's 64 notes", "tempo": "find a rhythm's tempo"}
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.music import bridge_object

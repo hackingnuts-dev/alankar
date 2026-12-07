@@ -885,8 +885,15 @@ def sodium_installed() -> bool:
     if os.environ.get("ALANKAR_SODIUM"):
         return (sodium_folder() / "include" / "sodium.h").exists()
     marker = _marker(sodium_folder())
-    pinned = security_pinned()["libsodium" if _sodium_by_microsoft() else "libsodium_source"]
-    return marker.exists() and marker.read_text().strip() == pinned["sha256"]
+    if _sodium_by_microsoft():
+        return marker.exists() and marker.read_text().strip() == security_pinned()["libsodium"]["sha256"]
+    return marker.exists() and marker.read_text().strip() == _sodium_windows_stamp()
+
+
+def _sodium_windows_stamp() -> str:
+    """What the marker of libsodium built by Zig for Windows says: the source, and how it was built (so a change in
+    the settings builds it again)."""
+    return security_pinned()["libsodium_source"]["sha256"] + " " + SODIUM_WINDOWS_BUILD
 
 
 def _unpack_sodium(download: Download, say) -> None:
@@ -981,7 +988,13 @@ SODIUM_WINDOWS_DEFINES = [
     "HAVE_CPUID=1", "HAVE_MMINTRIN_H=1", "HAVE_EMMINTRIN_H=1", "HAVE_PMMINTRIN_H=1", "HAVE_TMMINTRIN_H=1",
     "HAVE_SMMINTRIN_H=1", "HAVE_AVXINTRIN_H=1", "HAVE_AVX2INTRIN_H=1", "HAVE_AVX512FINTRIN_H=1",
     "HAVE_WMMINTRIN_H=1", "HAVE_RDRAND=1"]
-SODIUM_FLAGS = ["-O3", "-fno-sanitize=all", "-fvisibility=hidden", "-fno-strict-aliasing", "-fno-strict-overflow",
+# libsodium uses AVX and AVX2 (its faster encryption and password hashing) only once it has asked the processor,
+# with XGETBV, whether Windows keeps AVX's registers: runtime.c asks with its two lines of inline assembly when
+# HAVE_AVX_ASM is set. Set for that file only: elsewhere it would ask for assembly files Windows' build doesn't have.
+# Without it, AVX2 is never used: encrypting took 19% and storing a password 36% longer than libsodium's own build.
+SODIUM_WINDOWS_FILE_DEFINES = {"runtime.c": ["HAVE_AVX_ASM=1"]}
+SODIUM_WINDOWS_BUILD = "windows-2"   # (in the marker: a new value builds libsodium for Windows again)
+SODIUM_FLAGS =["-O3", "-fno-sanitize=all", "-fvisibility=hidden", "-fno-strict-aliasing", "-fno-strict-overflow",
                 "-fwrapv", "-flax-vector-conversions", "-Werror=vla"]
 
 
@@ -995,13 +1008,16 @@ def _build_sodium_for_windows(download: Download, say) -> None:
     """libsodium for Windows programs linked by Zig (MinGW-w64, the UCRT), as libsodium's build.zig builds it
     there: its own C code, no assembly."""
     from ..backend.zig_windows import TARGET
-    _build_sodium(download, say, sodium_folder(), TARGET, "Windows", SODIUM_WINDOWS_DEFINES)
+    _build_sodium(download, say, sodium_folder(), TARGET, "Windows", SODIUM_WINDOWS_DEFINES,
+                  file_defines=SODIUM_WINDOWS_FILE_DEFINES, stamp=_sodium_windows_stamp())
 
 
-def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, system: str, defines: list) -> None:
+def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, system: str, defines: list,
+                  file_defines: dict | None = None, stamp: str | None = None) -> None:
     """src/libsodium from the archive (and the version header libsodium's build.zig uses), each .c (and, where
     its build uses them, .S) built by Zig for this target, and all of them put into lib/libsodium.a, with include/
-    beside it."""
+    beside it. file_defines: more settings for the files so named. stamp: what the marker says (else the source's
+    fingerprint)."""
     import subprocess
     import tarfile
     from concurrent.futures import ThreadPoolExecutor
@@ -1041,7 +1057,8 @@ def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, s
     def build(numbered):
         number, piece = numbered
         made = objects / f"{number:04d}-{piece.stem}.o"
-        done = subprocess.run([*zig(), "cc", *flags, "-c", str(piece), "-o", str(made)], capture_output=True,
+        own = [f"-D{d}" for d in (file_defines or {}).get(piece.name, [])]
+        done = subprocess.run([*zig(), "cc", *flags, *own, "-c", str(piece), "-o", str(made)], capture_output=True,
                               text=True)
         if done.returncode != 0:
             raise InstallError(f"Zig couldn't build libsodium's {piece.relative_to(source)}:\n"
@@ -1061,7 +1078,7 @@ def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, s
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
-    _marker(folder).write_text(sodium["sha256"])
+    _marker(folder).write_text(stamp or sodium["sha256"])
 
 
 def security_ready() -> bool:

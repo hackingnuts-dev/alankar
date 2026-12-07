@@ -99,12 +99,12 @@ def raylib_library() -> Path:
 
 
 def _raylib_library_with_zig() -> Path:
-    from ...backend.zig_windows import COMMON, TARGET, gnu_flags, zig
+    from ...backend.zig_windows import COMMON, gnu_flags, zig
     from ..build import _zig_version, cache_folder
     from ...tools.install import games_pinned
     source = raylib_source()
     made = cache_folder() / (f"raylib-{games_pinned()['raylib']['version']}-"
-                             f"{_fingerprint(str(source), 'zig', _zig_version(), TARGET, *RAYLIB_FLAGS, games_pinned()['raylib']['sha256'])}"
+                             f"{_fingerprint(str(source), 'zig', _zig_version(), *COMMON, *RAYLIB_FLAGS, games_pinned()['raylib']['sha256'])}"
                              ".a")
     if made.exists():
         return made
