@@ -42,6 +42,10 @@ click and every key that could change or send something asked about first, and k
 
 #include "automation.h"
 
+/* A switch (an on/off slider, GTK 4's GtkSwitch): ATSPI_ROLE_SWITCH from AT-SPI 2.56. Older AT-SPI (Ubuntu 24.04's
+   2.52) has no such name and never gives the role, so its number stands in for it there. */
+#define ROLE_SWITCH ((AtspiRole)130)
+
 extern char **environ;
 
 enum { TITLE, PROGRAM, ID, WINDOW_FIELDS };
@@ -614,11 +618,11 @@ static int is_document(AtspiRole r) { return r == ATSPI_ROLE_DOCUMENT_TEXT || r 
 
 static int kind_fits(AtspiRole r, int wanted) {
     if ((wanted & BOXES) && (is_box(r) || is_document(r))) return 1;
-    if ((wanted & CLICKABLE) && (r == ATSPI_ROLE_PUSH_BUTTON || r == ATSPI_ROLE_BUTTON || r == ATSPI_ROLE_TOGGLE_BUTTON ||
+    if ((wanted & CLICKABLE) && (r == ATSPI_ROLE_PUSH_BUTTON || r == ATSPI_ROLE_TOGGLE_BUTTON ||
                                  r == ATSPI_ROLE_MENU_ITEM || r == ATSPI_ROLE_CHECK_MENU_ITEM ||
                                  r == ATSPI_ROLE_RADIO_MENU_ITEM || r == ATSPI_ROLE_CHECK_BOX ||
                                  r == ATSPI_ROLE_RADIO_BUTTON || r == ATSPI_ROLE_LIST_ITEM || r == ATSPI_ROLE_PAGE_TAB ||
-                                 r == ATSPI_ROLE_TREE_ITEM || r == ATSPI_ROLE_LINK || r == ATSPI_ROLE_SWITCH ||
+                                 r == ATSPI_ROLE_TREE_ITEM || r == ATSPI_ROLE_LINK || r == ROLE_SWITCH ||
                                  r == ATSPI_ROLE_MENU))
         return 1;
     if ((wanted & READABLE) && (r == ATSPI_ROLE_LABEL || r == ATSPI_ROLE_STATIC || r == ATSPI_ROLE_CAPTION))
@@ -631,7 +635,7 @@ static const char *kind_words(AtspiRole r) {
         case ATSPI_ROLE_PUSH_BUTTON: case ATSPI_ROLE_TOGGLE_BUTTON: return "button";  /* (ATSPI_ROLE_BUTTON is the same) */
         case ATSPI_ROLE_MENU_ITEM: case ATSPI_ROLE_CHECK_MENU_ITEM: case ATSPI_ROLE_RADIO_MENU_ITEM:
         case ATSPI_ROLE_MENU: return "menu item";
-        case ATSPI_ROLE_CHECK_BOX: case ATSPI_ROLE_SWITCH: return "tick box";
+        case ATSPI_ROLE_CHECK_BOX: case ROLE_SWITCH: return "tick box";
         case ATSPI_ROLE_RADIO_BUTTON: return "choice";
         case ATSPI_ROLE_LIST_ITEM: return "list item";
         case ATSPI_ROLE_PAGE_TAB: return "tab";
@@ -917,7 +921,7 @@ static int ticked(AtspiAccessible *e) {
 static int tick_took(AtspiAccessible *frame, unsigned pid, AtspiAccessible *e, int was, const char *name,
                      char **problem, Alloc alloc) {
     AtspiRole role = atspi_accessible_get_role(e, NULL);
-    if (role != ATSPI_ROLE_CHECK_BOX && role != ATSPI_ROLE_SWITCH) return 0;
+    if (role != ATSPI_ROLE_CHECK_BOX && role != ROLE_SWITCH) return 0;
     for (int attempt = 0; attempt < 3; attempt++) {
         for (int waited = 0; waited < 2000 && ticked(e) == was; waited += 50) pause_ms(50);
         if (ticked(e) != was) return 0;
