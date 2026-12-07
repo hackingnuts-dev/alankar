@@ -89,7 +89,11 @@ const io = {
   await settle();
   for (const [what, tag, which, value] of JSON.parse(actionsJson)) {
     if (what === 'scroll') { window.scrollY = tag; for (const f of window.listeners.scroll || []) f(); await settle(); continue; }
-    const element = made.filter((e) => e.tagName === tag.toUpperCase() && e.parentNode)[which];
+    // (a page still starting, with nothing asked of the website yet, may not have made it: up to 10 s for it)
+    const find = () => made.filter((e) => e.tagName === tag.toUpperCase() && e.parentNode)[which];
+    for (let waited = 0; !find() && waited < 10000; waited += 20) await pause(20);
+    const element = find();
+    if (!element) throw new Error(`no ${tag} number ${which} on the page to ${what}, after 10 seconds`);
     if (what === 'click') element.dispatch('click');
     if (what === 'type') { element.value = value; element.dispatch('input'); }
     if (what === 'choose') { element.selectedIndex = value; element.dispatch('change'); }
