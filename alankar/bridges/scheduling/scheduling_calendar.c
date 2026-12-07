@@ -24,7 +24,11 @@ and a RECURRENCE-ID). Cancelled ones (STATUS:CANCELLED) are left out. */
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <icu.h>
+#ifdef _MSC_VER
+#include <icu.h>             /* (the Windows SDK's) */
+#else
+#include "icu_windows.h"     /* (MinGW-w64 has the library, not the header) */
+#endif
 #else
 /* On Linux: files with the C library, local time from localtime_r, and time zones with the system's own ICU
    (libicu: a program that reads calendars is linked with it, and so with glibc). Built with ALANKAR_NO_ICU for a

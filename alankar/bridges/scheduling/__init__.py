@@ -45,7 +45,8 @@ SYSTEM_LIBRARIES = ["user32.lib", "shell32.lib", "ole32.lib", "oleaut32.lib", "t
 
 def _compile(source: Path) -> Path:
     from ..build import compile_once
-    return compile_once(source, [*FLAGS, f"/I{HERE}"], fingerprint_extra=HEADER.read_text(encoding="utf-8"))
+    return compile_once(source, [*FLAGS, f"/I{HERE}"], fingerprint_extra=HEADER.read_text(encoding="utf-8")
+                        + (HERE / "icu_windows.h").read_text(encoding="utf-8"))
 
 
 def common_object() -> Path:
@@ -75,7 +76,9 @@ def launcher() -> Path:
 
 def link_inputs() -> list:
     """What a program that uses the pillar is linked with."""
-    return [common_object(), clock_object(), tasks_object(), calendar_object(), *SYSTEM_LIBRARIES]
+    from ...backend.zig_windows import use_msvc
+    libraries = [n for n in SYSTEM_LIBRARIES if use_msvc() or n != "taskschd.lib"]  # (MinGW: in the bridge)
+    return [common_object(), clock_object(), tasks_object(), calendar_object(), *libraries]
 
 
 NOTIFY_LINUX = HERE / "scheduling_notify_linux.c"

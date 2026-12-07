@@ -56,7 +56,11 @@ def _fingerprint(*parts: str) -> str:
 
 def raylib_library() -> Path:
     """raylib, built once from its source into one static library (kept in the cache, built again only if the
-    source, the compiler or the settings change)."""
+    source, the compiler or the settings change): by Zig's clang, or Microsoft's compiler with
+    ALANKAR_TOOLCHAIN=msvc."""
+    from ...backend.zig_windows import use_msvc
+    if not use_msvc():
+        return _raylib_library_with_zig()
     from ...backend.msvc_linker import msvc_environment
     from ..build import cache_folder
     from ...tools.install import games_pinned
@@ -87,6 +91,41 @@ def raylib_library() -> Path:
                           text=True, env=env, cwd=work)
     if done.returncode != 0:
         raise BuildError(f"Microsoft's librarian couldn't put raylib together:\n{done.stdout}{done.stderr}".strip())
+    os.replace(work / made.name, made)
+    for piece in work.iterdir():
+        piece.unlink()
+    work.rmdir()
+    return made
+
+
+def _raylib_library_with_zig() -> Path:
+    from ...backend.zig_windows import COMMON, TARGET, gnu_flags, zig
+    from ..build import _zig_version, cache_folder
+    from ...tools.install import games_pinned
+    source = raylib_source()
+    made = cache_folder() / (f"raylib-{games_pinned()['raylib']['version']}-"
+                             f"{_fingerprint(str(source), 'zig', _zig_version(), TARGET, *RAYLIB_FLAGS, games_pinned()['raylib']['sha256'])}"
+                             ".a")
+    if made.exists():
+        return made
+    work = made.with_suffix(".building")
+    work.mkdir(exist_ok=True)
+
+    def compile_one(name: str) -> subprocess.CompletedProcess:
+        return subprocess.run([*zig(), "cc", *COMMON, *gnu_flags(RAYLIB_FLAGS), f"-I{source}",
+                               f"-I{source / 'external' / 'glfw' / 'include'}", "-c", str(source / name),
+                               "-o", str(work / Path(name).with_suffix(".o"))],
+                              capture_output=True, text=True, cwd=work)
+
+    with ThreadPoolExecutor(max_workers=min(len(RAYLIB_SOURCES), os.cpu_count() or 1)) as pool:
+        for name, done in zip(RAYLIB_SOURCES, pool.map(compile_one, RAYLIB_SOURCES)):
+            if done.returncode != 0:
+                raise BuildError(f"Zig's compiler couldn't build raylib's {name}:\n{done.stdout}{done.stderr}".strip())
+    objects = [str(work / Path(name).with_suffix(".o")) for name in RAYLIB_SOURCES]
+    done = subprocess.run([*zig(), "ar", "rcs", str(work / made.name), *objects], capture_output=True, text=True,
+                          cwd=work)
+    if done.returncode != 0:
+        raise BuildError(f"Zig couldn't put raylib together:\n{done.stdout}{done.stderr}".strip())
     os.replace(work / made.name, made)
     for piece in work.iterdir():
         piece.unlink()

@@ -19,6 +19,10 @@
 #define COBJMACROS
 #include <windows.h>
 #include <shellapi.h>
+#ifndef _MSC_VER
+#include <initguid.h>   /* (MinGW-w64: the Task Scheduler's GUIDs are defined here, from its header; Microsoft's
+                           taskschd.lib, which holds them for Microsoft's compiler, isn't needed) */
+#endif
 #include <taskschd.h>
 #else
 /* On Linux: systemd's user timers instead (scheduling_timers_linux.c, included below) */

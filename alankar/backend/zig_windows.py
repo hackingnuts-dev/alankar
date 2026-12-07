@@ -1,0 +1,141 @@
+"""Back end, part 2, on Windows: link a program with Zig (LLVM's linker, lld, and MinGW-w64), and compile the
+bridges' C with Zig's clang. Zig comes with Alankar (the ziglang package), so building a Windows program needs
+nothing else installed: no Visual Studio, no Windows SDK, no administrator rights.
+
+Programs use the Universal C Runtime (ucrtbase.dll), which is part of Windows 10 and 11, so a built program still
+runs on any of them with nothing installed.
+
+ALANKAR_TOOLCHAIN=msvc builds as before, with Microsoft's linker and compiler (msvc_linker.py): to compare speed
+with, and for the few bridges whose libraries are built by Microsoft's C++ (LibTorch, OpenCASCADE), which keep
+Microsoft's compiler where it is installed and come prebuilt where it isn't.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from ..errors import BuildError
+
+TARGET = "x86_64-windows-gnu"         # Zig's name: x86-64 Windows, MinGW-w64's headers and libraries, the UCRT
+TRIPLE = "x86_64-w64-windows-gnu"     # LLVM's name for the same, for the program's own machine code
+
+# Windows' own libraries a program may use (the same as with Microsoft's linker: msvc_linker._LIBRARIES)
+LIBRARIES = ["-lkernel32", "-lshell32", "-lwininet", "-luser32", "-lgdi32", "-lcomctl32"]
+
+STACK = 268435456  # 256 MB for a sentence that uses itself deeply (only what is used is taken)
+
+
+def use_msvc() -> bool:
+    """Whether to build with Microsoft's tools instead (ALANKAR_TOOLCHAIN=msvc)."""
+    return os.environ.get("ALANKAR_TOOLCHAIN", "").strip().lower() == "msvc"
+
+
+def zig() -> list[str]:
+    from .web import zig as zig_command
+    return zig_command()
+
+
+def program_triple() -> str:
+    """The LLVM triple a Windows program's own machine code is made for."""
+    if use_msvc():
+        import llvmlite.binding as llvm
+        return llvm.get_process_triple()
+    return TRIPLE
+
+
+def compat_object() -> Path:
+    """msvc_compat.c, compiled once: what objects made by Microsoft's compiler ask of its C runtime."""
+    from ..bridges.build import compile_once
+    return compile_once(Path(__file__).with_name("msvc_compat.c"), ["/O2"])
+
+
+def is_cplusplus(piece) -> bool:
+    return str(piece).lower().endswith((".cpp.obj", ".cpp.o"))
+
+
+def link(object_file: Path, exe_file: Path, extra: list | tuple = (), windowed: bool = False) -> None:
+    """extra: objects (.obj, .o), libraries (.lib, .a) and resources (.res) the program is joined with.
+    windowed: it makes a window (no console window of its own; it still starts at main)."""
+    if use_msvc():
+        from .msvc_linker import link as msvc_link
+        return msvc_link(object_file, exe_file, extra, windowed)
+    cplusplus = any(is_cplusplus(piece) for piece in extra)
+    inputs = [f"-l{piece[:-4]}" if piece.lower().endswith(".lib") and not re.search(r"[/\\]", piece) else piece
+              for piece in map(str, extra)]   # (winmm.lib, one of Windows' own, is -lwinmm; a path stays a path)
+    command = [*zig(), "c++" if cplusplus else "cc", "-target", TARGET, "-o", str(exe_file), str(object_file),
+               *inputs, str(compat_object()), *LIBRARIES, f"-Wl,--stack,{STACK}", "-s",
+               *(["-Wl,--subsystem,windows"] if windowed else ["-Wl,--subsystem,console"])]
+    # (MinGW's linker leaves an import library beside a program that exports something, as a game does for the
+    # faster graphics card: only the program is wanted, as Microsoft's linker with /NOIMPLIB leaves it)
+    leftovers = [p for p in (exe_file.with_suffix(".lib"), exe_file.with_suffix(".pdb")) if not p.exists()]
+    done = subprocess.run(command, capture_output=True, text=True)
+    for leftover in leftovers:
+        leftover.unlink(missing_ok=True)
+    if done.returncode != 0:
+        said = done.stdout + done.stderr
+        missing = sorted(set(re.findall(r"undefined symbol: (\S+)", said)))
+        if missing:
+            raise BuildError("This program needs something Alankar can't find to join it with: "
+                             + ", ".join(missing) + ". Please report this: it is a mistake in Alankar.\n" + said.strip())
+        raise BuildError(f"The linker failed:\n{said}".rstrip())
+
+
+# --- the bridges' C, compiled by Zig's clang ---------------------------------------------------------------------
+
+# Each bridge says how to build it in Microsoft's compiler's words (cl.exe's /O2 /MT ...): the same settings, in
+# clang's words. A setting not here is refused, so none is silently dropped.
+_SAME = {
+    "/O2": ["-O2"], "/Ox": ["-O2"], "/O1": ["-Os"],
+    "/GS-": ["-fno-stack-protector"],
+    "/MT": [], "/MD": [],            # (the C runtime is chosen by the target: the UCRT, as a DLL that Windows has)
+    "/W3": [], "/W4": [],            # (warnings: clang's own defaults)
+    "/W0": ["-w"],                   # (no warnings: someone else's library)
+    "/Gy": ["-ffunction-sections"],  # (each function on its own, so the linker keeps only those used)
+    "/utf-8": [],                    # (clang reads source as UTF-8 and keeps text as UTF-8)
+    "/fp:precise": [],               # (clang's default)
+    "/EHsc": [],                     # (C++ exceptions: clang's default)
+    "/permissive-": [], "/Zc:__cplusplus": [],
+    "/std:c11": ["-std=c11"], "/std:c17": ["-std=c17"], "/std:c++17": ["-std=c++17"], "/std:c++20": ["-std=c++20"],
+    # warnings Microsoft's compiler is told to treat as mistakes, as clang names them
+    "/we4013": ["-Werror=implicit-function-declaration"],  # a function used before it is declared
+    "/we4047": ["-Werror=int-conversion"],                  # a pointer where a number is wanted, or the other way
+    "/we4024": ["-Werror=incompatible-pointer-types"],      # an argument of the wrong pointer kind
+}
+_IGNORED = re.compile(r"^/wd\d+$")   # Microsoft's compiler's warnings turned off: clang's are different ones
+
+
+def gnu_flags(flags) -> list[str]:
+    """A bridge's settings for Microsoft's compiler, in Zig's clang's words."""
+    made = []
+    for flag in map(str, flags):
+        if flag in _SAME:
+            made += _SAME[flag]
+        elif _IGNORED.match(flag):
+            continue
+        elif flag.startswith(("/D", "-D")):
+            made.append("-D" + flag[2:])
+        elif flag.startswith(("/I", "-I")):
+            made.append("-I" + flag[2:])
+        elif flag.startswith("-"):
+            made.append(flag)           # (already clang's)
+        else:
+            raise BuildError(f"Alankar doesn't know how to give Zig's compiler the setting {flag} (a mistake in "
+                             f"Alankar: please report it).")
+    return made
+
+
+COMMON = ["-target", TARGET, "-fno-sanitize=all"]   # (Zig's clang would otherwise check for undefined behaviour)
+
+
+def compile_c(source: Path, flags, output: Path, cwd: Path) -> None:
+    """One bridge's C or C++ file, compiled to an object file for Windows by Zig."""
+    cplusplus = source.suffix.lower() in (".cpp", ".cc", ".cxx")
+    command = [*zig(), "c++" if cplusplus else "cc", *COMMON, *gnu_flags(flags), "-c", str(source),
+               "-o", str(output)]
+    done = subprocess.run(command, capture_output=True, text=True, cwd=cwd)
+    if done.returncode != 0:
+        raise BuildError(f"Zig's compiler couldn't build Alankar's {source.name}:\n"
+                         f"{done.stdout}{done.stderr}".strip())

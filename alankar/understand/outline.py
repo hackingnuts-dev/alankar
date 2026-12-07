@@ -78,6 +78,7 @@ LIBRARIES = {
     "powrprof.dll": "power plans", "ntdll.dll": "Windows' lowest level", "winmm.dll": "sound and timers",
     "opengl32.dll": "3D graphics (OpenGL)", "ole32.dll": "COM objects", "oleaut32.dll": "COM objects",
 }
+UCRT_WORDS = "the C runtime: printing, memory, text and maths (part of Windows 10 and 11)"
 # ... and a Linux program's (by the start of their names)
 LINUX_LIBRARIES = {
     "libc.so": "the C library (glibc: files, memory, threads)", "libm.so": "the C library's maths",
@@ -270,8 +271,11 @@ def _describe_call(a: Analysis, callee: Function, texts: list[str], own: dict[in
     if "serve" in kinds:
         return "serves a website" + (f" ({quoted})" if quoted else "")
     if "window" in kinds:
-        if not texts:
-            return None if windowed[0] else "works with its window"
+        if not texts:  # (a helper that only loads a cursor, or shows a problem, says nothing worth a step)
+            if windowed[0] or "CreateWindowExW" not in callee.reaches:
+                return None
+            windowed[0] = True
+            return "opens a window"
         first = not windowed[0]
         windowed[0] = True
         return (f"opens a window called {quoted}" if first else f"puts a part in the window showing {quoted}")
@@ -351,8 +355,12 @@ def outline_text(examined: Examined) -> str:
     else:
         libraries = sorted({imp.library for imp in program.imports.values()}, key=str.lower)
         lines.append("What it uses from Windows:")
+        runtime = [name for name in libraries if name.lower().startswith("api-ms-win-crt-")]
+        if runtime:  # (the Universal C Runtime, reached through these names: one line for all of them)
+            lines.append(f"  {UCRT_WORDS} ({len(runtime)} of its parts, api-ms-win-crt-*.dll)")
         for library in libraries:
-            lines.append(f"  {library}: {LIBRARIES.get(library.lower(), 'a library')}")
+            if library not in runtime:
+                lines.append(f"  {library}: {LIBRARIES.get(library.lower(), 'a library')}")
     lines.append("")
 
     if a.main is None:

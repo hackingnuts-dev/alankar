@@ -34,6 +34,12 @@ def sodium() -> Path:
     return sodium_folder()
 
 
+def sodium_library() -> Path:
+    from ...tools.install import sodium_library as library
+    sodium()  # (says how to install it, if it isn't)
+    return library()
+
+
 def bridge_object() -> Path:
     """security_bridge.obj, built (once) from security_bridge.c against libsodium's headers."""
     from ..build import compile_once
@@ -44,7 +50,7 @@ def bridge_object() -> Path:
 
 def link_inputs() -> list:
     """What a program that uses the pillar is linked with."""
-    return [bridge_object(), sodium() / "lib" / "libsodium.lib", *SYSTEM_LIBRARIES]
+    return [bridge_object(), sodium_library(), *SYSTEM_LIBRARIES]
 
 
 def sodium_for_linux() -> Path:
@@ -91,4 +97,4 @@ def sealed_object() -> Path:
 def sealed_inputs(already_linked: bool = False) -> list:
     """What a program whose records are kept encrypted is linked with (libsodium only once, if it uses the pillar
     too)."""
-    return [sealed_object()] + ([] if already_linked else [sodium() / "lib" / "libsodium.lib", *SYSTEM_LIBRARIES])
+    return [sealed_object()] + ([] if already_linked else [sodium_library(), *SYSTEM_LIBRARIES])

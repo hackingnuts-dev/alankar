@@ -136,8 +136,13 @@ static void guard(void) {
     ExitProcess(0);
 }
 
+#ifdef _MSC_VER
 #pragma section(".CRT$XCU", read)
 __declspec(allocate(".CRT$XCU")) static void (*const run_guard)(void) = guard;
+#else   /* (Zig's MinGW: a constructor, run before main's own code. Without it the guard ran the program, which
+           started a guard of its own, and so on.) */
+__attribute__((constructor)) static void run_guard(void) { guard(); }
+#endif
 
 /* Before the first change: the note's name, any note left by a program whose guard was stopped too (put back now),
    and the guard. */

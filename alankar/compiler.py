@@ -144,7 +144,7 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
         obj = Path(work) / (exe.stem + ".obj")
         obj.write_bytes(object_code)
         from .backend.version_info import version_resource
-        version = version_resource(exe, about, Path(work))
+        version = version_resource(exe, about, Path(work), windowed=instructions.windowed)
         link(obj, exe, [*program.c_files, *bridge_objects(program), version], windowed=instructions.windowed)
     if _uses_ai(program):
         from .bridges.torch import place_libraries

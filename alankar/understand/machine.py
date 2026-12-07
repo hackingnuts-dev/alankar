@@ -239,7 +239,8 @@ def analyse(program: Program) -> Analysis:
             thunks[address] = name  # (one of glibc's, called through the PLT)
     for f in functions:
         if f.part != "thunk" and f.instructions and f.instructions[0].mnemonic == "jmp" and \
-                f.instructions[0].memory in program.imports and (len(f.instructions) == 1 or program.kind == "elf"):
+                f.instructions[0].memory in program.imports and (program.kind == "elf" or all(
+                    i.mnemonic in ("int", "int3", "nop") for i in f.instructions[1:])):  # (MinGW pads with int 3)
             imported = program.imports[f.instructions[0].memory]
             thunks[f.start] = imported.name
             f.name, f.part = f"{imported.name} (in {imported.library})", "thunk"

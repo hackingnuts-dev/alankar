@@ -859,18 +859,34 @@ def sodium_download() -> Download:
     return Download(sodium["file"], sodium["url"], sodium["size"], sodium["sha256"], what=sodium["what"])
 
 
-def sodium_folder() -> Path:
-    """Where libsodium is unpacked: include/ and lib/libsodium.lib (ALANKAR_SODIUM chooses another)."""
+def _sodium_by_microsoft() -> bool:
+    """Whether Windows programs use libsodium's own build made by Microsoft's compiler (ALANKAR_TOOLCHAIN=msvc),
+    rather than the one Zig builds from its source (as on Linux)."""
+    from ..backend.zig_windows import use_msvc
+    return use_msvc()
+
+
+def sodium_folder(by_microsoft: bool | None = None) -> Path:
+    """Where libsodium for Windows programs is: include/, and lib/libsodium.a built by Zig from libsodium's source
+    (or, with ALANKAR_TOOLCHAIN=msvc, lib/libsodium.lib from its build for Microsoft's compiler). ALANKAR_SODIUM
+    chooses another. by_microsoft: that build whatever the toolchain (the speed test's C++ program uses it)."""
     if os.environ.get("ALANKAR_SODIUM"):
         return Path(os.environ["ALANKAR_SODIUM"])
-    return alankar_home() / "libsodium" / security_pinned()["libsodium"]["version"]
+    if _sodium_by_microsoft() if by_microsoft is None else by_microsoft:
+        return alankar_home() / "libsodium" / security_pinned()["libsodium"]["version"]
+    return alankar_home() / "libsodium" / (security_pinned()["libsodium_source"]["version"] + "-windows-gnu")
+
+
+def sodium_library() -> Path:
+    return sodium_folder() / "lib" / ("libsodium.lib" if _sodium_by_microsoft() else "libsodium.a")
 
 
 def sodium_installed() -> bool:
     if os.environ.get("ALANKAR_SODIUM"):
         return (sodium_folder() / "include" / "sodium.h").exists()
     marker = _marker(sodium_folder())
-    return marker.exists() and marker.read_text().strip() == security_pinned()["libsodium"]["sha256"]
+    pinned = security_pinned()["libsodium" if _sodium_by_microsoft() else "libsodium_source"]
+    return marker.exists() and marker.read_text().strip() == pinned["sha256"]
 
 
 def _unpack_sodium(download: Download, say) -> None:
@@ -957,19 +973,40 @@ SODIUM_DEFINES = [
     "HAVE_CPUID=1", "HAVE_MMINTRIN_H=1", "HAVE_EMMINTRIN_H=1", "HAVE_PMMINTRIN_H=1", "HAVE_TMMINTRIN_H=1",
     "HAVE_SMMINTRIN_H=1", "HAVE_AVXINTRIN_H=1", "HAVE_AVX2INTRIN_H=1", "HAVE_AVX512FINTRIN_H=1",
     "HAVE_WMMINTRIN_H=1", "HAVE_RDRAND=1"]
+# and for Windows (build.zig's .windows and x86-64 parts: no assembly there; SODIUM_STATIC, as it is linked in)
+SODIUM_WINDOWS_DEFINES = [
+    "CONFIGURED=1", "DEV_MODE=1", "HAVE_ATOMIC_OPS=1", "HAVE_C11_MEMORY_FENCES=1", "HAVE_CET_H=1",
+    "HAVE_GCC_MEMORY_FENCES=1", "HAVE_INLINE_ASM=1", "HAVE_INTTYPES_H=1", "HAVE_STDINT_H=1", "HAVE_TI_MODE=1",
+    "NATIVE_LITTLE_ENDIAN=1", "_GNU_SOURCE=1", "HAVE_RAISE=1", "HAVE_SYS_PARAM_H=1", "SODIUM_STATIC=1",
+    "HAVE_CPUID=1", "HAVE_MMINTRIN_H=1", "HAVE_EMMINTRIN_H=1", "HAVE_PMMINTRIN_H=1", "HAVE_TMMINTRIN_H=1",
+    "HAVE_SMMINTRIN_H=1", "HAVE_AVXINTRIN_H=1", "HAVE_AVX2INTRIN_H=1", "HAVE_AVX512FINTRIN_H=1",
+    "HAVE_WMMINTRIN_H=1", "HAVE_RDRAND=1"]
 SODIUM_FLAGS = ["-O3", "-fno-sanitize=all", "-fvisibility=hidden", "-fno-strict-aliasing", "-fno-strict-overflow",
                 "-fwrapv", "-flax-vector-conversions", "-Werror=vla"]
 
 
 def _build_sodium_for_linux(download: Download, say) -> None:
-    """src/libsodium from the archive (and the version header libsodium's build.zig uses), each .c and .S built by
-    Zig for x86-64 Linux, and all of them put into lib/libsodium.a, with include/ beside it."""
+    """libsodium for x86-64 Linux (musl, or glibc: zig_target)."""
+    from ..bridges.linux import zig_target
+    _build_sodium(download, say, sodium_linux_folder(), zig_target(), "Linux", SODIUM_DEFINES)
+
+
+def _build_sodium_for_windows(download: Download, say) -> None:
+    """libsodium for Windows programs linked by Zig (MinGW-w64, the UCRT), as libsodium's build.zig builds it
+    there: its own C code, no assembly."""
+    from ..backend.zig_windows import TARGET
+    _build_sodium(download, say, sodium_folder(), TARGET, "Windows", SODIUM_WINDOWS_DEFINES)
+
+
+def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, system: str, defines: list) -> None:
+    """src/libsodium from the archive (and the version header libsodium's build.zig uses), each .c (and, where
+    its build uses them, .S) built by Zig for this target, and all of them put into lib/libsodium.a, with include/
+    beside it."""
     import subprocess
     import tarfile
     from concurrent.futures import ThreadPoolExecutor
-    from ..bridges.linux import zig, zig_target
+    from ..bridges.linux import zig
     sodium = security_pinned()["libsodium_source"]
-    folder = sodium_linux_folder()
     work = folder.with_name(folder.name + ".building")
     if work.exists():
         shutil.rmtree(work)
@@ -991,13 +1028,14 @@ def _build_sodium_for_linux(download: Download, say) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.extractfile(entry) as data, open(target, "wb") as out:
                 shutil.copyfileobj(data, out, 1 << 22)
-    pieces = sorted(p for p in source.rglob("*") if p.suffix in (".c", ".S"))
+    assembly = "HAVE_AMD64_ASM=1" in defines   # (libsodium's .S files: only where its build uses them)
+    pieces = sorted(p for p in source.rglob("*") if p.suffix == ".c" or (assembly and p.suffix == ".S"))
     if not pieces or not (source / "include" / "sodium.h").exists():
         raise InstallError("The libsodium archive doesn't have its source where it should be.")
-    say(f"  Building libsodium for Linux with Zig ({len(pieces)} files)...")
+    say(f"  Building libsodium for {system} with Zig ({len(pieces)} files)...")
     objects = work / "objects"
     objects.mkdir()
-    flags = ["-target", zig_target(), *SODIUM_FLAGS, *(f"-D{d}" for d in SODIUM_DEFINES),
+    flags = ["-target", zig_target_name, *SODIUM_FLAGS, *(f"-D{d}" for d in defines),
              f"-I{source / 'include' / 'sodium'}", f"-I{source / 'include'}"]
 
     def build(numbered):
@@ -1063,10 +1101,41 @@ def install_security_for_linux(yes: bool = False, say=print, ask=input) -> int:
     return 0
 
 
+def _install_security_with_zig(yes: bool = False, say=print, ask=input) -> int:
+    """libsodium for Windows programs: its source release, built by Zig (as on Linux)."""
+    download = sodium_source_download()
+    version = security_pinned()["libsodium_source"]["version"]
+    if sodium_installed():
+        say(f"libsodium {version} is already built.")
+    else:
+        needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
+        say(f"The security and encryption pillar needs libsodium {version} (ISC licence), built from its source: "
+            f"{download.name} ({'already downloaded' if not needed else size_text(download.size)}).")
+        if needed:
+            say(f"That is {size_text(download.size)} to download into {cache_folder()}; it is built by Zig into one "
+                f"library (about 4 MB), in {sodium_folder()}. Nothing is installed anywhere else.")
+            if not yes:
+                try:
+                    answer = ask("Download it? (yes or no) ").strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    say("Nothing was downloaded.")
+                    return 1
+        _get(download, say)
+        _build_sodium_for_windows(download, say)
+    from ..bridges.security import bridge_object
+    bridge_object()
+    say("The security and encryption pillar is ready.")
+    return 0
+
+
 def install_security(yes: bool = False, say=print, ask=input) -> int:
     from ..platforms import on_linux
     if on_linux():
         return install_security_for_linux(yes, say, ask)
+    if not _sodium_by_microsoft():
+        return _install_security_with_zig(yes, say, ask)
     download = sodium_download()
     version = security_pinned()["libsodium"]["version"]
     if sodium_installed():
