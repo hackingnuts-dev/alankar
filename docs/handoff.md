@@ -1,6 +1,6 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-06. Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-07 (the queue: the owner's new build sequence). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
 ## Just done
 
@@ -18,28 +18,54 @@ It is pushed only once both full suites pass on it. This handoff and the plan's 
 
 ## The queue, in order
 
-1. **Self-contained Alankar.** Plan and the owner's decisions: [plan-self-contained.md](plan-self-contained.md).
-   The user installs one thing: no Python, no Git, no Microsoft C++ Build Tools, no admin rights.
-   - The parts: a private Python; Zig's lld-link and MinGW-w64 instead of Microsoft's linker; every C/C++ bridge
-     prebuilt at release time; installers (Inno Setup per-user, and a Linux tarball, later an AppImage, later
-     winget); a small core with pillars downloaded on demand; an offline bundle; signed add-on packs and
-     `alankar update`; proof on a clean machine.
-   - **Hard rule:** no capability lost, no benchmark more than 3% slower, built programs still need nothing
-     installed. Any trade-off that can't be avoided: ask the owner first.
-   - When it works: the README's install section becomes "download one file and run it", with the core's download
-     size, installed size and minimum PC.
-2. **The Alankar Mobile plan** ([plans/alankar-mobile.md](plans/alankar-mobile.md)): written and committed as a
-   plan only. Revisit it after the self-contained work, since the mobile app reuses the same WebAssembly engine
-   and pack format. Don't build it until the owner says so.
-3. **README and learning docs.** The README, the lessons, the cookbook and the generated reference are written and
-   tested; every example is built and run by `tests/test_learning_docs.py`. Still to do: the README's install
-   section after part 1, and new lessons or recipes for whatever parts 1 and 4 add.
-4. **Alankar for AI tools:** `alankar new` (a new project with everything an AI assistant needs), the rulebook (the
-   rules an AI follows to write correct Alankar, from `alankar/ai/writer.py`), and an MCP server (`alankar mcp`,
-   so AI tools can check, build, run and test Alankar programs); plus a plan for using it remotely.
-5. **The documentation website.** It uses `docs/learn`, `docs/cookbook` and `docs/reference` as they are (front
-   matter, relative links, tested examples: see [writing-docs.md](writing-docs.md)), with "try it" boxes running
-   the WebAssembly engine.
+The owner's build sequence (set 2026-12-07). The details of every step are in
+[plan-roadmap-2027.md](plan-roadmap-2027.md). Each step starts only when the one before it is finished, unless the
+owner says otherwise.
+
+**Hard rules for every step:** no capability lost, no speed loss over 3%, no GPL linked into programs, and nothing
+paid without asking first. Any trade-off that can't be avoided goes to the owner first.
+
+1. **Self-contained Alankar (current).** [plan-self-contained.md](plan-self-contained.md): one download, with no
+   Python, no Git, no Microsoft C++ Build Tools and no admin rights. Zig builds are done, and the
+   Zig-against-Microsoft benchmarks are being run again after the fixes in 927a1db. Still to do: the rest of the
+   parts, then the clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master
+   after both full suites, the benchmarks and the clean-machine test pass.
+2. **ESP32 and microcontrollers, full depth.**
+   - The RISC-V ESP32-C3, C6 and H2 first, through standard LLVM. Then the classic ESP32 and the S3, through
+     Espressif's LLVM.
+   - ESP-IDF for Wi-Fi, Bluetooth, pins, sensors and deep sleep.
+   - `alankar run on esp32` to build, flash and show the serial output. It uses espflash (MIT or Apache-2.0).
+     esptool is GPL and may only run as a separate tool.
+   - Wokwi when there's no board, and over-the-air updates.
+   - The toolchain is downloaded on first use. Arduino boards keep working.
+3. **README and learning docs:** the install section after step 1, and lessons and recipes for steps 2 and 4.
+4. **AI tools:** `alankar new`, the rulebook and `alankar mcp`.
+5. **A shared WebAssembly engine and the docs website,** with "try it".
+6. **ChatGPT "Alankar Coder" and offline AI providers.**
+7. **Big-software foundations:**
+   - modules and packages;
+   - multithreading and a task scheduler;
+   - SIMD and memory control;
+   - a debugger and a profiler;
+   - hot reload;
+   - an undo/redo engine;
+   - project files with autosave and crash recovery;
+   - a plugin system;
+   - scripting and expressions.
+8. **Pro media pillars:**
+   - GPU compute and shaders: Vulkan, DirectX 12, and CUDA through SPIR-V and PTX;
+   - 2D canvas and vector drawing, and a 3D scene;
+   - OpenImageIO and OpenEXR, and OpenColorIO;
+   - hardware video encoding and decoding;
+   - HarfBuzz and FreeType text, including Hindi;
+   - an animation engine (keyframes, easing, Bézier);
+   - OpenCV tracking and stabilising, and AI for video;
+   - an audio timeline and a frame cache;
+   - OpenFX plugins.
+9. **Alankar Studio.**
+10. **Alankar Mobile:** [plans/alankar-mobile.md](plans/alankar-mobile.md).
+11. **Templates.**
+12. **The flagship proof project:** a motion graphics app on the level of After Effects, with its own design.
 
 ## Standing rules (the owner's)
 
