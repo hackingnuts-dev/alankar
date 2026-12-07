@@ -236,7 +236,10 @@ OPERATORS = (
                  "cards' is a list of them all.", "show the graphics card's temperature"),
     OperatorHelp("the computer's temperatures", "Every temperature the computer has (the processor, graphics "
                  "cards, drives, the battery), each with name, degrees (Celsius), readable (yes or no) and why "
-                 "(in words, when Windows doesn't give it). Also 'the computer's fans' (speed: % of its highest).",
+                 "(in words, when Windows doesn't give it). Also 'the computer's fans' (speed: % of its highest). "
+                 "A reading the computer doesn't give (a cloud or virtual machine's drive has no sensor) is never a "
+                 "made-up number: check 'readable' first, since reading its degrees or speed anyway stops the "
+                 "program with why ('try to ... if that fails' carries on instead).",
                  "show the length of the computer's temperatures"),
     OperatorHelp("encrypt \"my message\" with the password p", "Encrypted text (\"alankar-encrypted:...\"), safe to "
                  "keep or send: Argon2id makes a key from the password, with a new random salt each time, and "
