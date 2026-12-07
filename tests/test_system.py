@@ -400,6 +400,18 @@ def test_temperatures_and_fans_are_read_and_have_kinds():
     assert (kinds["t"], kinds["f"]) == ("list of temperatures", "list of fans")
 
 
+def _where_root_is(names: list[str]) -> str:
+    """For a failed check: what Linux says about the disk "/" is on, in full (pytest shortens a tuple)."""
+    said = [f"names: {names}", f"disks: {sorted(os.listdir('/sys/block'))}"]
+    device = os.stat("/").st_dev
+    link = f"/sys/dev/block/{os.major(device)}:{os.minor(device)}"
+    said.append(f"/ is on device {os.major(device)}:{os.minor(device)}; {link} -> "
+                f"{os.readlink(link) if os.path.islink(link) else '(no such link)'}")
+    said.append(f"/dev/root -> {os.path.realpath('/dev/root') if os.path.exists('/dev/root') else '(no such file)'}")
+    said.append("mounts:\n" + Path("/proc/self/mounts").read_text())
+    return "\n".join(said)
+
+
 def test_temperatures(tmp_path):
     lines = run("for each t in the computer's temperatures:\n    show t's name joined with \"|\" joined with "
                 "t's degrees joined with \"|\" joined with t's readable joined with \"|\" joined with t's why\n",
@@ -413,7 +425,7 @@ def test_temperatures(tmp_path):
             assert float(degrees) == 0 and len(why) > 40, (name, why)  # (a reason, in words)
     if ON_LINUX:  # (the disk Linux is on, named by where its file systems are: "drive / (...)")
         assert any(name.startswith("drive ") and "/" in name.split(" (")[0][6:].split(" and ") for name in names), \
-            (names, Path("/proc/self/mounts").read_text(), sorted(os.listdir("/sys/block")))
+            _where_root_is(names)
         assert "processor" in names or any(name.startswith(("thermal zone", "processor (")) for name in names), names
     else:
         assert any(name.startswith("drive C:") for name in names), names  # (Windows' own drive: always listed)
