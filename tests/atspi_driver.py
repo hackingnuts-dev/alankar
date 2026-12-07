@@ -23,6 +23,7 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi  # noqa: E402
 
 KINDS = {"push button": "Button", "button": "Button", "text": "Edit", "label": "Static", "list": "ListBox"}
+BUTTONS = ("button", "push button")   # (AT-SPI 2.56 and later call it "button"; 2.52, Ubuntu 24.04's, "push button")
 
 
 def kids(a) -> list:
@@ -78,7 +79,7 @@ def menu_buttons(inside):
         if a.get_role_name() == "toggle button":
             found.append(a)
             return
-        if a.get_role_name() in KINDS and a.get_role_name() != "button":
+        if a.get_role_name() in KINDS and a.get_role_name() not in BUTTONS:
             return
         for child in kids(a):
             walk(child)
@@ -96,7 +97,7 @@ def controls(inside) -> list[tuple[str, object]]:
 
     def walk(a):
         role = a.get_role_name()
-        if role == "button" and is_menu_button(a):
+        if role in BUTTONS and is_menu_button(a):
             return
         if role in KINDS:
             found.append((KINDS[role], a))

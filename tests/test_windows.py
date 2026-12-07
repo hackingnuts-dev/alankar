@@ -166,7 +166,20 @@ when things is chosen:
     window.close()
 
 
+def _gtk_version() -> tuple[int, ...]:
+    import subprocess
+    try:
+        said = subprocess.run(["pkg-config", "--modversion", "gtk4"], capture_output=True, text=True, timeout=30)
+        return tuple(int(n) for n in said.stdout.strip().split("."))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ()
+
+
 def test_the_layout_holds_when_the_window_is_resized(folder):
+    if sys.platform != "win32" and () < _gtk_version() < (4, 15):
+        pytest.skip("GTK 4.14 (Ubuntu 24.04's) tells AT-SPI wrong places for controls: a text box said to start 9 "
+                    "pixels right of its own panel, with the panel's whole width. The window is laid out right; "
+                    "only its measuring can't be trusted there (GTK 4.22 measures it as drawn).")
     exe = _built('''create a window called Layout, 300 by 300
 add a text box called top
 add a row of buttons showing "1", "2" and "3"
