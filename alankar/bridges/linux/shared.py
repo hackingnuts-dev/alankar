@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import shutil
 import struct
+import sys
 from pathlib import Path
 
 DT_NEEDED, DT_STRTAB, DT_SONAME = 1, 5, 14
@@ -89,20 +90,35 @@ def needed(start: Path, folders: list[Path]) -> list[Path]:
 
 def place(files: list[Path], folder: Path) -> list[Path]:
     """Put these files in the folder under their own names (a symbolic link's target is put there under the
-    link's name): as hard links where the disk allows it (no copying, no extra space), otherwise as copies; ones
-    already there and unchanged are left alone."""
+    link's name), never as a second copy where that can be helped (LibTorch's are 3.3 GB):
+      1. a hard link, where the folder is on the same file system as the file (no extra space at all);
+      2. otherwise a symbolic link to it (the program then needs the file where it is: to move the program to
+         another computer, copy its folder with the links followed, cp -rL);
+      3. only where neither can be made, a copy, with a note saying so.
+    Ones already there and the same are left alone."""
     placed = []
     for file in files:
         real = Path(file).resolve()
         there = Path(folder) / Path(file).name
-        if there.exists():
-            if there.stat().st_size == real.stat().st_size and there.stat().st_mtime >= real.stat().st_mtime:
+        if there.is_symlink() and there.resolve() == real:
+            placed.append(there)
+            continue
+        if there.exists() or there.is_symlink():
+            if not there.is_symlink() and there.stat().st_size == real.stat().st_size and \
+                    there.stat().st_mtime >= real.stat().st_mtime:
                 placed.append(there)
                 continue
             there.unlink()
         try:
             os.link(real, there)
         except OSError:
-            shutil.copy2(real, there)
+            try:
+                os.symlink(real, there)
+            except OSError as why:
+                shutil.copy2(real, there)
+                size = real.stat().st_size / 1e6
+                print(f"Note: {real.name} ({size:,.0f} MB) was copied next to the program, because {folder} "
+                      f"allows neither a hard link nor a symbolic link to it ({why.strerror}). The copy takes that "
+                      f"much more space.", file=sys.stderr)
         placed.append(there)
     return placed
