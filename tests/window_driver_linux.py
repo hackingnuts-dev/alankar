@@ -100,7 +100,13 @@ class Window:
 
     def menu(self) -> dict[str, list[str]]:
         """Each menu's name -> its items' text."""
-        return self._ask(do="menus")
+        menus = self._ask(do="menus")
+        if not menus:  # (every window asked about has menus: the tree shows what AT-SPI gave instead)
+            raise AssertionError("no menus found in the window, which AT-SPI gives as:\n" + self.tree())
+        return menus
+
+    def tree(self) -> str:
+        return self._ask(do="tree")
 
     def choose_menu(self, menu: str, item: str) -> None:
         self._ask(do="choose menu", menu=menu, item=item)

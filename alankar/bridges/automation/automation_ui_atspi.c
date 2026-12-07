@@ -1113,7 +1113,9 @@ static char *text_of(AtspiAccessible *e) {  /* malloc'd */
     AtspiText *t = atspi_accessible_get_text_iface(e);
     gchar *got = NULL;
     if (t) {
-        got = atspi_text_get_text(t, 0, -1, NULL);
+        /* (to its length, not -1: GTK 4.14's (Ubuntu 24.04's) text boxes give nothing for -1) */
+        gint length = atspi_text_get_character_count(t, NULL);
+        got = atspi_text_get_text(t, 0, length > 0 ? length : 0, NULL);
         g_object_unref(t);
     }
     char *out = got ? strdup(got) : name_of(e);

@@ -27,6 +27,11 @@ SUFFIX = ".exe" if sys.platform == "win32" else ""
 EXAMPLES = Path(__file__).parent.parent / "examples"
 
 
+def _tree(window) -> str:
+    """The window as Linux's accessibility bus gives it, for a failed check's message (on Windows: nothing)."""
+    return window.tree() if hasattr(window, "tree") else ""
+
+
 def _built(source: str, folder: Path, name: str = "app") -> Path:
     return build(source, folder / f"{name}{SUFFIX}").exe
 
@@ -176,8 +181,8 @@ add a button called bottom
             places = {i: window.place(c) for i, c in enumerate(window.controls())}
             margin = 12 * window.dpi // 96
             for left, top, w, h in places.values():  # inside the window, with its margin
-                assert left >= margin - 1 and top >= margin - 1
-                assert left + w <= width - margin + 1 and top + h <= height - margin + 1
+                assert left >= margin - 1 and top >= margin - 1, _tree(window)
+                assert left + w <= width - margin + 1 and top + h <= height - margin + 1, _tree(window)
             boxes = list(places.values())
             for i, a in enumerate(boxes):  # nothing on top of anything else
                 for b in boxes[i + 1:]:

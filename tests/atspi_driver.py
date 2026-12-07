@@ -110,8 +110,8 @@ def controls(inside) -> list[tuple[str, object]]:
 
 
 def text_of(kind: str, a) -> str:
-    if kind == "Edit":
-        return Atspi.Text.get_text(a, 0, -1)
+    if kind == "Edit":  # (to its length, not -1: GTK 4.14's (Ubuntu 24.04's) text boxes give nothing for -1)
+        return Atspi.Text.get_text(a, 0, Atspi.Text.get_character_count(a))
     return a.get_name() or ""
 
 
@@ -300,6 +300,16 @@ def answer(command: dict):
     if what == "choose":
         listbox = find(pid, "ListBox", command["index"])
         return Atspi.Selection.select_child(listbox, command["position"])
+    if what == "tree":  # (the whole window as AT-SPI gives it: for a test's message when something isn't found)
+        lines = []
+
+        def walk(a, depth):
+            x, y, w, h = extents(a)
+            lines.append(f"{'  ' * depth}{a.get_role_name()} {a.get_name()!r} at {x},{y} {w}x{h}")
+            for child in kids(a):
+                walk(child, depth + 1)
+        walk(frame_of(pid), 0)
+        return "\n".join(lines)
     if what == "menus":
         _, inside = parts(pid)
         out = {}

@@ -412,7 +412,8 @@ def test_temperatures(tmp_path):
         else:
             assert float(degrees) == 0 and len(why) > 40, (name, why)  # (a reason, in words)
     if ON_LINUX:  # (the disk Linux is on, named by where its file systems are: "drive / (...)")
-        assert any(name.startswith("drive ") and "/" in name.split(" (")[0][6:].split(" and ") for name in names), names
+        assert any(name.startswith("drive ") and "/" in name.split(" (")[0][6:].split(" and ") for name in names), \
+            (names, Path("/proc/self/mounts").read_text(), sorted(os.listdir("/sys/block")))
         assert "processor" in names or any(name.startswith(("thermal zone", "processor (")) for name in names), names
     else:
         assert any(name.startswith("drive C:") for name in names), names  # (Windows' own drive: always listed)
