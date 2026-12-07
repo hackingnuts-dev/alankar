@@ -41,6 +41,9 @@ def translate(program: Program, testing: bool = False, debugging: bool = False,
 from .science import use_symbols, value as science_value  # (the science and mathematics pillar)
 
 _SCIENCE_FORMS = (ScienceValue, BinaryOp, Negate, MathsFunction, Compare)
+# A reading the computer may not give (a cloud machine's drive has no sensor): read when it isn't there, it fails
+# with its reason in words, never giving a made-up 0 (alankar/bridges/system/pillar.py's temperature and fan)
+_READINGS = {("temperature", "degrees"), ("fan", "speed")}
 
 
 def _translate(program: Program, testing: bool, debugging: bool, target: str) -> InstructionList:
@@ -1093,6 +1096,24 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             self.out.append(ins.LeaveFailed())
             self.out.append(ins.Label(done))
 
+    def reading_is_there(self, reading: Operand) -> None:
+        """Before a temperature's degrees or a fan's speed: if it isn't readable, fail, saying which and why
+        ("drive / (Virtual Disk) has no reading: This drive lists a temperature sensor, but ...")."""
+        fields = dict((name, i) for i, (name, _) in enumerate(reading.kind.fields))
+        readable, fine, missing = self.temporary(Kind.YES_NO), self.label(), self.label()
+        self.out.append(ins.GetField(readable, reading, fields["readable"]))
+        self.out.append(ins.Branch(readable, fine, missing))
+        self.out.append(ins.Label(missing))
+        name, why = self.temporary(Kind.TEXT), self.temporary(Kind.TEXT)
+        self.out.append(ins.GetField(name, reading, fields["name"]))
+        self.out.append(ins.GetField(why, reading, fields["why"]))
+        said = self.calculate("join", name, self.calculate("join", Constant(Kind.TEXT, " has no reading: "), why,
+                                                            Kind.TEXT), Kind.TEXT)
+        self.out.append(ins.Fail(said))
+        self.after_risky()
+        self.out.append(ins.Jump(fine))
+        self.out.append(ins.Label(fine))
+
     def after_risky(self) -> None:
         """After something that can fail: go where a failure should go, if one happened."""
         if self.handlers:
@@ -1411,6 +1432,8 @@ class _Translator(WindowsTranslation, BoardTranslation, GameTranslation, WebTran
             case FieldRef(record=record, field=field):
                 owner = self.value(record)
                 index, _ = owner.kind.field(field)
+                if (owner.kind.type_name, field) in _READINGS:
+                    self.reading_is_there(owner)
                 target = self.temporary(kind)
                 self.out.append(ins.GetField(target, owner, index))
                 return target

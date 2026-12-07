@@ -412,9 +412,28 @@ def _where_root_is(names: list[str]) -> str:
     return "\n".join(said)
 
 
+def test_a_temperature_with_no_reading_says_why_and_never_gives_a_number(tmp_path):
+    """A cloud machine's disk, or a virtual one: its degrees are never a made-up 0. Read anyway, the program stops
+    with the reason in words (and 'try to ... if that fails' carries on instead)."""
+    source = ("for each t in the computer's temperatures:\n    if t's readable:\n        show \"read\"\n"
+              "    otherwise:\n        show t's degrees\n")
+    exe = built(source, tmp_path, "unread")
+    done = subprocess.run([str(exe)], capture_output=True, timeout=120, cwd=tmp_path)
+    said = (done.stdout + done.stderr).decode("utf-8", "replace")
+    if done.returncode == 0:
+        pytest.skip("every temperature on this computer gives a reading, so none is without one")
+    assert "has no reading: " in said and len(said.split("has no reading: ")[1].strip()) > 40, said
+    assert "Line 5" in said, said  # (where, as for any problem)
+    assert not any(line.strip().replace(".", "").isdigit() for line in said.splitlines()), said  # (no number)
+    kept_on = run("for each t in the computer's temperatures:\n    try to show t's degrees; if that fails:\n"
+                  "        show \"no reading\"\nshow \"finished\"\n", tmp_path)
+    assert "no reading" in kept_on and kept_on[-1] == "finished", kept_on
+
+
 def test_temperatures(tmp_path):
-    lines = run("for each t in the computer's temperatures:\n    show t's name joined with \"|\" joined with "
-                "t's degrees joined with \"|\" joined with t's readable joined with \"|\" joined with t's why\n",
+    lines = run("for each t in the computer's temperatures:\n    if t's readable:\n"
+                "        show t's name joined with \"|\" joined with t's degrees joined with \"|yes|\" joined with "
+                "t's why\n    otherwise:\n        show t's name joined with \"|-|no|\" joined with t's why\n",
                 tmp_path)
     rows = [line.split("|") for line in lines]
     names = [row[0] for row in rows]
@@ -422,7 +441,7 @@ def test_temperatures(tmp_path):
         if readable == "yes":
             assert 5 <= float(degrees) <= 110 and why == "", (name, degrees)
         else:
-            assert float(degrees) == 0 and len(why) > 40, (name, why)  # (a reason, in words)
+            assert len(why) > 40, (name, why)  # (a reason, in words)
     if ON_LINUX:  # (the disk Linux is on, named by where its file systems are: "drive / (...)")
         assert any(name.startswith("drive ") and "/" in name.split(" (")[0][6:].split(" and ") for name in names), \
             _where_root_is(names)
@@ -441,13 +460,14 @@ def test_temperatures(tmp_path):
 
 
 def test_fans(tmp_path):
-    lines = run("for each f in the computer's fans:\n    show f's name joined with \"|\" joined with f's speed "
-                "joined with \"|\" joined with f's readable joined with \"|\" joined with f's why\n", tmp_path)
+    lines = run("for each f in the computer's fans:\n    if f's readable:\n"
+                "        show f's name joined with \"|\" joined with f's speed joined with \"|yes|\" joined with "
+                "f's why\n    otherwise:\n        show f's name joined with \"|-|no|\" joined with f's why\n", tmp_path)
     for name, speed, readable, why in (line.split("|") for line in lines):
         if readable == "yes":
             assert 0 <= float(speed) <= 100 and why == ""
         else:
-            assert float(speed) == 0 and len(why) > 40, (name, why)
+            assert len(why) > 40, (name, why)  # (a reason, in words: never a made-up speed)
 
 
 @pytest.mark.windows_only("what Windows gives on the laptop the notes were written on (in WSL, Linux is given none of its sensors)")

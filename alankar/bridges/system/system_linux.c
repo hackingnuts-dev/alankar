@@ -527,7 +527,15 @@ static int mounted(Mounted **found) {
         unescape(source), unescape(where);
         if (strncmp(source, "/dev/", 5) != 0 || strcmp(type, "squashfs") == 0) continue;
         char real[PATH_MAX];
-        if (!realpath(source, real) && !device_of_folder(where, real, sizeof real)) continue;
+        /* (a source that is no block device Linux lists, such as Azure's /dev/root, a device file of its own with no
+           entry in /sys/class/block: the device is found from the folder's device number instead) */
+        char listed[PATH_MAX + 32];
+        int is_listed = realpath(source, real) != NULL;
+        if (is_listed) {
+            snprintf(listed, sizeof listed, "/sys/class/block/%s", strrchr(real, '/') + 1);
+            is_listed = exists(listed);
+        }
+        if (!is_listed && !device_of_folder(where, real, sizeof real)) continue;
         const char *device = strrchr(real, '/') + 1;
         if (strncmp(device, "loop", 4) == 0) continue;   /* (a file mounted as a disk: snaps, pictures of disks) */
         int known = 0;
