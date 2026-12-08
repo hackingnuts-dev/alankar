@@ -34,7 +34,7 @@ VIEW_FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-"]
 
 
 class OcctMissing(BuildError):
-    pass
+    pillar = "design"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def occt() -> Path:

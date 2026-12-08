@@ -50,7 +50,7 @@ TRANSLATOR_FILES = ("encoder.onnx", "decoder.onnx", "tokenizer.json", "config.js
 
 
 class SpeechMissing(BuildError):
-    pass
+    pillar = "speech"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def _compile(source: Path, include: list[Path] = (), extra: str = "") -> Path:

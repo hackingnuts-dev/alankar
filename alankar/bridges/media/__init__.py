@@ -22,7 +22,7 @@ BRIDGE_FLAGS = ["/O2", "/MT", "/W3", "/D_CRT_SECURE_NO_WARNINGS", "/GS-"]
 
 
 class FfmpegMissing(BuildError):
-    pass
+    pillar = "media"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def ffmpeg() -> Path:

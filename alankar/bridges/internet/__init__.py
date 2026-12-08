@@ -23,7 +23,7 @@ TRUST_STORES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bun
 
 
 class MbedTlsMissing(BuildError):
-    pass
+    pillar = "internet"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def uses_internet(sentences) -> bool:

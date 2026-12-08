@@ -197,6 +197,15 @@ are those of the 2026-12-07 order: its step 6 is now step 7):
   listing are the same as dumpbin's; only one invalid byte in data, in two of cmd.exe's 774 functions, is skipped.
   The whole analysis is 1.6% faster on cmd.exe and 24 to 39% faster on the others. A Linux program's instructions
   are now read on Windows too.
+- **Pillars on demand:** each "pillar missing" error names its pillar; `build`, `run`, `test` and `debug` in a
+  terminal offer that pillar's `alankar install` (which says size and licence and asks), then carry on. With
+  `--no-input`, `ALANKAR_NO_INPUT` or no terminal they stop with the command. Checked in a real terminal in WSL
+  (`script`): answering no downloads nothing; answering yes built raylib in a new home and the game was built.
+- **Frozen round at 5948ed6:** Windows 2333 passed, 0 failed, 58 skipped; clean `alankar-min` 2099 / 0 / 292;
+  clean `alankar-desk` 2172 / 0 / 219. The Linux clone suite, run at the same time as the Windows suite, had 1
+  failure (a form-automation test got stray keystrokes, " c"); run alone afterwards (at 9ccba40, docs only on top):
+  2277 passed, 0 failed, 114 skipped. The frozen-round script now runs the two suites one after the other, as the
+  standing rule says.
 - NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also
   pillars on demand, the offline bundle, packs and `update`, and the VS Code extension finding the installed
   Alankar.

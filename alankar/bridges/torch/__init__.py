@@ -35,7 +35,7 @@ KEEP_CUDA = "/INCLUDE:?warp_size@cuda@at@@YAHXZ"
 
 
 class LibTorchMissing(BuildError):
-    pass
+    pillar = "ai"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def _on_linux() -> bool:

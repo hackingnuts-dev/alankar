@@ -28,7 +28,7 @@ DATA_FILES = ("about.txt", "places.txt", "roads.bin", "shapes.bin", "LICENCE.txt
 
 
 class MapDataMissing(BuildError):
-    pass
+    pillar = "maps"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 NOT_INSTALLED = ("This program finds places by name or routes by road, which needs the map data, and it isn't "

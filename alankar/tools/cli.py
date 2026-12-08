@@ -58,6 +58,10 @@
     alankar instructions app.exe   its machine instructions (--function main, or an address), names and text shown
     alankar outline app.exe     a plain-English outline of what a program you built does, from the program alone
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
+
+Pillars on demand: when build, run, test or debug needs a pillar that isn't installed, and it is run in a terminal,
+it offers that pillar's 'alankar install' (which says the size and licence, and asks first), then carries on. With
+--no-input (or ALANKAR_NO_INPUT set), or with no terminal, it stops instead and says the command.
 """
 
 from __future__ import annotations
@@ -72,6 +76,43 @@ from .. import __version__
 from ..compiler import analyse, build, read_source, this_system
 from ..errors import AlankarError, BuildError
 from ..reader.tree import TestThat
+
+NO_INPUT = "ALANKAR_NO_INPUT"   # (set, as --no-input: never ask; a missing pillar stops the build with its command)
+
+
+def _no_input(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--no-input", action="store_true",
+                   help="never ask anything: if the program needs a pillar that isn't installed, stop and say the "
+                        "command that installs it (as in VS Code, scripts and tests)")
+
+
+class _PillarWanted(Exception):
+    """A build stopped because the program needs a pillar that isn't installed, and the person can be asked."""
+
+    def __init__(self, problem: BuildError):
+        super().__init__(str(problem))
+        self.problem = problem
+
+
+def can_ask(args) -> bool:
+    """Pillars on demand: only when a person is there to answer (a terminal, both ways), and not --no-input."""
+    import os
+    if getattr(args, "no_input", False) or os.environ.get(NO_INPUT):
+        return False
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def offer_pillar(problem: BuildError, say=print) -> bool:
+    """The program needs a pillar that isn't installed: say so, and run its 'alankar install', which says what it
+    downloads, how big and under which licence (each file pinned by its SHA-256), and asks before downloading
+    anything. True when it was installed, so the command can carry on."""
+    from . import install
+    say(str(problem))
+    say(f"It can be installed now ('alankar install {problem.pillar}'):")
+    return install.main(problem.pillar) == 0
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -101,6 +142,7 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", dest="program_version", default=None, metavar="VERSION",
                    help="its version, such as 1.2 or 2.0.1 (default: 1.0.0.0)")
     p.add_argument("--description", default=None, help="what it is, as Windows shows it (default: its name)")
+    _no_input(p)
 
     p = commands.add_parser("simulate", help="run a board's program on a simulated board (Wokwi), with no board "
                                              "at all, and show what it sends over serial")
@@ -116,6 +158,7 @@ def make_parser() -> argparse.ArgumentParser:
     p.set_defaults(output=None, port=None)
 
     p = commands.add_parser("run", help="build the program and run it ('run for bare metal': in a virtual machine)")
+    _no_input(p)
     p.add_argument("program", type=Path, metavar="[for bare metal] program")
     p.add_argument("words", nargs=argparse.REMAINDER,
                    help="words to type after the program's name (it sees them as 'the words typed after the "
@@ -123,6 +166,7 @@ def make_parser() -> argparse.ArgumentParser:
 
     p = commands.add_parser("test", help="run the program's 'test that' sentences and say which pass")
     p.add_argument("program", type=Path)
+    _no_input(p)
 
     p = commands.add_parser("write", help="describe a program in English and let the AI write it")
     p.add_argument("description", help='what the program should do, e.g. "say hello to the world"')
@@ -145,6 +189,7 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--stop-at", type=int, action="append", default=[], metavar="LINE",
                    help="also pause at this line (can be given more than once)")
     p.add_argument("--step", action="store_true", help="pause at the very first line")
+    _no_input(p)
 
     p = commands.add_parser("update", help="choose the newest versions of the packages a program uses, and lock them")
     p.add_argument("program", type=Path)
@@ -279,7 +324,7 @@ def _understand(args) -> int:
         return 1
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     args = make_parser().parse_args(argv)
     if args.command == "write":
         return _write(args)
@@ -490,9 +535,32 @@ def main(argv: list[str] | None = None) -> int:
         print(mistake, file=sys.stderr)
         return 1
     except BuildError as problem:
+        if getattr(problem, "pillar", None) and can_ask(args):
+            raise _PillarWanted(problem) from problem
         print(f"Build problem: {problem}", file=sys.stderr)
         return 2
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Pillars on demand: when 'build', 'run', 'test' or 'debug' stops because the program needs a pillar that isn't
+    installed, and a person is there to answer, its 'alankar install' is offered (it says the size and licence, and
+    asks first); once it is installed, the command carries on. Each pillar is offered once."""
+    offered: set[str] = set()
+    while True:
+        try:
+            return _main(argv)
+        except _PillarWanted as wanted:
+            problem = wanted.problem
+            if problem.pillar in offered:   # (installed, and still missing: say why, as without asking)
+                print(f"Build problem: {problem}", file=sys.stderr)
+                return 2
+            if not offer_pillar(problem):
+                print(f"Not built: it needs the {problem.pillar} pillar ('alankar install {problem.pillar}' installs "
+                      f"it).", file=sys.stderr)
+                return 2
+            offered.add(problem.pillar)
+            print("Carrying on.", flush=True)
 
 
 def program_file(program: Path, target: str | None = None) -> Path:

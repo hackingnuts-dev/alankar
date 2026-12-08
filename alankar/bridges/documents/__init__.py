@@ -33,7 +33,7 @@ LICENCE_FOLDER = "pdfium-licences"
 
 
 class PdfiumMissing(BuildError):
-    pass
+    pillar = "documents"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def _compile(source: Path, include: list[Path] = (), extra: str = "") -> Path:

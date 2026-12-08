@@ -22,7 +22,7 @@ SYSTEM_LIBRARIES = ["bcrypt.lib", "advapi32.lib"]
 
 
 class SodiumMissing(BuildError):
-    pass
+    pillar = "security"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def sodium() -> Path:

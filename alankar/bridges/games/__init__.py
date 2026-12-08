@@ -34,7 +34,7 @@ SYSTEM_LIBRARIES = ["winmm.lib"]  # (user32, gdi32, shell32 and kernel32 are lin
 
 
 class RaylibMissing(BuildError):
-    pass
+    pillar = "games"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def raylib_source() -> Path:

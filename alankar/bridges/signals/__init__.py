@@ -33,7 +33,7 @@ MICROPHONE_LINUX = ["libpulse-simple", "libpulse"]  # (pkg-config's names: the m
 
 
 class SoundModelMissing(BuildError):
-    pass
+    pillar = "signals"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def bridge_object() -> Path:
