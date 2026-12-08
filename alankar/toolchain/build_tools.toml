@@ -6,7 +6,8 @@
 #
 # They are the wheels PyPI publishes for x86-64 Linux (manylinux2014: glibc 2.17 or newer), the same files, by the
 # same SHA-256, that requirements-linux-build.lock pins for Alankar's source. A wheel is a zip file; only the
-# programs and CMake's own modules are taken from it (cmake/data/, ninja/data/), and Python is never involved.
+# programs and CMake's own modules are taken from it (cmake/data/; ninja-1.13.2.data/scripts/), and Python is
+# never involved.
 #
 # Licences: CMake, BSD-3-Clause (the cmake package: Apache-2.0 AND BSD-3-Clause); Ninja, Apache-2.0. Both run as
 # separate programs; nothing of theirs is put into a person's program.
@@ -28,7 +29,7 @@ url = "https://files.pythonhosted.org/packages/6e/53/ebfed7b689c338dd8ebeec9c073
 file = "ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
 size = 183365
 sha256 = "65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c"
-inside = "ninja/data/"
-program = "bin/ninja"
+inside = "ninja-1.13.2.data/scripts/"   # (the wheel's scripts: the program itself, made runnable)
+program = "ninja"
 licence = "Apache-2.0"
 what = "Ninja 1.13.2 for Linux, which runs those builds"

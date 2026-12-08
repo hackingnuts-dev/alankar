@@ -120,7 +120,8 @@ def test_a_wheel_gives_only_its_programs_and_cmakes_modules(monkeypatch, tmp_pat
 
 def test_a_wheel_with_a_name_that_climbs_out_is_refused(monkeypatch, tmp_path):
     _no_build_tools_here(monkeypatch, tmp_path)
-    bad = _wheel(tmp_path / "ninja.whl", "ninja", {"ninja/data/../../../escaped": ("x", 0o644)})
+    inside = install.build_tools_pinned()["ninja"]["inside"]
+    bad = _wheel(tmp_path / "ninja.whl", "ninja", {f"{inside}../../../escaped": ("x", 0o644)})
     with pytest.raises(install.InstallError, match="unsafe name"):
         install._unpack_build_tool("ninja", bad)
     assert not (tmp_path / "escaped").exists()

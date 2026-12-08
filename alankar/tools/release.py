@@ -213,7 +213,30 @@ def prebuild_bridges(package: Path, say=print) -> None:
         else:
             os.environ["ALANKAR_HOME"] = before
         shutil.rmtree(neutral, ignore_errors=True)
-    _nothing_of_this_computer(sorted(folder.iterdir()))
+    _prebuild_torch_for_windows(folder, say)
+    _nothing_of_this_computer(sorted(path for path in folder.rglob("*") if path.is_file()))
+
+
+def _prebuild_torch_for_windows(folder: Path, say=print) -> None:
+    """The bridge to LibTorch (alankar_torch.dll and the .lib a program links with), and the tools built against it
+    (the graphics card's check, bench's C++ trainer): built by Microsoft's compiler, which LibTorch's C++ needs, so a
+    person's computer needs no Build Tools for the AI pillar. LibTorch must be installed on the computer making the
+    release ('alankar install ai')."""
+    from . import install
+    from ..bridges.linux import RECORD
+    from ..bridges.torch import BRIDGE, bridge_library, build_tool
+    from .bench import BENCH_DIR
+    if not install.libtorch_installed():
+        raise BuildError("Making a Windows release needs LibTorch installed ('alankar install ai'), to prebuild the "
+                         "bridge to it.")
+    say(f"  the bridge to LibTorch ({install.libtorch_folder().name}), and its tools, by Microsoft's compiler")
+    os.environ[RECORD] = str(folder)
+    try:
+        bridge_library()
+        build_tool(BRIDGE.parent / "gpu_check.cpp")
+        build_tool(BENCH_DIR / "train_digits.cpp")
+    finally:
+        del os.environ[RECORD]
 
 
 def prebuild_linux_bridges(package: Path, say=print) -> list[Path]:

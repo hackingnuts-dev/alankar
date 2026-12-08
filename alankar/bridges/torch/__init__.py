@@ -13,6 +13,7 @@ torch_pictures.c reading pictures: see linux.py.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 from pathlib import Path
@@ -53,21 +54,61 @@ def libtorch() -> Path:
 
 def _compile_flags() -> list[str]:
     root = libtorch()
-    return [*FLAGS, f"/I{root / 'include'}", f"/I{root / 'include' / 'torch' / 'csrc' / 'api' / 'include'}"]
+    # (/pathmap: LibTorch's headers put __FILE__ into the code, in its asserts' messages, and the folders it is in
+    # name this computer's person; a release's prebuilt copies must not)
+    return [*FLAGS, f"/I{root / 'include'}", f"/I{root / 'include' / 'torch' / 'csrc' / 'api' / 'include'}",
+            "/experimental:deterministic", f"/pathmap:{root}=<libtorch>", f"/pathmap:{HERE.parents[1]}=<alankar>"]
+
+
+SYSTEM_LIBRARIES = ["user32.lib", "ole32.lib", "windowscodecs.lib"]
 
 
 def _link_flags() -> list[str]:
-    return [f"/LIBPATH:{libtorch() / 'lib'}", *LIBRARIES, KEEP_CUDA, "user32.lib", "ole32.lib",
-            "windowscodecs.lib"]
+    return [f"/LIBPATH:{libtorch() / 'lib'}", *LIBRARIES, KEEP_CUDA, *SYSTEM_LIBRARIES]
+
+
+def prebuilt_folder(source: Path) -> str:
+    """The name a Windows release gives what it prebuilds from this source against this LibTorch (in
+    alankar/bridges/prebuilt): what it is built from, with no folders in it, so every computer finds it."""
+    from ...tools.install import libtorch_pinned
+    torch = libtorch_pinned()
+    made = hashlib.sha256()
+    for part in (Path(source).read_bytes(), *(h.read_bytes() for h in sorted(HERE.glob("*.h"))),
+                 "\0".join([*FLAGS, *LIBRARIES, KEEP_CUDA, *SYSTEM_LIBRARIES]).encode(), torch["sha256"].encode()):
+        made.update(part + b"\1")
+    return f"torch-{Path(source).stem}-{torch['version']}-cu{torch['cuda'].replace('.', '')}-{made.hexdigest()[:16]}"
+
+
+def _build(source: Path, suffix: str, named: str, flags: list[str]) -> Path:
+    """What is built from source against LibTorch with Microsoft's compiler (which LibTorch's C++ needs): a
+    release's prebuilt copy, so a person's computer needs no Build Tools; otherwise built here, once, and kept in
+    the cache (with ALANKAR_RECORD_PREBUILT set, also copied there for the release)."""
+    import shutil
+    from ..build import PREBUILT, compile_once
+    from ..linux import RECORD, in_a_release
+    source = Path(source)
+    shipped = PREBUILT / prebuilt_folder(source) / named
+    if shipped.exists() and not os.environ.get(RECORD):
+        return shipped
+    if in_a_release() and not os.environ.get(RECORD):
+        raise BuildError(f"Alankar's {source.name}, built against LibTorch, should have come prebuilt with this "
+                         f"release, and it isn't there ({shipped.parent.name}). Please report this; installing "
+                         f"Alankar again may put it right.")
+    made = compile_once(source, flags, suffix, link_flags=_link_flags(), fingerprint_extra=_extra(), named=named)
+    if os.environ.get(RECORD):   # (the release builder keeps it: alankar/tools/release.py)
+        kept = Path(os.environ[RECORD]) / shipped.parent.name
+        kept.mkdir(parents=True, exist_ok=True)
+        for part in (made, made.with_suffix(".lib")) if suffix == ".dll" else (made,):
+            shutil.copy2(part, kept / part.name)
+    return made
 
 
 def build_tool(source: Path) -> Path:
-    """A small C++ program built against LibTorch (kept in the cache, built again only if it changes)."""
+    """A small C++ program built against LibTorch (gpu_check.cpp; bench's train_digits.cpp)."""
     if _on_linux():
         from .linux import build_tool as for_linux
         return for_linux(source)
-    from ..build import compile_once
-    return compile_once(source, _compile_flags(), ".exe", link_flags=_link_flags(), fingerprint_extra=_extra())
+    return _build(Path(source), ".exe", Path(source).stem + ".exe", _compile_flags())
 
 
 def tool_environment() -> dict:
@@ -93,9 +134,7 @@ def bridge_library() -> Path:
     if _on_linux():
         from .linux import bridge_library as for_linux
         return for_linux()
-    from ..build import compile_once
-    return compile_once(BRIDGE, [*_compile_flags(), "/LD"], ".dll", link_flags=_link_flags(),
-                        fingerprint_extra=_extra(), named="alankar_torch.dll")
+    return _build(BRIDGE, ".dll", "alankar_torch.dll", [*_compile_flags(), "/LD"])
 
 
 def _extra() -> str:

@@ -14,11 +14,16 @@ import pytest
 
 from alankar.compiler import analyse, build
 from alankar.errors import AlankarError
-from alankar.tools.install import libtorch_installed, mnist_installed, mnist_folder
+from alankar.tools.install import libtorch_installed, mnist_installed, mnist_folder, raylib_installed
 
 needs_libtorch = pytest.mark.skipif(not libtorch_installed(), reason="LibTorch isn't installed (alankar install ai)")
 needs_digits = pytest.mark.skipif(not (libtorch_installed() and mnist_installed()),
                                   reason="LibTorch or the handwritten digits aren't installed (alankar install ai)")
+# (on Linux, a network is asked about a picture read with stb_image, from raylib's source: Windows reads it with WIC)
+needs_picture_reading = pytest.mark.skipif(
+    sys.platform.startswith("linux") and not raylib_installed(),
+    reason="On Linux, pictures are read with stb_image from raylib's source, which isn't installed "
+           "(alankar install games)")
 
 TINY = ("low is a list of 0, 0\nhigh is a list of 1, 1\nrows is a list of low, high\nanswers is a list of 0, 1\n"
         "tiny is a data set from rows and answers\n"
@@ -167,6 +172,7 @@ def nvidia_card_here_windows() -> bool:
 
 
 @needs_libtorch
+@needs_picture_reading
 def test_problems_are_failures_that_try_can_handle(tmp_path):
     result = _run(TINY + 'try to ask small about the picture "missing.png"; if that fails:\n    show "no picture"\n'
                   "try to ask small about a list of 1, 2, 3; if that fails:\n    show \"wrong size\"\n"
@@ -188,6 +194,7 @@ def _png(path: Path, pixels: bytes, invert: bool) -> None:
 
 
 @needs_digits
+@needs_picture_reading
 def test_the_handwritten_digit_reader(tmp_path):
     """The milestone: a network learns the handwritten digits on the graphics card and reads pictures."""
     images = (mnist_folder() / "t10k-images-idx3-ubyte").read_bytes()

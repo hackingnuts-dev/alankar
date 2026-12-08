@@ -1,8 +1,12 @@
 """The self-contained Alankar's builder (alankar/tools/release.py): its private Python is pinned, and it takes
 exactly the packages Alankar runs with from the lock file, with their hashes."""
 
+import re
+import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 
 from alankar.tools.release import LAUNCHER, PYTHON_PINNED, RUNTIME, SOURCE, _private_paths, runtime_requirements
 
@@ -115,6 +119,33 @@ def test_a_linux_bridge_is_named_the_same_wherever_alankar_is(monkeypatch, tmp_p
         (tmp_path / name).write_bytes(b"prebuilt when the release was made")
         assert linux.compile_bridge(SOURCE, flags=LINUX_DRAW_FLAGS, modules=LINUX_DRAW_MODULES,
                                     what="maps") == tmp_path / name
+
+
+@pytest.mark.skipif(sys.platform.startswith("linux"), reason="the Windows release's bridge (Linux's: torch/linux.py)")
+def test_the_windows_bridge_to_libtorch_is_named_by_what_it_is_built_from(monkeypatch, tmp_path):
+    """The Windows release prebuilds the bridge to LibTorch (Microsoft's compiler, which LibTorch's C++ needs): its
+    name leaves out every folder, so it is found wherever Alankar and LibTorch are; in a release, one that isn't
+    there is a plain message, never a build that would need the Build Tools."""
+    import alankar.bridges.build as build
+    import alankar.bridges.linux as linux
+    import alankar.bridges.torch as torch
+    from alankar.errors import BuildError
+    name = torch.prebuilt_folder(torch.BRIDGE)
+    assert re.fullmatch(r"torch-torch_bridge-\d+\.\d+\.\d+-cu\d+-[0-9a-f]{16}", name)
+    monkeypatch.setenv("ALANKAR_HOME", str(tmp_path / "elsewhere"))
+    assert torch.prebuilt_folder(torch.BRIDGE) == name
+    assert torch.prebuilt_folder(torch.BRIDGE.parent / "gpu_check.cpp") != name
+    monkeypatch.setattr(build, "PREBUILT", tmp_path)
+    monkeypatch.setattr(linux, "in_a_release", lambda: True)
+    monkeypatch.delenv(linux.RECORD, raising=False)
+    monkeypatch.setattr(torch, "_compile_flags", lambda: [*torch.FLAGS])
+    monkeypatch.setattr(torch, "_link_flags", lambda: [])
+    monkeypatch.setattr(torch, "_extra", lambda: "")
+    with pytest.raises(BuildError, match="should have come prebuilt with this release"):
+        torch._build(torch.BRIDGE, ".dll", "alankar_torch.dll", [*torch.FLAGS, "/LD"])
+    (tmp_path / name).mkdir()
+    (tmp_path / name / "alankar_torch.dll").write_bytes(b"prebuilt when the release was made")
+    assert torch._build(torch.BRIDGE, ".dll", "alankar_torch.dll", []) == tmp_path / name / "alankar_torch.dll"
 
 
 def test_a_release_records_alankar_with_what_it_needs_but_not_the_test_tools(tmp_path):
