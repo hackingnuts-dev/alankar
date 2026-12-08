@@ -43,7 +43,7 @@ PACKAGE = Path(__file__).parents[1]                   # where the alankar packag
 # Every file that isn't Python which Alankar reads while it runs, by where it is in the package. pyproject.toml
 # ships each one; tests/test_packaging.py keeps the two lists in step.
 OWN_FILES = [
-    "backend/msvc_compat.c", "bridges/scheduling/icu_windows.h", "bridges/bare_metal/efi.h", "bridges/bare_metal/kernel.h", "bridges/bare_metal/kernel.c",
+    "backend/msvc_compat.c", "backend/windows_runtime.c", "bridges/scheduling/icu_windows.h", "bridges/bare_metal/efi.h", "bridges/bare_metal/kernel.h", "bridges/bare_metal/kernel.c",
     "bridges/bare_metal/memory.c", "bridges/bare_metal/tasks.c", "bridges/bare_metal/libc.c", "bridges/bare_metal/maths.c",
     "bridges/linux/windows_api.c", "bridges/linux/msvc_names.h", "bridges/linux/windows_threads.h",
     "bridges/internet/https.c", "bridges/internet/http_answer.c", "bridges/internet/http_answer.h",
