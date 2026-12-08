@@ -1,6 +1,6 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-07 (the queue: the owner's new build sequence). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-08 (the queue: the owner's complete build order, and releasing early). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
 ## Just done
 
@@ -89,7 +89,8 @@ Still to check:
 
 No large tool installs (VTune, the Windows ADK) without asking. Anything not tested is marked **NOT RUN**.
 
-**B. Add the owner's decisions to [plan-roadmap-2027.md](plan-roadmap-2027.md):**
+**B. Add the owner's decisions to [plan-roadmap-2027.md](plan-roadmap-2027.md)** (done; the step numbers here
+are those of the 2026-12-07 order: its step 6 is now step 7):
 1. **Step 6:** custom GPTs retire on 11 December 2026.
    - So step 6 is first a skills-only ChatGPT/Codex plugin, which costs $0.
    - A remote MCP plugin comes later, and only after asking the owner. It needs HTTPS hosting, sandboxing,
@@ -206,54 +207,100 @@ and Linux match. Re-run the licence checks written there (editline, no _gdbm, _d
 
 ## The queue, in order
 
-The owner's build sequence (set 2026-12-07). The details of every step are in
-[plan-roadmap-2027.md](plan-roadmap-2027.md). Each step starts only when the one before it is finished, unless the
-owner says otherwise.
+The owner's complete build order (set 2026-12-08, replacing the one of 2026-12-07). The details of every step, and
+the release plan, are in [plan-roadmap-2027.md](plan-roadmap-2027.md). Each step starts only when the one before
+it is finished, unless the owner says otherwise.
 
-**Hard rules for every step:** no capability lost, no speed loss over 3%, no GPL linked into programs, and nothing
-paid without asking first. Any trade-off that can't be avoided goes to the owner first.
+**Release early, then keep releasing:** Alankar 0.1 ships publicly right after step 1 and the demo kit (the
+Windows installer and the Linux package on GitHub Releases with SHA-256 checksums, a changelog, a "known limits"
+page, install instructions in the README, GitHub issue forms). **Show the owner the release page's draft and wait
+for their OK before publishing.** Then a release whenever a step is finished and every test passes (about every 2
+to 4 weeks; semantic versions; stable and preview channels; `alankar update`). From 0.1 on: existing programs keep
+working, a deprecation warning for at least one release before anything is replaced, and `alankar upgrade`
+rewrites old programs.
 
-1. **Self-contained Alankar (current).** [plan-self-contained.md](plan-self-contained.md): one download, with no
-   Python, no Git, no Microsoft C++ Build Tools and no admin rights. Zig builds are done. The
-   Zig-against-Microsoft benchmarks are nearly finished: see "Benchmark status" above. Still to do: the rest of the
-   parts, then the clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master
-   after both full suites, the benchmarks and the clean-machine test pass.
-2. **ESP32 and microcontrollers, full depth.**
-   - The RISC-V ESP32-C3, C6 and H2 first, through standard LLVM. Then the classic ESP32 and the S3, through
-     Espressif's LLVM.
-   - ESP-IDF for Wi-Fi, Bluetooth, pins, sensors and deep sleep.
-   - `alankar run on esp32` to build, flash and show the serial output. It uses espflash (MIT or Apache-2.0).
-     esptool is GPL and may only run as a separate tool.
-   - Wokwi when there's no board, and over-the-air updates.
+**Hard rules for every step:** no capability lost; no speed loss over 3%; no GPL linked into Alankar programs;
+nothing paid or hosted without asking; every download pinned with SHA-256; safety limits for mains, medical,
+vehicle and space uses; read-only for brain and body interfaces; never bypassing locks or security; test results
+always reported with proof. Any trade-off that can't be avoided goes to the owner first.
+
+1. **Self-contained Alankar (current), then a demo kit.** [plan-self-contained.md](plan-self-contained.md): one
+   download, with no Python, no Git, no Microsoft C++ Build Tools and no admin rights. Still to do: the VS Code
+   extension finding the installed Alankar, pillars on demand, the offline bundle, packs and `update`, then the
+   clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master after both full
+   suites, the benchmarks and the clean-machine test pass. Then the demo kit: a friendly README, five demos under
+   50 lines each in `examples/demos/` (a desktop app, a GPU AI program, a small website, a speed chart against
+   C++, a 3D model or a robot/ESP32 simulation), a script that runs them all, and a one-page "what is Alankar".
+   Honest claims only.
+2. **ESP32 and microcontrollers.**
+   - The ESP32-C3 first, through standard LLVM's RISC-V; then the C6 and H2. The classic ESP32 and the S3
+     through Espressif's LLVM, handed textual LLVM IR.
+   - ESP-IDF for Wi-Fi, Bluetooth, pins, sensors and deep sleep, through layers modelled on esp-rs.
+   - `alankar run on esp32` to build, flash (espflash, Apache-2.0) and show the serial output. esptool is GPL and
+     may only run as a separate tool.
+   - Wokwi when there's no board, with the user's own token; over-the-air updates.
    - The toolchain is downloaded on first use. Arduino boards keep working.
-3. **README and learning docs:** the install section after step 1, and lessons and recipes for steps 2 and 4.
-4. **AI tools:** `alankar new`, the rulebook and `alankar mcp`.
-5. **A shared WebAssembly engine and the docs website,** with "try it".
-6. **ChatGPT "Alankar Coder" and offline AI providers.**
-7. **Big-software foundations:**
-   - modules and packages;
-   - multithreading and a task scheduler;
-   - SIMD and memory control;
-   - a debugger and a profiler;
-   - hot reload;
-   - an undo/redo engine;
-   - project files with autosave and crash recovery;
-   - a plugin system;
-   - scripting and expressions.
-8. **Pro media pillars:**
-   - GPU compute and shaders: Vulkan, DirectX 12, and CUDA through SPIR-V and PTX;
-   - 2D canvas and vector drawing, and a 3D scene;
-   - OpenImageIO and OpenEXR, and OpenColorIO;
-   - hardware video encoding and decoding;
-   - HarfBuzz and FreeType text, including Hindi;
-   - an animation engine (keyframes, easing, Bézier);
-   - OpenCV tracking and stabilising, and AI for video;
-   - an audio timeline and a frame cache;
-   - OpenFX plugins.
-9. **Alankar Studio.**
-10. **Alankar Mobile:** [plans/alankar-mobile.md](plans/alankar-mobile.md).
-11. **Templates.**
-12. **The flagship proof project:** a motion graphics app on the level of After Effects, with its own design.
+3. **Every hardware family and component, six levels:** (1) compile and flash for STM32, RP2040, AVR/SAMD,
+   Teensy, nRF52/53, MSP430, PIC, Raspberry Pi, BeagleBone, x86, ARM64, RISC-V; (2) FPGAs and CPLDs, through
+   Alankar to Verilog with Yosys and nextpnr, or the vendors' free tools run separately with consent; (3) a tested
+   parts library, one description file per part generating plain-English sentences, tested in Wokwi, Renode or
+   QEMU; (4) circuit design for passive and discrete parts (values, ngspice, safety margins, BOM, open schematic
+   and PCB files); (5) appliances only through official routes, never bypassing locks; (6) lab instruments
+   through SCPI, VISA and LXI.
+4. **README and learning docs:** 10 lessons, the generated reference, the cookbook, every example tested; the
+   install section after step 1.
+5. **AI tools and the connector:** `alankar new`, `alankar rulebook`, and `alankar mcp` (one MCP server, official
+   Python SDK; stdio for Claude Code, Claude Desktop, Codex and VS Code; Streamable HTTP for claude.ai and
+   ChatGPT). Tools: read the reference, write, check, build, run in a sandbox, test, package for Windows, Linux,
+   web, phones and boards. Local use with permission prompts; a remote version in isolated sandboxes only after
+   asking the owner (hosting costs).
+6. **WebAssembly engine and docs website,** with "try it": a direct WebAssembly back end (no LLVM), the Python
+   front end in Pyodide, LLVM kept for native builds, the front end separate from all back ends.
+7. **ChatGPT/Codex plugin and offline AI providers:** custom GPTs retire on 11 December 2026, so a skills-only
+   plugin first ($0); a remote MCP plugin later, after asking the owner. Offline: Ollama, LM Studio, any
+   OpenAI-compatible server.
+8. **Every kind of database:** SQL, NoSQL, vector, time-series, in-memory, embedded, cloud, NewSQL, multi-model,
+   columnar, object storage, spatial. One sentence family; native wire-protocol clients (no GPL); values always
+   sent separately from queries; transactions, pooling, streaming; migrations that show their plan first; secrets
+   in the keychain; `alankar db`; local test servers only with consent; storage-engine building blocks and a
+   cookbook database project.
+9. **Big-software foundations:** modules and packages; multithreading and a task scheduler; SIMD and memory
+   control; a debugger and a profiler; hot reload; an undo/redo engine; project files with autosave and crash
+   recovery; a plugin system; scripting and expressions.
+10. **Large-scale and distributed apps:** million-line codebases, async networking, gRPC/HTTP, message queues
+    (Kafka, NATS, RabbitMQ), OAuth/OpenID Connect, OpenTelemetry, containers and Kubernetes (costs shown first),
+    load and chaos tests.
+11. **Supercomputers and new computers:** MPI and GPU clusters; quantum circuits as OpenQASM 3 (free simulators
+    by default, cloud quantum computers only with the owner's account and the cost shown first); annealing and
+    photonic SDKs; Lava for neuromorphic chips; edge AI accelerators.
+12. **AI builder:** networks in plain English; AI inside apps; self-training with tests that reject worse models;
+    LLMs (tokenizers, training, LoRA/QLoRA, quantization, inference, multi-GPU); chat-assistant apps; evaluation,
+    red-teaming and model cards; licence tracking for all data and weights.
+13. **Pro media pillars:**
+    - GPU compute and shaders: Vulkan, DirectX 12, and CUDA through SPIR-V and PTX;
+    - 2D canvas and vector drawing, and a 3D scene;
+    - OpenImageIO and OpenEXR, and OpenColorIO;
+    - hardware video encoding and decoding;
+    - HarfBuzz and FreeType text, including Hindi;
+    - an animation engine (keyframes, easing, Bézier);
+    - OpenCV tracking and stabilising, and AI for video;
+    - an audio timeline and a frame cache;
+    - OpenFX plugins.
+14. **Big games on Windows and Linux:** a Vulkan/DirectX 12 renderer, ECS, permissive physics (for example Jolt),
+    3D audio, gamepads, glTF, multiplayer, an editor in Alankar Studio, Steam-ready builds. Proof: a complete 3D
+    multiplayer game.
+15. **Alankar Studio:** the IDE, with an AI panel and online and offline agents.
+16. **Alankar Mobile:** [plans/alankar-mobile.md](plans/alankar-mobile.md) (iPhone and Android, on-device
+    WebAssembly, the phone as a screen for the PC, optional cloud build, offline AI with Apache-2.0 models only).
+17. **Templates** for every kind of software.
+18. **An After Effects-class app,** with its own name and design.
+19. **A self-improving AI assistant built in Alankar,** with an evaluation gate (worse on any safety test means
+    rejected), automatic rollback, and locks it can never change itself: budgets for compute, money and time; no
+    new permissions, resources, network access, or changes to its own tests and gate without the owner's approval;
+    automatic releases only within the owner's limits; full logs, an off switch, rollback to any version.
+20. **Operating systems:** the desktop, as in the existing OS plan ([bare-metal.md](bare-metal.md)); then mobile
+    in stages (ARM64, QEMU ARM64, Raspberry Pi, an open phone such as a PinePhone, a full phone experience), with a
+    faster first route on the Linux kernel. Open devices only.
 
 ## Standing rules (the owner's)
 
