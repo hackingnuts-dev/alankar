@@ -1,0 +1,16 @@
+note: signals' "events" alone (from bench/signals.alk), for bridge_split.py --source: the same work, without
+note: naming sounds, so it builds with the bridge compiled by Microsoft's compiler too.
+
+clip is a sound from "data.wav"
+top is the strongest frequency of clip
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change top to the strongest frequency of clip
+show "strongest " joined with seconds times 100
+heard is the events in clip
+measure how long this takes and call it seconds:
+    repeat 10 times:
+        change heard to the events in clip
+show "events " joined with seconds times 100
+show top
+show the length of heard

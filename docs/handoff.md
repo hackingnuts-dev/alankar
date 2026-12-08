@@ -34,6 +34,26 @@ Timed in turn after these fixes, every result is within 3% or faster, apart from
     within 3% or faster;
   - two results were over 3%: robotics "camera" (+3.0%) and signals "events" (+7.7%).
 
+**2026-12-08:** the scripts are in [bench/scripts](../bench/scripts/README.md). Timed again in turn:
+- **Speech** (never timed before): within 3% everywhere, with identical answers. "speak (card)" is +2.0%, to
+  re-check with 30 runs.
+- **Robotics "DIFFERENT":** settled. Zig, Zig with the bridge compiled by cl, and Microsoft all print identical
+  text. Robotics "camera" is +3.5% at 10 runs, to re-check with 30 runs.
+- **Signals "events":** made about a third faster in both builds, with the same answers:
+  - selection instead of an insertion sort;
+  - each Hann window and its bit-reversal swaps kept once per size;
+  - a spectrum's samples and zeros in two loops.
+
+  Zig's build is still 7–10% slower than Microsoft's (best of 30: 11.5 against 10.5 ms). With the signals bridge
+  compiled by cl it is level, so the cause is clang's code for this bridge.
+  - Tried for the bridge alone, with no fix: no unrolling (for each loop, and for all), no vectorising, loop and
+    function alignment, -O1, -O3, and JCC alignment.
+  - Clang's tuning for any modern processor (Haswell, Skylake, Alder Lake, Zen 3) fixes events (+2.9%) and makes
+    "strongest" 14% faster. But tuning the whole bridge makes "load" 15% slower, and tuning only events' functions
+    doesn't help.
+  - Not tried: a real profiler. Zig writes its debug information as a PDB, which no tool here reads.
+  - **To decide (the owner's):** see the session's question.
+
 Still to check:
 - **Robotics "camera":** about +3.0–3.5% slower. It is clang's code for the robotics bridge: built by cl, it is
   level. These flags made no difference: -O3, -fno-unroll-loops, -falign-loops=32, -fno-slp-vectorize,

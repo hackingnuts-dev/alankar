@@ -1,7 +1,10 @@
 """Where a pillar's Zig slowdown is: its speed test's Alankar program built several ways, run in turn, timed by the
 program's own timer, fastest of RUNS for each kind of work.
 
-    python bench/scripts/bridge_split.py PILLAR RUNS [WAY ...]
+    python bench/scripts/bridge_split.py PILLAR RUNS [WAY ...] [--source PROGRAM.alk]
+
+--source: time another program that uses the pillar instead of its speed test (e.g. signals_events.alk: events
+alone, without naming sounds, which a bridge compiled by cl can't do when Zig links it).
 
 The ways (all three if none are given):
     zig            as Alankar builds it now
@@ -16,17 +19,39 @@ signals, maps, healthcare and others). Each way's facts are compared with msvc's
 import importlib
 import subprocess
 import sys
+from pathlib import Path
 
 from common import BENCH, cl_bridge_code, out, pct, run_python
 
-pillar, runs = sys.argv[1], int(sys.argv[2])
-ways = sys.argv[3:] or ["zig", "zig_clbridge", "msvc"]
+args = sys.argv[1:]
+source = BENCH / f"{args[0]}.alk"
+if "--source" in args:   # (another program: it prints "kind milliseconds" lines, then its facts)
+    at = args.index("--source")
+    source = Path(args[at + 1]).resolve()
+    del args[at:at + 2]
+pillar, runs = args[0], int(args[1])
+ways = args[2:] or ["zig", "zig_clbridge", "msvc"]
 if "msvc" not in ways:
     ways.append("msvc")
-work = out(f"split-{pillar}")
+work = out(f"split-{pillar}" + ("" if source.parent == BENCH else f"-{source.stem}"))
 module = importlib.import_module(f"alankar.tools.bench_{pillar}")
 build_line = ("from alankar.tools.bench import build_alankar; from pathlib import Path\n"
-              f"build_alankar(Path(r'{BENCH / (pillar + '.alk')}'), Path(r'{{exe}}'))\n")
+              f"build_alankar(Path(r'{source}'), Path(r'{{exe}}'))\n")
+
+
+def parse(printed: str):
+    """The speed test's own parse for its own program; for another, each "kind number" line until the first that
+    isn't one, then the facts."""
+    if source.parent == BENCH:
+        return module.parse(printed)
+    times, lines = {}, printed.replace("\r\n", "\n").strip().splitlines()
+    for at, line in enumerate(lines):
+        kind, _, value = line.partition(" ")
+        try:
+            times[kind] = float(value)
+        except ValueError:
+            return times, lines[at:]
+    return times, []
 
 
 def with_flags(flags: list[str]) -> str:
@@ -65,7 +90,7 @@ for _ in range(runs):
         done = subprocess.run([str(exe)], capture_output=True, cwd=work, timeout=900, stdin=subprocess.DEVNULL)
         if done.returncode:
             sys.exit(f"{exe.name} stopped: {(done.stdout + done.stderr).decode(errors='replace')}")
-        times, printed[name] = module.parse(done.stdout.decode("utf-8", "replace"))
+        times, printed[name] = parse(done.stdout.decode("utf-8", "replace"))
         for kind, ms in times.items():
             best[name][kind] = min(best[name].get(kind, float("inf")), ms)
 

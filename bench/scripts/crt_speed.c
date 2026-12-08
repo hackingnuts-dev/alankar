@@ -46,6 +46,12 @@ int main(void) {
     TIME("strlen 3-9 x 20M", { size_t n = 0; for (int i = 0; i < 20000000; i++) n += length(from + 40 + (i & 7)); sink = n; });
     TIME("strlen 50 x 20M", { size_t n = 0; for (int i = 0; i < 20000000; i++) n += length(from + (i & 7)); sink = n; });
     TIME("memcmp 3-8 x 20M", { size_t n = 0; for (int i = 0; i < 20000000; i++) n += compare(from + (i & 3), from + 4, 3 + (i & 5)) == 0; sink = n; });
+    void *(*volatile fill)(void *, int, size_t) = memset;
+    static double big[8192 * 2];
+    TIME("memset 64 KB x 20k", { for (int i = 0; i < 20000; i++) fill(big, 0, 65536); sink = (size_t)big[5]; });
+    TIME("memset 32 KB x 40k", { for (int i = 0; i < 40000; i++) fill(big, 0, 32768); sink = (size_t)big[5]; });
+    TIME("memset 4 KB x 300k", { for (int i = 0; i < 300000; i++) fill(big, 0, 4096); sink = (size_t)big[5]; });
+    TIME("memcpy 64 KB x 20k", { for (int i = 0; i < 20000; i++) copy(big + 8192, big, 65536); sink = (size_t)big[5]; });
     TIME("malloc 8-40+free x 10M", { for (int i = 0; i < 10000000; i++) { char *p = get(8 + (i & 31)); p[0] = 1; give(p); } });
     TIME("malloc many small", { static char *p[100000]; for (int r = 0; r < 10; r++) { for (int i = 0; i < 100000; i++) p[i] = get(16 + (i & 15)); for (int i = 0; i < 100000; i++) give(p[i]); } });
     return 0;

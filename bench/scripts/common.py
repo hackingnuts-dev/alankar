@@ -61,10 +61,15 @@ def empty_libraries() -> Path:
 def cl_bridge_code(pillar: str) -> str:
     """Python, for run_python, that makes one pillar's bridge C come from Microsoft's compiler while Zig links (for
     a bridge with FLAGS and bridge_object(), as most have)."""
+    # (/Zl only while cl compiles: a bridge may give FLAGS to Zig's compiler for its other files)
     return (f"import alankar.bridges.{pillar} as bridge, alankar.backend.zig_windows as zw\n"
             "from alankar.tools.bench import microsofts_objects\n"
-            "bridge.FLAGS = bridge.FLAGS + ['/Zl']\n"
-            "bridge.bridge_object = microsofts_objects(bridge.bridge_object)\n"
+            "plain, by_zig = bridge.FLAGS, bridge.bridge_object\n"
+            "def by_cl(*args, **named):\n"
+            "    bridge.FLAGS = plain + ['/Zl']\n"
+            "    try: return microsofts_objects(by_zig)(*args, **named)\n"
+            "    finally: bridge.FLAGS = plain\n"
+            "bridge.bridge_object = by_cl\n"
             f"zw.LIBRARIES = zw.LIBRARIES + [r'-L{empty_libraries()}']\n")
 
 

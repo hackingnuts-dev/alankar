@@ -24,9 +24,10 @@ Each script writes its programs and results in `bench/scripts/out/`, which Git i
 | `others_turns.py RUNS games media ai` | Games and media frames, with the same-picture check, and ai's training time, with its accuracy. |
 | `web_turns.py ROUNDS SECONDS` | The booking website's requests a second, built three ways (see `bridge_split.py`). |
 | `two_ways.py NAME [RUNS]` | A whole program from `bench/`, start to finish: science (`passes`), `design` and the six core tasks. |
-| `bridge_split.py PILLAR RUNS [WAY ...]` | Where a slowdown is. It builds the pillar three ways: all Zig; Zig with the bridge's C compiled by `cl`; all Microsoft. A way `name=-flag ...` adds clang settings for the pillar's bridge only. |
+| `bridge_split.py PILLAR RUNS [WAY ...] [--source P.alk]` | Where a slowdown is. It builds the pillar three ways: all Zig; Zig with the bridge's C compiled by `cl`; all Microsoft. A way `name=-flag ...` adds clang settings for the pillar's bridge only. `--source` times another program instead, such as `signals_events.alk` (events alone, without naming sounds, which the `cl` bridge can't do when Zig links it). |
 | `imports.py PROGRAM.exe` | What a program imports, with the C runtime's functions listed. |
-| `c_two_ways.py FILE.c` | Builds a small C program the way Alankar's Zig builds link C, and with `cl /O2 /MT`, and runs both: `crt_speed.c` (memcpy, strlen, memcmp and malloc at small sizes), `ctype_probe.c` (Windows' character classes). |
+| `process_costs.py RUNS FOLDER P.exe ...` | Page faults, and kernel against user time, for programs run in turn. |
+| `c_two_ways.py FILE.c [--data PILLAR] [--lib NAME]` | Builds a small C program the way Alankar's Zig builds link C, and with `cl /O2 /MT`, and runs both: `crt_speed.c` (memcpy, memset, strlen, memcmp and malloc), `ctype_probe.c` (Windows' character classes), `cos_speed.c` (cos and log10), `signals_parts.c` (the real signals bridge, each step of events timed: `--data signals --lib winmm --lib ole32`). |
 | `which_zig_gives.py` | Which of `ucrtbase.dll`'s functions Zig puts into a program from its own code. |
 
 The results and what was fixed are in [docs/handoff.md](../../docs/handoff.md). The investigation brief is
