@@ -211,6 +211,7 @@ def prebuild_bridges(package: Path, say=print) -> None:
             shutil.copy2(made, folder / prebuilt_name(bridge.BRIDGE, bridge.FLAGS))
             say(f"  {name}: {prebuilt_name(bridge.BRIDGE, bridge.FLAGS)}, by Microsoft's compiler")
         _prebuild_design_and_speech(folder, downloaded, say)
+        _prebuild_signatures(folder, downloaded, say)
     finally:
         if before is None:
             del os.environ["ALANKAR_HOME"]
@@ -247,6 +248,25 @@ def _prebuild_design_and_speech(folder: Path, downloaded: Path, say=print) -> No
     say(f"  whisper.cpp {install.speech_pinned()['whisper_cpp']['version']}, for the processor and Vulkan, by "
         f"Microsoft's compiler")
     install.prebuild_whisper(folder, say)
+
+
+def _prebuild_signatures(folder: Path, downloaded: Path | None, say=print) -> None:
+    """Alankar's signature check (alankar/bridges/signatures: libsodium, from its pinned source, with signatures.c),
+    with libsodium's licence: packs and 'alankar upgrade' check signatures with it, on a computer with nothing
+    else installed. downloaded: the cache the pinned source is copied from (Windows builds in a neutral home)."""
+    from . import install
+    from ..bridges import signatures
+    from ..bridges.linux import RECORD
+    source = install.sodium_source_download()
+    if downloaded is not None and (downloaded / source.name).exists() and not source.cached.exists():
+        source.cached.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(downloaded / source.name, source.cached)   # (checked again when it is built: size and SHA-256)
+    say(f"  the signature check: libsodium {install.security_pinned()['libsodium_source']['version']}, by Zig")
+    os.environ[RECORD] = str(folder)
+    try:
+        signatures.library_path()
+    finally:
+        del os.environ[RECORD]
 
 
 def _keep_microsofts_runtime(folder: Path, say=print) -> None:
@@ -316,6 +336,7 @@ def prebuild_linux_bridges(package: Path, say=print) -> list[Path]:
         _prebuild_torch(say)
     finally:
         del os.environ[RECORD]
+    _prebuild_signatures(folder, None, say)
     every = sorted(path for path in folder.rglob("*") if path.is_file())
     for piece in every:
         say(f"  {piece.relative_to(folder)}")
@@ -328,6 +349,16 @@ def prebuild_linux_bridges(package: Path, say=print) -> list[Path]:
                          "'python -m alankar.tools.linux_libraries' on these objects, check it, and commit it:\n  "
                          + " ".join(str(p) for p in made))
     return made
+
+
+def _no_secret_keys(out: Path, say=print) -> None:
+    """Refuse to finish a release if the repository it is made from, or the release itself, holds a secret key
+    (alankar/tools/secrets_check.py): the signing key never leaves the owner's computer and USB drive."""
+    from .secrets_check import check_folder, check_repository
+    if (SOURCE / ".git").exists():
+        check_repository(SOURCE)
+    check_folder(out)
+    say("  No secret keys in the repository or the release.")
 
 
 def _nothing_of_this_computer(files: list[Path]) -> None:
@@ -398,6 +429,7 @@ def windows(out: Path, say=print) -> Path:
     prebuild_bridges(site / "alankar", say)
     _copy_shipped(out)
     (out / "alankar.cmd").write_bytes(LAUNCHER.encode("ascii"))
+    _no_secret_keys(out, say)
     say(f"Done: {out}")
     return out
 
@@ -460,8 +492,9 @@ def linux(out: Path, say=print) -> Path:
     launcher = out / "bin" / "alankar"
     launcher.write_text(LINUX_LAUNCHER, encoding="utf-8", newline="\n")
     launcher.chmod(0o755)
+    _no_secret_keys(out, say)
 
-    packed = out.with_name(f"alankar-{version()}-linux-x64.tar.xz")
+    packed =out.with_name(f"alankar-{version()}-linux-x64.tar.xz")
     say(f"Packing {packed.name} (xz, its strongest setting)...")
     import lzma
     with tarfile.open(packed, "w:xz", preset=9 | lzma.PRESET_EXTREME) as archive:

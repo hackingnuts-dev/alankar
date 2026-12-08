@@ -1025,11 +1025,11 @@ def _build_sodium_for_windows(download: Download, say) -> None:
 
 
 def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, system: str, defines: list,
-                  file_defines: dict | None = None, stamp: str | None = None) -> None:
+                  file_defines: dict | None = None, stamp: str | None = None, extra_flags: list | None = None) -> None:
     """src/libsodium from the archive (and the version header libsodium's build.zig uses), each .c (and, where
     its build uses them, .S) built by Zig for this target, and all of them put into lib/libsodium.a, with include/
     beside it. file_defines: more settings for the files so named. stamp: what the marker says (else the source's
-    fingerprint)."""
+    fingerprint). extra_flags: more for every file (-fPIC, for a shared library)."""
     import subprocess
     import tarfile
     from concurrent.futures import ThreadPoolExecutor
@@ -1063,7 +1063,7 @@ def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, s
     say(f"  Building libsodium for {system} with Zig ({len(pieces)} files)...")
     objects = work / "objects"
     objects.mkdir()
-    flags = ["-target", zig_target_name, *SODIUM_FLAGS, *(f"-D{d}" for d in defines),
+    flags = ["-target", zig_target_name, *SODIUM_FLAGS, *(extra_flags or []), *(f"-D{d}" for d in defines),
              f"-I{source / 'include' / 'sodium'}", f"-I{source / 'include'}"]
 
     def build(numbered):

@@ -202,7 +202,7 @@ is 2 GB. A single bundle download would also re-host other people's large files.
   checked, into a folder or USB drive. That is about 6 GB with the NVIDIA build of LibTorch, about 2.5 GB without.
 - `alankar install --from E:\alankar-offline` on the offline computer installs from it, checking every SHA-256 again.
 
-## 7. Add-on packs, and `alankar update`
+## 7. Add-on packs, and `alankar upgrade`
 
 **A pack** is a folder, or a `.alkpack` zip, holding:
 - `pack.toml`: its name, version, the Alankar versions it works with, and its files with size, SHA-256 and licence;
@@ -214,10 +214,30 @@ is 2 GB. A single bundle download would also re-host other people's large files.
 The core loads installed packs at start-up, through one extension point in the reader, checker and translator. That
 is the same shape the pillars have now, so the existing pillars become the first packs.
 
-**Packs are signed.** A pack holds code, so it is signed with minisign, which Alankar already verifies for libsodium.
-The core carries the public key, and an unsigned pack isn't loaded unless the person asks for it by name.
+**Packs are signed.** A pack holds code, so it is signed with minisign. The core carries the public key, and an
+unsigned pack isn't loaded unless the person asks for it by name.
 
-**`alankar update`:**
+**How signatures are checked (the owner's decision, 2026-12-08):**
+- **With libsodium, no new dependency and no cryptography of Alankar's own.** `alankar/bridges/signatures` checks
+  minisign's Ed25519 signatures with `crypto_sign_ed25519_verify_detached`, and minisign's prehashed ones ("ED",
+  its default) with BLAKE2b-512 (`crypto_generichash_blake2b`). Python only reads the file format.
+- libsodium is built by Zig, from the security pillar's pinned source, with `signatures.c` into one small library
+  (`alankar_signatures.dll`, 352 KB; `libalankar_signatures.so`, for glibc 2.28). Each release carries it built,
+  with libsodium's licence (ISC).
+- **The tests use real minisign signatures** (`tests/data/signatures`, made by minisign 2.0.1 with test keys that
+  were deleted): prehashed and legacy signatures pass, and a changed file, signature or trusted comment, another
+  key, and minisign 2's SLH-DSA signatures are refused.
+- **The key is Ed25519 (`minisign -G -E`).** minisign 2 makes SLH-DSA (post-quantum) keys by default, and libsodium
+  has no SLH-DSA. minisign 2.0.1 is pinned in `alankar/toolchain/signing.toml` (ISC); it runs on the owner's
+  computer only.
+- **The owner makes the key, step by step, with Claude.** The owner chooses the password. The secret key stays
+  outside the repository, with a backup on a USB drive. Only the public key goes in the repository.
+- **No secret key is ever published.** `alankar/tools/secrets_check.py` refuses a repository or a release that
+  holds one: minisign's secret keys of both kinds, PEM and OpenSSH private keys, and files named as keys. The
+  release builder runs it on both; publishing will run it too.
+
+**`alankar upgrade`** (updates Alankar itself, as Deno's and Bun's do; `alankar update hello.alk` stays: a program's
+packages; and `alankar migrate` rewrites old programs to the new way):
 - reads a signed list of versions from the repository's GitHub Releases;
 - shows what changed, the size and the licences;
 - downloads and checks the update, then switches to it, keeping the old version until the new one passes `doctor`.

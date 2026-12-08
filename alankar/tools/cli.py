@@ -58,9 +58,9 @@
     alankar instructions app.exe   its machine instructions (--function main, or an address), names and text shown
     alankar outline app.exe     a plain-English outline of what a program you built does, from the program alone
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
-    alankar bundle E:\offline   every pillar's pinned files in a folder or on a USB drive (or only those named:
-                                'alankar bundle E:\offline games ai'), for a computer with no internet
-    alankar install --from E:\offline   there: each file checked against its SHA-256, then installed, nothing
+    alankar bundle E:\\offline  every pillar's pinned files in a folder or on a USB drive (or only those named:
+                                'alankar bundle E:\\offline games ai'), for a computer with no internet
+    alankar install --from E:\\offline   there: each file checked against its SHA-256, then installed, nothing
                                 downloaded
 
 Pillars on demand: when build, run, test or debug needs a pillar that isn't installed, and it is run in a terminal,

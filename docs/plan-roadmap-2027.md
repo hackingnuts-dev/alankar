@@ -41,12 +41,13 @@ owner says OK.**
 
 **Then:** a release whenever a step is finished and every test passes, roughly every 2 to 4 weeks:
 - semantic versions;
-- a stable channel and a preview channel, and `alankar update`.
+- a stable channel and a preview channel, and `alankar upgrade`, which updates Alankar itself (as Deno's and Bun's
+  do). `alankar update hello.alk` stays what it is: it updates a program's packages.
 
 **From 0.1 on, users are protected:**
 - existing programs keep working;
 - anything being replaced gives a deprecation warning for at least one release first;
-- `alankar upgrade` rewrites old programs to the new way automatically.
+- `alankar migrate` rewrites old programs to the new way automatically.
 
 **Signing and notices,** for every release:
 - **Signing:** SignPath, after the first public release. Never create a Microsoft Artifact Signing account without
@@ -56,6 +57,63 @@ owner says OK.**
   - FreeType under the FTL, and espflash under Apache-2.0;
   - no NVIDIA SDK files in the repository;
   - an SBOM at each release.
+
+## The concept catalogue: every system design and embedded design concept
+
+A living catalogue of every well-known system design and embedded design concept, each made part of Alankar. Its
+page, [concept-catalogue.md](concept-catalogue.md), shows which are complete. It is made from
+[concept-catalogue.toml](concept-catalogue.toml), and a test fails if the page is out of date. A concept found
+missing is added.
+
+**Each concept gets five parts**, and is complete only with all of them:
+1. a building block built into Alankar;
+2. plain-English sentences;
+3. a runnable example, tested, and a template where one fits;
+4. a simulation that shows it working, and failing;
+5. a docs page with its trade-offs.
+
+**Embedded design, built with steps 2 and 3:**
+- program structures and statecharts;
+- RTOS (FreeRTOS, Zephyr) and scheduling;
+- real-time timing;
+- memory and DMA;
+- peripherals and buses;
+- HAL, BSP and bootloaders;
+- low power;
+- reliability (watchdogs, fault handling);
+- secure boot and A/B OTA;
+- control and DSP (PID, Kalman, FOC, FFT);
+- protocols (Modbus, CANopen, MQTT, CoAP, BLE, LoRaWAN, Matter);
+- concurrency;
+- debugging and testing (JTAG/SWD, Renode, QEMU, Wokwi, hardware-in-the-loop);
+- hardware design;
+- safety-standard checks (MISRA-style, IEC 61508, ISO 26262, DO-178C, IEC 62304). Alankar checks against a
+  standard's rules; certification stays separate;
+- the product lifecycle.
+
+**System design, built with steps 9 and 10:**
+- scaling and load balancing;
+- caching;
+- replication and sharding;
+- consistency models (CAP, PACELC);
+- consensus (Raft, Paxos) and clocks;
+- distributed transactions (2PC, sagas, outbox);
+- messaging, event sourcing and CQRS;
+- architecture styles;
+- APIs;
+- resilience patterns;
+- data structures at scale (Bloom filters, HyperLogLog, CRDTs, Merkle trees);
+- batch and stream processing;
+- storage;
+- operations and SLOs;
+- multi-region and disaster recovery;
+- security;
+- 10 classic case studies, as working templates. The catalogue proposes: a URL shortener, a rate limiter, a chat
+  service, a news feed, a distributed key-value store, a web crawler, a notification system, a ride-hailing
+  proximity service, video streaming, and payments. The owner may swap any of them.
+
+The hard rules apply to every concept. In particular, the safety limits apply wherever a concept touches mains
+power, medical, vehicle or space uses.
 
 ## The sequence
 
@@ -93,8 +151,9 @@ C functions, maths without errno, libsodium's AVX2). The private Python, prebuil
 and Microsoft's C++ runtime inside the Windows release), the Inno Setup installer and the Linux tarball are done;
 see [handoff.md](handoff.md).
 
-Still to do: the VS Code extension finding the installed Alankar, pillars on demand, the offline bundle, packs and
-`alankar update`, and the clean-machine test (VirtualBox with Windows' free evaluation image, and fresh WSL
+Done since: pillars on demand, the offline bundle, and Alankar's own signature check (libsodium). Still to do: the
+VS Code extension finding the installed Alankar, the owner's signing key, packs and `alankar upgrade`, and the
+clean-machine test (VirtualBox with Windows' free evaluation image, and fresh WSL
 distributions). It merges to master only when both full suites, the benchmarks and the clean-machine test pass.
 
 **Then the demo kit,** before 0.1:
@@ -148,6 +207,8 @@ Wi-Fi, Bluetooth, pins, sensors, deep sleep and over-the-air updates.
   arduino-cli stays until the direct path does everything it does.
 - **Tests:** every new sentence in Wokwi in the test suite, the RISC-V output checked instruction by
   instruction, and a real board when the owner has one connected (never required).
+- **The concept catalogue's embedded half** is built with steps 2 and 3: every embedded design concept, each with
+  its five parts ([the catalogue](#the-concept-catalogue-every-system-design-and-embedded-design-concept)).
 
 ## 3. Every hardware family and component
 
@@ -166,6 +227,10 @@ Six levels, each with plain sentences, pinned toolchains and tests:
 6. **Lab instruments** through SCPI, VISA and LXI, for research hardware.
 
 The safety limits in the hard rules apply throughout: mains power, medical, vehicle and space uses.
+
+With step 2, this step finishes the embedded half of
+[the concept catalogue](#the-concept-catalogue-every-system-design-and-embedded-design-concept): hardware design,
+safety-standard checks and the product lifecycle are built here.
 
 ## 4. README and learning docs
 
@@ -254,6 +319,9 @@ What large programs need, so the later steps can be written in Alankar itself:
 
 Each comes with speed tests against C++ where speed matters, under the 3% rule.
 
+The system design half of [the concept catalogue](#the-concept-catalogue-every-system-design-and-embedded-design-concept)
+starts here: the data structures at scale, storage, APIs and resilience patterns that steps 9 and 10 need.
+
 ## 10. Large-scale and distributed apps
 
 - Codebases of a million lines.
@@ -263,6 +331,8 @@ Each comes with speed tests against C++ where speed matters, under the 3% rule.
 - OpenTelemetry.
 - Containers and Kubernetes, with any cost shown first.
 - Load tests and chaos tests.
+- **The system design half of the concept catalogue is finished here**, with the ten classic case studies as working
+  templates ([the catalogue](#the-concept-catalogue-every-system-design-and-embedded-design-concept)).
 
 ## 11. Supercomputers and new computers
 

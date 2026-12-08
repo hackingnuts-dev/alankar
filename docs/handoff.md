@@ -207,15 +207,25 @@ are those of the 2026-12-07 order: its step 6 is now step 7):
   with `ALANKAR_OFFLINE` set, so `_fetch` refuses to download. On Linux the bundle also carries CMake and Ninja,
   and both LibTorch builds. Checked on Windows: games and documents bundled, then installed from the bundle into
   an empty home (raylib built, PDFium unpacked). A full Windows bundle is 46 files, 5.87 GB. Packs (minisign) and
-  `alankar update` are next.
+  `alankar upgrade` are next.
+- **Signature check (libsodium):** `alankar/bridges/signatures` checks minisign Ed25519 signatures, prehashed (ED)
+  and legacy (Ed), with libsodium's `crypto_sign_ed25519_verify_detached` and BLAKE2b-512. libsodium is built by
+  Zig from its pinned source into `alankar_signatures.dll` (352 KB) or `libalankar_signatures.so` (glibc 2.28,
+  needs only libc.so.6). Each release carries it. Tests use real minisign 2.0.1 signatures (test keys deleted).
+  minisign's own downloads were checked against its author's key. minisign 2.0.1 is pinned in
+  `toolchain/signing.toml`, and unpacked in `~/.alankar/minisign/2.0.1` for making the owner's key.
+- **No secret keys:** `alankar/tools/secrets_check.py` (also `python -m alankar.tools.secrets_check`). The release
+  builder runs it on the repository and on the release. Checked against real minisign secret keys of both kinds.
+- **Concept catalogue:** `docs/concept-catalogue.toml`, then `docs/concept-catalogue.md`: 236 concepts in 33
+  areas, none complete yet, 10 started (the board sentences; Wokwi and QEMU as tools).
 - **Frozen round at 5948ed6:** Windows 2333 passed, 0 failed, 58 skipped; clean `alankar-min` 2099 / 0 / 292;
   clean `alankar-desk` 2172 / 0 / 219. The Linux clone suite, run at the same time as the Windows suite, had 1
   failure (a form-automation test got stray keystrokes, " c"); run alone afterwards (at 9ccba40, docs only on top):
   2277 passed, 0 failed, 114 skipped. The frozen-round script now runs the two suites one after the other, as the
   standing rule says.
-- NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also
-  pillars on demand, the offline bundle, packs and `update`, and the VS Code extension finding the installed
-  Alankar.
+- NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also packs
+  and `alankar upgrade` (not written yet), the release builders with the signature library in them, and the VS
+  Code extension finding the installed Alankar.
 
 **Follow-up the owner asked for (2026-12-08):** when python-build-standalone publishes CPython 3.14.11, move
 `[linux]` in `alankar/toolchain/python.toml` to it, with its new size and SHA-256 from GitHub, so Windows (3.14.11)
@@ -231,18 +241,25 @@ it is finished, unless the owner says otherwise.
 Windows installer and the Linux package on GitHub Releases with SHA-256 checksums, a changelog, a "known limits"
 page, install instructions in the README, GitHub issue forms). **Show the owner the release page's draft and wait
 for their OK before publishing.** Then a release whenever a step is finished and every test passes (about every 2
-to 4 weeks; semantic versions; stable and preview channels; `alankar update`). From 0.1 on: existing programs keep
-working, a deprecation warning for at least one release before anything is replaced, and `alankar upgrade`
-rewrites old programs.
+to 4 weeks; semantic versions; stable and preview channels; `alankar upgrade` updates Alankar itself). From 0.1
+on: existing programs keep working, a deprecation warning for at least one release before anything is replaced,
+and `alankar migrate` rewrites old programs. (`alankar update hello.alk` stays: a program's packages.)
 
 **Hard rules for every step:** no capability lost; no speed loss over 3%; no GPL linked into Alankar programs;
 nothing paid or hosted without asking; every download pinned with SHA-256; safety limits for mains, medical,
 vehicle and space uses; read-only for brain and body interfaces; never bypassing locks or security; test results
 always reported with proof. Any trade-off that can't be avoided goes to the owner first.
 
+**The concept catalogue** (2026-12-08): every system design and embedded design concept, each with a building
+block, sentences, a runnable example (and a template where it fits), a simulation showing it working and failing,
+and a docs page with trade-offs. The embedded half is built with steps 2 and 3; the system design half with steps
+9 and 10. [concept-catalogue.md](concept-catalogue.md) shows which are complete. Edit
+[concept-catalogue.toml](concept-catalogue.toml), then run `python -m alankar.tools.catalogue`.
+
 1. **Self-contained Alankar (current), then a demo kit.** [plan-self-contained.md](plan-self-contained.md): one
-   download, with no Python, no Git, no Microsoft C++ Build Tools and no admin rights. Still to do: the VS Code
-   extension finding the installed Alankar, pillars on demand, the offline bundle, packs and `update`, then the
+   download, with no Python, no Git, no Microsoft C++ Build Tools and no admin rights. Done: pillars on demand, the
+   offline bundle, and the signature check (libsodium). Still to do: the VS Code extension finding the installed
+   Alankar, the owner's signing key (made with the owner, step by step), packs and `alankar upgrade`, then the
    clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master after both full
    suites, the benchmarks and the clean-machine test pass. Then the demo kit: a friendly README, five demos under
    50 lines each in `examples/demos/` (a desktop app, a GPU AI program, a small website, a speed chart against
