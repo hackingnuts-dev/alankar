@@ -1,0 +1,22 @@
+# The Python inside a self-contained Alankar (docs/plan-self-contained.md, part 1): it runs the compiler, so the
+# person installs no Python. It lives in Alankar's own folder: not on PATH, not in the registry, no file
+# associations.
+#
+# The release builder (alankar/tools/release.py) downloads each file and refuses it unless its size and SHA-256
+# match the values here exactly. Nothing is unpacked until they do.
+#
+# Where the values come from: the SHA-256 is the one python.org publishes on the release's page
+# (https://www.python.org/downloads/release/python-31411/), read on 2026-12-08. The file was then downloaded over
+# HTTPS from python.org and matched it; the size is that file's.
+#
+# To move to a newer Python 3.14, change [windows] (all of it, after the same check). The lock file's packages are
+# for Python 3.14.
+
+[windows]
+version = "3.14.11"
+url = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
+file = "python-3.14.11-embed-amd64.zip"
+size = 12663205
+sha256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+licence = "PSF-2.0 (Python Software Foundation License; its LICENSE.txt is in the zip and ships with it)"
+what = "Python's official embeddable package for Windows (64-bit): made for shipping inside applications"
