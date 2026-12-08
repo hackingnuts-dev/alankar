@@ -224,8 +224,16 @@ are those of the 2026-12-07 order: its step 6 is now step 7):
   2277 passed, 0 failed, 114 skipped. The frozen-round script now runs the two suites one after the other, as the
   standing rule says.
 - NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also packs
-  and `alankar upgrade` (not written yet), the release builders with the signature library in them, and the VS
-  Code extension finding the installed Alankar.
+  and `alankar upgrade` (not written yet), the release builders with the signature library in them, the
+  extension's Linux test (a link to bin/alankar: WSL has no Node.js), and the extension inside VS Code itself with
+  an installed Alankar (the clean machine).
+- **VS Code extension 0.4.0:** finds Python in this order: the setting, a `.venv`, the installed Alankar
+  (`alankar.cmd` or `alankar` on the PATH, or `%LOCALAPPDATA%\Programs\Alankar`), then `python`. A release's
+  Python gets `-I` everywhere the extension starts it. Its tests are `editor/vscode/test` (Node's runner, VS
+  Code's API stood in for), and `tests/test_vscode_extension.py` runs them where Node.js is. Against the real
+  Windows release (`build/self-contained-windows`, only Windows' folders on the PATH): found its
+  `python\python.exe`, ran it with `-I`, and the language server imported. Packaged with the local `vsce`:
+  `alankar-0.4.0.vsix`, 443 KB, not committed. Node.js is for development only.
 
 **Follow-up the owner asked for (2026-12-08):** when python-build-standalone publishes CPython 3.14.11, move
 `[linux]` in `alankar/toolchain/python.toml` to it, with its new size and SHA-256 from GitHub, so Windows (3.14.11)
@@ -258,8 +266,8 @@ and a docs page with trade-offs. The embedded half is built with steps 2 and 3; 
 
 1. **Self-contained Alankar (current), then a demo kit.** [plan-self-contained.md](plan-self-contained.md): one
    download, with no Python, no Git, no Microsoft C++ Build Tools and no admin rights. Done: pillars on demand, the
-   offline bundle, and the signature check (libsodium). Still to do: the VS Code extension finding the installed
-   Alankar, the owner's signing key (made with the owner, step by step), packs and `alankar upgrade`, then the
+   offline bundle, the signature check (libsodium), and the VS Code extension finding the installed Alankar.
+   Still to do: the owner's signing key (made with the owner, step by step), packs and `alankar upgrade`, then the
    clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master after both full
    suites, the benchmarks and the clean-machine test pass. Then the demo kit: a friendly README, five demos under
    50 lines each in `examples/demos/` (a desktop app, a GPU AI program, a small website, a speed chart against

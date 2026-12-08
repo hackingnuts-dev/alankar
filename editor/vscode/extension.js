@@ -30,9 +30,62 @@ const VENV_PYTHONS = process.platform === 'win32'
     ? ['.venv/Scripts/python.exe', 'venv/Scripts/python.exe']
     : ['.venv/bin/python', 'venv/bin/python'];
 
+/** Does this file exist (and not a folder)? */
+function isFile(file) {
+    try {
+        return fs.statSync(file).isFile();
+    } catch {
+        return false;
+    }
+}
+
 /**
- * Which Python to use: the setting, else a .venv in the workspace or above the
- * file, else `python` on the PATH.
+ * The Python inside an installed Alankar (a release: one folder with its own Python), or null. Found as the
+ * person's terminal finds Alankar: `alankar.cmd` (Windows) or `alankar` (Linux) on the PATH, whose Python is
+ * python\python.exe beside it, or ../python/bin/python3 from bin/alankar; on Windows also the installer's own
+ * folder, %LOCALAPPDATA%\Programs\Alankar.
+ */
+function installedAlankarPython() {
+    const windows = process.platform === 'win32';
+    const candidates = [];
+    for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+        const launcher = path.join(dir, windows ? 'alankar.cmd' : 'alankar');
+        if (!isFile(launcher)) continue;
+        if (windows) {
+            candidates.push(path.join(dir, 'python', 'python.exe'));
+        } else {
+            let real = launcher;
+            try { real = fs.realpathSync(launcher); } catch { /* (a broken link: its own folder) */ }
+            candidates.push(path.join(path.dirname(path.dirname(real)), 'python', 'bin', 'python3'));
+        }
+    }
+    if (windows && process.env.LOCALAPPDATA) {
+        candidates.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'Alankar', 'python', 'python.exe'));
+    }
+    return candidates.find((python) => isFile(python) && isReleasePython(python)) || null;
+}
+
+/** Is this the Python inside an installed Alankar (its launcher beside it)? */
+function isReleasePython(python) {
+    const here = path.dirname(python);
+    return process.platform === 'win32'
+        ? isFile(path.join(here, '..', 'alankar.cmd'))
+        : isFile(path.join(here, '..', '..', 'bin', 'alankar'));
+}
+
+/**
+ * The arguments for running this Python: an installed Alankar's own Python is started with -I, as its launcher
+ * starts it (no PYTHON* settings, no user packages: only what came with Alankar).
+ * @param {string} python
+ * @param {string[]} args
+ */
+function pythonArgs(python, args) {
+    return isReleasePython(python) ? ['-I', ...args] : args;
+}
+
+/**
+ * Which Python to use: the setting, else a .venv in the workspace or above the file (Alankar's source), else
+ * the installed Alankar's own Python, else `python` on the PATH.
  * @param {vscode.TextDocument | undefined} document
  */
 function findPython(document) {
@@ -55,13 +108,13 @@ function findPython(document) {
             if (fs.existsSync(python)) return python;
         }
     }
-    return process.platform === 'win32' ? 'python' : 'python3';
+    return installedAlankarPython() || (process.platform === 'win32' ? 'python' : 'python3');
 }
 
 /** Check that this Python can import the language server, with a readable reason if not. */
 function canRunServer(python) {
     return new Promise((resolve) => {
-        execFile(python, ['-c', 'import alankar.langserver.server'], { timeout: 20000 }, (error, _out, stderr) => {
+        execFile(python, pythonArgs(python, ['-c', 'import alankar.langserver.server']), { timeout: 20000 }, (error, _out, stderr) => {
             resolve(error ? (stderr || error.message).trim() : null);
         });
     });
@@ -76,8 +129,9 @@ async function startClient() {
     if (problem) {
         output.appendLine(problem);
         const choice = await vscode.window.showErrorMessage(
-            `Alankar: "${python}" can't start the language server. Install the compiler into it with ` +
-            `pip install -e ".[langserver]" (from the alankar folder), or choose another Python in the "alankar.pythonPath" setting.`,
+            `Alankar: "${python}" can't start the language server. Install Alankar (its installer, or its ` +
+            `package for Linux), or, in Alankar's source, pip install -e ".[langserver]"; or choose another Python ` +
+            `in the "alankar.pythonPath" setting.`,
             'Open Settings', 'Show Log');
         if (choice === 'Open Settings') {
             vscode.commands.executeCommand('workbench.action.openSettings', 'alankar.pythonPath');
@@ -90,7 +144,7 @@ async function startClient() {
     client = new LanguageClient(
         'alankar',
         'Alankar Language Server',
-        { command: python, args: ['-m', 'alankar.langserver'], transport: TransportKind.stdio },
+        { command: python, args: pythonArgs(python, ['-m', 'alankar.langserver']), transport: TransportKind.stdio },
         { documentSelector: [{ language: 'alankar' }], outputChannel: output },
     );
     try {
@@ -144,7 +198,8 @@ async function runAlankar(uri, command, verb) {
         scope,
         `${verb} ${path.basename(file)}`,
         'alankar',
-        new vscode.ProcessExecution(python, ['-m', 'alankar', command, file], { cwd: path.dirname(file) }),
+        new vscode.ProcessExecution(python, pythonArgs(python, ['-m', 'alankar', command, file]),
+            { cwd: path.dirname(file) }),
     );
     task.presentationOptions = {
         reveal: vscode.TaskRevealKind.Always,
@@ -191,7 +246,8 @@ const debugAdapterFactory = {
         const program = session.configuration.program;
         const document = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === program)
             || (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document);
-        return new vscode.DebugAdapterExecutable(findPython(document), ['-m', 'alankar.debugger']);
+        const python = findPython(document);
+        return new vscode.DebugAdapterExecutable(python, pythonArgs(python, ['-m', 'alankar.debugger']));
     },
 };
 
@@ -219,7 +275,8 @@ async function writeDocs(uri) {
     if (!document) return;
     const file = document.uri.fsPath;
     const markdown = file.replace(/\.alk$/i, '') + '.md';
-    execFile(findPython(document), ['-m', 'alankar', 'docs', file, '-o', markdown], { cwd: path.dirname(file) },
+    const python = findPython(document);
+    execFile(python, pythonArgs(python, ['-m', 'alankar', 'docs', file, '-o', markdown]), { cwd: path.dirname(file) },
         (error, _out, stderr) => {
             if (error) {
                 output.appendLine(stderr || error.message);
@@ -255,8 +312,10 @@ async function examineProgram(uri) {
     }
     const how = await vscode.window.showQuickPick(EXAMINING, { placeHolder: `Examine ${path.basename(exe)}` });
     if (!how) return;
-    const run = (extra) => new Promise((resolve) => execFile(findPython(editor && editor.document),
-        ['-m', 'alankar', how.key, exe, ...extra], { cwd: path.dirname(exe), maxBuffer: 64 * 1024 * 1024 },
+    const python = findPython(editor && editor.document);
+    const run = (extra) => new Promise((resolve) => execFile(python,
+        pythonArgs(python, ['-m', 'alankar', how.key, exe, ...extra]),
+        { cwd: path.dirname(exe), maxBuffer: 64 * 1024 * 1024 },
         (error, stdout, stderr) => resolve({ error, stdout, stderr })));
     let result = await run([]);
     if (result.error && /--mine/.test(result.stderr)) {
@@ -306,7 +365,9 @@ async function watchOnBoard(uri) {
     await vscode.window.withProgress({
         location: vscode.ProgressLocation.Notification, title: `Building ${path.basename(file)} for the ${board.label}`,
     }, () => new Promise((resolve) => {
-        execFile(findPython(document), ['-m', 'alankar', 'build', 'for', board.key, file], { cwd: path.dirname(file) },
+        const python = findPython(document);
+        execFile(python, pythonArgs(python, ['-m', 'alankar', 'build', 'for', board.key, file]),
+            { cwd: path.dirname(file) },
             async (error, stdout, stderr) => {
                 resolve();
                 if (error) {
@@ -330,8 +391,9 @@ async function watchOnBoard(uri) {
 /** `alankar interactive` in a terminal: type one sentence at a time. */
 function openInteractive() {
     const document = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document;
+    const python = findPython(document);
     const terminal = vscode.window.createTerminal({
-        name: 'Alankar interactive', shellPath: findPython(document), shellArgs: ['-m', 'alankar', 'interactive'],
+        name: 'Alankar interactive', shellPath: python, shellArgs: pythonArgs(python, ['-m', 'alankar', 'interactive']),
     });
     terminal.show();
 }
@@ -382,7 +444,7 @@ async function writeWithAI(uri) {
         cancellable: true,
     }, (progress, cancel) => new Promise((resolve) => {
         progress.report({ message: 'Starting...' });
-        const child = spawn(python, args, { cwd: path.dirname(target.fsPath), env: process.env });
+        const child = spawn(python, pythonArgs(python, args), { cwd: path.dirname(target.fsPath), env: process.env });
         let stderr = '';
         child.stderr.setEncoding('utf8');
         child.stderr.on('data', (text) => {
@@ -446,4 +508,4 @@ function deactivate() {
     return stopClient();
 }
 
-module.exports = { activate, deactivate };
+module.exports = { activate, deactivate, forTests: { findPython, installedAlankarPython, isReleasePython, pythonArgs } };

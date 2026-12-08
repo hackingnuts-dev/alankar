@@ -16,8 +16,13 @@ Write programs in plain English. This extension gives `.alk` files:
 
 ## Requirements
 
-The extension talks to the Alankar language server, which is part of the Alankar compiler (Python).
-Install the compiler with the language-server extra into a Python 3.11+ environment:
+The extension talks to the Alankar language server, which is part of Alankar. **Install Alankar** (the Windows
+installer, or the package for Linux): it brings its own Python and everything it builds with, and the extension
+finds it by itself, through `alankar` on the PATH (on Windows, also in `%LOCALAPPDATA%\Programs\Alankar`). Nothing
+else is needed. `alankar doctor` checks everything, and gives the command that fixes whatever is missing.
+
+**Working on Alankar's source** instead: install it with the language-server extra into a `.venv`, which the
+extension prefers when it sits in the workspace or in any folder above the open `.alk` file:
 
 ```
 cd path\to\alankar
@@ -25,13 +30,13 @@ python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[langserver]"
 ```
 
-Building programs also needs *Visual Studio Build Tools* with "Desktop development with C++" (for the linker).
-`.venv\Scripts\alankar doctor` checks everything Alankar needs on the computer (the linker, Zig, arduino-cli and the
-boards' tools, wokwi-cli, LibTorch and the graphics card, and this extension) and gives the command that fixes
-whatever is missing.
+To use another Python, set **Alankar: Python Path** (`alankar.pythonPath`). The order is: that setting, a `.venv`,
+the installed Alankar, then `python` on the PATH. An installed Alankar's Python is started with `-I`, as its own
+launcher starts it, so no `PYTHON*` setting or user package can change it.
 
-The extension finds Python automatically when a `.venv` sits in the workspace or in any folder above the open `.alk` file.
-Otherwise set **Alankar: Python Path** (`alankar.pythonPath`) to the Python that has Alankar installed.
+When a program needs a pillar that isn't installed (OpenCASCADE, raylib, ...), Alankar says the command that
+installs it (`alankar install design`, for example), and in a terminal offers to run it, saying the size and
+licence first.
 
 ## Commands
 

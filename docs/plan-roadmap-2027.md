@@ -151,8 +151,8 @@ C functions, maths without errno, libsodium's AVX2). The private Python, prebuil
 and Microsoft's C++ runtime inside the Windows release), the Inno Setup installer and the Linux tarball are done;
 see [handoff.md](handoff.md).
 
-Done since: pillars on demand, the offline bundle, and Alankar's own signature check (libsodium). Still to do: the
-VS Code extension finding the installed Alankar, the owner's signing key, packs and `alankar upgrade`, and the
+Done since: pillars on demand, the offline bundle, Alankar's own signature check (libsodium), and the VS Code
+extension finding the installed Alankar. Still to do: the owner's signing key, packs and `alankar upgrade`, and the
 clean-machine test (VirtualBox with Windows' free evaluation image, and fresh WSL
 distributions). It merges to master only when both full suites, the benchmarks and the clean-machine test pass.
 
