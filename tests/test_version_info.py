@@ -106,8 +106,13 @@ def test_tests_build_inside_the_project_not_the_temporary_folder(tmp_path, monke
     assert seen[0].is_relative_to(PROJECT) and not seen[0].exists()  # (removed afterwards)
 
 def test_speed_tests_build_inside_the_project():
+    from alankar.bridges.build import alankar_home
+    from alankar.own_folder import OWN_FOLDER
     from alankar.tools.bench import BUILD_DIR, bench_folder
-    assert BUILD_DIR.is_relative_to(PROJECT)
+    if (OWN_FOLDER / "pyproject.toml").is_file():
+        assert BUILD_DIR.is_relative_to(PROJECT)
+    else:   # (run with a self-contained Alankar's Python: never inside its own, perhaps read-only, folder)
+        assert BUILD_DIR.is_relative_to(alankar_home()) and not BUILD_DIR.is_relative_to(OWN_FOLDER)
     with bench_folder("check") as work:
         (work / "kept.txt").write_text("x")
     assert (work / "kept.txt").exists()  # (kept, so the programs it timed can be looked at)

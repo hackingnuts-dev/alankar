@@ -119,6 +119,10 @@ def _linux_setup() -> PythonSetup:
     if tuple(int(p) for p in found["version"].split(".")[:2]) < (3, 10):
         raise BuildError(f"The Python at {chosen} is {found['version']}; the Python bridge needs 3.10 or newer.")
     library = Path(found["library"])
+    if not library.is_file() and (Path(found["home"]) / "lib" / library.name).is_file():
+        # (a Python made to be moved, such as python-build-standalone's inside a self-contained Alankar: its
+        # recorded LIBDIR is where it was built, /install/lib; its library is in its own lib folder)
+        library = Path(found["home"]) / "lib" / library.name
     major_minor = ".".join(found["version"].split(".")[:2])
     if not found["shared"]:
         raise BuildError(f"The Python at {chosen} was built without its shared library (libpython{major_minor}.so), "

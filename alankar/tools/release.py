@@ -54,6 +54,28 @@ def shipped_files() -> list[str]:
     return [name for name in names if not any(name.startswith(skip) for skip in NOT_SHIPPED)]
 
 
+RELEASE_EXTRAS = ["langserver", "web"]   # (pyproject.toml's extras a release carries: not dev, the tests' tools)
+
+
+def _package_record(site: Path) -> None:
+    """Alankar's record in the release's Python (its .dist-info), as pip would write it for 'alankar[langserver,web]':
+    'alankar doctor' reads what Alankar needs from it (doctor.requirements)."""
+    with open(SOURCE / "pyproject.toml", "rb") as f:
+        project = tomllib.load(f)["project"]
+    lines = ["Metadata-Version: 2.1", f"Name: {project['name']}", f"Version: {project['version']}",
+             f"Summary: {project['description']}", f"License-Expression: {project['license']}",
+             f"Requires-Python: {project['requires-python']}"]
+    lines += [f"Requires-Dist: {needed}" for needed in project["dependencies"]]
+    for extra in RELEASE_EXTRAS:
+        lines.append(f"Provides-Extra: {extra}")
+        lines += [f'Requires-Dist: {needed} ; extra == "{extra}"' for needed in project["optional-dependencies"][extra]]
+    record = site / f"{project['name']}-{project['version']}.dist-info"
+    record.mkdir()
+    (record / "METADATA").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (record / "INSTALLER").write_text("alankar-release\n", encoding="utf-8")
+    (record / "RECORD").write_text("", encoding="utf-8")
+
+
 def _copy_shipped(out: Path) -> None:
     for name in shipped_files():
         target = out / name
@@ -198,6 +220,7 @@ def windows(out: Path, say=print) -> Path:
 
     say("Alankar itself:")
     shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "prebuilt"))
+    _package_record(site)
     say("The bridges shipped made by Microsoft's compiler:")
     prebuild_bridges(site / "alankar", say)
     _copy_shipped(out)
@@ -255,7 +278,8 @@ def linux(out: Path, say=print) -> Path:
 
     say("Alankar itself:")
     site = next((python / "lib").glob("python3.*/site-packages"))
-    shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "prebuilt"))
+    _package_record(site)
     _copy_shipped(out)
     (out / "bin").mkdir()
     launcher = out / "bin" / "alankar"

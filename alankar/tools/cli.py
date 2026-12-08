@@ -202,7 +202,8 @@ def make_parser() -> argparse.ArgumentParser:
                                         "media: FFmpeg; design: OpenCASCADE; security: libsodium; "
                                         "signals: ONNX Runtime and the BirdNET+ V3.0 sound model; vision: the "
                                         "models that find faces, things and text; speech: whisper.cpp, Whisper and "
-                                        "Opus-MT; documents: PDFium; maps: Natural Earth's map data")
+                                        "Opus-MT; documents: PDFium; maps: Natural Earth's map data; "
+                                        "internet: Mbed TLS (Linux); records: SQLite (Linux)")
     p.add_argument("--sample", action="store_true", help="the healthcare pillar's sample scan: a CT of a test object "
                                                          "(the TAM-ARa phantom, 40.5 MiB, CC BY 4.0), kept in "
                                                          "~/.alankar/cache (it asks first)")

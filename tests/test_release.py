@@ -88,5 +88,16 @@ def test_a_prebuilt_bridge_is_found_by_the_name_the_release_gives_it(monkeypatch
     assert build.prebuilt_name(BRIDGE, FLAGS) != build.prebuilt_name(BRIDGE, [*FLAGS, "/DOTHER"])
 
 
+def test_a_release_records_alankar_with_what_it_needs_but_not_the_test_tools(tmp_path):
+    from importlib import metadata
+    from alankar.tools.release import _package_record
+    _package_record(tmp_path)
+    [found] = metadata.distributions(path=[str(tmp_path)])
+    assert found.metadata["Name"] == "alankar"
+    needs = found.requires
+    assert any(n.startswith("llvmlite") for n in needs) and any("ziglang==0.17.1" in n for n in needs)
+    assert not any("pytest" in n or 'extra == "dev"' in n for n in needs)
+
+
 def test_the_launcher_starts_the_private_python_ignoring_the_computers_settings():
     assert '"%~dp0python\\python.exe" -E -s -m alankar %*' in LAUNCHER
