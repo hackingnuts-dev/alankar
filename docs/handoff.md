@@ -161,9 +161,34 @@ No large tool installs (VTune, the Windows ADK) without asking. Anything not tes
 - **Stopped for the owner:**
   - VirtualBox 7.2.22: its installer needs an administrator.
   - The Windows 11 evaluation page asks to "Register, then download", which is a sign-up.
+- **Frozen-commit proof, 7e079c1 (2026-12-08), no edits during the runs:**
+  - Windows full suite: 2325 passed, 0 failed, 59 skipped (`bench/scripts/out/full-windows.txt`, 15:41:36; 0
+    changed tracked files at its start and end).
+  - Linux full suite, a native clone on the dev Ubuntu: 2276 passed, 0 failed, 108 skipped.
+  - Clean `alankar-min`: 2098 passed, 0 failed, 286 skipped. Clean `alankar-desk`, with the AI pillar
+    installed: 2171 passed, 0 failed, 213 skipped.
+  - The round before, at 41a29dc, found 3 failures, fixed in 7e079c1. From Windows, a program for Linux that
+    needs glibc had lost its "build it on Linux" message, and `build_tools.toml` was missing from OWN_FILES.
+- **A release's doctor** checks only what the release needs. Its own parts are fixed by the release itself;
+  other people's tools (arduino-cli, wokwi-cli, QEMU, VS Code) are listed only when they are there. On both clean
+  setups, no fix names pip, uv, winget, curl, npm, CMake, Ninja, Node.js or VS Code.
+- **CMake and Ninja for Linux** are Alankar's own pinned download (`toolchain/build_tools.toml`, 31.4 MB,
+  BSD-3-Clause and Apache-2.0), fetched by `install design` and `install speech` when needed.
+- **AI on the clean desktop, as a user:** `alankar install ai` downloaded LibTorch for CUDA and NVIDIA's
+  libraries (2.48 GB, every SHA-256 matched) and checked the RTX 5090. The digits example scored 97.56%, and the
+  AI tests passed: 225 passed, 0 failed, 2 skipped. Asking a network about a picture needs `install games` on
+  Linux (stb_image from raylib's source), as doctor says.
+- **The Windows bridge to LibTorch** and its tools ship prebuilt (Microsoft's compiler, `/pathmap` so no folder of
+  the builder's is in them). With Visual Studio hidden, the release's AI tests: 22 passed, 0 failed, 4 skipped.
+- **Still needing Microsoft's Build Tools on a Windows user's computer:** OpenCASCADE and its bridge
+  (`install design`, which also copies Microsoft's C++ runtime from the Build Tools), and whisper.cpp
+  (`install speech`). So the Windows release's doctor still checks for the Build Tools. Waiting on the owner's
+  choice of how to deliver them prebuilt (see the latest report).
+- **Machine-code reading** (`alankar understand`) uses `dumpbin` on Windows (Build Tools) and GNU `objdump` on
+  Linux (binutils, not on a minimal Ubuntu).
 - NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also
-  pillars on demand, the offline bundle, packs and `update`, a doctor written for releases (its advice still
-  says pip), and the VS Code extension finding the installed Alankar.
+  pillars on demand, the offline bundle, packs and `update`, and the VS Code extension finding the installed
+  Alankar.
 
 **Follow-up the owner asked for (2026-12-08):** when python-build-standalone publishes CPython 3.14.11, move
 `[linux]` in `alankar/toolchain/python.toml` to it, with its new size and SHA-256 from GitHub, so Windows (3.14.11)
