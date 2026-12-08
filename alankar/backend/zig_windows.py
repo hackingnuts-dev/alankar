@@ -93,6 +93,16 @@ def compat_object() -> Path:
     return compile_once(Path(__file__).with_name("msvc_compat.c"), ["/O2"])
 
 
+C_LOCALE = Path(__file__).with_name("c_locale.c")
+
+
+def c_locale_object() -> Path:
+    """c_locale.c, compiled once: the character classes, tolower, strchr and the case-blind comparisons as they are
+    in the C locale, which Microsoft's build has fast in its own C runtime, and ucrtbase.dll has slower."""
+    from ..bridges.build import compile_once
+    return compile_once(C_LOCALE, ["/O2"])
+
+
 def is_cplusplus(piece) -> bool:
     return str(piece).lower().endswith((".cpp.obj", ".cpp.o"))
 
@@ -107,7 +117,7 @@ def link(object_file: Path, exe_file: Path, extra: list | tuple = (), windowed: 
     inputs = [f"-l{piece[:-4]}" if piece.lower().endswith(".lib") and not re.search(r"[/\\]", piece) else piece
               for piece in map(str, extra)]   # (winmm.lib, one of Windows' own, is -lwinmm; a path stays a path)
     command = [*zig(), "c++" if cplusplus else "cc", "-target", TARGET, "-o", str(exe_file), str(object_file),
-               *inputs, str(compat_object()), str(windows_c_functions()), *LIBRARIES, f"-Wl,--stack,{STACK}", "-s",
+               *inputs, str(compat_object()), str(c_locale_object()), str(windows_c_functions()), *LIBRARIES, f"-Wl,--stack,{STACK}", "-s",
                *(["-Wl,--subsystem,windows"] if windowed else ["-Wl,--subsystem,console"])]
     # (MinGW's linker leaves an import library beside a program that exports something, as a game does for the
     # faster graphics card: only the program is wanted, as Microsoft's linker with /NOIMPLIB leaves it)

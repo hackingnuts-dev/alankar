@@ -49,6 +49,23 @@ def test_a_program_takes_the_c_functions_from_windows(tmp_path):
     assert from_windows <= set(WINDOWS_OWN)
 
 
+@pytest.mark.windows_only("it builds a Windows program with Zig and compares it with ucrtbase.dll.")
+def test_the_c_locales_functions_give_what_windows_gives(tmp_path):
+    """tolower, isspace, strchr, _stricmp and the rest are Alankar's own (ucrtbase.dll's are slower: a maps search
+    took 10% longer), and give exactly what Windows' give in the C locale, for every character."""
+    if use_msvc():
+        pytest.skip("ALANKAR_TOOLCHAIN=msvc: programs are built by Microsoft's tools")
+    import subprocess
+    from alankar.backend.zig_windows import c_locale_object, windows_c_functions, zig
+    exe = tmp_path / "c_locale_check.exe"
+    made = subprocess.run([*zig(), "cc", *COMMON, "-O2", str(HERE / "c_locale_check.c"), str(c_locale_object()),
+                           str(windows_c_functions()), "-o", str(exe)],
+                          capture_output=True, text=True, timeout=300)
+    assert made.returncode == 0, made.stdout + made.stderr
+    done = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
+    assert done.stdout.strip() == "same", done.stdout + done.stderr
+
+
 def test_libsodium_for_windows_asks_the_processor_about_avx():
     """Without HAVE_AVX_ASM in runtime.c, libsodium never uses AVX2: encrypting took 19% and storing a password
     36% longer. Only there: elsewhere it would ask for assembly files Windows' build doesn't have."""
