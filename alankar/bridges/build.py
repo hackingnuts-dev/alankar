@@ -42,6 +42,14 @@ FOR_ZIGS_LINK = [
 ]
 
 
+def prebuilt_name(source: Path, flags: list[str]) -> str:
+    """The name a release gives a bridge's Microsoft-made object: a fingerprint of its source and settings (no
+    folder is in either, so the same object fits wherever Alankar is installed)."""
+    every = [*flags, *FOR_ZIGS_LINK]
+    fingerprint = hashlib.sha256(Path(source).read_bytes() + b"\1" + "\0".join(every).encode()).hexdigest()[:16]
+    return f"{Path(source).stem}-{fingerprint}.obj"
+
+
 def microsofts_object(source: Path, flags: list[str]) -> Path | None:
     """For a bridge whose C Zig's clang makes more than 3% slower than Microsoft's compiler, and no change to it
     wins that back (signals: see docs/handoff.md): its object made by Microsoft's compiler, to be joined into the
@@ -53,9 +61,8 @@ def microsofts_object(source: Path, flags: list[str]) -> Path | None:
     if use_msvc():
         return None
     source = Path(source).resolve()
+    shipped = PREBUILT / prebuilt_name(source, flags)
     flags = [*flags, *FOR_ZIGS_LINK]
-    fingerprint = hashlib.sha256(source.read_bytes() + b"\1" + "\0".join(flags).encode()).hexdigest()[:16]
-    shipped = PREBUILT / f"{source.stem}-{fingerprint}.obj"
     if shipped.exists():
         return shipped
     try:

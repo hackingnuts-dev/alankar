@@ -118,6 +118,10 @@ No large tool installs (VTune, the Windows ADK) without asking. Anything not tes
 
 **C. Continue the self-contained plan.** Stop and ask before VirtualBox's administrator prompt.
 
+**Follow-up the owner asked for (2026-12-08):** when python-build-standalone publishes CPython 3.14.11, move
+`[linux]` in `alankar/toolchain/python.toml` to it, with its new size and SHA-256 from GitHub, so Windows (3.14.11)
+and Linux match. Re-run the licence checks written there (editline, no _gdbm, _dbm dropped).
+
 ## The queue, in order
 
 The owner's build sequence (set 2026-12-07). The details of every step are in

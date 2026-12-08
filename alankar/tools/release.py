@@ -150,6 +150,32 @@ def _private_paths(python: Path) -> None:
     pth.write_text(f"{stdlib}\n.\nLib\\site-packages\n", encoding="utf-8")
 
 
+# The bridges a Windows release ships made by Microsoft's compiler, as objects Zig's linker joins in, because Zig's
+# clang makes them more than 3% slower (docs/plan-self-contained.md: "Parts that stay built by Microsoft's
+# compiler"). Users need no Microsoft tools: only the computer that makes releases does.
+MICROSOFT_MADE = ["signals"]
+
+
+def prebuild_bridges(package: Path, say=print) -> None:
+    """Put each MICROSOFT_MADE bridge's object into the release's copy of the package (bridges/prebuilt), named as
+    build.microsofts_object looks for it."""
+    import importlib
+    from ..backend.zig_windows import use_msvc
+    from ..bridges.build import microsofts_object, prebuilt_name
+    if use_msvc():
+        raise BuildError("Unset ALANKAR_TOOLCHAIN to make a release: its prebuilt bridges are for Zig's linker.")
+    folder = package / "bridges" / "prebuilt"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in MICROSOFT_MADE:
+        bridge = importlib.import_module(f"alankar.bridges.{name}")
+        made = microsofts_object(bridge.BRIDGE, bridge.FLAGS)
+        if made is None:
+            raise BuildError("Making a Windows release needs Microsoft's C compiler (the Build Tools), for the "
+                             f"{name} bridge it ships prebuilt. 'alankar doctor' says what is missing.")
+        shutil.copy2(made, folder / prebuilt_name(bridge.BRIDGE, bridge.FLAGS))
+        say(f"  {name}: {prebuilt_name(bridge.BRIDGE, bridge.FLAGS)}, by Microsoft's compiler")
+
+
 def windows(out: Path, say=print) -> Path:
     """Build the self-contained Alankar for Windows in out (made empty first)."""
     from .install import _get, size_text
@@ -170,7 +196,9 @@ def windows(out: Path, say=print) -> Path:
     _pip_install(runtime_requirements(SOURCE / "requirements.lock"), site, out)
 
     say("Alankar itself:")
-    shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "prebuilt"))
+    say("The bridges shipped made by Microsoft's compiler:")
+    prebuild_bridges(site / "alankar", say)
     _copy_shipped(out)
     (out / "alankar.cmd").write_bytes(LAUNCHER.encode("ascii"))
     say(f"Done: {out}")

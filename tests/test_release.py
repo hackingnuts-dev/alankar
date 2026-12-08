@@ -40,8 +40,14 @@ def test_the_private_python_looks_only_in_its_own_folder(tmp_path):
 
 
 def test_alankars_own_folder_is_its_source_or_the_releases(tmp_path):
+    import alankar
     from alankar.own_folder import OWN_FOLDER, find
-    assert OWN_FOLDER == Path(__file__).resolve().parents[1]   # (these tests run from the source)
+    source = Path(__file__).resolve().parents[1]
+    if Path(alankar.__file__).resolve().parent == source / "alankar":   # (run from the source)
+        assert OWN_FOLDER == source
+    else:                                                               # (run with a release's Python)
+        assert (OWN_FOLDER / "python") in Path(alankar.__file__).resolve().parents
+        assert (OWN_FOLDER / "bench" / "sort_numbers.alk").is_file()
     windows = tmp_path / "Alankar"
     (windows / "python" / "Lib" / "site-packages" / "alankar").mkdir(parents=True)
     (windows / "alankar.cmd").write_text("", encoding="utf-8")
@@ -60,12 +66,26 @@ def test_alankars_own_folder_is_its_source_or_the_releases(tmp_path):
 
 
 def test_a_release_carries_benchs_programs_but_not_the_comparison_scripts():
-    from alankar.tools.release import shipped_files
+    import pytest
+    from alankar.tools.release import SOURCE, shipped_files
+    if not (SOURCE / ".git").exists():
+        pytest.skip("run with a release's Python: a release is made from Alankar's git checkout, not from a release")
     files = shipped_files()
     assert "bench/sort_numbers.cpp" in files and "bench/sort_numbers.alk" in files
     assert any(name.startswith("tests/parity/") for name in files) and "docs/reference/index.md" in files
     assert "requirements.lock" in files and "examples/booking/booking.alk" in files
     assert not [name for name in files if name.startswith("bench/scripts/")]
+
+
+def test_a_prebuilt_bridge_is_found_by_the_name_the_release_gives_it(monkeypatch, tmp_path):
+    import alankar.bridges.build as build
+    from alankar.bridges.signals import BRIDGE, FLAGS
+    monkeypatch.delenv("ALANKAR_TOOLCHAIN", raising=False)
+    monkeypatch.setattr(build, "PREBUILT", tmp_path)
+    shipped = tmp_path / build.prebuilt_name(BRIDGE, FLAGS)
+    shipped.write_bytes(b"made by Microsoft's compiler at release time")
+    assert build.microsofts_object(BRIDGE, FLAGS) == shipped
+    assert build.prebuilt_name(BRIDGE, FLAGS) != build.prebuilt_name(BRIDGE, [*FLAGS, "/DOTHER"])
 
 
 def test_the_launcher_starts_the_private_python_ignoring_the_computers_settings():
