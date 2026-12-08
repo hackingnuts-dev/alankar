@@ -53,9 +53,10 @@ def program_triple() -> str:
 # simulation ends in the same place to the last digit (with Zig's own atan and pow it differed in the 12th).
 # Only double and float maths: MinGW's long double has 80 bits where Windows' has 64, so those stay Zig's, as do
 # the floating-point settings (fe...), which are MinGW's own. (Windows has no sincos, which the compiler makes of a
-# sin and a cos: windows_runtime.c has it, from Windows' sin and cos.)
+# sin and a cos: windows_runtime.c has it, from Windows' sin and cos. memcpy, memmove, memset, memcmp and strlen
+# are windows_runtime.c's too: Windows' are slower at the small sizes text is made of.)
 WINDOWS_OWN = (
-    "memcpy", "memmove", "memset", "memcmp", "strlen", "strnlen", "wcsnlen",
+    "strnlen", "wcsnlen",
     "sin", "sinf", "cos", "cosf", "tan", "tanf", "asin", "asinf", "acos", "acosf", "atan", "atanf", "atan2", "atan2f",
     "sinh", "sinhf", "cosh", "coshf", "tanh", "tanhf", "asinh", "asinhf", "acosh", "acoshf", "atanh", "atanhf",
     "exp", "expf", "exp2", "exp2f", "expm1", "expm1f", "pow", "powf", "sqrt", "sqrtf", "cbrt", "cbrtf", "hypot",
@@ -111,7 +112,7 @@ def windows_runtime_object() -> Path:
     they are in the C locale (Microsoft's build has them fast in its own C runtime; ucrtbase.dll's are slower), and
     sincos from Windows' sin and cos."""
     from ..bridges.build import compile_once
-    return compile_once(WINDOWS_RUNTIME, ["/O2"])
+    return compile_once(WINDOWS_RUNTIME, ["/O2", "/Oy"])   # (/Oy: memcpy of a few bytes saves no frame pointer)
 
 
 def is_cplusplus(piece) -> bool:
@@ -153,6 +154,7 @@ def link(object_file: Path, exe_file: Path, extra: list | tuple = (), windowed: 
 _SAME = {
     "/O2": ["-O2"], "/Ox": ["-O2"], "/O1": ["-Os"],
     "/GS-": ["-fno-stack-protector"],
+    "/Oy": ["-fomit-frame-pointer"],  # (no frame pointer, as Microsoft's compiler for x64 never keeps one)
     "/MT": [], "/MD": [],            # (the C runtime is chosen by the target: the UCRT, as a DLL that Windows has)
     "/W3": [], "/W4": [],            # (warnings: clang's own defaults)
     "/W0": ["-w"],                   # (no warnings: someone else's library)

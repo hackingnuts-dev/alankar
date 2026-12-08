@@ -37,16 +37,18 @@ def test_only_double_and_float_maths_comes_from_windows():
 
 @pytest.mark.windows_only("it builds a Windows program with Zig and reads what it imports.")
 def test_a_program_takes_the_c_functions_from_windows(tmp_path):
-    """Zig's own memcpy, strlen and fmod are much slower than Windows' (a large memcpy 2.5 times, strlen 5 times,
-    fmod 12 times): a program built by Zig imports them from ucrtbase.dll, as Microsoft's build has them."""
+    """Zig's own fmod, sin and the rest are much slower than Windows' (fmod 12 times): a program built by Zig imports
+    them from ucrtbase.dll, as Microsoft's build has them; and memcpy and strlen are Alankar's own
+    (windows_runtime.c: Windows' are slower at small sizes), imported from nowhere."""
     if use_msvc():
         pytest.skip("ALANKAR_TOOLCHAIN=msvc: programs are built by Microsoft's tools")
     from alankar.compiler import build, read_source
     from alankar.understand.program import read_program
     exe = build(read_source(HERE / "programs" / "01_hello.alk"), tmp_path / "hello.exe").exe
-    from_windows = {i.name for i in read_program(exe).imports.values() if i.library.lower() == "ucrtbase.dll"}
-    assert {"memcpy", "strlen"} <= from_windows
-    assert from_windows <= set(WINDOWS_OWN)
+    imports = list(read_program(exe).imports.values())
+    from_windows = {i.name for i in imports if i.library.lower() == "ucrtbase.dll"}
+    assert from_windows and from_windows <= set(WINDOWS_OWN)
+    assert not {i.name for i in imports} & {"memcpy", "memmove", "memset", "memcmp", "strlen"}
 
 
 @pytest.mark.windows_only("it builds a Windows program with Zig and compares it with ucrtbase.dll.")
