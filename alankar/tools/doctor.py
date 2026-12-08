@@ -90,6 +90,7 @@ OWN_FILES = [
     "bridges/music/music.c", "bridges/json_reading/json.c", "bridges/maps/maps.c", "toolchain/maps.toml", "bridges/cloud/cloud.c", "bridges/cloud/function_runner.mjs",
     # (Linux's, step 4 and 5)
     "bridges/linux/gtk_ui.c", "bridges/linux/outline_names.h", "bridges/linux/windows_files.h",
+    "bridges/linux/lazy_libraries.c", "bridges/linux/system_libraries.toml",
     "bridges/automation/automation_files_posix.c", "bridges/automation/automation_ui_atspi.c",
     "bridges/database/postgres_helper.c", "bridges/documents/documents_fonts_linux.c", "bridges/games/raylib_linux.c",
     "bridges/speech/speech_sound_linux.c", "bridges/speech/speech_voice_linux.c", "bridges/torch/torch_pictures.c",
@@ -572,6 +573,11 @@ def check_ai_linux() -> list[Finding]:
              Finding("The handwritten digits (MNIST)", mnist_installed(),
                      f"for 'the handwritten digits'; {'in' if mnist_installed() else 'not yet in'} {mnist_folder()}",
                      "alankar install ai")]
+    from ..bridges.linux import in_a_release
+    if in_a_release():   # (its bridge to LibTorch comes prebuilt, for each LibTorch build: no headers needed)
+        found.append(Finding("The bridge to LibTorch", True, "prebuilt with this release; it uses the system's own "
+                             "C++ library (libstdc++6, which every Ubuntu has) at run time"))
+        return found
     try:
         headers = libstdcxx_headers()[0]
         found.append(Finding("GCC's C++ library's headers (libstdc++)", True,
@@ -687,7 +693,8 @@ def linux_libraries_finding(what: str, modules: list[str], keys: list[str], used
         packages = list(dict.fromkeys(apt_package(each["packages"]) for each in missing))
         return Finding(what, not missing,
                        f"there, for {used_for} (a program loads them when it first uses them)" if not missing else
-                       f"{', '.join(each['names'][0].replace('%d', 'N') for each in missing)} isn't on this computer: "
+                       f"{', '.join(each['names'][0].replace('%d', 'N') for each in missing)} "
+                       f"{'is' if len(missing) == 1 else 'are'} not on this computer: "
                        f"a program that uses {used_for} says so, and offers to install it",
                        f"sudo apt install {' '.join(packages)}" if missing else "")
     absent = [m for m in modules if not _pkg_config_has(m)

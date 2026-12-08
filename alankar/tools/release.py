@@ -191,14 +191,29 @@ def prebuild_bridges(package: Path, say=print) -> None:
         raise BuildError("Unset ALANKAR_TOOLCHAIN to make a release: its prebuilt bridges are for Zig's linker.")
     folder = package / "bridges" / "prebuilt"
     folder.mkdir(parents=True, exist_ok=True)
-    for name in MICROSOFT_MADE:
-        bridge = importlib.import_module(f"alankar.bridges.{name}")
-        made = microsofts_object(bridge.BRIDGE, bridge.FLAGS)
-        if made is None:
-            raise BuildError("Making a Windows release needs Microsoft's C compiler (the Build Tools), for the "
-                             f"{name} bridge it ships prebuilt. 'alankar doctor' says what is missing.")
-        shutil.copy2(made, folder / prebuilt_name(bridge.BRIDGE, bridge.FLAGS))
-        say(f"  {name}: {prebuilt_name(bridge.BRIDGE, bridge.FLAGS)}, by Microsoft's compiler")
+    # (Microsoft's compiler writes the object's own path into it: so it is built with Alankar's home in the release's
+    # build folder, not this person's, whose name is in it)
+    neutral = package.parents[3].parent / "prebuild-home"
+    if neutral.exists():
+        shutil.rmtree(neutral)
+    before = os.environ.get("ALANKAR_HOME")
+    os.environ["ALANKAR_HOME"] = str(neutral)
+    try:
+        for name in MICROSOFT_MADE:
+            bridge = importlib.import_module(f"alankar.bridges.{name}")
+            made = microsofts_object(bridge.BRIDGE, bridge.FLAGS)
+            if made is None:
+                raise BuildError("Making a Windows release needs Microsoft's C compiler (the Build Tools), for the "
+                                 f"{name} bridge it ships prebuilt. 'alankar doctor' says what is missing.")
+            shutil.copy2(made, folder / prebuilt_name(bridge.BRIDGE, bridge.FLAGS))
+            say(f"  {name}: {prebuilt_name(bridge.BRIDGE, bridge.FLAGS)}, by Microsoft's compiler")
+    finally:
+        if before is None:
+            del os.environ["ALANKAR_HOME"]
+        else:
+            os.environ["ALANKAR_HOME"] = before
+        shutil.rmtree(neutral, ignore_errors=True)
+    _nothing_of_this_computer(sorted(folder.iterdir()))
 
 
 def prebuild_linux_bridges(package: Path, say=print) -> list[Path]:
@@ -227,11 +242,14 @@ def prebuild_linux_bridges(package: Path, say=print) -> list[Path]:
             speech.linux_voice_object()
             speech.linux_sound_object()
             raylib_linux_library(say)
+        _prebuild_torch(say)
     finally:
         del os.environ[RECORD]
-    made = sorted(folder.iterdir())
-    for piece in made:
-        say(f"  {piece.name}")
+    every = sorted(path for path in folder.rglob("*") if path.is_file())
+    for piece in every:
+        say(f"  {piece.relative_to(folder)}")
+    _nothing_of_this_computer(every)
+    made = [path for path in every if path.suffix in (".o", ".a")]
     shutil.copy2(_raylib_licence(), folder / "raylib-LICENSE.txt")   # (raylib's zlib licence goes with its copy)
     if table_text(made) != lazy.TABLE.read_text(encoding="utf-8"):
         raise BuildError("The bridges call functions of Linux's libraries that alankar/bridges/linux/"
@@ -239,6 +257,43 @@ def prebuild_linux_bridges(package: Path, say=print) -> list[Path]:
                          "'python -m alankar.tools.linux_libraries' on these objects, check it, and commit it:\n  "
                          + " ".join(str(p) for p in made))
     return made
+
+
+def _nothing_of_this_computer(files: list[Path]) -> None:
+    """A release is public: what it ships prebuilt must not name this person's home folder (with their name in
+    it), as debugging information or __FILE__ would. (Not the name alone: 'alank' is in 'alankar'.)"""
+    from ..bridges.build import alankar_home
+    homes = {str(Path.home()), str(alankar_home())}
+    telling = {variant.encode(coding) for home in homes for variant in (home, home.replace("\\", "/"))
+               for coding in ("utf-8", "utf-16-le")}
+    for path in files:
+        data = path.read_bytes()
+        found = sorted(text.decode() for text in telling if text in data)
+        if found:
+            raise BuildError(f"{path.name}, which the release ships prebuilt, names this computer's folders "
+                             f"({', '.join(found)}): it must be built without them (-g0, -ffile-prefix-map).")
+
+
+def _prebuild_torch(say=print) -> None:
+    """The bridge to LibTorch, and the tools built against it (the graphics card's check, bench's C++ trainer), for
+    each LibTorch for Linux (the processor's, and CUDA's): built against libstdc++'s headers, which a person's
+    computer then doesn't need. Both LibTorch builds must be installed on the computer making the release."""
+    from . import install
+    from ..bridges.torch.linux import BRIDGE, bridge_library, build_tool
+    from .bench import BENCH_DIR
+    for choice in ("libtorch_linux", "libtorch_linux_cuda"):
+        install._linux_choice = choice
+        try:
+            if not install.libtorch_installed():
+                raise BuildError(f"Making a Linux release needs LibTorch for Linux ([{choice}] in ai.toml) installed, "
+                                 f"to prebuild the bridge to it: 'alankar install ai' (on a computer with an NVIDIA "
+                                 f"card for CUDA's).")
+            say(f"  the bridge to LibTorch ({install.libtorch_folder().name}), and its tools")
+            bridge_library()
+            build_tool(BRIDGE.parent / "gpu_check.cpp")
+            build_tool(BENCH_DIR / "train_digits.cpp")
+        finally:
+            install._linux_choice = None
 
 
 def _raylib_licence() -> Path:

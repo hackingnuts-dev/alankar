@@ -70,9 +70,17 @@ def build_tool(source: Path) -> Path:
     return compile_once(source, _compile_flags(), ".exe", link_flags=_link_flags(), fingerprint_extra=_extra())
 
 
-def run_tool(exe: Path, *words: str, timeout: float = 600) -> str:
+def tool_environment() -> dict:
+    """The settings a tool built against LibTorch runs with: LibTorch's folder first where Windows looks for DLLs
+    (PATH), and where Linux looks for libraries (LD_LIBRARY_PATH)."""
     env = dict(os.environ)
-    env["PATH"] = os.pathsep.join([str(libtorch() / "lib"), env.get("PATH", "")])
+    for name in ("PATH", "LD_LIBRARY_PATH"):
+        env[name] = os.pathsep.join(part for part in (str(libtorch() / "lib"), env.get(name, "")) if part)
+    return env
+
+
+def run_tool(exe: Path, *words: str, timeout: float = 600) -> str:
+    env = tool_environment()
     done = subprocess.run([str(exe), *words], capture_output=True, text=True, env=env, timeout=timeout)
     if done.returncode != 0:
         raise BuildError(f"{exe.name} didn't work:\n{done.stdout}{done.stderr}".strip())

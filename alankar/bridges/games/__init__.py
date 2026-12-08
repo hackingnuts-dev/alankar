@@ -155,7 +155,7 @@ def link_inputs() -> list:
 # through miniaudio) itself when the program runs, so the program needs only libX11 from the system to start.
 
 LINUX_GLUE = HERE / "raylib_linux.c"  # (X11 chosen over Wayland where both are, and whether there is a desktop)
-RAYLIB_LINUX_FLAGS = ["-O2", "-fno-sanitize=all", "-w", "-D_GNU_SOURCE", "-DPLATFORM_DESKTOP_GLFW",
+RAYLIB_LINUX_FLAGS = ["-O2", "-g0", "-fno-sanitize=all", "-w", "-D_GNU_SOURCE", "-DPLATFORM_DESKTOP_GLFW",
                       "-DGRAPHICS_API_OPENGL_33", "-DSUPPORT_FILEFORMAT_JPG=1", "-D_GLFW_X11"]
 # what building raylib needs from the system: X11's headers (and Wayland's, when they are there)
 RAYLIB_X11 = ["x11", "xrandr", "xinerama", "xcursor", "xi"]

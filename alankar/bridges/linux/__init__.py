@@ -178,7 +178,9 @@ def runtime_objects() -> list[Path]:
 
 
 MSVC_NAMES = HERE / "msvc_names.h"  # (Microsoft's names for standard functions, which the bridges were written with)
-_COMMON = ["-target", ZIG_TARGET, "-O2", "-fno-sanitize=all", "-D_GNU_SOURCE", "-include", str(MSVC_NAMES)]
+# (-g0: no debugging information, which Zig's compiler adds unless told not to. A program is linked with -s, which
+# drops it anyway, and a release's prebuilt bridges must not carry the folders they were built in)
+_COMMON = ["-target", ZIG_TARGET, "-O2", "-g0", "-fno-sanitize=all", "-D_GNU_SOURCE", "-include", str(MSVC_NAMES)]
 BRIDGE_C_FLAGS = [*_COMMON, "-std=gnu11"]
 BRIDGE_CPP_FLAGS = [*_COMMON, "-std=c++17"]
 

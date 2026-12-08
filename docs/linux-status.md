@@ -111,7 +111,10 @@ Building such a program needs none of those libraries, nor their development pac
 
 - A release has every bridge that is compiled against their headers prebuilt (made when the release is, on a
   computer that has the headers: `alankar/tools/release.py`, `prebuild_linux_bridges`), for glibc 2.28, so they serve
-  any computer with that glibc or newer. raylib for Linux comes prebuilt too. From Alankar's source, they are built
+  any computer with that glibc or newer. raylib for Linux comes prebuilt too, and so does the bridge to LibTorch
+  (with the tools built against it), for each LibTorch build, so `alankar install ai` needs no libstdc++ headers;
+  it is built for glibc 2.32, as libstdc++'s headers ask (LibTorch itself asks for 2.28). Nothing prebuilt names the
+  folders it was made in: making a release stops if one does. From Alankar's source, they are built
   on first use, and that needs the headers (`alankar doctor` names the `-dev` packages).
 - A program isn't linked with Linux's libraries. Each of their functions it calls is a small trampoline
   ([lazy.py](../alankar/bridges/linux/lazy.py), [lazy_libraries.c](../alankar/bridges/linux/lazy_libraries.c)).

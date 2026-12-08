@@ -359,9 +359,10 @@ def _install_ai(yes: bool, say, ask) -> int:
                     say("Nothing was downloaded.")
                     return 1
         from ..platforms import on_linux
-        if on_linux():  # (before downloading: without libstdc++'s headers the bridge to LibTorch can't be built)
-            from ..bridges.torch.linux import libstdcxx_headers
-            libstdcxx_headers()
+        from ..bridges.linux import in_a_release
+        if on_linux() and not in_a_release():  # (from Alankar's source, before downloading: without libstdc++'s
+            from ..bridges.torch.linux import libstdcxx_headers  # headers the bridge to LibTorch can't be built;
+            libstdcxx_headers()                                   # a release has it prebuilt)
         for d in downloads():
             _get(d, say)
         _unpack_libtorch(downloads()[0], say)
