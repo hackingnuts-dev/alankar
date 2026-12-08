@@ -185,6 +185,10 @@ def check_file(download: Download, path: Path) -> None:
 # --- downloading ------------------------------------------------------------------------------------
 
 def _fetch(download: Download, say) -> None:
+    if os.environ.get("ALANKAR_OFFLINE"):   # (installing from an offline bundle: nothing is downloaded)
+        raise InstallError(f"{download.name} isn't in the offline bundle, and nothing is downloaded while installing "
+                           f"from one. Make the bundle again with this version of Alankar, on a computer with "
+                           f"internet.")
     part = download.cached.with_name(download.cached.name + ".part")
     part.parent.mkdir(parents=True, exist_ok=True)
     have = part.stat().st_size if part.exists() else 0

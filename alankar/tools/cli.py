@@ -58,6 +58,10 @@
     alankar instructions app.exe   its machine instructions (--function main, or an address), names and text shown
     alankar outline app.exe     a plain-English outline of what a program you built does, from the program alone
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
+    alankar bundle E:\offline   every pillar's pinned files in a folder or on a USB drive (or only those named:
+                                'alankar bundle E:\offline games ai'), for a computer with no internet
+    alankar install --from E:\offline   there: each file checked against its SHA-256, then installed, nothing
+                                downloaded
 
 Pillars on demand: when build, run, test or debug needs a pillar that isn't installed, and it is run in a terminal,
 it offers that pillar's 'alankar install' (which says the size and licence, and asks first), then carries on. With
@@ -257,6 +261,16 @@ def make_parser() -> argparse.ArgumentParser:
                                                         "small and the int8 translators (731 MB in all), quicker, "
                                                         "but noticeably weaker at Hindi")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
+    p.add_argument("--from", dest="bundle", type=Path, default=None, metavar="FOLDER",
+                   help="install from an offline bundle made by 'alankar bundle' (every pillar in it, or the one "
+                        "named): each file checked against its SHA-256, nothing downloaded")
+
+    p = commands.add_parser("bundle", help="put every pillar's pinned files in a folder (or on a USB drive), for "
+                                           "a computer with no internet: 'alankar install --from' there")
+    p.add_argument("folder", type=Path)
+    p.add_argument("pillars", nargs="*", help="only these pillars (default: all of them)")
+    p.add_argument("--small", action="store_true", help="also the smaller models for vision and speech")
+    p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
     p = commands.add_parser("schedules", help="list the schedules programs keep in Windows Task Scheduler (', even "
                                               "after a restart'), or remove them: 'alankar schedules remove NAME'")
@@ -399,6 +413,17 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "bench":
         from .bench import main as bench
         return bench(max(1, args.runs), args.task, args.markdown)
+    if args.command == "bundle":
+        from .bundle import main as bundle
+        return bundle(args.folder, [p.lower() for p in args.pillars], small=args.small, yes=args.yes)
+    if args.command == "install" and args.bundle:
+        from .bundle import install_from
+        from .install import InstallError
+        try:
+            return install_from(args.bundle, args.what.lower() if args.what else None, yes=True)
+        except (InstallError, OSError) as problem:
+            print(f"Install problem: {problem}", file=sys.stderr)
+            return 2
     if args.command == "install":
         from .install import main as install
         return install(args.what.lower() if args.what else None, yes=args.yes, sample=args.sample,

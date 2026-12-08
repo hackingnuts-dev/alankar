@@ -201,6 +201,13 @@ are those of the 2026-12-07 order: its step 6 is now step 7):
   terminal offer that pillar's `alankar install` (which says size and licence and asks), then carry on. With
   `--no-input`, `ALANKAR_NO_INPUT` or no terminal they stop with the command. Checked in a real terminal in WSL
   (`script`): answering no downloads nothing; answering yes built raylib in a new home and the game was built.
+- **Offline bundle:** `alankar bundle FOLDER [pillars]` puts each pillar's pinned files (once each, from the cache
+  or downloaded, checked) in `FOLDER/files` with `bundle.toml` (name, size, SHA-256, URL, what, pillars);
+  `alankar install --from FOLDER [pillar]` checks each file again, places it in the cache and runs the installs
+  with `ALANKAR_OFFLINE` set, so `_fetch` refuses to download. On Linux the bundle also carries CMake and Ninja,
+  and both LibTorch builds. Checked on Windows: games and documents bundled, then installed from the bundle into
+  an empty home (raylib built, PDFium unpacked). A full Windows bundle is 46 files, 5.87 GB. Packs (minisign) and
+  `alankar update` are next.
 - **Frozen round at 5948ed6:** Windows 2333 passed, 0 failed, 58 skipped; clean `alankar-min` 2099 / 0 / 292;
   clean `alankar-desk` 2172 / 0 / 219. The Linux clone suite, run at the same time as the Windows suite, had 1
   failure (a form-automation test got stray keystrokes, " c"); run alone afterwards (at 9ccba40, docs only on top):
