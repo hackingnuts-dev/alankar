@@ -140,8 +140,19 @@ No large tool installs (VTune, the Windows ADK) without asking. Anything not tes
     - programs load Linux's libraries when they first call one (trampolines, `bridges/linux/lazy.py`);
     - a missing library is named, with its Ubuntu package and the command, and the program asks at a terminal,
       never installing anything silently;
-    - see docs/linux-status.md. The results on the two clean setups (desktop libraries, and minimal) are in the
-      commit after this one.
+    - the bridge to LibTorch and its tools are prebuilt too, for glibc 2.32, as libstdc++'s headers ask;
+    - see docs/linux-status.md.
+  - Retested at d9e4067 on two fresh Ubuntu 24.04.5 WSL distributions:
+    - `alankar-min` is the image as it comes;
+    - `alankar-desk` adds a desktop's runtime libraries: 25.5 MB from apt, plus eSpeak NG at 5.2 MB.
+    - Neither has `pkg-config`, and neither has a -dev package except `systemd-dev`. Ubuntu's own `systemd` and
+      `udev` depend on it; it holds no headers or libraries (D-Bus interface XML and two .pc files); apt can't
+      remove it without breaking systemd; and nothing in Alankar uses it.
+    - The full suite ran as a normal user with systemd --user:
+      - minimal: 2088 passed, 0 failed, 285 skipped;
+      - desktop: 2094 passed, 0 failed, 279 skipped.
+    - On the minimal one, a window or voice program builds, then names the missing library, its package and
+      the command; at a terminal it asks, and "n" installs nothing.
   - 1 was the systemd timer, run as root. Run as a normal user (`tester`, with systemd --user), it passes.
 - Minimum computer, measured:
   - The first build peaks at 1.3 GB of memory, while Zig makes its C runtime once. Later builds stay under
