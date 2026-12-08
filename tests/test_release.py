@@ -89,8 +89,11 @@ def test_a_prebuilt_bridge_is_found_by_the_name_the_release_gives_it(monkeypatch
 
 
 def test_a_release_records_alankar_with_what_it_needs_but_not_the_test_tools(tmp_path):
+    import pytest
     from importlib import metadata
-    from alankar.tools.release import _package_record
+    from alankar.tools.release import SOURCE, _package_record
+    if not (SOURCE / "pyproject.toml").is_file():
+        pytest.skip("run with a release's Python: the record is made from the source's pyproject.toml")
     _package_record(tmp_path)
     [found] = metadata.distributions(path=[str(tmp_path)])
     assert found.metadata["Name"] == "alankar"
