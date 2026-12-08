@@ -2193,18 +2193,91 @@ def _make_speech(small: bool, say) -> None:
     _marker(folder).write_text(_speech_fingerprint(small) + "\n" + ("vulkan" if speech_has_vulkan() else "processor"))
 
 
-def _linux_build_tools() -> tuple[Path, Path]:
-    """CMake and Ninja on Linux: the ones in this Python's own folder (python -m pip install cmake ninja), or the
-    system's."""
-    found = []
-    for name in ("cmake", "ninja"):
-        beside = Path(sys.executable).parent / name
-        tool = beside if beside.exists() else shutil.which(name)
-        if not tool:
-            raise InstallError(f"Building whisper.cpp on Linux needs CMake and Ninja, and {name} isn't there. Install "
-                               f"both into this Python with: {sys.executable} -m pip install cmake ninja")
-        found.append(Path(tool))
-    return found[0], found[1]
+BUILD_TOOLS_PINNED = Path(__file__).parents[1] / "toolchain" / "build_tools.toml"
+
+
+@cache
+def build_tools_pinned() -> dict:
+    with open(BUILD_TOOLS_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def build_tools_folder() -> Path:
+    """Where Alankar's own CMake and Ninja for Linux are unpacked (toolchain/build_tools.toml)."""
+    pins = build_tools_pinned()
+    return alankar_home() / "build-tools" / f"cmake-{pins['cmake']['version']}-ninja-{pins['ninja']['version']}"
+
+
+def _found_build_tool(name: str) -> Path | None:
+    """CMake or Ninja: beside Alankar's Python (from its source, requirements-linux-build.lock), on the PATH, or
+    Alankar's own copy."""
+    beside = Path(sys.executable).parent / name
+    if beside.exists():
+        return beside
+    if found := shutil.which(name):
+        return Path(found)
+    own = build_tools_folder() / name / build_tools_pinned()[name]["program"]
+    return own if own.exists() else None
+
+
+def build_tools_downloads() -> list[Download]:
+    """The pinned CMake and Ninja that would have to be downloaded: none where both are here already."""
+    pins = build_tools_pinned()
+    return [Download(pins[name]["file"], pins[name]["url"], pins[name]["size"], pins[name]["sha256"],
+                     what=pins[name]["what"]) for name in ("cmake", "ninja") if _found_build_tool(name) is None]
+
+
+def _unpack_build_tool(name: str, download: Download) -> None:
+    """The programs (and CMake's modules) from a pinned wheel, which is a zip file: only what is under its data
+    folder, with the programs made runnable."""
+    pin = build_tools_pinned()[name]
+    final = build_tools_folder() / name
+    work = final.with_name(f"{name}.unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    with zipfile.ZipFile(download.cached) as z:
+        for entry in z.infolist():
+            if entry.is_dir() or not entry.filename.startswith(pin["inside"]):
+                continue
+            target = work / entry.filename[len(pin["inside"]):]
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"{download.name} has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(entry) as data, open(target, "wb") as out:
+                shutil.copyfileobj(data, out)
+            if (entry.external_attr >> 16) & 0o111 or entry.filename.endswith(pin["program"]):
+                target.chmod(0o755)
+    if not (work / pin["program"]).exists():
+        raise InstallError(f"{download.name} has no {pin['program']} under {pin['inside']}.")
+    if final.exists():
+        shutil.rmtree(final)
+    os.replace(work, final)
+
+
+def linux_build_tools(say=print) -> tuple[Path, Path]:
+    """CMake and Ninja on Linux, which OpenCASCADE's and whisper.cpp's builds need: the ones already here, or
+    Alankar's own, downloaded (toolchain/build_tools.toml: size and SHA-256 checked) and unpacked once. The
+    install that calls this has already said their size and asked."""
+    for download in build_tools_downloads():
+        name = "cmake" if download.name.startswith("cmake") else "ninja"
+        _get(download, say)
+        say(f"  Unpacking {name} into {build_tools_folder() / name}...")
+        _unpack_build_tool(name, download)
+    cmake, ninja = _found_build_tool("cmake"), _found_build_tool("ninja")
+    if cmake is None or ninja is None:
+        raise InstallError("CMake and Ninja were unpacked, but aren't where they should be: "
+                           f"{build_tools_folder()}. Please report this.")
+    return cmake, ninja
+
+
+def build_tools_said(say=print) -> None:
+    """The line an install says, before it asks, about CMake and Ninja when they must be downloaded."""
+    needed = build_tools_downloads()
+    if needed:
+        pins = build_tools_pinned()
+        names = [pins[d.name.split("-")[0]] for d in needed]
+        say(f"  To build it: {' and '.join(p['what'].split(',')[0] + ' (' + p['licence'] + ')' for p in names)}, "
+            f"{size_text(sum(d.size for d in needed))}, kept in {build_tools_folder()}")
 
 
 def _zig_tools(folder: Path) -> dict[str, Path]:
@@ -2251,7 +2324,7 @@ def _build_whisper_for_linux(say) -> Path:
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(entry) as data, open(target, "wb") as out:
                 shutil.copyfileobj(data, out)
-    cmake, ninja = _linux_build_tools()
+    cmake, ninja = linux_build_tools(say)
     tools = _zig_tools(home / "zig")
     log = home / "build.log"
     with open(log, "w", encoding="utf-8") as out:
@@ -2302,13 +2375,15 @@ def install_speech_for_linux(yes: bool = False, say=print, ask=input, small: boo
         say(f"The speech pillar is already installed{' (the smaller models)' if small else ''}, for the processor.")
     else:
         downloads = ([] if onnxruntime_linux_installed() else [onnxruntime_download()]) + speech_downloads(small)
-        needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
+        needed = [d for d in downloads + build_tools_downloads()
+                  if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
         w = pinned["whisper"]
         prefix = "small_" if small else ""
         say("Reading text aloud needs nothing more: it uses eSpeak NG (sudo apt install espeak-ng, if it isn't there "
             "yet) and the desktop's speech service. Hearing speech and translating need:")
         say(f"  whisper.cpp {pinned['whisper_cpp']['version']}'s source (MIT licence), "
             f"{size_text(pinned['whisper_cpp']['size'])}, built here with Zig, for the processor")
+        build_tools_said(say)
         say(f"  OpenAI's Whisper {'small' if small else 'large-v3-turbo (5-bit)'} (MIT licence), "
             f"{size_text(w[prefix + 'size'])}: it hears English and Hindi"
             + (". Its Hindi is noticeably weaker than the full model's." if small else "."))

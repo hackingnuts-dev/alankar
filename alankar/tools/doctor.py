@@ -590,23 +590,15 @@ def check_ai_linux() -> list[Finding]:
 
 
 def check_design_linux() -> list[Finding]:
-    """On Linux: OpenCASCADE built by Zig, and CMake and Ninja to build it."""
-    from .install import design_pinned, InstallError
-    from ..bridges.design.linux import cmake_and_ninja, occt_linux_folder, occt_linux_installed
+    """On Linux: OpenCASCADE built by Zig. (The CMake and Ninja its build needs, 'alankar install design' downloads
+    itself where they aren't here, saying so first.)"""
+    from .install import design_pinned
+    from ..bridges.design.linux import occt_linux_folder, occt_linux_installed
     version = design_pinned()["occt"]["version"]
     installed = occt_linux_installed()
-    found = [Finding(f"OpenCASCADE {version} for Linux", installed,
-                     f"for shapes; {'built, in' if installed else 'not yet built into'} {occt_linux_folder()}",
-                     "alankar install design")]
-    if not installed:
-        try:
-            cmake_and_ninja()
-            found.append(Finding("CMake and Ninja", True, "to build OpenCASCADE (from Alankar's Python)"))
-        except InstallError as problem:
-            found.append(Finding("CMake and Ninja", False, str(problem),
-                                 "uv pip install --python ~/.venvs/alankar --require-hashes -r "
-                                 "requirements-linux-build.lock"))
-    return found
+    return [Finding(f"OpenCASCADE {version} for Linux", installed,
+                    f"for shapes; {'built, in' if installed else 'not yet built into'} {occt_linux_folder()}",
+                    "alankar install design")]
 
 
 def check_design() -> list[Finding]:
@@ -1257,7 +1249,7 @@ def check_robotics() -> list[Finding]:
                                 f"{', '.join(robots)}; simulated in {', '.join(worlds)}"))
     except RobotFileError as problem:
         findings.append(Finding("The robots' and worlds' files", False, str(problem),
-                                "reinstall Alankar (pip install -e .)"))
+                                reinstall_fix() if in_a_release() else "reinstall Alankar (pip install -e .)"))
     from ..bridges.games import RaylibMissing, raylib_source
     try:
         raylib_source()
@@ -1454,20 +1446,7 @@ def check_speech_linux() -> list[Finding]:
                             "it has no voices of its own, so 'read ... aloud' reads with eSpeak NG directly. So that "
                             "it speaks too (screen readers use it): sudo apt install speech-dispatcher-espeak-ng",
                             note=not modules))
-    server, details = "", {}
-    try:
-        done = subprocess.run(["pactl", "info"], capture_output=True, text=True, timeout=30,
-                              stdin=subprocess.DEVNULL)
-        details = dict(line.split(": ", 1) for line in done.stdout.splitlines() if ": " in line)
-        server = details.get("Server Name", "")
-    except (OSError, subprocess.SubprocessError):
-        pass
-    findings.append(Finding("Playing sounds and the microphone", bool(server),
-                            f"the sound server is {server}: speakers {details.get('Default Sink', 'none')}, "
-                            f"microphone {details.get('Default Source', 'none')}" if server else
-                            "no sound server answered (or pactl isn't installed)",
-                            "" if server else "start PipeWire or PulseAudio (they come with Linux desktops); pactl "
-                            "comes with pulseaudio-utils"))
+    findings.append(sound_server_finding())
     findings.append(linux_libraries_finding("Programs that speak, play or record",
                                             ["speech-dispatcher", "libpulse-simple", "libpulse"],
                                             ["speechd", "pulse_simple", "pulse"],
@@ -1480,6 +1459,40 @@ def check_speech_linux() -> list[Finding]:
                             "whisper.cpp, Whisper and Opus-MT aren't installed for Linux",
                             "" if ready else "alankar install speech"))
     return findings
+
+
+def pulse_socket() -> Path | None:
+    """The sound server's socket, where programs reach it (PulseAudio's, or PipeWire's that speaks the same):
+    PULSE_SERVER's unix: path, or $XDG_RUNTIME_DIR/pulse/native."""
+    server = os.environ.get("PULSE_SERVER", "")
+    if server.startswith("unix:"):
+        path = Path(server[5:])
+    else:
+        runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        path = Path(runtime) / "pulse" / "native"
+    return path if path.exists() else None
+
+
+def sound_server_finding() -> Finding:
+    """Playing and recording go through the desktop's sound server. With pactl here it says which; without it,
+    its socket is enough to know one is running. A desktop starts one itself: nothing to install."""
+    details = {}
+    try:
+        done = subprocess.run(["pactl", "info"], capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL)
+        details = dict(line.split(": ", 1) for line in done.stdout.splitlines() if ": " in line)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    server, socket = details.get("Server Name", ""), pulse_socket()
+    if server:
+        return Finding("Playing sounds and the microphone", True,
+                       f"the sound server is {server}: speakers {details.get('Default Sink', 'none')}, "
+                       f"microphone {details.get('Default Source', 'none')}")
+    if socket:
+        return Finding("Playing sounds and the microphone", True, f"a sound server is running (its socket: {socket})")
+    return Finding("Playing sounds and the microphone", False,
+                   "no sound server is running here, so programs can't play sounds or record; a desktop session "
+                   "starts one itself (PipeWire or PulseAudio), so this is usual only on a server or over SSH")
 
 
 def windows_only_notes() -> list[Finding]:
@@ -1538,6 +1551,65 @@ LINUX_SECTIONS = [
 ]
 
 
+# --- a release: only what it needs, and only Alankar's own fixes ----------------------------------------------------
+
+def in_a_release() -> bool:
+    """Is this Alankar a release (its own Python, its bridges prebuilt), not its source?"""
+    from ..bridges.linux import in_a_release as release
+    return release()
+
+
+def reinstall_fix() -> str:
+    """The fix for a part of a release itself (its Python, its packages, its files, its Zig): the release again."""
+    if ON_LINUX:
+        from ..own_folder import OWN_FOLDER
+        return f"unpack Alankar's release again into {OWN_FOLDER} (your programs and ~/.alankar are kept)"
+    return "run Alankar's installer again (your programs and what 'alankar install' added are kept)"
+
+
+def _reinstalled(findings: list[Finding]) -> list[Finding]:
+    """A release's own parts: anything wrong with them is fixed by the release, never by pip, uv or winget."""
+    return [f if f.ok else Finding(f.what, False, f.detail, reinstall_fix(), f.note) for f in findings]
+
+
+def _present_only(findings: list[Finding]) -> list[Finding]:
+    """Other people's tools (arduino-cli, wokwi-cli, QEMU, VS Code): a release says how it uses them when they are
+    here, and never tells anyone to install them."""
+    return [f for f in findings if f.ok]
+
+
+def _other_tools() -> list[Finding]:
+    return _present_only([*check_arduino(), *check_wokwi(), *check_qemu()])
+
+
+# (The sections a release checks differently. "Linux programs" on Windows is WSL, which only Alankar's own tests use:
+# a release leaves it out.)
+_NOT_AS_THEY_ARE = {"Python", "Alankar's files", "Linux programs", "Building for other computers", "The editor"}
+
+RELEASE_SECTIONS = [
+    ("Python (Alankar's own)", lambda: _reinstalled(check_python())),
+    ("Alankar's files", lambda: _reinstalled(check_own_files())),
+    *(section for section in SECTIONS if section[0] not in _NOT_AS_THEY_ARE),
+    ("Building for other computers", lambda: [*_reinstalled(check_zig()), *_other_tools()]),
+    ("The editor", lambda: _present_only(check_editor())),
+]
+
+RELEASE_LINUX_SECTIONS = [
+    ("Python (Alankar's own)", lambda: _reinstalled(check_python())),
+    ("Alankar's files", lambda: _reinstalled(check_own_files())),
+    ("Linux programs", lambda: _reinstalled(check_linux_programs())),
+    *(section for section in LINUX_SECTIONS if section[0] not in _NOT_AS_THEY_ARE),
+    ("Building for other computers", lambda: [*_reinstalled(check_zig()), *_other_tools()]),
+    ("The editor", lambda: _present_only(check_editor())),
+]
+
+
+def sections_here() -> list:
+    if in_a_release():
+        return RELEASE_LINUX_SECTIONS if ON_LINUX else RELEASE_SECTIONS
+    return LINUX_SECTIONS if ON_LINUX else SECTIONS
+
+
 def report(findings: list[Finding], say=print) -> None:
     for f in findings:
         mark = "note" if f.note else "ok" if f.ok else "MISSING"
@@ -1549,7 +1621,7 @@ def report(findings: list[Finding], say=print) -> None:
 def main(say=print, sections=None) -> int:
     say("Alankar doctor: checking what Alankar needs on this computer.")
     missing = 0
-    for title, check in sections or (LINUX_SECTIONS if ON_LINUX else SECTIONS):
+    for title, check in sections or sections_here():
         say("")
         say(title)
         try:

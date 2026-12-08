@@ -104,8 +104,15 @@ built for glibc (ONNX Runtime, LibTorch, OpenCASCADE, FFmpeg, PDFium), can't be 
 `x86_64-linux-gnu` at this computer's glibc version, linked dynamically, and finds the libraries Alankar puts beside
 it (`$ORIGIN`), as a Windows program finds its DLLs. Such a program is built on Linux (or in WSL), where those
 libraries are; from Windows it says so. Every other program is still one static file that runs on any x86-64 Linux,
-and can still be built from Windows. The tools that build OpenCASCADE (CMake and Ninja) are pinned in
-`requirements-linux-build.lock`.
+and can still be built from Windows. The tools that build OpenCASCADE and whisper.cpp (CMake and Ninja) are pinned
+in `alankar/toolchain/build_tools.toml`: where they aren't here, `alankar install design` and `install speech`
+download them (31.4 MB, BSD-3-Clause and Apache-2.0; they say so and ask first) into `~/.alankar/build-tools`.
+From Alankar's source, `requirements-linux-build.lock` installs the same files into the .venv.
+
+`alankar doctor` in a release checks only what the release needs. Its own parts (Python, packages, files, Zig) are
+fixed by unpacking the release again, never by pip or uv. Other people's tools (arduino-cli, wokwi-cli, QEMU,
+VS Code) are listed when they are there, and never asked for. A missing library of Linux's own is named with its
+Ubuntu package, as a program names it.
 
 Building such a program needs none of those libraries, nor their development packages (`-dev`), nor `pkg-config`:
 

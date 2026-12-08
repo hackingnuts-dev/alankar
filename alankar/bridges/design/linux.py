@@ -6,7 +6,8 @@ shared libraries, and the bridge (design_bridge.cpp) built against them into lib
                                              exception (ALANKAR_OCCT_LINUX chooses another folder)
 
 OCCT is built once (the folder's marker says from what, and how: a new version or new settings build it again),
-with CMake and Ninja from Alankar's Python (requirements-linux-build.lock) and Zig's C and C++ compilers for
+with CMake and Ninja (the ones here, or Alankar's own, downloaded when the install asks: toolchain/
+build_tools.toml) and Zig's C and C++ compilers for
 x86-64 Linux with glibc, with Zig's own C++ library, libc++. Each .so carries its own copy of libc++, hidden inside
 it (Zig links it so), so a program needs nothing from the system's C++ (libstdc++) and nothing of OCCT's is seen by
 another library's C++. The bridge is built the same way: what the program calls is plain C.
@@ -88,19 +89,10 @@ def occt_linux_installed() -> bool:
         return False
 
 
-def cmake_and_ninja() -> tuple[Path, Path]:
-    """CMake and Ninja, from Alankar's own Python on Linux (requirements-linux-build.lock)."""
-    found = []
-    for name in ("cmake", "ninja"):
-        beside = Path(sys.executable).parent / name
-        tool = beside if beside.exists() else shutil.which(name)
-        if tool is None:
-            from ...tools.install import InstallError
-            raise InstallError("Building OpenCASCADE on Linux needs CMake and Ninja, which come as Python packages: "
-                               "uv pip install --python ~/.venvs/alankar --require-hashes -r "
-                               "requirements-linux-build.lock (in Alankar's folder).")
-        found.append(Path(tool))
-    return found[0], found[1]
+def cmake_and_ninja(say=print) -> tuple[Path, Path]:
+    """CMake and Ninja: the ones here, or Alankar's own, downloaded on demand (toolchain/build_tools.toml)."""
+    from ...tools.install import linux_build_tools
+    return linux_build_tools(say)
 
 
 def _wrappers(folder: Path) -> dict[str, Path]:
@@ -133,7 +125,7 @@ def build_occt_for_linux(download, say) -> None:
     if home.exists():
         shutil.rmtree(home)
     source.mkdir(parents=True)
-    cmake, ninja = cmake_and_ninja()
+    cmake, ninja = cmake_and_ninja(say)
     say("  Unpacking OpenCASCADE's source...")
     top = occt["folder"] + "/"
     with tarfile.open(download.cached, "r:gz") as tar:
@@ -215,7 +207,7 @@ def _assemble(source: Path, build: Path, final: Path, log: Path) -> None:
 def install_design_for_linux(yes: bool = False, say=print, ask=input) -> int:
     """'alankar install design' on Linux: OCCT's pinned source (the copy already in the cache, when its size and
     SHA-256 match, otherwise downloaded and checked), built once by Zig."""
-    from ...tools.install import _get, occt_download, size_text
+    from ...tools.install import _get, build_tools_downloads, build_tools_said, occt_download, size_text
     download = occt_download()
     version = _pinned()["version"]
     if occt_linux_installed():
@@ -225,6 +217,8 @@ def install_design_for_linux(yes: bool = False, say=print, ask=input) -> int:
         say(f"The design and 3D pillar is built on OpenCASCADE {version} (LGPL, shared libraries): its source, "
             f"{download.name} ({'already downloaded' if not needed else size_text(download.size)}), is built once "
             f"on this computer, by Zig.")
+        build_tools_said(say)
+        needed = needed or bool(build_tools_downloads())
         say(f"Building it takes some minutes and about 2 GB of space while it runs; afterwards about 100 MB is "
             f"kept, in {occt_linux_folder()}.")
         if not yes:
@@ -235,7 +229,6 @@ def install_design_for_linux(yes: bool = False, say=print, ask=input) -> int:
             if answer not in ("y", "yes"):
                 say("Nothing was downloaded or built.")
                 return 1
-        cmake_and_ninja()  # (before downloading: without them nothing can be built)
         _get(download, say)
         build_occt_for_linux(download, say)
     bridge_library()
