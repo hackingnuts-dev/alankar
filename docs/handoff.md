@@ -16,6 +16,80 @@ Commit a84bbd4, "Reading JSON, the Apache-2.0 licence, and four messages that sa
 
 It is pushed only once both full suites pass on it. This handoff and the plan's move go in the commit after it.
 
+## Benchmark status (Zig against Microsoft), 2026-12-07
+
+On the `self-contained` branch. Fixed and pushed:
+- e87959c: the C locale's character functions and strchr.
+- ed752a9: all of Windows' maths functions, and sincos from Windows' sin and cos.
+- 2e704f1: Alankar's own memcpy, memmove, memset, memcmp, strlen, memchr and strpbrk (`windows_runtime.c`).
+
+Timed in turn after these fixes, every result is within 3% or faster, apart from what is still to check below:
+- science +0.5%; sort −2.5%, matrices +2.4%, primes 0.0%, planets −0.1%, text −1.4%, files +0.8%.
+- games +0.1% per frame (+1.2% on the slowest 1%); media −2.9% (−4.3%); ai +0.4%, with the same picture and
+  accuracy.
+- The website: `/list` −2.4%, `/bookings` −0.7%, `/all` −7.0%, `/` +1.0%.
+- The 13-pillar run (30 rounds in turn) was stopped for the shutdown before speech. Up to then:
+  - every result gave the same answers;
+  - system, robotics, music, documents, maps, healthcare, automation, scheduling, security, cloud and vision were
+    within 3% or faster;
+  - two results were over 3%: robotics "camera" (+3.0%) and signals "events" (+7.7%).
+
+Still to check:
+- **Robotics "camera":** about +3.0–3.5% slower. It is clang's code for the robotics bridge: built by cl, it is
+  level. These flags made no difference: -O3, -fno-unroll-loops, -falign-loops=32, -fno-slp-vectorize,
+  -fno-vectorize and -fomit-frame-pointer.
+- **Robotics "DIFFERENT":** an earlier run printed different results. The 12th-digit difference found was fixed by
+  ed752a9, and robotics' own number check matches. This still needs confirming at the bit level.
+- **Signals "events":** +7.7% in the stopped run. It needs re-timing.
+- **Still to run:** the final 13-pillar run plus design (design is timed as a whole program by `two_ways.py`,
+  because it has no `time_kinds`). Then both full suites, Windows then Linux.
+
+## Next steps (2026-12-08), in order
+
+**A. Benchmarks,** using [plans/zig-vs-msvc-investigation.md](plans/zig-vs-msvc-investigation.md):
+1. Robotics first:
+   - find the first value that differs;
+   - compare the raw bits with the printed text;
+   - check the FMA and fast-math flags in the C bridges and in the LLVM IR;
+   - check the maths functions.
+
+   The results must be correct. Tests are not loosened.
+2. Then the cheap checks:
+   - confirm that the Alankar objects are identical in both builds;
+   - compare the zig cc flags and the C runtime functions each build imports.
+3. Profile and fix only the slowdowns that are still over 3%.
+
+No large tool installs (VTune, the Windows ADK) without asking. Anything not tested is marked **NOT RUN**.
+
+**B. Add the owner's decisions to [plan-roadmap-2027.md](plan-roadmap-2027.md):**
+1. **Step 6:** custom GPTs retire on 11 December 2026.
+   - So step 6 is first a skills-only ChatGPT/Codex plugin, which costs $0.
+   - A remote MCP plugin comes later, and only after asking the owner. It needs HTTPS hosting, sandboxing,
+     verification and review.
+2. **MCP:** one MCP server, with the stdio and Streamable HTTP transports, built on the official MCP Python SDK.
+3. **ESP32:**
+   - The C3 first, through standard LLVM; then the C6 and H2.
+   - The classic ESP32 and the S3 through Espressif's LLVM, by way of textual IR.
+   - ESP-IDF layers in the style of esp-rs, and espflash.
+   - Check which LLVM version llvmlite has.
+   - Wokwi with the user's own token.
+4. **WebAssembly:**
+   - A direct WebAssembly backend, with the Python front end running in Pyodide, for the browser and the phone.
+   - LLVM stays for native builds.
+   - The front end is kept separate from the backends.
+5. **Offline AI on the phone:**
+   - Apple Foundation Models and Gemini Nano, with llama.cpp as the fallback.
+   - Apache-2.0 models only (not Qwen2.5-Coder-3B).
+6. **Signing:** SignPath after the first public release. Never create a Microsoft Artifact Signing account without
+   asking.
+7. **Notices:**
+   - THIRD_PARTY_NOTICES.md;
+   - FreeType under the FTL, and espflash under Apache-2.0;
+   - no NVIDIA SDK files in the repository;
+   - an SBOM at each release.
+
+**C. Continue the self-contained plan.** Stop and ask before VirtualBox's administrator prompt.
+
 ## The queue, in order
 
 The owner's build sequence (set 2026-12-07). The details of every step are in
@@ -26,8 +100,8 @@ owner says otherwise.
 paid without asking first. Any trade-off that can't be avoided goes to the owner first.
 
 1. **Self-contained Alankar (current).** [plan-self-contained.md](plan-self-contained.md): one download, with no
-   Python, no Git, no Microsoft C++ Build Tools and no admin rights. Zig builds are done, and the
-   Zig-against-Microsoft benchmarks are being run again after the fixes in 927a1db. Still to do: the rest of the
+   Python, no Git, no Microsoft C++ Build Tools and no admin rights. Zig builds are done. The
+   Zig-against-Microsoft benchmarks are nearly finished: see "Benchmark status" above. Still to do: the rest of the
    parts, then the clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master
    after both full suites, the benchmarks and the clean-machine test pass.
 2. **ESP32 and microcontrollers, full depth.**
