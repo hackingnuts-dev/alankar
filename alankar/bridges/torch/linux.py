@@ -178,7 +178,10 @@ def bridge_library() -> Path:
 def build_tool(source: Path) -> Path:
     """A small C++ program built against LibTorch (gpu_check.cpp; bench's train_digits.cpp). It finds LibTorch's
     libraries through LD_LIBRARY_PATH (run_tool sets it)."""
-    return _build(Path(source), Path(source).stem, _link_flags(), Path(source).name)
+    # (--allow-shlib-undefined: the system's libgcc_s.so.1 asks for its own glibc's newer functions; the computer
+    # that runs the tool has both, as a shared library like the bridge is never asked to check)
+    return _build(Path(source), Path(source).stem, [*_link_flags(), "-Wl,--allow-shlib-undefined"],
+                  Path(source).name)
 
 
 def link_libraries(pictures: bool) -> list[str]:
