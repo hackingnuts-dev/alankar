@@ -120,6 +120,26 @@ def test_a_packed_program_is_refused_even_with_mine(tmp_path):
             examine(packed, mine=mine)
 
 
+def test_capstone_s_instructions_are_written_as_microsoft_s_disassembler_writes_them():
+    from alankar.understand.machine import instructions, written
+    from alankar.understand.program import Program, Section
+    assert written(0x140001000, 7, "mov", "dword ptr [rcx + 0x10], 0x6c6c6548") == \
+        ("mov", "dword ptr [rcx+10h],6C6C6548h")
+    assert written(0x140001000, 5, "call", "0x140001234") == ("call", "0000000140001234")
+    assert written(0x140001018, 7, "lea", "rax, [rip + 0x1000]") == ("lea", "rax,[000000014000201Fh]")
+    assert written(0x140001000, 7, "sub", "rsp, 0xe0") == ("sub", "rsp,0E0h")
+    assert written(0x140001000, 4, "mov", "qword ptr [rbp - 0x34], 4") == ("mov", "qword ptr [rbp-34h],4")
+    assert written(0x140001000, 4, "cmp", "word ptr [rdx + rax*2], bx") == ("cmp", "word ptr [rdx+rax*2],bx")
+    assert written(0x140001000, 9, "mov", "rax, qword ptr gs:[0x30]") == \
+        ("mov", "rax,qword ptr gs:[0000000000000030h]")
+    assert written(0x140001000, 6, "bnd jmp", "0x140001100") == ("jmp", "0000000140001100")
+    # A byte that isn't an instruction, among the code, is skipped and reading goes on after it.
+    code = bytes.fromhex("c3" "06" "c3")   # ret; (06: no instruction in 64-bit code); ret
+    program = Program(Path("x.exe"), code, 0x140000000, 0x140001000,
+                      [Section(".text", 0x140001000, 3, 0, 3, True, 1.0)], {}, {}, [])
+    assert [(i.address, i.mnemonic) for i in instructions(program)] == [(0x140001000, "ret"), (0x140001002, "ret")]
+
+
 def test_not_a_program(tmp_path):
     (tmp_path / "notes.exe").write_text("hello", encoding="utf-8")
     with pytest.raises(AlankarError, match="isn't a Windows or Linux program"):
@@ -137,9 +157,6 @@ def built_for_linux(name: str, tmp_path: Path) -> Path:
     return exe
 
 
-needs_objdump = pytest.mark.skipif(shutil.which("objdump") is None,
-                                   reason="reading a Linux program's instructions needs GNU objdump, which comes "
-                                          "with Linux (binutils)")
 
 
 def test_a_linux_program_says_who_made_it_and_what_it_is_linked_with(tmp_path):
@@ -154,16 +171,6 @@ def test_a_linux_program_says_who_made_it_and_what_it_is_linked_with(tmp_path):
     assert program.packed_reason() is None
 
 
-@pytest.mark.skipif(sys.platform.startswith("linux"), reason="on Linux, objdump is there")
-def test_on_windows_a_linux_program_s_instructions_are_read_in_linux(tmp_path):
-    exe = built_for_linux("ask_my_name_age", tmp_path)
-    if shutil.which("objdump"):
-        pytest.skip("this Windows computer has an objdump")
-    with pytest.raises(AlankarError, match="needs GNU objdump, which comes with Linux"):
-        examine(exe)
-
-
-@needs_objdump
 def test_an_outline_of_a_linux_program(tmp_path, capsys):
     exe = built_for_linux("ask_my_name_age", tmp_path)
     before = hashlib.sha256(exe.read_bytes()).hexdigest()
@@ -192,7 +199,6 @@ def test_an_outline_of_a_linux_program(tmp_path, capsys):
     assert hashlib.sha256(exe.read_bytes()).hexdigest() == before  # (read, never changed)
 
 
-@needs_objdump
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="a program with a window is built on Linux (GTK 4)")
 def test_an_outline_of_a_linux_program_with_a_window(tmp_path):
     from alankar.bridges.linux import builds_with

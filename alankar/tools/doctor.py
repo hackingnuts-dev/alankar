@@ -603,9 +603,17 @@ def check_design_linux() -> list[Finding]:
 
 
 def check_design() -> list[Finding]:
-    from ..bridges.design import runtime_folder
+    from ..bridges.design import prebuilt_folder, runtime_folder, shipped
     from .install import build_tools, design_pinned, occt_folder, occt_installed, InstallError
     version = design_pinned()["occt"]["version"]
+    if shipped():   # (a Windows release: OCCT, the bridge and Microsoft's C++ runtime came with it, built)
+        runtime = runtime_folder()
+        return [Finding(f"OpenCASCADE {version}", True, f"for shapes; came with Alankar, built, in "
+                        f"{prebuilt_folder()}"),
+                Finding("Microsoft's C++ runtime, to copy", runtime is not None,
+                        "put next to a design program, so it runs anywhere; "
+                        + (f"in {runtime}" if runtime else "it should have come with Alankar, and isn't there"),
+                        reinstall_fix())]
     installed = occt_installed()
     found = [Finding(f"OpenCASCADE {version}", installed,
                      f"for shapes; {'built, in' if installed else 'not yet built into'} {occt_folder()}",
@@ -1218,12 +1226,14 @@ def check_speech() -> list[Finding]:
                         f"{', '.join(hindi)}" if hindi else
                         "Windows has no Hindi voice yet. To add one: Settings, 'Time & language', 'Speech', "
                         "'Add voices', tick 'Hindi (India)', 'Add'", note=not hindi)]
-    sdk = vulkan_sdk()
-    findings.append(Finding("The Vulkan SDK (to build speech for the graphics card)", True,
-                            f"{sdk.name}, in {sdk}" if sdk else
-                            "not installed: speech is heard on the processor, more slowly. The LunarG Vulkan SDK "
-                            "(vulkan.lunarg.com; it needs an administrator), then 'alankar install speech' again",
-                            note=sdk is None))
+    from .install import whisper_prebuilt
+    sdk = None if whisper_prebuilt() else vulkan_sdk()   # (a release's whisper.cpp came built for Vulkan)
+    if not whisper_prebuilt():
+        findings.append(Finding("The Vulkan SDK (to build speech for the graphics card)", True,
+                                f"{sdk.name}, in {sdk}" if sdk else
+                                "not installed: speech is heard on the processor, more slowly. The LunarG Vulkan "
+                                "SDK (vulkan.lunarg.com; it needs an administrator), then 'alankar install speech' "
+                                "again", note=sdk is None))
     ready = speech_installed()
     where = "the graphics card (Vulkan) or the processor" if ready and speech_has_vulkan() else "the processor"
     findings.append(Finding("Hearing and translating speech", ready,
@@ -1583,9 +1593,11 @@ def _other_tools() -> list[Finding]:
     return _present_only([*check_arduino(), *check_wokwi(), *check_qemu()])
 
 
-# (The sections a release checks differently. "Linux programs" on Windows is WSL, which only Alankar's own tests use:
-# a release leaves it out.)
-_NOT_AS_THEY_ARE = {"Python", "Alankar's files", "Linux programs", "Building for other computers", "The editor"}
+# (The sections a release checks differently. "Linux programs" on Windows is WSL, which only Alankar's own tests use,
+# and "Windows programs" is Microsoft's Build Tools, which a Windows release doesn't need: Zig makes its programs, and
+# what Microsoft's compiler must build comes prebuilt. A release leaves both out.)
+_NOT_AS_THEY_ARE = {"Python", "Alankar's files", "Windows programs", "Linux programs", "Building for other computers",
+                    "The editor"}
 
 RELEASE_SECTIONS = [
     ("Python (Alankar's own)", lambda: _reinstalled(check_python())),

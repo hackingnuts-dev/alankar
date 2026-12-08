@@ -37,6 +37,7 @@ def test_a_release_checks_its_own_sections(monkeypatch):
     # (its own parts, the other tools and the editor are checked through the release's wrappers)
     assert doctor.check_python not in checks and doctor.check_editor not in checks
     assert doctor.check_wsl not in checks   # (WSL is for Alankar's own tests)
+    assert doctor.check_microsoft not in checks   # (no Build Tools: what Microsoft's compiler builds comes prebuilt)
     monkeypatch.setattr(doctor, "in_a_release", lambda: False)
     assert doctor.sections_here() is (doctor.LINUX_SECTIONS if ON_LINUX else doctor.SECTIONS)
 

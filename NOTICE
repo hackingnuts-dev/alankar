@@ -18,6 +18,7 @@ This repository also holds a little of other people's work, under its own licenc
 
 Programs that Alankar builds belong to the people who write them: this licence doesn't cover them.
 
+Other people's software that Alankar's releases carry is listed, with its licence, in THIRD_PARTY_NOTICES.md.
 Other people's software that Alankar uses is not covered by this notice. Each piece keeps its own licence,
 listed with it in docs/*-licences.md (for example docs/vision-licences.md) and in the licence files Alankar
 downloads beside each library.

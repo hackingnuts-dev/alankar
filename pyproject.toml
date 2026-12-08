@@ -9,7 +9,7 @@ description = "Alankar: a plain-English programming language compiled to machine
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-dependencies = ["llvmlite>=0.50"]
+dependencies = ["llvmlite>=0.50", "capstone==5.0.9"]
 
 [project.optional-dependencies]
 langserver = ["pygls>=2.1,<3"]

@@ -180,12 +180,22 @@ No large tool installs (VTune, the Windows ADK) without asking. Anything not tes
   Linux (stb_image from raylib's source), as doctor says.
 - **The Windows bridge to LibTorch** and its tools ship prebuilt (Microsoft's compiler, `/pathmap` so no folder of
   the builder's is in them). With Visual Studio hidden, the release's AI tests: 22 passed, 0 failed, 4 skipped.
-- **Still needing Microsoft's Build Tools on a Windows user's computer:** OpenCASCADE and its bridge
-  (`install design`, which also copies Microsoft's C++ runtime from the Build Tools), and whisper.cpp
-  (`install speech`). So the Windows release's doctor still checks for the Build Tools. Waiting on the owner's
-  choice of how to deliver them prebuilt (see the latest report).
-- **Machine-code reading** (`alankar understand`) uses `dumpbin` on Windows (Build Tools) and GNU `objdump` on
-  Linux (binutils, not on a minimal Ubuntu).
+- **No Build Tools on a Windows user's computer (owner's choice, 2026-12-08: ship them inside the release):**
+  the Windows release now carries OpenCASCADE 8.0.2 and the design bridge (42 MB), whisper.cpp 1.9.6 with Vulkan
+  (56 MB) and Microsoft's C++ runtime 14.44.35112 (1.8 MB, unchanged), all in `bridges/prebuilt`, built from the
+  pinned sources by `release.py` with ALANKAR_HOME in the build folder (no home path in them). The release went
+  from 555 MB to 663 MB on disk (Capstone adds 8.8 MB). `install design` and `install speech` say so and build
+  nothing; a release's doctor no longer checks for the Build Tools. Licences: `THIRD_PARTY_NOTICES.md` (with
+  Microsoft's redistribution terms, quoted from its Learn page; the Build Tools' own licence page gives no text to
+  an automated fetch, so the owner should confirm their Visual Studio licence covers the Distributable Code).
+  With Visual Studio hidden and a new Alankar home: install design, games and speech, make and build the bracket
+  (its .exe runs with only Windows' folders on PATH), outline it (`build/win-fresh-user.txt`).
+- **Machine-code reading** (`alankar outline`, `functions`, `instructions`) uses Capstone 5.0.9 (BSD-3, a
+  pinned wheel in requirements.lock; 1.27 MB for Windows, 1.49 MB for Linux), not dumpbin or objdump. On six
+  programs (three examples, cmd.exe, notepad.exe, python.exe) its functions, calls, imports, texts, outline and
+  listing are the same as dumpbin's; only one invalid byte in data, in two of cmd.exe's 774 functions, is skipped.
+  The whole analysis is 1.6% faster on cmd.exe and 24 to 39% faster on the others. A Linux program's instructions
+  are now read on Windows too.
 - NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also
   pillars on demand, the offline bundle, packs and `update`, and the VS Code extension finding the installed
   Alankar.

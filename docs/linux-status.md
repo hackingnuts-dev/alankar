@@ -248,9 +248,9 @@ Linux's desktop last):
    Alankar program for Linux carries in a section of its own, `.alankar`
    ([outline_names.h](../alankar/bridges/linux/outline_names.h)): which Alankar made it, where its own steps
    start, and the names of the runtime's functions it calls (`WriteFile`, `fgets`, `alkgtk_window`, ...), since
-   a Linux program has no imports or symbols to say so. The instructions come from GNU objdump (binutils, which
-   Linux has); on Windows, reading a Linux program's header works, and its instructions are read in Linux (or
-   WSL). Its outline says the same things as the Windows one: what it asks and shows, the window and its parts,
+   a Linux program has no imports or symbols to say so. The instructions are read by Capstone (BSD 3-clause; a
+   Python package in requirements.lock), so nothing such as binutils is needed, and a Linux program is read on
+   Windows as well. Its outline says the same things as the Windows one: what it asks and shows, the window and its parts,
    the files it uses, and the lines it keeps to say which one stopped it.
 
 Each step moved its pillar's row out of [alankar/platforms.py](../alankar/platforms.py), so the refusal, the

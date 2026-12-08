@@ -7,8 +7,8 @@ built, read from the program alone, without its source.
 
     program.py       reading the program file: its parts (sections), what it uses from Windows (imports), where its
                      functions are (the exception tables every 64-bit Windows program has), its version information
-    machine.py       its machine instructions, through Microsoft's own disassembler (dumpbin, which comes with the
-                     Build Tools Alankar already needs), and the functions they make up
+    machine.py       its machine instructions, read by Capstone (a disassembler that comes with Alankar as a Python
+                     package), and the functions they make up
     outline.py       the plain-English outline
 
 The boundary (from the plan): these tools are for software you own or have permission to examine. They read a

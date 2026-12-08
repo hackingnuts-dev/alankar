@@ -41,7 +41,7 @@ PYTHON_PINNED = HERE / "toolchain" / "python.toml"
 # them: 'alankar bench', 'alankar parity', the reference, the examples, and the lock file 'alankar doctor' checks
 # the packages against. (bench/scripts: tools for comparing builds, used only from the source.)
 SHIPPED = ["bench", "examples", "tests/parity", "tests/automation_form.c", "docs/reference", "CONCEPTS.md",
-           "requirements.lock", "LICENSE", "NOTICE"]
+           "requirements.lock", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
 NOT_SHIPPED = ["bench/scripts/"]
 
 
@@ -83,8 +83,9 @@ def _copy_shipped(out: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(SOURCE / name, target)
 
-# What Alankar runs with (pyproject.toml's dependencies and its langserver and web extras), not its tests' tools.
-RUNTIME = ["llvmlite", "ziglang", "pygls", "lsprotocol", "cattrs", "attrs", "typing-extensions"]
+# What Alankar runs with (pyproject.toml's dependencies, Capstone among them, and its langserver and web extras), not
+# its tests' tools.
+RUNTIME = ["llvmlite", "capstone", "ziglang", "pygls", "lsprotocol", "cattrs", "attrs", "typing-extensions"]
 
 LAUNCHER = ('@echo off\r\n'
             'rem Alankar, with its own Python (python\\): nothing else is needed.\r\n'
@@ -196,6 +197,8 @@ def prebuild_bridges(package: Path, say=print) -> None:
     neutral = package.parents[3].parent / "prebuild-home"
     if neutral.exists():
         shutil.rmtree(neutral)
+    from .install import cache_folder
+    downloaded = cache_folder()   # (this person's: the pinned sources already downloaded are used from there)
     before = os.environ.get("ALANKAR_HOME")
     os.environ["ALANKAR_HOME"] = str(neutral)
     try:
@@ -207,6 +210,7 @@ def prebuild_bridges(package: Path, say=print) -> None:
                                  f"{name} bridge it ships prebuilt. 'alankar doctor' says what is missing.")
             shutil.copy2(made, folder / prebuilt_name(bridge.BRIDGE, bridge.FLAGS))
             say(f"  {name}: {prebuilt_name(bridge.BRIDGE, bridge.FLAGS)}, by Microsoft's compiler")
+        _prebuild_design_and_speech(folder, downloaded, say)
     finally:
         if before is None:
             del os.environ["ALANKAR_HOME"]
@@ -214,7 +218,51 @@ def prebuild_bridges(package: Path, say=print) -> None:
             os.environ["ALANKAR_HOME"] = before
         shutil.rmtree(neutral, ignore_errors=True)
     _prebuild_torch_for_windows(folder, say)
+    _keep_microsofts_runtime(folder, say)
     _nothing_of_this_computer(sorted(path for path in folder.rglob("*") if path.is_file()))
+
+
+def _prebuild_design_and_speech(folder: Path, downloaded: Path, say=print) -> None:
+    """OpenCASCADE and the bridge to it (alankar_design.dll, with exactly the OCCT DLLs it needs and OCCT's
+    licence), and whisper.cpp (for the processor and, through Vulkan, graphics cards): built from their pinned
+    sources by Microsoft's compiler, so a person's computer needs no Build Tools, no Vulkan SDK and no time building
+    for the design and speech pillars. Run with ALANKAR_HOME in the release's build folder, so what they say of
+    where they were built (__FILE__) doesn't name this person's home."""
+    from . import install
+    from ..bridges.design import bridge_library
+    from ..bridges.linux import RECORD
+    install.cache_folder().mkdir(parents=True, exist_ok=True)
+    for download in (install.occt_download(), install.whisper_source_download()):
+        if (downloaded / download.name).exists() and not download.cached.exists():
+            shutil.copy2(downloaded / download.name, download.cached)   # (checked again by _get: size and SHA-256)
+    occt = install.occt_download()
+    say(f"  OpenCASCADE {install.design_pinned()['occt']['version']}, and the bridge to it, by Microsoft's compiler")
+    install._get(occt, say)
+    install._build_occt(occt, say)
+    os.environ[RECORD] = str(folder)
+    try:
+        bridge_library()
+    finally:
+        del os.environ[RECORD]
+    say(f"  whisper.cpp {install.speech_pinned()['whisper_cpp']['version']}, for the processor and Vulkan, by "
+        f"Microsoft's compiler")
+    install.prebuild_whisper(folder, say)
+
+
+def _keep_microsofts_runtime(folder: Path, say=print) -> None:
+    """Microsoft's C++ runtime DLLs (Microsoft.VC143.CRT, from the Build Tools' VC\\Redist folder, unchanged), which
+    the design and speech pillars' DLLs need, and which Microsoft allows to be passed on with a program
+    (THIRD_PARTY_NOTICES.md): a program that uses them gets the ones it needs next to it."""
+    from ..bridges.design import RUNTIME_PREFIX, build_tools_runtime
+    runtime = build_tools_runtime()
+    if runtime is None:
+        raise BuildError("Making a Windows release needs Microsoft's C++ runtime from the Build Tools "
+                         "(VC\\Redist\\MSVC\\<version>\\x64\\Microsoft.VC143.CRT).")
+    kept = folder / f"{RUNTIME_PREFIX}{runtime.parts[-3]}"
+    if kept.exists():
+        shutil.rmtree(kept)
+    shutil.copytree(runtime, kept)
+    say(f"  Microsoft's C++ runtime {runtime.parts[-3]} ({len(list(kept.glob('*.dll')))} DLLs, unchanged)")
 
 
 def _prebuild_torch_for_windows(folder: Path, say=print) -> None:

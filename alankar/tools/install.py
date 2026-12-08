@@ -477,7 +477,8 @@ def install_games(yes: bool = False, say=print, ask=input) -> int:
         library = raylib_linux_library(say)
         say(f"The graphics and games pillar is ready: {library} ({size_text(library.stat().st_size)}).")
         return 0
-    say("Building raylib with Microsoft's compiler (once; later games reuse it)...")
+    from ..backend.zig_windows import use_msvc
+    say(f"Building raylib with {'Microsoft' if use_msvc() else 'Zig'}'s compiler (once; later games reuse it)...")
     from ..bridges.games import raylib_library
     library = raylib_library()
     say(f"The graphics and games pillar is ready: {library.name} ({size_text(library.stat().st_size)}).")
@@ -708,6 +709,9 @@ def occt_installed() -> bool:
     if on_linux():  # (OCCT built for Linux by Zig: alankar/bridges/design/linux.py)
         from ..bridges.design.linux import occt_linux_installed
         return occt_linux_installed()
+    from ..bridges.design import shipped
+    if shipped():   # (a Windows release: built when the release was made)
+        return True
     if os.environ.get("ALANKAR_OCCT"):
         return (occt_folder() / "inc" / "Standard_Version.hxx").exists()
     marker = _marker(occt_folder())
@@ -817,7 +821,10 @@ def install_design(yes: bool = False, say=print, ask=input) -> int:
         return install_design_for_linux(yes, say, ask)
     download = occt_download()
     version = design_pinned()["occt"]["version"]
-    if occt_installed():
+    from ..bridges.design import shipped
+    if shipped():
+        say(f"OpenCASCADE {version} came with Alankar, built: there is nothing to download or build.")
+    elif occt_installed():
         say(f"OpenCASCADE {version} is already installed.")
     else:
         needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
@@ -1979,7 +1986,7 @@ def speech_downloads(small: bool = False) -> list[Download]:
     pinned = speech_pinned()
     w = pinned["whisper"]
     prefix = "small_" if small else ""
-    found = [whisper_source_download(),
+    found = ([] if whisper_prebuilt() else [whisper_source_download()]) + [
              Download(f"speech-{w[prefix + 'file']}",
                       f"https://huggingface.co/{w['repository']}/resolve/{w['commit']}/{w[prefix + 'file']}",
                       w[prefix + "size"], w[prefix + "sha256"], what="Whisper"),
@@ -2121,25 +2128,18 @@ def _make_speech(small: bool, say) -> None:
     work = folder.with_name(folder.name + ".unpacking")
     if work.exists():
         shutil.rmtree(work)
-    build = _build_whisper(say)
-    source = build.parent / "s"
-    say(f"  Putting whisper.cpp, Whisper and the translators in {folder}...")
-    (work / "whisper" / "include").mkdir(parents=True)
     from ..platforms import on_linux
-    if on_linux():
+    shipped = whisper_prebuilt()
+    build = None if shipped else _build_whisper(say)
+    say(f"  Putting whisper.cpp, Whisper and the translators in {folder}...")
+    if shipped:   # (a Windows release's: built when the release was made)
+        shutil.copytree(shipped, work / "whisper")
+    elif on_linux():
+        (work / "whisper" / "include").mkdir(parents=True)
         _keep_whisper_for_linux(build, work / "whisper")
+        _keep_whisper_headers(build, work / "whisper")
     else:
-        (work / "whisper" / "lib").mkdir()
-        for dll in (build / "bin").glob("*.dll"):
-            shutil.copyfile(dll, work / "whisper" / dll.name)
-        for lib in ("whisper.lib", "ggml.lib", "ggml-base.lib"):
-            found = next(build.rglob(lib), None)
-            if found is None:
-                raise InstallError(f"whisper.cpp built, but {lib} isn't there.")
-            shutil.copyfile(found, work / "whisper" / "lib" / lib)
-    for header in [source / "include" / "whisper.h", *(source / "ggml" / "include").glob("*.h")]:
-        shutil.copyfile(header, work / "whisper" / "include" / header.name)
-    shutil.copyfile(source / "LICENSE", work / "whisper" / "LICENSE")
+        _keep_whisper_for_windows(build, work / "whisper")
     got = {d.name: d for d in speech_downloads(small)}
     prefix = "small_" if small else ""
     w = pinned["whisper"]
@@ -2189,7 +2189,8 @@ def _make_speech(small: bool, say) -> None:
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
-    shutil.rmtree(build.parent, ignore_errors=True)
+    if build is not None:
+        shutil.rmtree(build.parent, ignore_errors=True)
     _marker(folder).write_text(_speech_fingerprint(small) + "\n" + ("vulkan" if speech_has_vulkan() else "processor"))
 
 
@@ -2348,6 +2349,66 @@ def _build_whisper_for_linux(say) -> Path:
     return build
 
 
+def _keep_whisper_headers(build: Path, there: Path) -> None:
+    """whisper.cpp's headers (include/: whisper.h and ggml's, which the bridge is built against) and its LICENSE."""
+    source = build.parent / "s"
+    for header in [source / "include" / "whisper.h", *(source / "ggml" / "include").glob("*.h")]:
+        shutil.copyfile(header, there / "include" / header.name)
+    shutil.copyfile(source / "LICENSE", there / "LICENSE")
+
+
+def _keep_whisper_for_windows(build: Path, there: Path) -> None:
+    """whisper.dll and ggml's DLLs (the processor's backends, and Vulkan's if it was built), the import libraries a
+    program links with (lib/), the headers and the LICENSE."""
+    (there / "lib").mkdir(parents=True)
+    (there / "include").mkdir()
+    for dll in (build / "bin").glob("*.dll"):
+        shutil.copyfile(dll, there / dll.name)
+    for lib in ("whisper.lib", "ggml.lib", "ggml-base.lib"):
+        found = next(build.rglob(lib), None)
+        if found is None:
+            raise InstallError(f"whisper.cpp built, but {lib} isn't there.")
+        shutil.copyfile(found, there / "lib" / lib)
+    _keep_whisper_headers(build, there)
+
+
+def whisper_prebuilt_name() -> str:
+    """The name a Windows release gives whisper.cpp, built (in alankar/bridges/prebuilt): what it is built from."""
+    w = speech_pinned()["whisper_cpp"]
+    made = hashlib.sha256("\0".join([w["sha256"], *w["cmake"], "GGML_VULKAN=ON"]).encode()).hexdigest()[:16]
+    return f"whisper-{w['version']}-vulkan-{made}"
+
+
+def whisper_prebuilt() -> Path | None:
+    """A Windows release's whisper.cpp, built when the release was made, for the processor and, through Vulkan, for
+    graphics cards: so a person's computer needs neither the Build Tools nor the Vulkan SDK (a program uses the
+    vulkan-1.dll that comes with the graphics driver)."""
+    from ..platforms import on_linux
+    if on_linux():
+        return None
+    from ..bridges.build import PREBUILT
+    folder = PREBUILT / whisper_prebuilt_name()
+    return folder if (folder / "whisper.dll").exists() else None
+
+
+def prebuild_whisper(target: Path, say=print) -> Path:
+    """For a Windows release: whisper.cpp built from its pinned source, with Vulkan, into target/<its name>. The
+    computer making the release needs the Build Tools and the LunarG Vulkan SDK."""
+    if vulkan_sdk() is None:
+        raise InstallError("Making a Windows release needs the LunarG Vulkan SDK, to build whisper.cpp for graphics "
+                           "cards too ([vulkan_sdk] in alankar/toolchain/speech.toml).")
+    _get(whisper_source_download(), say)
+    build = _build_whisper(say)
+    there = target / whisper_prebuilt_name()
+    if there.exists():
+        shutil.rmtree(there)
+    _keep_whisper_for_windows(build, there)
+    if not (there / "ggml-vulkan.dll").exists():
+        raise InstallError("whisper.cpp built, but without Vulkan (ggml-vulkan.dll isn't there).")
+    shutil.rmtree(build.parent, ignore_errors=True)
+    return there
+
+
 def _keep_whisper_for_linux(build: Path, there: Path) -> None:
     """whisper.cpp's shared libraries for Linux, each under its own name (its SONAME), and ggml's processor
     backends."""
@@ -2435,8 +2496,13 @@ def install_speech(yes: bool = False, say=print, ask=input, small: bool = False)
         prefix = "small_" if small else ""
         say("Reading text aloud needs nothing more: it uses the voices that come with Windows. Hearing speech and "
             "translating need:")
-        say(f"  whisper.cpp {pinned['whisper_cpp']['version']}'s source (MIT licence), "
-            f"{size_text(pinned['whisper_cpp']['size'])}, built here with Microsoft's compiler")
+        shipped = whisper_prebuilt()
+        if shipped:
+            say(f"  whisper.cpp {pinned['whisper_cpp']['version']} (MIT licence) came with Alankar, built for the "
+                f"processor and for graphics cards (Vulkan): nothing to download or build for it")
+        else:
+            say(f"  whisper.cpp {pinned['whisper_cpp']['version']}'s source (MIT licence), "
+                f"{size_text(pinned['whisper_cpp']['size'])}, built here with Microsoft's compiler")
         say(f"  OpenAI's Whisper {'small' if small else 'large-v3-turbo (5-bit)'} (MIT licence), "
             f"{size_text(w[prefix + 'size'])}: it hears English and Hindi"
             + (". Its Hindi is noticeably weaker than the full model's." if small else "."))
@@ -2450,9 +2516,9 @@ def install_speech(yes: bool = False, say=print, ask=input, small: bool = False)
         if not onnxruntime_installed():
             say(f"  and ONNX Runtime {ort['version']} (MIT licence, Microsoft), which runs the translators: about "
                 f"22 MB kept.")
-        if vulkan:
+        if vulkan and not shipped:
             say(f"  The Vulkan SDK ({vulkan.name}) is installed, so whisper.cpp is built for the graphics card too.")
-        else:
+        elif not shipped:
             say("  The Vulkan SDK isn't installed, so whisper.cpp is built for the processor only (it works, more "
                 "slowly). To use the graphics card, install the LunarG Vulkan SDK (vulkan.lunarg.com; it needs an "
                 "administrator) and run 'alankar install speech' again.")

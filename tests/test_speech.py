@@ -452,9 +452,11 @@ def test_doctor_checks_the_voices_and_the_sound_server_on_linux():
 @pytest.mark.windows_only("Windows' voices and the Vulkan SDK (on Linux: the test above)")
 def test_doctor_checks_the_voices_and_the_vulkan_sdk():
     from alankar.tools.doctor import check_speech
+    from alankar.tools.install import whisper_prebuilt
     found = {finding.what: finding for finding in check_speech()}
     assert "Reading English aloud" in found and "Reading Hindi aloud" in found
-    assert "The Vulkan SDK (to build speech for the graphics card)" in found
+    # (a release's whisper.cpp came built for graphics cards: then the SDK, only for building it, isn't mentioned)
+    assert ("The Vulkan SDK (to build speech for the graphics card)" in found) == (whisper_prebuilt() is None)
     if not hindi_voice():
         assert found["Reading Hindi aloud"].note and "Add voices" in found["Reading Hindi aloud"].detail
 
