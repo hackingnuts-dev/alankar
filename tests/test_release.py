@@ -39,5 +39,34 @@ def test_the_private_python_looks_only_in_its_own_folder(tmp_path):
     assert lines == ["python314.zip", ".", "Lib\\site-packages"]   # (and no 'import site')
 
 
+def test_alankars_own_folder_is_its_source_or_the_releases(tmp_path):
+    from alankar.own_folder import OWN_FOLDER, find
+    assert OWN_FOLDER == Path(__file__).resolve().parents[1]   # (these tests run from the source)
+    windows = tmp_path / "Alankar"
+    (windows / "python" / "Lib" / "site-packages" / "alankar").mkdir(parents=True)
+    (windows / "alankar.cmd").write_text("", encoding="utf-8")
+    assert find(windows / "python" / "Lib" / "site-packages" / "alankar") == windows
+    linux = tmp_path / "alankar-linux"
+    (linux / "python" / "lib" / "python3.14" / "site-packages" / "alankar").mkdir(parents=True)
+    (linux / "bin").mkdir()
+    (linux / "bin" / "alankar").write_text("", encoding="utf-8")
+    assert find(linux / "python" / "lib" / "python3.14" / "site-packages" / "alankar") == linux
+    # (an alankar command somewhere above, such as /usr/bin/alankar beside a pip install, isn't a release)
+    usr = tmp_path / "usr"
+    (usr / "lib" / "python3" / "site-packages" / "alankar").mkdir(parents=True)
+    (usr / "bin").mkdir()
+    (usr / "bin" / "alankar").write_text("", encoding="utf-8")
+    assert find(usr / "lib" / "python3" / "site-packages" / "alankar") == usr / "lib" / "python3" / "site-packages"
+
+
+def test_a_release_carries_benchs_programs_but_not_the_comparison_scripts():
+    from alankar.tools.release import shipped_files
+    files = shipped_files()
+    assert "bench/sort_numbers.cpp" in files and "bench/sort_numbers.alk" in files
+    assert any(name.startswith("tests/parity/") for name in files) and "docs/reference/index.md" in files
+    assert "requirements.lock" in files and "examples/booking/booking.alk" in files
+    assert not [name for name in files if name.startswith("bench/scripts/")]
+
+
 def test_the_launcher_starts_the_private_python_ignoring_the_computers_settings():
     assert '"%~dp0python\\python.exe" -E -s -m alankar %*' in LAUNCHER

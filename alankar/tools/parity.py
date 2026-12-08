@@ -42,9 +42,10 @@ from pathlib import Path
 
 from ..compiler import analyse, build, read_source
 from ..errors import AlankarError, BuildError
+from ..own_folder import OWN_FOLDER
 from ..platforms import WindowsOnlyForNow, reason
 
-PARITY_DIR = Path(__file__).resolve().parents[2] / "tests" / "parity"
+PARITY_DIR = OWN_FOLDER / "tests" / "parity"
 PLAN_URL = "https://claude.ai/artifact/9P5WQWnNCbtKx4CwRwEcDS"
 
 WORKING = "working"

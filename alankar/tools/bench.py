@@ -33,8 +33,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..errors import AlankarError, BuildError
+from ..own_folder import OWN_FOLDER
 
-BENCH_DIR = Path(__file__).resolve().parents[2] / "bench"
+BENCH_DIR = OWN_FOLDER / "bench"
 TARGET = 1.10  # within 10% of C++
 TASKS = [  # (file name, what it is), in the plan's order
     ("sort_numbers", "Sorting a million numbers"),

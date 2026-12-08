@@ -171,6 +171,46 @@ static int load_python(const char *home) {
     return 1;
 }
 
+/* PYTHONPATH's folders, at the front of sys.path in their order, unless Python put them there itself. A Python with
+   a ._pth file beside it (Python's embeddable package: the one inside a self-contained Alankar) ignores PYTHONPATH,
+   but a program's own Python libraries are found through it, as with any other Python. */
+static void add_python_path(void) {
+    const wchar_t *wide = _wgetenv(L"PYTHONPATH");
+    char setting[8192];
+    if (!wide || !*wide || !WideCharToMultiByte(CP_UTF8, 0, wide, -1, setting, sizeof setting, NULL, NULL)) return;
+    PyObject *path = p_PySys_GetObject("path");  /* (borrowed) */
+    PyObject *insert = path ? p_PyObject_GetAttrString(path, "insert") : NULL;
+    PyObject *has = path ? p_PyObject_GetAttrString(path, "__contains__") : NULL;
+    long long at = 0;
+    for (char *folder = setting; insert && has && folder;) {
+        char *next = strchr(folder, ';');
+        if (next) *next++ = 0;
+        if (*folder) {
+            PyObject *text = p_PyUnicode_FromString(folder), *one = p_PyTuple_New(1);
+            p_Py_IncRef(text);
+            p_PyTuple_SetItem(one, 0, text);
+            PyObject *there = p_PyObject_CallObject(has, one);
+            if (there && !p_PyObject_IsTrue(there)) {
+                PyObject *two = p_PyTuple_New(2);
+                p_PyTuple_SetItem(two, 0, p_PyLong_FromLongLong(at++));
+                p_Py_IncRef(text);
+                p_PyTuple_SetItem(two, 1, text);
+                PyObject *done = p_PyObject_CallObject(insert, two);
+                if (done) p_Py_DecRef(done);
+                p_Py_DecRef(two);
+            }
+            if (there) p_Py_DecRef(there);
+            p_Py_DecRef(one);
+            p_Py_DecRef(text);
+            p_PyErr_Clear();  /* (a folder Python couldn't take is left out; the others still count) */
+        }
+        folder = next;
+    }
+    if (insert) p_Py_DecRef(insert);
+    if (has) p_Py_DecRef(has);
+    p_PyErr_Clear();
+}
+
 static BOOL CALLBACK start_python(PINIT_ONCE once, void *config_text, void **unused) {
     (void)once; (void)unused;
     /* config: Python's folder on the first line, then the folders its libraries are in, one a line */
@@ -196,6 +236,7 @@ static BOOL CALLBACK start_python(PINIT_ONCE once, void *config_text, void **unu
     }
     if (loaded < 0) return TRUE;
     if (!p_Py_IsInitialized()) p_Py_InitializeEx(0);  /* 0: Ctrl+C still stops the program, as it always does */
+    add_python_path();
     PyObject *site = p_PyImport_ImportModule("site");
     PyObject *add = site ? p_PyObject_GetAttrString(site, "addsitedir") : NULL;
     for (char *folder = sites; add && folder && *folder;) {

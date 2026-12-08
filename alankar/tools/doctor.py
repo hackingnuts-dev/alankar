@@ -36,8 +36,9 @@ from importlib import metadata
 from pathlib import Path
 
 from ..errors import BuildError
+from ..own_folder import OWN_FOLDER
 
-SOURCE = Path(__file__).parents[2]                    # Alankar's own folder, when it is installed from source
+SOURCE = OWN_FOLDER                                   # Alankar's own folder: its source, or a release's (own_folder.py)
 PACKAGE = Path(__file__).parents[1]                   # where the alankar package is (installed or not)
 
 # Every file that isn't Python which Alankar reads while it runs, by where it is in the package. pyproject.toml
@@ -47,7 +48,7 @@ OWN_FILES = [
     "bridges/bare_metal/memory.c", "bridges/bare_metal/tasks.c", "bridges/bare_metal/libc.c", "bridges/bare_metal/maths.c",
     "bridges/linux/windows_api.c", "bridges/linux/msvc_names.h", "bridges/linux/windows_threads.h",
     "bridges/internet/https.c", "bridges/internet/http_answer.c", "bridges/internet/http_answer.h",
-    "bridges/internet/net.h", "bridges/internet/alankar_mbedtls.h", "toolchain/internet.toml",
+    "bridges/internet/net.h", "bridges/internet/alankar_mbedtls.h", "toolchain/internet.toml", "toolchain/python.toml",
     "bridges/cloud/cloud_tool.c",
     "patterns/core.patterns", "boards/uno.toml", "boards/esp32.toml", "boards/pico.toml", "toolchain/ai.toml",
     "toolchain/games.toml", "toolchain/media.toml", "toolchain/design.toml", "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
@@ -277,6 +278,9 @@ def check_lock() -> list[Finding]:
     if not LOCK.is_file():
         return []
     pins = lock_pins(LOCK.read_text(encoding="utf-8"))
+    if not (SOURCE / "pyproject.toml").is_file():   # (a self-contained Alankar: only what it runs with is in it)
+        from .release import RUNTIME
+        pins = {name: version for name, version in pins.items() if name.lower() in RUNTIME}
     different = []
     for name, version in sorted(pins.items()):
         have = installed_version(name)

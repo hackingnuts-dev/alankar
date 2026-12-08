@@ -1,18 +1,22 @@
 """Building a self-contained Alankar: one folder that runs with nothing installed (docs/plan-self-contained.md).
 
-    python -m alankar.tools.release windows OUT
+    python -m alankar.tools.release windows OUT        then: installer OUT DIST
+    python -m alankar.tools.release linux OUT          (on Linux; also makes the .tar.xz)
 
 OUT then holds:
-    alankar.cmd            what the person runs: 'alankar build hello.alk'
+    alankar.cmd            what the person runs: 'alankar build hello.alk' (Linux: bin/alankar)
     python/                Python's official embeddable package (alankar/toolchain/python.toml), private to
-                           Alankar: not on PATH, not in the registry, no file associations
+                           Alankar: not on PATH, not in the registry, no file associations (Linux:
+                           python-build-standalone's)
     python/Lib/site-packages/
                            Alankar, and the packages it runs with (llvmlite, ziglang, the language server's), at
                            the exact versions and hashes of requirements.lock
-    LICENSE, NOTICE        Alankar's
+    bench/, examples/, tests/parity/, docs/reference/, CONCEPTS.md, requirements.lock, LICENSE, NOTICE
+                           Alankar's own files beside the package (SHIPPED; own_folder.py finds them)
 
 Nothing in it is found through the computer's own settings: the embeddable Python reads only its ._pth file (no
-PYTHONPATH, no user site-packages), and the launcher starts it with -E -s besides.
+PYTHONPATH, no user site-packages), and the launcher starts it with -E -s besides. (A program that uses Python
+still honours PYTHONPATH: its bridge adds those folders itself.)
 """
 
 from __future__ import annotations
@@ -26,10 +30,35 @@ import zipfile
 from pathlib import Path
 
 from ..errors import BuildError
+from ..own_folder import OWN_FOLDER
 
 HERE = Path(__file__).resolve().parents[1]          # the alankar package
-SOURCE = HERE.parent                                 # Alankar's own folder (LICENSE, NOTICE, requirements.lock)
+SOURCE = OWN_FOLDER                                  # Alankar's source (LICENSE, NOTICE, requirements.lock)
 PYTHON_PINNED = HERE / "toolchain" / "python.toml"
+
+# Alankar's own files beside the package, which a release carries in its own folder (own_folder.py), as git has
+# them: 'alankar bench', 'alankar parity', the reference, the examples, and the lock file 'alankar doctor' checks
+# the packages against. (bench/scripts: tools for comparing builds, used only from the source.)
+SHIPPED = ["bench", "examples", "tests/parity", "tests/automation_form.c", "docs/reference", "CONCEPTS.md",
+           "requirements.lock", "LICENSE", "NOTICE"]
+NOT_SHIPPED = ["bench/scripts/"]
+
+
+def shipped_files() -> list[str]:
+    """SHIPPED's files, as git lists them (so nothing built or downloaded into those folders goes along)."""
+    listed = subprocess.run(["git", "-C", str(SOURCE), "ls-files", "-z", "--", *SHIPPED], capture_output=True,
+                            stdin=subprocess.DEVNULL, timeout=120)
+    if listed.returncode:
+        raise BuildError("A release is built from Alankar's git checkout: git couldn't list its files.")
+    names = [name for name in listed.stdout.decode("utf-8").split("\0") if name]
+    return [name for name in names if not any(name.startswith(skip) for skip in NOT_SHIPPED)]
+
+
+def _copy_shipped(out: Path) -> None:
+    for name in shipped_files():
+        target = out / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SOURCE / name, target)
 
 # What Alankar runs with (pyproject.toml's dependencies and its langserver and web extras), not its tests' tools.
 RUNTIME = ["llvmlite", "ziglang", "pygls", "lsprotocol", "cattrs", "attrs", "typing-extensions"]
@@ -39,11 +68,15 @@ LAUNCHER = ('@echo off\r\n'
             '"%~dp0python\\python.exe" -E -s -m alankar %*\r\n')
 
 
-def python_download():
-    from .install import Download
+def python_pinned(system: str = "windows") -> dict:
     with open(PYTHON_PINNED, "rb") as f:
-        windows = tomllib.load(f)["windows"]
-    return Download(windows["file"], windows["url"], windows["size"], windows["sha256"], what=windows["what"])
+        return tomllib.load(f)[system]
+
+
+def python_download(system: str = "windows"):
+    from .install import Download
+    pin = python_pinned(system)
+    return Download(pin["file"], pin["url"], pin["size"], pin["sha256"], what=pin["what"])
 
 
 def _lock_entries(lock: Path) -> dict[str, str]:
@@ -67,15 +100,20 @@ def test_tool_requirements(lock: Path) -> str:
 
 
 def _pip_install(requirements: str, target: Path, scratch: Path) -> None:
-    """Put exactly these packages (with their hashes) into target, as Windows wheels for Python 3.14."""
+    """Put exactly these packages (with their hashes) into target, as wheels for Python 3.14 on this system."""
     wanted = scratch / "requirements-for-pip.txt"
     wanted.write_text(requirements, encoding="utf-8")
+    if sys.platform.startswith("linux"):   # (WSL's environment is uv's, which has no pip: docs/linux.md)
+        command = [shutil.which("uv") or "uv", "pip", "install", "--quiet", "--target", str(target), "--no-deps",
+                   "--require-hashes", "--only-binary", ":all:", "--python-version", "3.14",
+                   "--python-platform", "x86_64-manylinux_2_28", "-r", str(wanted)]
+    else:
+        command = [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+                   "--target", str(target), "--no-deps", "--require-hashes", "--only-binary=:all:",
+                   "--platform", "win_amd64", "--python-version", "3.14", "--implementation", "cp",
+                   "--abi", "cp314", "--no-compile", "-r", str(wanted)]
     try:
-        done = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-                               "--target", str(target), "--no-deps", "--require-hashes", "--only-binary=:all:",
-                               "--platform", "win_amd64", "--python-version", "3.14", "--implementation", "cp",
-                               "--abi", "cp314", "--no-compile", "-r", str(wanted)],
-                              capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1800)
+        done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1800)
     finally:
         wanted.unlink()
     if done.returncode:
@@ -133,21 +171,126 @@ def windows(out: Path, say=print) -> Path:
 
     say("Alankar itself:")
     shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    for name in ("LICENSE", "NOTICE"):
-        shutil.copy2(SOURCE / name, out / name)
+    _copy_shipped(out)
     (out / "alankar.cmd").write_bytes(LAUNCHER.encode("ascii"))
     say(f"Done: {out}")
     return out
 
 
+LINUX_LAUNCHER = """#!/bin/sh
+# Alankar, with its own Python (../python): nothing else is needed. -I: no PYTHON* settings, no user packages.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/../python/bin/python3" -I -m alankar "$@"
+"""
+
+
+def linux(out: Path, say=print) -> Path:
+    """Build the self-contained Alankar for Linux in out (made empty first), and out's .tar.xz beside it. Run it on
+    Linux: the Python comes with its own pip, which installs the packages for this system and is then removed, and
+    the tar keeps the files' modes and links."""
+    import tarfile
+    from .install import _get, size_text
+    if not sys.platform.startswith("linux"):
+        raise BuildError("Build the Linux release on Linux (WSL will do): its files' modes and links must be kept.")
+    out = Path(out).resolve()
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    pin, download = python_pinned("linux"), python_download("linux")
+    say(f"Python {download.name} ({size_text(download.size)}):")
+    _get(download, say)
+    with tarfile.open(download.cached) as archive:
+        archive.extractall(out, filter="data")          # (its one folder, python/: 'data' refuses anything outside)
+    python = out / "python"
+    for name in pin.get("drop", []):
+        (python / name).unlink()
+        say(f"  left out {name}")
+
+    say("The packages Alankar runs with, from requirements.lock (versions and hashes):")
+    wanted = out / "requirements-for-pip.txt"
+    wanted.write_text(runtime_requirements(SOURCE / "requirements.lock"), encoding="utf-8")
+    interpreter = python / "bin" / "python3"
+    done = subprocess.run([str(interpreter), "-I", "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+                           "--no-deps", "--require-hashes", "--only-binary=:all:", "--no-compile", "-r", str(wanted)],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1800)
+    wanted.unlink()
+    if done.returncode:
+        raise BuildError(f"pip couldn't put the packages in place:\n{done.stdout}{done.stderr}".strip())
+    gone = subprocess.run([str(interpreter), "-I", "-m", "pip", "uninstall", "--yes", "--quiet", "pip"],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600)
+    if gone.returncode:
+        raise BuildError(f"pip couldn't be taken out again:\n{gone.stdout}{gone.stderr}".strip())
+    for script in (python / "bin").glob("pip*"):
+        script.unlink()
+
+    say("Alankar itself:")
+    site = next((python / "lib").glob("python3.*/site-packages"))
+    shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    _copy_shipped(out)
+    (out / "bin").mkdir()
+    launcher = out / "bin" / "alankar"
+    launcher.write_text(LINUX_LAUNCHER, encoding="utf-8", newline="\n")
+    launcher.chmod(0o755)
+
+    packed = out.with_name(f"alankar-{version()}-linux-x64.tar.xz")
+    say(f"Packing {packed.name} (xz, its strongest setting)...")
+    import lzma
+    with tarfile.open(packed, "w:xz", preset=9 | lzma.PRESET_EXTREME) as archive:
+        archive.add(out, arcname="alankar", filter=lambda entry: None if "__pycache__" in entry.name else entry)
+    say(f"Done: {out}, and {packed} ({size_text(packed.stat().st_size)})")
+    return out
+
+
+INSTALLER_SCRIPT = SOURCE / "installer" / "alankar.iss"
+
+
+def inno_compiler() -> Path:
+    """Inno Setup 7's compiler, installed for the person on the computer that makes releases (ALANKAR_ISCC chooses
+    another). Users of Alankar never need it."""
+    import os
+    for place in (os.environ.get("ALANKAR_ISCC"),
+                  Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 7" / "ISCC.exe",
+                  Path(os.environ.get("ProgramFiles", "")) / "Inno Setup 7" / "ISCC.exe"):
+        if place and Path(place).is_file():
+            return Path(place)
+    raise BuildError("Making the installer needs Inno Setup 7 (free: https://jrsoftware.org/isdl.php), installed "
+                     "for this user, or ALANKAR_ISCC set to its ISCC.exe.")
+
+
+def version() -> str:
+    with open(SOURCE / "pyproject.toml", "rb") as f:
+        return tomllib.load(f)["project"]["version"]
+
+
+def installer(release: Path, out: Path, say=print) -> Path:
+    """The installer .exe for a release's folder, made by Inno Setup (installer/alankar.iss)."""
+    release, out = Path(release).resolve(), Path(out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    done = subprocess.run([str(inno_compiler()), "/Q", f"/DRelease={release}", f"/DVersion={version()}",
+                           f"/O{out}", str(INSTALLER_SCRIPT)],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=7200)
+    if done.returncode:
+        raise BuildError(f"Inno Setup couldn't make the installer:\n{done.stdout}{done.stderr}".strip())
+    made = out / f"alankar-{version()}-windows-x64.exe"
+    say(f"Done: {made}")
+    return made
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 2 or argv[0] not in ("windows", "test-tools"):
-        print("Usage: python -m alankar.tools.release windows OUT\n"
-              "       python -m alankar.tools.release test-tools OUT   (the test tools beside the release in OUT)",
-              file=sys.stderr)
+    usage = ("Usage: python -m alankar.tools.release windows OUT\n"
+             "       python -m alankar.tools.release linux OUT        (on Linux; also makes OUT's .tar.xz)\n"
+             "       python -m alankar.tools.release test-tools OUT   (the test tools beside the release in OUT)\n"
+             "       python -m alankar.tools.release installer RELEASE OUT")
+    if argv[:1] == ["installer"] and len(argv) == 3:
+        installer(Path(argv[1]), Path(argv[2]))
+        return 0
+    makers = {"windows": windows, "linux": linux, "test-tools": test_tools}
+    if len(argv) != 2 or argv[0] not in makers:
+        print(usage, file=sys.stderr)
         return 2
-    (windows if argv[0] == "windows" else test_tools)(Path(argv[1]))
+    makers[argv[0]](Path(argv[1]))
     return 0
 
 
