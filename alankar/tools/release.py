@@ -104,7 +104,8 @@ def _pip_install(requirements: str, target: Path, scratch: Path) -> None:
     wanted = scratch / "requirements-for-pip.txt"
     wanted.write_text(requirements, encoding="utf-8")
     if sys.platform.startswith("linux"):   # (WSL's environment is uv's, which has no pip: docs/linux.md)
-        command = [shutil.which("uv") or "uv", "pip", "install", "--quiet", "--target", str(target), "--no-deps",
+        uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")   # (where uv's installer puts it)
+        command = [uv, "pip", "install", "--quiet", "--target", str(target), "--no-deps",
                    "--require-hashes", "--only-binary", ":all:", "--python-version", "3.14",
                    "--python-platform", "x86_64-manylinux_2_28", "-r", str(wanted)]
     else:
