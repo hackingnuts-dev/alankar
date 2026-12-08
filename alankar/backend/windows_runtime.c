@@ -1,5 +1,6 @@
-/* The C runtime's character classes and case functions, strchr, and its case-blind comparisons, as they are in the
-   C locale, for a Windows program (or a bridge's library) linked by Zig (zig_windows.py).
+/* Parts of the C runtime as Microsoft's build has them, for a Windows program (or a bridge's library) linked by Zig
+   (zig_windows.py): the character classes and case functions, strchr and the case-blind comparisons, as they are in
+   the C locale; and sincos (at the end).
 
    Why: Microsoft's build links its C runtime into each program (/MT), whose versions of these are fast. Zig's
    links Windows' shared one (ucrtbase.dll), whose versions are slower (each looks up the locale on every call:
@@ -123,3 +124,23 @@ int alk__strnicmp(const char *a, const char *b, size_t count) {
     return f - l;
 }
 int (*__imp__strnicmp)(const char *, const char *, size_t) = alk__strnicmp;
+
+/* sincos and sincosf: the compiler (clang, and LLVM for Alankar's own code) makes one call of a sin and a cos of
+   the same number, for MinGW's C runtime has one; Windows' hasn't, and MinGW's gives other last digits than
+   Windows' sin and cos, which Microsoft's build calls. These call Windows' (ucrtbase.dll's, through the pointers
+   windows_c_functions' import library gives), so the answers are Microsoft's build's. Called through the
+   pointers, the compiler doesn't see a sin and a cos to make into a sincos here. */
+extern double (*__imp_sin)(double), (*__imp_cos)(double);
+extern float (*__imp_sinf)(float), (*__imp_cosf)(float);
+
+void alk_sincos(double x, double *s, double *c) __asm__("sincos");
+void alk_sincos(double x, double *s, double *c) {
+    *s = __imp_sin(x);
+    *c = __imp_cos(x);
+}
+
+void alk_sincosf(float x, float *s, float *c) __asm__("sincosf");
+void alk_sincosf(float x, float *s, float *c) {
+    *s = __imp_sinf(x);
+    *c = __imp_cosf(x);
+}

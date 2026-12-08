@@ -115,8 +115,8 @@ def _link_flags_for_zig(link_flags) -> list[str]:
 
 def _compile_with_zig(source: Path, flags, output_suffix, extra_inputs, link_flags, fingerprint_extra,
                       named) -> Path:
-    from ..backend.zig_windows import (C_LOCALE, COMMON, WINDOWS_OWN, c_locale_object, gnu_flags,
-                                       windows_c_functions, zig)
+    from ..backend.zig_windows import (COMMON, WINDOWS_OWN, WINDOWS_RUNTIME, gnu_flags, windows_c_functions,
+                                       windows_runtime_object, zig)
     cplusplus = source.suffix.lower() in (".cpp", ".cc", ".cxx")
     library = "/LD" in flags
     flags = [f for f in flags if f != "/LD"]
@@ -124,9 +124,9 @@ def _compile_with_zig(source: Path, flags, output_suffix, extra_inputs, link_fla
     for part in (source.read_bytes(), b"zig " + _zig_version().encode() + "\0".join(COMMON).encode(),
                  "\0".join(flags).encode(), "\0".join(map(str, extra_inputs)).encode(),
                  "\0".join(link_flags).encode(), fingerprint_extra.encode(),
-                 # (a library or program is linked with Windows' own C functions and the C locale's: built again if
-                 # either changes)
-                 b"" if output_suffix == ".obj" else "\0".join(WINDOWS_OWN).encode() + C_LOCALE.read_bytes()):
+                 # (a library or program is linked with Windows' own C functions and windows_runtime.c: built again
+                 # if either changes)
+                 b"" if output_suffix == ".obj" else "\0".join(WINDOWS_OWN).encode() + WINDOWS_RUNTIME.read_bytes()):
         fingerprint.update(part)
         fingerprint.update(b"\1")
     # (a C++ object is named .cpp.obj: the program is then linked with Zig's C++ library too)
@@ -150,7 +150,7 @@ def _compile_with_zig(source: Path, flags, output_suffix, extra_inputs, link_fla
                        *(["-municode"] if unicode_start else []),   # (it starts at wWinMain)
                        *(["-shared", f"-Wl,--out-implib,{output.with_suffix('.lib')}"] if library else []),
                        str(source), *map(str, extra_inputs), *_link_flags_for_zig(link_flags),
-                       str(c_locale_object()), str(windows_c_functions()), "-s", "-o", str(output)]
+                       str(windows_runtime_object()), str(windows_c_functions()), "-s", "-o", str(output)]
         done = subprocess.run(command, capture_output=True, text=True, cwd=work)
         if done.returncode != 0:
             raise BuildError(f"Zig's compiler couldn't build Alankar's {source.name}:\n"

@@ -50,16 +50,17 @@ def test_a_program_takes_the_c_functions_from_windows(tmp_path):
 
 
 @pytest.mark.windows_only("it builds a Windows program with Zig and compares it with ucrtbase.dll.")
-def test_the_c_locales_functions_give_what_windows_gives(tmp_path):
+def test_the_c_runtime_gives_what_microsofts_build_gives(tmp_path):
     """tolower, isspace, strchr, _stricmp and the rest are Alankar's own (ucrtbase.dll's are slower: a maps search
-    took 10% longer), and give exactly what Windows' give in the C locale, for every character."""
+    took 10% longer), and give exactly what Windows' give in the C locale, for every character. sincos, and the
+    maths, give Windows' answers to the last bit (Zig's own atan and pow moved a simulated robot in the 12th digit)."""
     if use_msvc():
         pytest.skip("ALANKAR_TOOLCHAIN=msvc: programs are built by Microsoft's tools")
     import subprocess
-    from alankar.backend.zig_windows import c_locale_object, windows_c_functions, zig
-    exe = tmp_path / "c_locale_check.exe"
-    made = subprocess.run([*zig(), "cc", *COMMON, "-O2", str(HERE / "c_locale_check.c"), str(c_locale_object()),
-                           str(windows_c_functions()), "-o", str(exe)],
+    from alankar.backend.zig_windows import windows_c_functions, windows_runtime_object, zig
+    exe = tmp_path / "windows_runtime_check.exe"
+    made = subprocess.run([*zig(), "cc", *COMMON, "-O2", str(HERE / "windows_runtime_check.c"),
+                           str(windows_runtime_object()), str(windows_c_functions()), "-o", str(exe)],
                           capture_output=True, text=True, timeout=300)
     assert made.returncode == 0, made.stdout + made.stderr
     done = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)

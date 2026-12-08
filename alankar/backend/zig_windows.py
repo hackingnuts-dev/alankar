@@ -49,13 +49,23 @@ def program_triple() -> str:
 # The C runtime's functions that Zig would otherwise build into a program from its own code, taken instead from
 # Windows' ucrtbase.dll, as Microsoft's build takes them (from the same code, built in): Zig's own are much slower
 # (fmod 12 times, strlen 5 times, a large memcpy 2.5 times, sinf, exp and floor 2 to 3.5 times), and Windows'
-# give exactly the answers Microsoft's build gives. Only double and float maths: MinGW's long double has 80 bits
-# where Windows' has 64, so those stay Zig's, as do the floating-point settings (fe...), which are MinGW's own.
+# give exactly the answers Microsoft's build gives: all of the double and float maths Windows has, so a robot
+# simulation ends in the same place to the last digit (with Zig's own atan and pow it differed in the 12th).
+# Only double and float maths: MinGW's long double has 80 bits where Windows' has 64, so those stay Zig's, as do
+# the floating-point settings (fe...), which are MinGW's own. (Windows has no sincos, which the compiler makes of a
+# sin and a cos: windows_runtime.c has it, from Windows' sin and cos.)
 WINDOWS_OWN = (
     "memcpy", "memmove", "memset", "memcmp", "strlen", "strnlen", "wcsnlen",
-    "sin", "sinf", "cos", "cosf", "tan", "tanf", "exp", "expf", "exp2", "exp2f",
-    "log", "logf", "log10", "log10f", "log2", "log2f", "lgamma", "lgammaf",
+    "sin", "sinf", "cos", "cosf", "tan", "tanf", "asin", "asinf", "acos", "acosf", "atan", "atanf", "atan2", "atan2f",
+    "sinh", "sinhf", "cosh", "coshf", "tanh", "tanhf", "asinh", "asinhf", "acosh", "acoshf", "atanh", "atanhf",
+    "exp", "expf", "exp2", "exp2f", "expm1", "expm1f", "pow", "powf", "sqrt", "sqrtf", "cbrt", "cbrtf", "hypot",
+    "log", "logf", "log10", "log10f", "log2", "log2f", "log1p", "log1pf", "logb", "logbf", "ilogb", "ilogbf",
+    "lgamma", "lgammaf", "tgamma", "tgammaf", "erf", "erff", "erfc", "erfcf",
     "floor", "floorf", "ceil", "ceilf", "trunc", "truncf", "round", "roundf", "fmod", "fmodf",
+    "rint", "rintf", "nearbyint", "nearbyintf", "lrint", "lrintf", "llrint", "llrintf",
+    "lround", "lroundf", "llround", "llroundf", "remainder", "remainderf", "remquo", "remquof",
+    "fma", "fmaf", "fmax", "fmaxf", "fmin", "fminf", "fdim", "fdimf", "copysign", "copysignf",
+    "ldexp", "frexp", "modf", "modff", "scalbn", "scalbnf", "scalbln", "scalblnf", "nextafter", "nextafterf",
 )
 
 
@@ -93,14 +103,15 @@ def compat_object() -> Path:
     return compile_once(Path(__file__).with_name("msvc_compat.c"), ["/O2"])
 
 
-C_LOCALE = Path(__file__).with_name("c_locale.c")
+WINDOWS_RUNTIME = Path(__file__).with_name("windows_runtime.c")
 
 
-def c_locale_object() -> Path:
-    """c_locale.c, compiled once: the character classes, tolower, strchr and the case-blind comparisons as they are
-    in the C locale, which Microsoft's build has fast in its own C runtime, and ucrtbase.dll has slower."""
+def windows_runtime_object() -> Path:
+    """windows_runtime.c, compiled once: the character classes, tolower, strchr and the case-blind comparisons as
+    they are in the C locale (Microsoft's build has them fast in its own C runtime; ucrtbase.dll's are slower), and
+    sincos from Windows' sin and cos."""
     from ..bridges.build import compile_once
-    return compile_once(C_LOCALE, ["/O2"])
+    return compile_once(WINDOWS_RUNTIME, ["/O2"])
 
 
 def is_cplusplus(piece) -> bool:
@@ -117,7 +128,8 @@ def link(object_file: Path, exe_file: Path, extra: list | tuple = (), windowed: 
     inputs = [f"-l{piece[:-4]}" if piece.lower().endswith(".lib") and not re.search(r"[/\\]", piece) else piece
               for piece in map(str, extra)]   # (winmm.lib, one of Windows' own, is -lwinmm; a path stays a path)
     command = [*zig(), "c++" if cplusplus else "cc", "-target", TARGET, "-o", str(exe_file), str(object_file),
-               *inputs, str(compat_object()), str(c_locale_object()), str(windows_c_functions()), *LIBRARIES, f"-Wl,--stack,{STACK}", "-s",
+               *inputs, str(compat_object()), str(windows_runtime_object()), str(windows_c_functions()), *LIBRARIES,
+               f"-Wl,--stack,{STACK}", "-s",
                *(["-Wl,--subsystem,windows"] if windowed else ["-Wl,--subsystem,console"])]
     # (MinGW's linker leaves an import library beside a program that exports something, as a game does for the
     # faster graphics card: only the program is wanted, as Microsoft's linker with /NOIMPLIB leaves it)
