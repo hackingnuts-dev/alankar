@@ -24,6 +24,13 @@ def test_only_the_packages_alankar_runs_with_are_taken_with_their_hashes():
     assert wanted.count("--hash=sha256:") >= len(RUNTIME)
 
 
+def test_the_test_tools_are_everything_else_and_never_in_the_release():
+    from alankar.tools.release import test_tool_requirements
+    tools = {line.split("==")[0].lower() for line in test_tool_requirements(SOURCE / "requirements.lock").splitlines()
+             if "==" in line}
+    assert {"pytest", "numpy", "onnxruntime"} <= tools and not tools & set(RUNTIME)
+
+
 def test_the_private_python_looks_only_in_its_own_folder(tmp_path):
     (tmp_path / "python314._pth").write_text("python314.zip\n.\n\n# import site\n", encoding="utf-8")
     (tmp_path / "python314.zip").write_bytes(b"")

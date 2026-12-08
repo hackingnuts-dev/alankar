@@ -46,15 +46,53 @@ def python_download():
     return Download(windows["file"], windows["url"], windows["size"], windows["sha256"], what=windows["what"])
 
 
+def _lock_entries(lock: Path) -> dict[str, str]:
+    """Each package's entry in the lock file (its version, markers and hashes), by its name."""
+    entries = re.split(r"\n(?=[A-Za-z])", lock.read_text(encoding="utf-8"))
+    return {re.match(r"[A-Za-z0-9_.-]+", entry).group().lower(): entry.strip()
+            for entry in entries if re.match(r"[A-Za-z0-9_.-]+==", entry)}
+
+
 def runtime_requirements(lock: Path) -> str:
     """The RUNTIME packages' entries from the lock file (versions and hashes), as pip reads them."""
-    entries = re.split(r"\n(?=[A-Za-z])", lock.read_text(encoding="utf-8"))
-    chosen = [entry.strip() for entry in entries if re.match(r"[A-Za-z0-9_.-]+==", entry)
-              and re.match(r"[A-Za-z0-9_.-]+", entry).group().lower() in RUNTIME]
-    found = {re.match(r"[A-Za-z0-9_.-]+", entry).group().lower() for entry in chosen}
-    if found != set(RUNTIME):
-        raise BuildError(f"requirements.lock has no entry for {sorted(set(RUNTIME) - found)}.")
-    return "\n".join(chosen) + "\n"
+    entries = _lock_entries(lock)
+    if missing := sorted(set(RUNTIME) - set(entries)):
+        raise BuildError(f"requirements.lock has no entry for {missing}.")
+    return "\n".join(entries[name] for name in RUNTIME) + "\n"
+
+
+def test_tool_requirements(lock: Path) -> str:
+    """Everything else in the lock file: only the tests use it (pytest, numpy, onnxruntime, ...)."""
+    return "\n".join(entry for name, entry in _lock_entries(lock).items() if name not in RUNTIME) + "\n"
+
+
+def _pip_install(requirements: str, target: Path, scratch: Path) -> None:
+    """Put exactly these packages (with their hashes) into target, as Windows wheels for Python 3.14."""
+    wanted = scratch / "requirements-for-pip.txt"
+    wanted.write_text(requirements, encoding="utf-8")
+    try:
+        done = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+                               "--target", str(target), "--no-deps", "--require-hashes", "--only-binary=:all:",
+                               "--platform", "win_amd64", "--python-version", "3.14", "--implementation", "cp",
+                               "--abi", "cp314", "--no-compile", "-r", str(wanted)],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1800)
+    finally:
+        wanted.unlink()
+    if done.returncode:
+        raise BuildError(f"pip couldn't put the packages in place:\n{done.stdout}{done.stderr}".strip())
+
+
+def test_tools(release: Path, say=print) -> Path:
+    """The test tools, in test-tools/ beside a release's folder, never inside it: the release's Python runs the
+    suite with them added to its path only for that run (docs/plan-self-contained.md, part 8)."""
+    release = Path(release).resolve()
+    tools = release.with_name(release.name + "-test-tools")
+    if tools.exists():
+        shutil.rmtree(tools)
+    tools.mkdir(parents=True)
+    say(f"The test tools, from requirements.lock, into {tools}:")
+    _pip_install(test_tool_requirements(SOURCE / "requirements.lock"), tools, release.parent)
+    return tools
 
 
 def _unpack(archive: Path, folder: Path) -> None:
@@ -91,16 +129,7 @@ def windows(out: Path, say=print) -> Path:
     _private_paths(python)
 
     say("The packages Alankar runs with, from requirements.lock (versions and hashes):")
-    wanted = out / "runtime-requirements.txt"
-    wanted.write_text(runtime_requirements(SOURCE / "requirements.lock"), encoding="utf-8")
-    done = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-                           "--target", str(site), "--no-deps", "--require-hashes", "--only-binary=:all:",
-                           "--platform", "win_amd64", "--python-version", "3.14", "--implementation", "cp",
-                           "--abi", "cp314", "--no-compile", "-r", str(wanted)],
-                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1800)
-    wanted.unlink()
-    if done.returncode:
-        raise BuildError(f"pip couldn't put the packages in place:\n{done.stdout}{done.stderr}".strip())
+    _pip_install(runtime_requirements(SOURCE / "requirements.lock"), site, out)
 
     say("Alankar itself:")
     shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
@@ -113,10 +142,12 @@ def windows(out: Path, say=print) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 2 or argv[0] != "windows":
-        print("Usage: python -m alankar.tools.release windows OUT", file=sys.stderr)
+    if len(argv) != 2 or argv[0] not in ("windows", "test-tools"):
+        print("Usage: python -m alankar.tools.release windows OUT\n"
+              "       python -m alankar.tools.release test-tools OUT   (the test tools beside the release in OUT)",
+              file=sys.stderr)
         return 2
-    windows(Path(argv[1]))
+    (windows if argv[0] == "windows" else test_tools)(Path(argv[1]))
     return 0
 
 
