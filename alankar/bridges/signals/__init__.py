@@ -37,9 +37,11 @@ class SoundModelMissing(BuildError):
 
 
 def bridge_object() -> Path:
-    """signals_bridge.obj, built (once) from signals_bridge.c."""
-    from ..build import compile_once
-    return compile_once(BRIDGE, FLAGS)
+    """signals_bridge.obj, built (once) from signals_bridge.c. By Microsoft's compiler where it can be (prebuilt in a
+    release, or here if it is installed), even in a program Zig links: Zig's clang makes 'the events in' 7 to 10%
+    slower, and nothing tried won that back (docs/handoff.md). Otherwise by Zig's clang."""
+    from ..build import compile_once, microsofts_object
+    return microsofts_object(BRIDGE, FLAGS) or compile_once(BRIDGE, FLAGS)
 
 
 def _installed() -> tuple[Path, Path]:

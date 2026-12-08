@@ -78,6 +78,47 @@ def test_libsodium_for_windows_asks_the_processor_about_avx():
     assert " windows-" in _sodium_windows_stamp()   # (a libsodium built before the change is built again)
 
 
+def test_with_microsofts_tools_chosen_no_object_is_made_for_zigs_link(monkeypatch):
+    from alankar.bridges.build import microsofts_object
+    from alankar.bridges.signals import BRIDGE, FLAGS
+    monkeypatch.setenv("ALANKAR_TOOLCHAIN", "msvc")
+    assert microsofts_object(BRIDGE, FLAGS) is None
+
+
+def test_without_a_prebuilt_object_or_microsofts_compiler_zig_builds_the_bridge(monkeypatch, tmp_path):
+    import alankar.backend.msvc_linker as msvc_linker
+    import alankar.bridges.build as build
+    from alankar.bridges.signals import BRIDGE, FLAGS
+    monkeypatch.delenv("ALANKAR_TOOLCHAIN", raising=False)
+    monkeypatch.setattr(build, "PREBUILT", tmp_path)
+
+    def not_installed():
+        raise BuildError("no Microsoft compiler")
+    monkeypatch.setattr(msvc_linker, "msvc_environment", not_installed)
+    assert build.microsofts_object(BRIDGE, FLAGS) is None
+
+
+@pytest.mark.windows_only("it compiles the signals bridge with Microsoft's compiler.")
+def test_the_signals_bridge_by_microsoft_joins_zigs_link_cleanly(monkeypatch):
+    """Zig's clang makes signals' 'the events in' 7 to 10% slower, so its bridge is Microsoft's compiler's, joined
+    in by Zig's linker. It must ask for no library MinGW-w64 lacks (uuid.lib), name no Microsoft C runtime (/Zl),
+    and keep its printf options apart from MinGW-w64's (or %s in wide text changes meaning on one side)."""
+    from alankar.backend.msvc_linker import msvc_environment
+    from alankar.bridges.build import microsofts_object
+    from alankar.bridges.signals import BRIDGE, FLAGS, bridge_object
+    try:
+        msvc_environment()
+    except BuildError:
+        pytest.skip("Microsoft's compiler isn't installed here (a release ships the object prebuilt)")
+    monkeypatch.delenv("ALANKAR_TOOLCHAIN", raising=False)
+    made = microsofts_object(BRIDGE, FLAGS)
+    assert made is not None and bridge_object() == made
+    data = made.read_bytes()
+    assert b"uuid" not in data.lower()
+    assert b"/DEFAULTLIB" not in data.upper()
+    assert b"__local_stdio_printf_options" not in data and b"alk_ms_printf_options" in data
+
+
 @pytest.mark.parametrize("before", [None, "zig"])
 def test_the_speed_tests_cpp_is_built_with_microsofts_objects(monkeypatch, before):
     from alankar.tools.bench import microsofts_objects

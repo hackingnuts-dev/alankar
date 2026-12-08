@@ -101,6 +101,19 @@ licence doesn't let Alankar ship those to people. The replacement:
   with. They are built at release time with Microsoft's compiler, as DLLs that carry their own C runtime. The design
   bridge is already a DLL. The AI bridge becomes one DLL beside the program, next to LibTorch's DLLs, which are there
   anyway.
+- **The signals bridge (`signals_bridge.c`),** the owner's decision of 2026-12-08. Zig's clang makes "the events
+  in" 7 to 10% slower than Microsoft's compiler, and nothing tried won that back (see the handoff). So it is built
+  at release time by Microsoft's compiler, as an object, not a DLL, which Zig's linker joins into the program, so a
+  program is still one file.
+  - It is compiled with `/Zl`, so it names no Microsoft runtime library; the program's runtime is Windows'
+    `ucrtbase.dll`.
+  - The headers' printf and scanf option functions are renamed in it. They share their names with MinGW-w64's but
+    mean something else, and the linker keeps only one of each: naming sounds then couldn't find its model.
+  - Its request for `uuid.lib` is blanked: the bridge's GUIDs are its own.
+  - It ships in `alankar/bridges/prebuilt/`, named by a fingerprint of its source and settings, so a changed
+    source never uses an old one. Where none matches and Microsoft's compiler isn't installed, Zig's clang builds it,
+    with the same answers, a little slower (`build.microsofts_object`).
+  - On Linux, Zig builds it, as before.
 - **OpenCASCADE and whisper.cpp,** built today on the user's computer by `alankar install`. They are built once at
   release time with the same pinned source and settings, and downloaded as files with a SHA-256:
   - OpenCASCADE: LGPL-2.1 with its exception, used as a DLL; its exact source is offered beside it, as the LGPL asks;

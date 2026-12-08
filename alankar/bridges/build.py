@@ -29,17 +29,65 @@ def cache_folder() -> Path:
     return folder
 
 
+PREBUILT = Path(__file__).with_name("prebuilt")   # (Microsoft-made objects shipped in a release: never in Git)
+
+# A Microsoft-made object joined into a program Zig links (see microsofts_object):
+FOR_ZIGS_LINK = [
+    "/Zl",   # no name of Microsoft's own C runtime library in it: the program's runtime is Windows' ucrtbase.dll
+    # The C runtime headers' printf and scanf options are inline functions shared by name with MinGW-w64's, with
+    # other meanings: kept apart, or the linker keeps one and the other file's %s (in wide text) means a narrow
+    # string, and naming sounds couldn't find its model.
+    "/D__local_stdio_printf_options=alk_ms_printf_options",
+    "/D__local_stdio_scanf_options=alk_ms_scanf_options",
+]
+
+
+def microsofts_object(source: Path, flags: list[str]) -> Path | None:
+    """For a bridge whose C Zig's clang makes more than 3% slower than Microsoft's compiler, and no change to it
+    wins that back (signals: see docs/handoff.md): its object made by Microsoft's compiler, to be joined into the
+    program by Zig's linker. Users need nothing installed: a release ships it prebuilt (in bridges/prebuilt, named by
+    a fingerprint of the source and settings, so a changed source never uses an old one). Otherwise, it is made
+    here if Microsoft's compiler is installed. Neither: None, and the bridge is built by Zig's clang (the same
+    answers, a little slower). With ALANKAR_TOOLCHAIN=msvc, None too: Microsoft's tools build everything anyway."""
+    from ..backend.zig_windows import use_msvc
+    if use_msvc():
+        return None
+    source = Path(source).resolve()
+    flags = [*flags, *FOR_ZIGS_LINK]
+    fingerprint = hashlib.sha256(source.read_bytes() + b"\1" + "\0".join(flags).encode()).hexdigest()[:16]
+    shipped = PREBUILT / f"{source.stem}-{fingerprint}.obj"
+    if shipped.exists():
+        return shipped
+    try:
+        from ..backend.msvc_linker import msvc_environment
+        msvc_environment()
+    except BuildError:
+        return None
+    made = compile_once(source, flags, by_microsoft=True)
+    # (Windows' headers ask, in the object, for uuid.lib, which MinGW-w64 as Zig has it doesn't have; the GUIDs a
+    # bridge uses are its own, so nothing is wanted from it. The request is blanked, at the same length.)
+    data = made.read_bytes()
+    blanked = data
+    for asked in (b'/DEFAULTLIB:"uuid.lib"', b"/DEFAULTLIB:uuid.lib"):
+        blanked = blanked.replace(asked, b" " * len(asked))
+    if blanked != data:
+        made.write_bytes(blanked)
+    return made
+
+
 def compile_once(source: Path, flags: list[str], output_suffix: str = ".obj", extra_inputs: list = (),
-                 link_flags: list[str] = (), fingerprint_extra: str = "", named: str = "") -> Path:
+                 link_flags: list[str] = (), fingerprint_extra: str = "", named: str = "",
+                 by_microsoft: bool = False) -> Path:
     """Compile this C or C++ file (to a .obj, or with output_suffix '.dll' to a library), or give back the copy
     already made from exactly the same things. named: the file's own name (e.g. alankar_torch.dll, the name a
     program looks for), kept in a folder named by the fingerprint instead.
 
     The flags are Microsoft's compiler's (/O2 /MT ...). Zig's clang builds it (backend/zig_windows.py), in the
     same settings, unless the bridge is built against a library made by Microsoft's C++ (/MD: LibTorch,
-    OpenCASCADE), whose C++ only Microsoft's compiler can join with, or ALANKAR_TOOLCHAIN=msvc says so."""
+    OpenCASCADE), whose C++ only Microsoft's compiler can join with, or ALANKAR_TOOLCHAIN=msvc says so, or
+    by_microsoft (see microsofts_object)."""
     from ..backend.zig_windows import use_msvc
-    if not use_msvc() and not needs_microsofts_compiler(flags):
+    if not by_microsoft and not use_msvc() and not needs_microsofts_compiler(flags):
         return _compile_with_zig(Path(source).resolve(), flags, output_suffix, extra_inputs, link_flags,
                                  fingerprint_extra, named)
     from ..backend.msvc_linker import msvc_environment

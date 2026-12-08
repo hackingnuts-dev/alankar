@@ -66,7 +66,10 @@ def cl_bridge_code(pillar: str) -> str:
             "from alankar.tools.bench import microsofts_objects\n"
             "plain, by_zig = bridge.FLAGS, bridge.bridge_object\n"
             "def by_cl(*args, **named):\n"
-            "    bridge.FLAGS = plain + ['/Zl']\n"
+            # (the C runtime headers' printf and scanf options, shared by name with MinGW's: kept apart, or one
+            # side's %s in wide text means the other's)
+            "    bridge.FLAGS = plain + ['/Zl', '/D__local_stdio_printf_options=alk_cl_printf_options',\n"
+            "                            '/D__local_stdio_scanf_options=alk_cl_scanf_options']\n"
             "    try: return microsofts_objects(by_zig)(*args, **named)\n"
             "    finally: bridge.FLAGS = plain\n"
             "bridge.bridge_object = by_cl\n"

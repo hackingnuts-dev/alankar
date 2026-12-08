@@ -48,11 +48,19 @@ Timed in turn after these fixes, every result is within 3% or faster, apart from
   compiled by cl it is level, so the cause is clang's code for this bridge.
   - Tried for the bridge alone, with no fix: no unrolling (for each loop, and for all), no vectorising, loop and
     function alignment, -O1, -O3, and JCC alignment.
-  - Clang's tuning for any modern processor (Haswell, Skylake, Alder Lake, Zen 3) fixes events (+2.9%) and makes
-    "strongest" 14% faster. But tuning the whole bridge makes "load" 15% slower, and tuning only events' functions
-    doesn't help.
-  - Not tried: a real profiler. Zig writes its debug information as a PDB, which no tool here reads.
-  - **To decide (the owner's):** see the session's question.
+  - "Tuning": Zig's `cc` takes `-mtune=X` as `-mcpu=X`, so those runs used AVX2 and FMA, which older processors
+    lack. They don't count. Real tuning (`target("tune=...")` on the functions: only `tune-cpu` changes) gave
+    nothing.
+  - Frame pointers off (`-fomit-frame-pointer`): no change.
+  - Not tried: a real profiler. Zig writes its debug information as a PDB, which no tool here reads. The owner said
+    no profiler install for now.
+  - **The owner's decision (2026-12-08):** the signals bridge is built by Microsoft's compiler, prebuilt at release,
+    and joined in by Zig's linker. See `build.microsofts_object`, and the list in plan-self-contained.md of the
+    parts that stay with Microsoft's compiler. With it, events is +0.4% and every signals kind is within 3%, with
+    identical answers. Two things had to be kept apart:
+    - the headers' printf options, shared by name with MinGW-w64's: without that, naming sounds couldn't find its
+      model;
+    - its request for `uuid.lib`.
 
 Still to check:
 - **Robotics "camera":** about +3.0–3.5% slower. It is clang's code for the robotics bridge: built by cl, it is
