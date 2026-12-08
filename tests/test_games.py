@@ -126,11 +126,13 @@ def test_a_game_is_one_exe_on_the_faster_graphics_card(tmp_path):
     result = play(WINDOW, tmp_path)
     assert result.returncode == 0, result.stderr
     exe = tmp_path / "game.exe"
-    if sys.platform.startswith("linux"):  # raylib built in: to start, it needs only glibc and libX11 (GLFW opens
-        import re                          # OpenGL, X11's other libraries and the sound system itself)
+    if sys.platform.startswith("linux"):  # raylib built in: to start, it needs only glibc; it loads libX11 when it
+        import re                          # opens its window (GLFW opens OpenGL, X11's other libraries and the sound
+        from alankar.understand.program import read_program   # system itself)
         dynamic = subprocess.run(["readelf", "-d", str(exe)], capture_output=True, text=True, check=True).stdout
         needed = re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", dynamic)
-        assert "libX11.so.6" in needed and not [name for name in needed if "raylib" in name or "glfw" in name]
+        assert not [name for name in needed if "raylib" in name or "glfw" in name or "X11" in name], needed
+        assert "libX11.so.6" in read_program(exe).loaded_when_used
         assert exe.stat().st_size < 2_000_000
         return
     from alankar.bridges.pe import imports

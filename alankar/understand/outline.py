@@ -90,7 +90,8 @@ LINUX_LIBRARIES = {
     "libtorch": "networks (LibTorch)", "libav": "sound and video (FFmpeg)", "libpdfium.so": "reading PDFs (PDFium)",
     "libTK": "shapes and 3D (OpenCASCADE)", "libstdc++.so": "the C++ library", "libspeechd.so": "voices "
     "(speech-dispatcher)", "libicu": "calendars and languages (ICU)", "libfontconfig.so": "fonts (fontconfig)",
-    "libfreetype.so": "fonts (FreeType)", "ld-linux": "Linux's loader (it starts a program linked with libraries)",
+    "libfreetype.so": "fonts (FreeType)", "libharfbuzz.so": "shaping text (HarfBuzz)",
+    "libgdk_pixbuf": "reading pictures (gdk-pixbuf)", "libX11.so": "windows on X11", "ld-linux": "Linux's loader (it starts a program linked with libraries)",
 }
 
 
@@ -351,7 +352,8 @@ def outline_text(examined: Examined) -> str:
         if not program.libraries:
             lines.append("  only Linux itself: it is one file, with everything it uses built in")
         for library in program.libraries:
-            lines.append(f"  {library}: {_linux_library(library)}")
+            lines.append(f"  {library}: {_linux_library(library)}"
+                         + (" (loaded when first used)" if library in program.loaded_when_used else ""))
     else:
         libraries = sorted({imp.library for imp in program.imports.values()}, key=str.lower)
         lines.append("What it uses from Windows:")

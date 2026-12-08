@@ -88,6 +88,35 @@ def test_a_prebuilt_bridge_is_found_by_the_name_the_release_gives_it(monkeypatch
     assert build.prebuilt_name(BRIDGE, FLAGS) != build.prebuilt_name(BRIDGE, [*FLAGS, "/DOTHER"])
 
 
+def test_a_linux_bridge_is_named_the_same_wherever_alankar_is(monkeypatch, tmp_path):
+    """The name of a Linux bridge built against Linux's own libraries' headers leaves out the folders it was built
+    from (Alankar's package, its home folder), so the release's prebuilt copy is found on any computer; and in a
+    release, one that isn't there is a plain message, never a build that would need -dev packages."""
+    import alankar.bridges.linux as linux
+    from alankar.bridges.build import alankar_home
+    from alankar.bridges.maps import LINUX_DRAW_FLAGS, LINUX_DRAW_MODULES, SOURCE
+    from alankar.errors import BuildError
+    package = str(Path(linux.__file__).parents[2])
+    here = linux._portable(f"-I{package}/x -include {linux.MSVC_NAMES} -L{alankar_home()}/lib")
+    assert here == "-I<alankar>/x -include <msvc_names.h> -L<home>/lib"
+    monkeypatch.setattr(linux, "PREBUILT", tmp_path)
+    monkeypatch.setattr(linux, "in_a_release", lambda: True)
+    monkeypatch.delenv(linux.RECORD, raising=False)
+    import alankar.bridges.build as build
+    monkeypatch.setattr(build, "cache_folder", lambda: tmp_path / "cache")
+    with linux.for_glibc():
+        try:
+            made = linux.compile_bridge(SOURCE, flags=LINUX_DRAW_FLAGS, modules=LINUX_DRAW_MODULES, what="maps")
+        except BuildError as missing:
+            assert "should have come prebuilt with this release" in str(missing)
+            name = str(missing).split("(")[-1].split(")")[0]
+        else:
+            raise AssertionError(f"built {made} instead of saying the prebuilt one is missing")
+        (tmp_path / name).write_bytes(b"prebuilt when the release was made")
+        assert linux.compile_bridge(SOURCE, flags=LINUX_DRAW_FLAGS, modules=LINUX_DRAW_MODULES,
+                                    what="maps") == tmp_path / name
+
+
 def test_a_release_records_alankar_with_what_it_needs_but_not_the_test_tools(tmp_path):
     import pytest
     from importlib import metadata

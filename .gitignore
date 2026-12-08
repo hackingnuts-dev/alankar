@@ -54,3 +54,7 @@ alankar language important.txt
 
 # The Zig-against-Microsoft scripts' built programs and results
 bench/scripts/out/
+
+# Prebuilt bridges: only ever in a release, never in git
+alankar/bridges/prebuilt/
+alankar/bridges/prebuilt-linux/

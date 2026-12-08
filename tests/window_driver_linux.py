@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import time
 from dataclasses import dataclass
@@ -30,8 +29,9 @@ def ready() -> str | None:
                            capture_output=True)
     if found.returncode != 0:
         return "AT-SPI's Python bindings aren't installed (sudo apt install python3-gi gir1.2-atspi-2.0)"
-    if shutil.which("pkg-config") is None or subprocess.run(["pkg-config", "--exists", "gtk4"]).returncode != 0:
-        return "GTK 4 isn't installed for building (sudo apt install libgtk-4-dev)"
+    from alankar.bridges.linux import builds_with
+    if not builds_with(["gtk4"]):
+        return "From Alankar's source, building GTK 4's bridge needs its headers (sudo apt install libgtk-4-dev)"
     return None
 
 

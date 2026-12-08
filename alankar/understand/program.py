@@ -44,6 +44,7 @@ class Program:
     signed: bool = False                        # it carries an Authenticode signature
     kind: str = "pe"                            # "pe" (Windows) or "elf" (Linux)
     libraries: list[str] = field(default_factory=list)    # (Linux) the libraries it is linked with
+    loaded_when_used: set[str] = field(default_factory=set)  # (Linux) those of them it loads when it first uses one
     named: dict[int, str] = field(default_factory=dict)   # (Linux) Alankar's runtime's functions, by address
     main_address: int | None = None             # (Linux) where the program's own steps start, as it says
 

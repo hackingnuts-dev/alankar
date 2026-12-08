@@ -118,6 +118,42 @@ No large tool installs (VTune, the Windows ADK) without asking. Anything not tes
 
 **C. Continue the self-contained plan.** Stop and ask before VirtualBox's administrator prompt.
 
+**Step C status (2026-12-08, at 115e04f):**
+- `python -m alankar.tools.release windows|linux|installer|test-tools` builds the self-contained Alankar:
+  - Windows:
+    - Python 3.14.11 embeddable, and the installer made by Inno Setup 7.1.1 (installed per user, no
+      administrator);
+    - **100.7 MB** to download, **539 MB** installed;
+    - the signals bridge ships prebuilt by Microsoft's compiler.
+  - Linux:
+    - python-build-standalone 3.14.10, with `_dbm` (Berkeley DB, AGPL) left out;
+    - a **120.8 MB** `.tar.xz`, **703 MB** unpacked.
+- Zig isn't trimmed, because the download is under 200 MB.
+- Full suite with the release's own Python on Windows: 2312 passed, 0 failed, 56 skipped.
+- Clean Ubuntu 24.04.5 (a fresh WSL distribution, `alankar-clean`, with the system's Python hidden): it builds
+  and runs, and installs internet, records and security. The suite: 2046 passed, 43 failed, 275 skipped,
+  4 errors.
+  - 46 were the Linux pillars that linked the system's own libraries through pkg-config (automation,
+    documents, maps' windows, music, speech, scheduling, windows with GTK), so they needed -dev packages. The
+    owner asked that users never need pkg-config or -dev packages. Now:
+    - every such bridge, and raylib, is prebuilt in the release, for glibc 2.28;
+    - programs load Linux's libraries when they first call one (trampolines, `bridges/linux/lazy.py`);
+    - a missing library is named, with its Ubuntu package and the command, and the program asks at a terminal,
+      never installing anything silently;
+    - see docs/linux-status.md. The results on the two clean setups (desktop libraries, and minimal) are in the
+      commit after this one.
+  - 1 was the systemd timer, run as root. Run as a normal user (`tester`, with systemd --user), it passes.
+- Minimum computer, measured:
+  - The first build peaks at 1.3 GB of memory, while Zig makes its C runtime once. Later builds stay under
+    200 MB.
+  - Disk: about 700 MB.
+- **Stopped for the owner:**
+  - VirtualBox 7.2.22: its installer needs an administrator.
+  - The Windows 11 evaluation page asks to "Register, then download", which is a sign-up.
+- NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also
+  pillars on demand, the offline bundle, packs and `update`, a doctor written for releases (its advice still
+  says pip), and the VS Code extension finding the installed Alankar.
+
 **Follow-up the owner asked for (2026-12-08):** when python-build-standalone publishes CPython 3.14.11, move
 `[linux]` in `alankar/toolchain/python.toml` to it, with its new size and SHA-256 from GitHub, so Windows (3.14.11)
 and Linux match. Re-run the licence checks written there (editline, no _gdbm, _dbm dropped).

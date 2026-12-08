@@ -525,20 +525,18 @@ def check_games_linux() -> list[Finding]:
     """On Linux: raylib built by Zig (games, the robot simulator in 3D, heart signals' and scans' pictures), X11's
     headers to build it, a desktop to draw on, and FFmpeg's Linux libraries (the LGPL build) for video."""
     from .install import ffmpeg_folder, ffmpeg_installed, games_pinned, media_pinned, raylib_installed
-    from ..bridges.games import RAYLIB_X11, raylib_linux_folder
+    from ..bridges.games import RAYLIB_X11, raylib_linux_folder, raylib_prebuilt_name
+    from ..bridges.linux import PREBUILT
     version = games_pinned()["raylib"]["version"]
     source = raylib_installed()
-    built = (raylib_linux_folder() / "lib" / "libraylib.a").exists()
+    prebuilt = (PREBUILT / raylib_prebuilt_name()).exists()
+    built = prebuilt or (raylib_linux_folder() / "lib" / "libraylib.a").exists()
     found = [Finding(f"raylib {version}, built for Linux", source and built,
                      f"for game windows, the robot simulator in 3D and heart signals' pictures; "
-                     + (f"in {raylib_linux_folder()}" if built else "its source is there, and it is built by the "
-                        "first program that draws" if source else "not yet installed"), "alankar install games")]
-    missing = [m for m in RAYLIB_X11 if shutil.which("pkg-config") is None
-               or subprocess.run(["pkg-config", "--exists", m]).returncode != 0]
-    from ..bridges.linux import SYSTEM
-    found.append(Finding("X11's headers", not missing, "to build raylib's windows" + (
-        f"; missing: {', '.join(missing)}" if missing else ""),
-        "sudo apt install " + " ".join(dict.fromkeys(SYSTEM.get(m, m) for m in missing))))
+                     + ("prebuilt with this release" if prebuilt else f"in {raylib_linux_folder()}" if built else
+                        "its source is there, and it is built by the first program that draws" if source else
+                        "not yet installed"), "alankar install games")]
+    found.append(linux_libraries_finding("X11", RAYLIB_X11, ["x11"], "game windows (raylib's, on X11)"))
     desktop = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     found.append(Finding("A desktop to draw on", True, (
         f"games, views and pictures are drawn on it (DISPLAY={os.environ.get('DISPLAY', '')!r}, "
@@ -652,6 +650,54 @@ def _pkg_config_has(module: str) -> bool:
     return shutil.which("pkg-config") is not None and subprocess.run(["pkg-config", "--exists", module]).returncode == 0
 
 
+def _loadable(key: str) -> bool:
+    """Can a program load this of Linux's own libraries (system_libraries.toml's key), as it would when it first
+    uses it?"""
+    import ctypes
+    from ..bridges.linux.lazy import libraries
+    library = next(each for each in libraries() if each["key"] == key)
+    for name in library["names"]:
+        for each in ([name % v for v in range(99, 49, -1)] if library.get("versioned") else [name]):
+            try:
+                ctypes.CDLL(each)
+                return True
+            except OSError:
+                pass
+    return False
+
+
+def apt_package(packages: list[str]) -> str:
+    """The first of a library's packages (newest naming first) this system's apt knows."""
+    if shutil.which("apt-cache"):
+        for package in packages:
+            if subprocess.run(["apt-cache", "show", "--no-all-versions", package], capture_output=True,
+                              stdin=subprocess.DEVNULL, timeout=60).returncode == 0:
+                return package
+    return packages[0]
+
+
+def linux_libraries_finding(what: str, modules: list[str], keys: list[str], used_for: str) -> Finding:
+    """Some of Linux's own libraries a pillar uses. In a release, its bridges come prebuilt, and a program loads
+    the libraries when it first uses them: are they there (on a desktop, they are)? From Alankar's source, building
+    the bridges needs their headers (-dev packages, found by pkg-config)."""
+    from ..bridges.linux import SYSTEM, in_a_release
+    if in_a_release():
+        from ..bridges.linux.lazy import libraries
+        missing = [each for each in libraries() if each["key"] in keys and not _loadable(each["key"])]
+        packages = list(dict.fromkeys(apt_package(each["packages"]) for each in missing))
+        return Finding(what, not missing,
+                       f"there, for {used_for} (a program loads them when it first uses them)" if not missing else
+                       f"{', '.join(each['names'][0].replace('%d', 'N') for each in missing)} isn't on this computer: "
+                       f"a program that uses {used_for} says so, and offers to install it",
+                       f"sudo apt install {' '.join(packages)}" if missing else "")
+    absent = [m for m in modules if not _pkg_config_has(m)
+              and not (m == "cups" and Path("/usr/include/cups/cups.h").exists())]
+    return Finding(what, not absent,
+                   f"headers for building {used_for} (Alankar's source; a release has these bridges prebuilt)"
+                   if not absent else f"{', '.join(absent)} isn't installed for building (from Alankar's source)",
+                   f"sudo apt install {' '.join(dict.fromkeys(SYSTEM[m] for m in absent))}" if absent else "")
+
+
 def linux_printers() -> tuple[list[str], str]:
     """The printers CUPS knows of, and the default one ("" if there is none): empty if CUPS's own commands (lpstat)
     aren't installed or CUPS isn't running."""
@@ -667,15 +713,13 @@ def linux_printers() -> tuple[list[str], str]:
 def check_documents_linux() -> list[Finding]:
     """On Linux: making PDFs (Alankar's own C, with fontconfig, FreeType and HarfBuzz for fonts, and gdk-pixbuf for
     pictures), the fonts it may put in them, reading and printing them (PDFium for Linux), and CUPS."""
-    from ..bridges.linux import SYSTEM
     findings = []
-    for module, what in (("fontconfig", "finding fonts (fontconfig)"), ("freetype2", "reading fonts (FreeType)"),
-                         ("harfbuzz", "shaping words, such as Hindi's joined letters (HarfBuzz)"),
-                         ("gdk-pixbuf-2.0", "pictures in documents (gdk-pixbuf)"),
-                         ("cups", "printing (CUPS)")):
-        ok = _pkg_config_has(module) or (module == "cups" and Path("/usr/include/cups/cups.h").exists())
-        findings.append(Finding(f"PDFs: {what}", ok, "" if ok else f"{module} isn't installed for building",
-                                "" if ok else f"sudo apt install {SYSTEM[module]}"))
+    for module, key, what in (("fontconfig", "fontconfig", "finding fonts (fontconfig)"),
+                              ("freetype2", "freetype", "reading fonts (FreeType)"),
+                              ("harfbuzz", "harfbuzz", "shaping words, such as Hindi's joined letters (HarfBuzz)"),
+                              ("gdk-pixbuf-2.0", "gdk_pixbuf", "pictures in documents (gdk-pixbuf)"),
+                              ("cups", "cups", "printing (CUPS)")):
+        findings.append(linux_libraries_finding(f"PDFs: {what}", [module], [key], what))
     if shutil.which("fc-list"):
         for what, language, package in (("English text", "en", "fonts-dejavu-core"),
                                         ("Hindi text", "hi", "fonts-noto-core")):
@@ -702,12 +746,8 @@ def check_documents_linux() -> list[Finding]:
 
 def check_maps_linux() -> list[Finding]:
     """On Linux: maps drawn as pictures (cairo) and shown in windows (GTK 4), and the map data."""
-    findings = []
-    from ..bridges.linux import SYSTEM
-    for module, what in (("cairo", "Maps saved as pictures (cairo)"), ("gtk4", "Maps shown in a window (GTK 4)")):
-        ok = _pkg_config_has(module)
-        findings.append(Finding(what, ok, "" if ok else f"{module} isn't installed for building",
-                                "" if ok else f"sudo apt install {SYSTEM[module]}"))
+    findings = [linux_libraries_finding("Maps saved as pictures (cairo)", ["cairo"], ["cairo"], "maps as pictures"),
+                linux_libraries_finding("Maps shown in a window (GTK 4)", ["gtk4"], ["gtk4"], "maps in windows")]
     from .install import maps_folder, maps_installed
     findings.append(Finding("Map data (towns, major roads, outlines)", maps_installed(),
                             f"Natural Earth, public domain, in {maps_folder()}" if maps_installed() else
@@ -757,13 +797,9 @@ def check_scheduling_linux() -> list[Finding]:
                                     "alankar schedules remove " + gone[0].program, note=True))
     except Exception:  # noqa: BLE001 (only a note: the timers themselves are checked above)
         pass
-    for modules, what, package in ((["dbus-1"], "notifications (D-Bus, libdbus-1)", "libdbus-1-dev"),
-                                   (["icu-i18n", "icu-uc"], "calendars' time zones (ICU)", "libicu-dev")):
-        there = shutil.which("pkg-config") is not None and subprocess.run(
-            ["pkg-config", "--exists", *modules], stdin=subprocess.DEVNULL).returncode == 0
-        findings.append(Finding(f"Building programs with {what}", there,
-                                "found (pkg-config)" if there else "not here: programs that use them can't be built",
-                                f"sudo apt install {package}"))
+    for modules, keys, what in ((["dbus-1"], ["dbus"], "notifications (D-Bus, libdbus-1)"),
+                                (["icu-i18n", "icu-uc"], ["icuuc", "icui18n"], "calendars' time zones (ICU)")):
+        findings.append(linux_libraries_finding(f"Programs with {what}", modules, keys, what))
     if shutil.which("busctl"):
         try:
             names = subprocess.run(["busctl", "--user", "list", "--acquired"], capture_output=True, text=True,
@@ -1020,14 +1056,10 @@ def check_automation() -> list[Finding]:
 def check_automation_linux() -> list[Finding]:
     """On Linux: planned file changes (Alankar's own C, nothing needed), and other programs through AT-SPI (its
     development files, for building; the bus itself, at run time) with X11's XTest for keys."""
-    from ..bridges.linux import SYSTEM
-    findings = [Finding("Planned file changes", True, "Alankar's own C, with the desktop's Trash: nothing needed")]
-    there = shutil.which("pkg-config") is not None and subprocess.run(
-        ["pkg-config", "--exists", "atspi-2", "gobject-2.0"]).returncode == 0
-    findings.append(Finding("AT-SPI, for working other programs", there,
-                            "libatspi, Linux desktops' accessibility bus" if there else "its files for building "
-                            "programs that use other programs aren't installed",
-                            f"sudo apt install {SYSTEM['atspi-2']}"))
+    findings = [Finding("Planned file changes", True, "Alankar's own C, with the desktop's Trash: nothing needed"),
+                linux_libraries_finding("AT-SPI, for working other programs", ["atspi-2", "gobject-2.0"],
+                                        ["atspi", "gobject"], "working other programs (libatspi, Linux desktops' "
+                                        "accessibility bus)")]
     bus = bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS"))
     x11 = bool(os.environ.get("DISPLAY")) and any(
         Path(folder, "libXtst.so.6").exists() for folder in ("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu",
@@ -1429,13 +1461,10 @@ def check_speech_linux() -> list[Finding]:
                             "no sound server answered (or pactl isn't installed)",
                             "" if server else "start PipeWire or PulseAudio (they come with Linux desktops); pactl "
                             "comes with pulseaudio-utils"))
-    missing = [package for module, package in (("speech-dispatcher", "libspeechd-dev"),
-                                               ("libpulse-simple", "libpulse-dev"))
-               if subprocess.run(["pkg-config", "--exists", module], capture_output=True).returncode != 0]
-    findings.append(Finding("Building programs that speak, play or record", not missing,
-                            "libspeechd's and libpulse's headers are installed" if not missing else
-                            f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} missing",
-                            "" if not missing else f"sudo apt install {' '.join(missing)}"))
+    findings.append(linux_libraries_finding("Programs that speak, play or record",
+                                            ["speech-dispatcher", "libpulse-simple", "libpulse"],
+                                            ["speechd", "pulse_simple", "pulse"],
+                                            "speaking, playing and recording (libspeechd, libpulse)"))
     ready = speech_installed() and onnxruntime_linux_installed()
     findings.append(Finding("Hearing and translating speech", ready,
                             f"whisper.cpp (built for Linux, for the processor) with Whisper "

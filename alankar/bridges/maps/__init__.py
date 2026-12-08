@@ -61,14 +61,23 @@ def linux_inputs(needs_data: bool = False, sentences=()) -> list:
     shows them in a window; otherwise on its own (for musl, one static program)."""
     if needs_data and data_folder() is None:
         raise MapDataMissing(NOT_INSTALLED)
-    from ..linux import compile_bridge, system_flags
-    from .pillar import shows
-    modules = linux_system_modules(sentences)
-    if not modules:
+    from ..linux import compile_bridge
+    if not linux_system_modules(sentences):
         return [compile_bridge(SOURCE)]
-    cflags, _ = system_flags(modules, "maps drawn (cairo) or shown in a window (GTK 4)")
-    return [compile_bridge(SOURCE, flags=[*cflags, "-DALANKAR_MAPS_DRAW",
-                                          *(["-DALANKAR_MAPS_WINDOW"] if shows(sentences) else [])])]
+    return [linux_draw_object()]
+
+
+def linux_draw_object() -> Path:
+    """maps.c for a program that draws maps: the whole of it, the window too. GTK 4 is loaded only when a map is
+    first shown in one (alankar/bridges/linux/lazy.py), and one build serves every program that draws, so a release
+    has it prebuilt."""
+    from ..linux import compile_bridge
+    return compile_bridge(SOURCE, flags=LINUX_DRAW_FLAGS, modules=LINUX_DRAW_MODULES,
+                          what="maps drawn (cairo) or shown in a window (GTK 4)")
+
+
+LINUX_DRAW_FLAGS = ["-DALANKAR_MAPS_DRAW", "-DALANKAR_MAPS_WINDOW"]
+LINUX_DRAW_MODULES = ["gtk4", "cairo"]
 
 
 def data_folder() -> Path | None:

@@ -1,0 +1,410 @@
+# Linux's own libraries the bridges use, loaded when a program first calls one of their functions
+# (alankar/bridges/linux/lazy.py). Written by 'python -m alankar.tools.linux_libraries' from the bridges
+# themselves: don't change the functions by hand.
+
+[[library]]
+key = "gtk4"
+what = "windows (GTK 4)"
+names = ["libgtk-4.so.1"]
+packages = ["libgtk-4-1"]
+functions = [
+    "gtk_accessible_update_property",
+    "gtk_alert_dialog_choose",
+    "gtk_alert_dialog_choose_finish",
+    "gtk_alert_dialog_new",
+    "gtk_alert_dialog_set_detail",
+    "gtk_box_append",
+    "gtk_box_new",
+    "gtk_box_prepend",
+    "gtk_box_set_homogeneous",
+    "gtk_button_get_child",
+    "gtk_button_get_label",
+    "gtk_button_get_type",
+    "gtk_button_new_with_label",
+    "gtk_button_set_label",
+    "gtk_drawing_area_new",
+    "gtk_drawing_area_set_draw_func",
+    "gtk_editable_get_text",
+    "gtk_editable_set_text",
+    "gtk_entry_new",
+    "gtk_event_controller_key_new",
+    "gtk_event_controller_motion_new",
+    "gtk_event_controller_scroll_new",
+    "gtk_gesture_drag_new",
+    "gtk_init_check",
+    "gtk_label_get_text",
+    "gtk_label_get_type",
+    "gtk_label_new",
+    "gtk_label_set_ellipsize",
+    "gtk_label_set_text",
+    "gtk_label_set_xalign",
+    "gtk_list_box_append",
+    "gtk_list_box_get_row_at_index",
+    "gtk_list_box_get_selected_row",
+    "gtk_list_box_new",
+    "gtk_list_box_prepend",
+    "gtk_list_box_remove_all",
+    "gtk_list_box_row_get_child",
+    "gtk_list_box_set_selection_mode",
+    "gtk_list_box_unselect_all",
+    "gtk_menu_button_new",
+    "gtk_menu_button_set_always_show_arrow",
+    "gtk_menu_button_set_has_frame",
+    "gtk_menu_button_set_label",
+    "gtk_menu_button_set_popover",
+    "gtk_popover_new",
+    "gtk_popover_popdown",
+    "gtk_popover_set_child",
+    "gtk_popover_set_has_arrow",
+    "gtk_scrolled_window_new",
+    "gtk_scrolled_window_set_child",
+    "gtk_scrolled_window_set_has_frame",
+    "gtk_scrolled_window_set_policy",
+    "gtk_widget_add_controller",
+    "gtk_widget_add_css_class",
+    "gtk_widget_get_first_child",
+    "gtk_widget_get_height",
+    "gtk_widget_get_next_sibling",
+    "gtk_widget_get_width",
+    "gtk_widget_measure",
+    "gtk_widget_queue_draw",
+    "gtk_widget_set_cursor_from_name",
+    "gtk_widget_set_halign",
+    "gtk_widget_set_hexpand",
+    "gtk_widget_set_margin_bottom",
+    "gtk_widget_set_margin_end",
+    "gtk_widget_set_margin_start",
+    "gtk_widget_set_margin_top",
+    "gtk_widget_set_size_request",
+    "gtk_widget_set_vexpand",
+    "gtk_window_destroy",
+    "gtk_window_get_title",
+    "gtk_window_new",
+    "gtk_window_present",
+    "gtk_window_set_child",
+    "gtk_window_set_default_size",
+    "gtk_window_set_title",
+]
+
+[[library]]
+key = "gio"
+what = "windows (GTK 4's GIO)"
+names = ["libgio-2.0.so.0"]
+packages = ["libglib2.0-0t64", "libglib2.0-0"]
+functions = [
+]
+
+[[library]]
+key = "gobject"
+what = "windows or other programs (GObject)"
+names = ["libgobject-2.0.so.0"]
+packages = ["libglib2.0-0t64", "libglib2.0-0"]
+functions = [
+    "g_object_get_data",
+    "g_object_new",
+    "g_object_ref",
+    "g_object_set_data",
+    "g_object_unref",
+    "g_signal_connect_data",
+    "g_type_check_instance_is_a",
+]
+
+[[library]]
+key = "glib"
+what = "windows or other programs (GLib)"
+names = ["libglib-2.0.so.0"]
+packages = ["libglib2.0-0t64", "libglib2.0-0"]
+functions = [
+    "g_ascii_strcasecmp",
+    "g_error_free",
+    "g_free",
+    "g_log_set_handler",
+    "g_main_context_iteration",
+    "g_main_context_wakeup",
+    "g_strdup",
+    "g_strdup_printf",
+    "g_usleep",
+    "g_utf8_strdown",
+    "g_utf8_strlen",
+]
+
+[[library]]
+key = "atspi"
+what = "working other programs (AT-SPI)"
+names = ["libatspi.so.0"]
+packages = ["libatspi2.0-0t64", "libatspi2.0-0"]
+functions = [
+    "atspi_accessible_get_action_iface",
+    "atspi_accessible_get_application",
+    "atspi_accessible_get_child_at_index",
+    "atspi_accessible_get_child_count",
+    "atspi_accessible_get_component_iface",
+    "atspi_accessible_get_editable_text_iface",
+    "atspi_accessible_get_name",
+    "atspi_accessible_get_process_id",
+    "atspi_accessible_get_role",
+    "atspi_accessible_get_state_set",
+    "atspi_accessible_get_text_iface",
+    "atspi_accessible_get_toolkit_name",
+    "atspi_accessible_set_cache_mask",
+    "atspi_action_do_action",
+    "atspi_action_get_action_name",
+    "atspi_action_get_n_actions",
+    "atspi_component_get_extents",
+    "atspi_editable_text_insert_text",
+    "atspi_editable_text_set_text_contents",
+    "atspi_get_desktop",
+    "atspi_init",
+    "atspi_state_set_contains",
+    "atspi_text_get_caret_offset",
+    "atspi_text_get_character_count",
+    "atspi_text_get_text",
+    "atspi_text_set_caret_offset",
+]
+
+[[library]]
+key = "cairo"
+what = "maps drawn as pictures (cairo)"
+names = ["libcairo.so.2"]
+packages = ["libcairo2"]
+functions = [
+    "cairo_arc",
+    "cairo_close_path",
+    "cairo_create",
+    "cairo_destroy",
+    "cairo_fill",
+    "cairo_fill_preserve",
+    "cairo_font_extents",
+    "cairo_image_surface_create",
+    "cairo_line_to",
+    "cairo_move_to",
+    "cairo_new_path",
+    "cairo_rectangle",
+    "cairo_restore",
+    "cairo_save",
+    "cairo_select_font_face",
+    "cairo_set_antialias",
+    "cairo_set_fill_rule",
+    "cairo_set_font_size",
+    "cairo_set_line_cap",
+    "cairo_set_line_join",
+    "cairo_set_line_width",
+    "cairo_set_source_rgb",
+    "cairo_status",
+    "cairo_status_to_string",
+    "cairo_stroke",
+    "cairo_stroke_preserve",
+    "cairo_surface_destroy",
+    "cairo_surface_flush",
+    "cairo_surface_status",
+    "cairo_surface_write_to_png",
+    "cairo_text_extents",
+    "cairo_text_path",
+]
+
+[[library]]
+key = "gdk_pixbuf"
+what = "pictures in PDFs (gdk-pixbuf)"
+names = ["libgdk_pixbuf-2.0.so.0"]
+packages = ["libgdk-pixbuf-2.0-0", "libgdk-pixbuf2.0-0"]
+functions = [
+    "gdk_pixbuf_apply_embedded_orientation",
+    "gdk_pixbuf_get_bits_per_sample",
+    "gdk_pixbuf_get_has_alpha",
+    "gdk_pixbuf_get_height",
+    "gdk_pixbuf_get_n_channels",
+    "gdk_pixbuf_get_rowstride",
+    "gdk_pixbuf_get_width",
+    "gdk_pixbuf_new_from_file",
+    "gdk_pixbuf_read_pixels",
+]
+
+[[library]]
+key = "dbus"
+what = "notifications (D-Bus)"
+names = ["libdbus-1.so.3"]
+packages = ["libdbus-1-3"]
+functions = [
+    "dbus_bus_get",
+    "dbus_connection_send_with_reply_and_block",
+    "dbus_connection_set_exit_on_disconnect",
+    "dbus_connection_unref",
+    "dbus_error_free",
+    "dbus_error_init",
+    "dbus_message_iter_append_basic",
+    "dbus_message_iter_close_container",
+    "dbus_message_iter_init_append",
+    "dbus_message_iter_open_container",
+    "dbus_message_new_method_call",
+    "dbus_message_unref",
+]
+
+[[library]]
+key = "fontconfig"
+what = "PDFs' fonts (fontconfig)"
+names = ["libfontconfig.so.1"]
+packages = ["libfontconfig1"]
+functions = [
+    "FcFontList",
+    "FcFontSetDestroy",
+    "FcInit",
+    "FcLangSetAdd",
+    "FcLangSetCreate",
+    "FcLangSetDestroy",
+    "FcObjectSetBuild",
+    "FcObjectSetDestroy",
+    "FcPatternAddBool",
+    "FcPatternAddLangSet",
+    "FcPatternAddString",
+    "FcPatternCreate",
+    "FcPatternDestroy",
+    "FcPatternGetInteger",
+    "FcPatternGetString",
+]
+
+[[library]]
+key = "freetype"
+what = "PDFs' fonts (FreeType)"
+names = ["libfreetype.so.6"]
+packages = ["libfreetype6"]
+functions = [
+    "FT_Done_Face",
+    "FT_Get_Char_Index",
+    "FT_Init_FreeType",
+    "FT_Load_Sfnt_Table",
+    "FT_New_Face",
+]
+
+[[library]]
+key = "harfbuzz"
+what = "PDFs' text (HarfBuzz)"
+names = ["libharfbuzz.so.0"]
+packages = ["libharfbuzz0b"]
+functions = [
+    "hb_blob_create_from_file_or_fail",
+    "hb_blob_destroy",
+    "hb_buffer_add_utf32",
+    "hb_buffer_create",
+    "hb_buffer_destroy",
+    "hb_buffer_get_glyph_infos",
+    "hb_buffer_get_glyph_positions",
+    "hb_buffer_guess_segment_properties",
+    "hb_buffer_set_direction",
+    "hb_buffer_set_language",
+    "hb_buffer_set_script",
+    "hb_face_create",
+    "hb_face_destroy",
+    "hb_font_create",
+    "hb_font_destroy",
+    "hb_font_set_scale",
+    "hb_language_from_string",
+    "hb_shape",
+]
+
+[[library]]
+key = "cups"
+what = "printing (CUPS)"
+names = ["libcups.so.2"]
+packages = ["libcups2t64", "libcups2"]
+functions = [
+    "cupsAddOption",
+    "cupsFreeDests",
+    "cupsFreeOptions",
+    "cupsGetDests2",
+    "cupsGetNamedDest",
+    "cupsPrintFile2",
+]
+
+[[library]]
+key = "icuuc"
+what = "calendars' time zones (ICU)"
+names = ["libicuuc.so.%d"]
+packages = ["libicu78", "libicu76", "libicu74", "libicu72", "libicu70"]
+versioned = true
+functions = [
+    "u_strFromUTF8",
+]
+
+[[library]]
+key = "icui18n"
+what = "calendars' time zones (ICU)"
+names = ["libicui18n.so.%d"]
+packages = ["libicu78", "libicu76", "libicu74", "libicu72", "libicu70"]
+versioned = true
+functions = [
+    "ucal_clear",
+    "ucal_close",
+    "ucal_getCanonicalTimeZoneID",
+    "ucal_getMillis",
+    "ucal_getTimeZoneIDForWindowsID",
+    "ucal_open",
+    "ucal_setDateTime",
+]
+
+[[library]]
+key = "pulse_simple"
+what = "sound (PulseAudio or PipeWire)"
+names = ["libpulse-simple.so.0"]
+packages = ["libpulse0"]
+functions = [
+    "pa_simple_drain",
+    "pa_simple_free",
+    "pa_simple_new",
+    "pa_simple_read",
+    "pa_simple_write",
+]
+
+[[library]]
+key = "pulse"
+what = "sound (PulseAudio or PipeWire)"
+names = ["libpulse.so.0"]
+packages = ["libpulse0"]
+functions = [
+    "pa_context_connect",
+    "pa_context_disconnect",
+    "pa_context_get_server_info",
+    "pa_context_get_source_info_by_name",
+    "pa_context_get_state",
+    "pa_context_new",
+    "pa_context_set_state_callback",
+    "pa_context_unref",
+    "pa_mainloop_dispatch",
+    "pa_mainloop_free",
+    "pa_mainloop_get_api",
+    "pa_mainloop_new",
+    "pa_mainloop_poll",
+    "pa_mainloop_prepare",
+    "pa_operation_unref",
+    "pa_strerror",
+]
+
+[[library]]
+key = "speechd"
+what = "reading aloud (speech-dispatcher)"
+names = ["libspeechd.so.2"]
+packages = ["libspeechd2"]
+functions = [
+    "free_spd_modules",
+    "free_spd_voices",
+    "spd_close",
+    "spd_list_modules",
+    "spd_list_synthesis_voices2",
+    "spd_open2",
+    "spd_say",
+    "spd_set_language",
+    "spd_set_notification_on",
+]
+
+[[library]]
+key = "x11"
+what = "game and 3D windows (X11)"
+names = ["libX11.so.6"]
+packages = ["libx11-6"]
+functions = [
+    "XCheckTypedEvent",
+    "XConvertSelection",
+    "XFree",
+    "XGetWindowProperty",
+    "XInternAtom",
+    "XSync",
+]

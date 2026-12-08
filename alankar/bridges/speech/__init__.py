@@ -210,16 +210,26 @@ def linux_inputs(sentences) -> list[Path]:
     """The pillar's bridge built for Linux by Zig: what every program that uses it has (understanding commands), and
     the parts it uses: a voice (speech_voice_linux.c), the sound server (speech_sound_linux.c), hearing and
     translating."""
-    from ..linux import compile_bridge, system_flags
+    from ..linux import compile_bridge
     from .pillar import hears, plays, speaks, translates
     found = [compile_bridge(COMMON, flags=[f"-I{HERE}"], parts=[HEADER])]
     if speaks(sentences):
-        cflags, _ = system_flags(LINUX_VOICES, "reading aloud (speech-dispatcher, and PulseAudio or PipeWire)")
-        found.append(compile_bridge(VOICE_LINUX, flags=[f"-I{HERE}", *cflags, *SYSTEM_HEADERS], parts=[HEADER]))
+        found.append(linux_voice_object())
     if speaks(sentences) or plays(sentences):
-        cflags, _ = system_flags(LINUX_SOUND, "playing sounds (PulseAudio or PipeWire)")
-        found.append(compile_bridge(SOUND_LINUX, flags=[f"-I{HERE}", *cflags, *SYSTEM_HEADERS], parts=[HEADER]))
+        found.append(linux_sound_object())
     return found + _linux_model_inputs(hears(sentences), translates(sentences))
+
+
+def linux_voice_object() -> Path:
+    from ..linux import compile_bridge
+    return compile_bridge(VOICE_LINUX, flags=[f"-I{HERE}", *SYSTEM_HEADERS], parts=[HEADER], modules=LINUX_VOICES,
+                          what="reading aloud (speech-dispatcher, and PulseAudio or PipeWire)")
+
+
+def linux_sound_object() -> Path:
+    from ..linux import compile_bridge
+    return compile_bridge(SOUND_LINUX, flags=[f"-I{HERE}", *SYSTEM_HEADERS], parts=[HEADER], modules=LINUX_SOUND,
+                          what="playing sounds (PulseAudio or PipeWire)")
 
 
 def linux_libraries(sentences) -> list[str]:

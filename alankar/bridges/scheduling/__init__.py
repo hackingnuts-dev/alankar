@@ -92,18 +92,20 @@ def linux_inputs(notifies: bool = False, reads_calendars: bool = False) -> list[
     restart as systemd user timers (scheduling_timers_linux.c, which runs systemctl --user), calendars, and, only in
     a program that uses them, notifications over D-Bus (libdbus-1) and time zones with the system's ICU (libicu):
     those two make the program one linked with glibc (alankar/compiler.py: linux_system_needs)."""
-    from ..linux import compile_bridge, system_flags
+    from ..linux import compile_bridge
     found = [compile_bridge(source, flags=[f"-I{HERE}"], parts=[HEADER, TIMERS_LINUX])
              for source in (COMMON, CLOCK, TASKS)]
     if reads_calendars:
-        cflags, _ = system_flags(LINUX_TIME_ZONES, "calendars' time zones (ICU)")
-        found.append(compile_bridge(CALENDAR, flags=[f"-I{HERE}", *cflags, "-idirafter", "/usr/include"],
-                                    parts=[HEADER]))  # (ICU's headers, in /usr/include/unicode: after Zig's glibc's)
+        # (ICU's headers, in /usr/include/unicode: after Zig's glibc's. U_DISABLE_RENAMING: ICU's functions by their
+        # plain names, not this ICU's (ucal_open_74): the program finds the ICU each computer has, when it runs)
+        found.append(compile_bridge(CALENDAR, flags=[f"-I{HERE}", "-DU_DISABLE_RENAMING=1", "-idirafter",
+                                                     "/usr/include"], parts=[HEADER],
+                                    modules=LINUX_TIME_ZONES, what="calendars' time zones (ICU)"))
     else:
         found.append(compile_bridge(CALENDAR, flags=[f"-I{HERE}", "-DALANKAR_NO_ICU"], parts=[HEADER]))
     if notifies:
-        cflags, _ = system_flags(LINUX_NOTIFICATIONS, "notifications (D-Bus)")
-        found.append(compile_bridge(NOTIFY_LINUX, flags=[f"-I{HERE}", *cflags], parts=[HEADER]))
+        found.append(compile_bridge(NOTIFY_LINUX, flags=[f"-I{HERE}"], parts=[HEADER], modules=LINUX_NOTIFICATIONS,
+                                    what="notifications (D-Bus)"))
     return found
 
 

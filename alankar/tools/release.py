@@ -21,6 +21,7 @@ still honours PYTHONPATH: its bridge adds those folders itself.)
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -177,6 +178,7 @@ def _private_paths(python: Path) -> None:
 # clang makes them more than 3% slower (docs/plan-self-contained.md: "Parts that stay built by Microsoft's
 # compiler"). Users need no Microsoft tools: only the computer that makes releases does.
 MICROSOFT_MADE = ["signals"]
+NOT_COPIED = shutil.ignore_patterns("__pycache__", "*.pyc", "prebuilt", "prebuilt-linux")  # (made for each release)
 
 
 def prebuild_bridges(package: Path, say=print) -> None:
@@ -199,6 +201,51 @@ def prebuild_bridges(package: Path, say=print) -> None:
         say(f"  {name}: {prebuilt_name(bridge.BRIDGE, bridge.FLAGS)}, by Microsoft's compiler")
 
 
+def prebuild_linux_bridges(package: Path, say=print) -> list[Path]:
+    """Build every Linux bridge that is compiled against Linux's own libraries' headers (GTK 4, cairo, PulseAudio,
+    CUPS, ICU, ...), and raylib, into the release's copy of the package (bridges/prebuilt-linux), named as
+    compile_bridge looks for them: so a person's computer needs no -dev packages and no pkg-config. Each is for
+    glibc 2.28 and calls those libraries through trampolines (bridges/linux/lazy.py), whose table must list every
+    function they call: if it doesn't, this says to write it again."""
+    from ..bridges import automation, documents, maps, scheduling, signals, speech
+    from ..bridges.games import raylib_linux_library
+    from ..bridges.linux import PREBUILT, RECORD, for_glibc, gtk_inputs, lazy
+    from .linux_libraries import table_text
+    folder = package / "bridges" / PREBUILT.name
+    if folder.exists():
+        shutil.rmtree(folder)
+    os.environ[RECORD] = str(folder)
+    try:
+        with for_glibc():
+            gtk_inputs()
+            automation.linux_inputs(other_programs=True)
+            documents.linux_system_objects()
+            documents.linux_read_object()
+            maps.linux_draw_object()
+            scheduling.linux_inputs(notifies=True, reads_calendars=True)
+            signals.linux_inputs(records=True)
+            speech.linux_voice_object()
+            speech.linux_sound_object()
+            raylib_linux_library(say)
+    finally:
+        del os.environ[RECORD]
+    made = sorted(folder.iterdir())
+    for piece in made:
+        say(f"  {piece.name}")
+    shutil.copy2(_raylib_licence(), folder / "raylib-LICENSE.txt")   # (raylib's zlib licence goes with its copy)
+    if table_text(made) != lazy.TABLE.read_text(encoding="utf-8"):
+        raise BuildError("The bridges call functions of Linux's libraries that alankar/bridges/linux/"
+                         "system_libraries.toml doesn't list (or no longer call some it does). Write it again with "
+                         "'python -m alankar.tools.linux_libraries' on these objects, check it, and commit it:\n  "
+                         + " ".join(str(p) for p in made))
+    return made
+
+
+def _raylib_licence() -> Path:
+    from ..bridges.games import raylib_source
+    return raylib_source().parent / "LICENSE"
+
+
 def windows(out: Path, say=print) -> Path:
     """Build the self-contained Alankar for Windows in out (made empty first)."""
     from .install import _get, size_text
@@ -219,7 +266,7 @@ def windows(out: Path, say=print) -> Path:
     _pip_install(runtime_requirements(SOURCE / "requirements.lock"), site, out)
 
     say("Alankar itself:")
-    shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "prebuilt"))
+    shutil.copytree(HERE, site / "alankar", ignore=NOT_COPIED)
     _package_record(site)
     say("The bridges shipped made by Microsoft's compiler:")
     prebuild_bridges(site / "alankar", say)
@@ -278,8 +325,10 @@ def linux(out: Path, say=print) -> Path:
 
     say("Alankar itself:")
     site = next((python / "lib").glob("python3.*/site-packages"))
-    shutil.copytree(HERE, site / "alankar", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "prebuilt"))
+    shutil.copytree(HERE, site / "alankar", ignore=NOT_COPIED)
     _package_record(site)
+    say("The bridges built against Linux's own libraries (a person's computer needs no -dev packages for them):")
+    prebuild_linux_bridges(site / "alankar", say)
     _copy_shipped(out)
     (out / "bin").mkdir()
     launcher = out / "bin" / "alankar"

@@ -104,9 +104,29 @@ built for glibc (ONNX Runtime, LibTorch, OpenCASCADE, FFmpeg, PDFium), can't be 
 `x86_64-linux-gnu` at this computer's glibc version, linked dynamically, and finds the libraries Alankar puts beside
 it (`$ORIGIN`), as a Windows program finds its DLLs. Such a program is built on Linux (or in WSL), where those
 libraries are; from Windows it says so. Every other program is still one static file that runs on any x86-64 Linux,
-and can still be built from Windows. `alankar doctor` on Linux names each library a pillar needs, and the `apt`
-command that installs it. The tools that build OpenCASCADE (CMake and Ninja) are pinned in
+and can still be built from Windows. The tools that build OpenCASCADE (CMake and Ninja) are pinned in
 `requirements-linux-build.lock`.
+
+Building such a program needs none of those libraries, nor their development packages (`-dev`), nor `pkg-config`:
+
+- A release has every bridge that is compiled against their headers prebuilt (made when the release is, on a
+  computer that has the headers: `alankar/tools/release.py`, `prebuild_linux_bridges`), for glibc 2.28, so they serve
+  any computer with that glibc or newer. raylib for Linux comes prebuilt too. From Alankar's source, they are built
+  on first use, and that needs the headers (`alankar doctor` names the `-dev` packages).
+- A program isn't linked with Linux's libraries. Each of their functions it calls is a small trampoline
+  ([lazy.py](../alankar/bridges/linux/lazy.py), [lazy_libraries.c](../alankar/bridges/linux/lazy_libraries.c)).
+  The first call loads the library (`dlopen`), finds the function (`dlsym`), and from then on goes straight to it. So
+  a program starts on any glibc Linux, and only needs a library when it first uses it: one that never prints never
+  loads CUPS. ICU puts its version in its functions' names (`ucal_open_74`); the newest ICU there is is used.
+- If a library isn't there (a minimal server, say), the program says what it was going to do, which library is
+  missing, which Ubuntu package brings it, and the `sudo apt install` command. At a terminal it asks whether to
+  install it now (sudo asks for the password), and carries on if that works; otherwise, or if the answer isn't yes,
+  it installs nothing and stops. It never installs anything without asking.
+- [system_libraries.toml](../alankar/bridges/linux/system_libraries.toml) lists the libraries, their packages and
+  every function the bridges call in them. `python -m alankar.tools.linux_libraries` writes it from the prebuilt
+  bridges, and making a release stops if it is out of date.
+- `alankar doctor` on Linux says, in a release, whether each library is there (and the runtime package if not);
+  `alankar outline` lists the libraries a program loads when first used.
 
 - **Windows, buttons, text boxes, lists and menus**: GTK 4 ([gtk_ui.c](../alankar/bridges/linux/gtk_ui.c)). Each
   menu is a menu button with a popover. The tests drive the windows through AT-SPI, as screen readers do.
@@ -211,7 +231,7 @@ Linux's desktop last):
    scan's download use it too.
 4. **Pillars that use Linux's own libraries**: done. These libraries come with the system and use glibc, which
    a static musl program can't load, so programs that use them are linked dynamically with glibc (Zig targets
-   `x86_64-linux-gnu` too), and the rest stay static. See above.
+   `x86_64-linux-gnu` too), and load those libraries when they first use them; the rest stay static. See above.
 5. **Reading Linux programs**: done. `alankar outline`, `alankar functions` and `alankar instructions` read
    Linux programs (ELF) as well as Windows ones (PE), on either system: the file's sections, the libraries it is
    linked with, its functions (from its `.eh_frame` unwind table, Linux's `.pdata`), and a small table every

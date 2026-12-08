@@ -180,38 +180,58 @@ def _linux_stamp(wayland: bool) -> str:
     """What raylib for Linux was built from and how: when any of it changes, it is built again."""
     from ...tools.install import games_pinned
     from importlib.metadata import PackageNotFoundError, version
-    from ..linux import zig_target
+    from ..linux import bridge_target
     try:
         zig_version = version("ziglang")
     except PackageNotFoundError:
         zig_version = "?"
     return " ".join((games_pinned()["raylib"]["sha256"], _fingerprint(
-        zig_target(), zig_version, *RAYLIB_LINUX_FLAGS, str(wayland), LINUX_GLUE.read_text(encoding="utf-8"))))
+        bridge_target(), zig_version, *RAYLIB_LINUX_FLAGS, str(wayland), LINUX_GLUE.read_text(encoding="utf-8"))))
+
+
+def raylib_prebuilt_name() -> str:
+    """The name a release gives its raylib for Linux (alankar/bridges/prebuilt-linux): what it is built from, but not
+    whether this computer could add Wayland (a release's has it, when the computer making it can)."""
+    from ...tools.install import games_pinned
+    from ..linux import _zig_version
+    return "libraylib-" + _fingerprint(games_pinned()["raylib"]["sha256"], _zig_version(), *RAYLIB_LINUX_FLAGS,
+                                       LINUX_GLUE.read_text(encoding="utf-8")) + ".a"
 
 
 def raylib_linux_library(say=None) -> Path:
-    """raylib for Linux (libraylib.a), built by Zig the first time a program needs it (or by 'alankar install
-    games'), for glibc."""
+    """raylib for Linux (libraylib.a), for glibc: a release's prebuilt one, or else built by Zig the first time a
+    program needs it (or by 'alankar install games')."""
     import shutil
     import tempfile
     from concurrent.futures import ThreadPoolExecutor
-    from ..linux import for_glibc, system_flags, zig, zig_target
+    from ..linux import PREBUILT, RECORD, bridge_target, for_glibc, system_flags, zig
+    shipped = PREBUILT / raylib_prebuilt_name()
+    if shipped.exists():
+        return shipped
     with for_glibc():
         source = raylib_source()
         folder = raylib_linux_folder()
         made, marker = folder / "lib" / "libraylib.a", folder / ".alankar-installed"
+        if made.exists() and marker.exists() and marker.read_text().strip() in (_linux_stamp(True),
+                                                                                 _linux_stamp(False)):
+            if os.environ.get(RECORD):
+                Path(os.environ[RECORD]).mkdir(parents=True, exist_ok=True)
+                shutil.copy2(made, Path(os.environ[RECORD]) / raylib_prebuilt_name())
+            return made
+        from ..linux import in_a_release
+        if in_a_release() and not os.environ.get(RECORD):
+            raise BuildError("raylib for Linux should have come prebuilt with this release, and it isn't there "
+                             f"({raylib_prebuilt_name()}). Please report this; reinstalling Alankar may put it back.")
         system_flags(RAYLIB_X11, "game windows (X11)")  # (a plain message, with the apt package, if one is missing)
         wayland = _with_wayland()
         stamp = _linux_stamp(wayland)
-        if made.exists() and marker.exists() and marker.read_text().strip() == stamp:
-            return made
         if say:
             say(f"  Building raylib for Linux with Zig (X11{' and Wayland' if wayland else ''}, OpenGL 3.3)...")
         folder.parent.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(prefix=folder.name + ".building-", dir=folder.parent))
         work.chmod(0o755)  # (mkdtemp makes it for its owner alone)
         try:
-            flags = ["-target", zig_target(), *RAYLIB_LINUX_FLAGS, f"-I{source}",
+            flags = ["-target", bridge_target(), *RAYLIB_LINUX_FLAGS, f"-I{source}",
                      f"-I{source / 'external' / 'glfw' / 'include'}"]
             if wayland:  # (GLFW's Wayland backend needs its protocols' code, made by wayland-scanner)
                 protocols = work / "wayland"
@@ -258,6 +278,9 @@ def raylib_linux_library(say=None) -> Path:
         finally:
             if work.exists():
                 shutil.rmtree(work, ignore_errors=True)
+        if os.environ.get(RECORD):   # (the release builder keeps it: alankar/tools/release.py)
+            Path(os.environ[RECORD]).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(made, Path(os.environ[RECORD]) / raylib_prebuilt_name())
         return made
 
 

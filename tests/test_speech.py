@@ -409,7 +409,7 @@ def test_doctor_checks_the_voices_and_the_sound_server_on_linux():
     assert found["Reading English aloud"].ok and "eSpeak NG" in found["Reading English aloud"].detail
     assert "Reading Hindi aloud" in found and "The desktop's speech service (speech-dispatcher)" in found
     assert "Playing sounds and the microphone" in found and "Hearing and translating speech" in found
-    assert found["Building programs that speak, play or record"].ok
+    assert found["Programs that speak, play or record"].ok
 
 
 @pytest.mark.windows_only("Windows' voices and the Vulkan SDK (on Linux: the test above)")

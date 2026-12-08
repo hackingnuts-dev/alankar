@@ -125,57 +125,51 @@ def prints(sentences) -> bool:
 
 
 def linux_system_modules(sentences) -> list[str]:
-    """Linux's own libraries (pkg-config's names) a program that uses the pillar needs. (CUPS, for printing, is
-    found by _cups: Ubuntu's cups.pc asks for GnuTLS's and Avahi's .pc files, which libcups2-dev doesn't bring.)"""
+    """Linux's own libraries (pkg-config's names) a program that uses the pillar needs."""
     return [*LINUX_FONTS, *(LINUX_PICTURES if adds_pictures(sentences) else ())]
 
 
-def _cups() -> tuple[list[str], list[str]]:
-    """The compiler's and the linker's settings for CUPS: pkg-config's if it can give them, otherwise its header and
-    library where Linux keeps them."""
-    import subprocess
-    from ..linux import SYSTEM_LIBRARY_FOLDERS, system_flags
-    if subprocess.run(["pkg-config", "--exists", "cups"], capture_output=True).returncode == 0:
-        return system_flags(["cups"], "printing (CUPS)")
-    if CUPS_HEADER.exists() and any(Path(folder, "libcups.so").exists() for folder in SYSTEM_LIBRARY_FOLDERS):
-        return [], ["-lcups"]
-    raise BuildError("This program prints (or lists the printers), through CUPS, and building it needs CUPS' "
-                     "header and library, which this computer doesn't have yet. Install them with: sudo apt install "
-                     "libcups2-dev")
+# Every program that makes PDFs on Linux has the pillar's whole C: pictures and printing too. Linux's libraries are
+# loaded only when first used (alankar/bridges/linux/lazy.py), so one that never prints never loads CUPS; and one
+# build of each file serves every program, so a release has them all prebuilt (no -dev packages, no pkg-config).
+LINUX_MODULES = [*LINUX_FONTS, *LINUX_PICTURES, "cups"]
+LINUX_FLAGS = [f"-I{HERE}", "-DALANKAR_DOC_PICTURES", "-DALANKAR_DOC_PRINTERS",
+               "-idirafter", "/usr/include"]  # (fontconfig's and CUPS' headers, in /usr/include: after Zig's glibc's)
+LINUX_WHAT = "PDFs (fonts, pictures and printers)"
 
 
 def linux_inputs(sentences) -> list:
-    """The pillar's C, built for Linux (glibc) by Zig, with only what the program uses."""
-    from ..linux import compile_bridge, system_flags
+    """The pillar's C, built for Linux (glibc) by Zig."""
+    from ..linux import compile_bridge
     from .pillar import reads
-    pictures, printing = adds_pictures(sentences), prints(sentences)
-    cflags, _ = system_flags(linux_system_modules(sentences), "PDFs (fonts, pictures and printers)")
-    flags = [f"-I{HERE}", *cflags, *(["-DALANKAR_DOC_PICTURES"] if pictures else []),
-             *(["-DALANKAR_DOC_PRINTERS", *_cups()[0]] if printing else []),
-             "-idirafter", "/usr/include"]  # (fontconfig's and CUPS' headers, in /usr/include: after Zig's glibc's)
-    found = [compile_bridge(COMMON, flags=[f"-I{HERE}"], parts=[HEADER]),
-             compile_bridge(FONTS_LINUX, flags=flags, parts=[HEADER]),
-             compile_bridge(MAKE, flags=flags, parts=[HEADER])]
+    found = [compile_bridge(COMMON, flags=[f"-I{HERE}"], parts=[HEADER]), *linux_system_objects()]
     if reads(sentences):
-        found.append(linux_read_object(flags))
+        found.append(linux_read_object())
     return found
 
 
-def linux_read_object(flags: list | tuple = ()) -> Path:
+def linux_system_objects() -> list[Path]:
+    """The pillar's C that is built against Linux's own libraries' headers (prebuilt in a release)."""
+    from ..linux import compile_bridge
+    return [compile_bridge(source, flags=LINUX_FLAGS, parts=[HEADER], modules=LINUX_MODULES, what=LINUX_WHAT)
+            for source in (FONTS_LINUX, MAKE)]
+
+
+def linux_read_object() -> Path:
     """documents_read.c built for Linux against PDFium's headers: what 'alankar install documents' checks at its end
     on Linux."""
     from ..linux import compile_bridge
     include = _installed() / "include"
-    return compile_bridge(READ, flags=[*(flags or [f"-I{HERE}"]), f"-I{include}"],
-                          parts=[HEADER, include / "fpdfview.h", include / "fpdf_text.h", include / "fpdf_save.h"])
+    return compile_bridge(READ, flags=[*LINUX_FLAGS, f"-I{include}"],
+                          parts=[HEADER, include / "fpdfview.h", include / "fpdf_text.h", include / "fpdf_save.h"],
+                          modules=LINUX_MODULES, what=LINUX_WHAT)
 
 
 def linux_libraries(sentences) -> list[str]:
-    """The linker's settings for PDFium (which comes with 'alankar install documents', not with Linux), and for CUPS
-    in a program that prints."""
+    """The linker's settings for PDFium (which comes with 'alankar install documents', not with Linux). CUPS, for a
+    program that prints, is loaded when first used, like Linux's other libraries."""
     from .pillar import reads
-    found = [f"-L{_installed() / 'lib'}", "-lpdfium"] if reads(sentences) else []
-    return found + (_cups()[1] if prints(sentences) else [])
+    return [f"-L{_installed() / 'lib'}", "-lpdfium"] if reads(sentences) else []
 
 
 def place_linux_files(exe: Path) -> list[Path]:

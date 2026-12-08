@@ -199,12 +199,11 @@ def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path:
     """The same program for Linux (x86-64): one file, linked statically by Zig (see alankar/bridges/linux); or,
     when it uses Linux's own libraries (GTK 4, sound, printing, ...), linked with glibc and them, dynamically. Each
     pillar that is still Windows only says so, by its line, when the program is translated."""
-    from .bridges.linux import for_glibc, link as link_for_linux, system_flags, triple
+    from .bridges.linux import for_glibc, link as link_for_linux, triple
     from .platforms import refuse_for_linux
     program = check_source(source, path)
     refuse_for_linux(program)  # (the pillars that are Windows only for now: by the line that uses one)
     needs = linux_system_needs(program)
-    libraries = system_flags([m for modules in needs.values() for m in modules], ", ".join(needs))[1] if needs         else []
     if program.packages is not None:
         program.packages.write_lock()
     instructions = translate(program, testing, debugging, "linux")
@@ -221,8 +220,12 @@ def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path:
         with tempfile.TemporaryDirectory(prefix="alankar-") as work:
             obj = Path(work) / (exe.stem + ".o")
             obj.write_bytes(object_code)
-            link_for_linux(obj, exe, [*program.c_files, *linux_bridge_objects(program)],
-                           [*libraries, *linux_bundled_libraries(program)])
+            # (Linux's own libraries aren't linked: each of their functions the program calls is a trampoline that
+            # loads the library when first called, alankar/bridges/linux/lazy.py; so building needs none of them,
+            # nor their -dev packages, nor pkg-config)
+            from .bridges.linux.lazy import lazy_objects
+            inputs, libraries = [*program.c_files, *linux_bridge_objects(program)], linux_bundled_libraries(program)
+            link_for_linux(obj, exe, [*inputs, *lazy_objects([*inputs, *libraries])], libraries)
         place_linux_files(program, exe, path)
     from .bridges.linux.c_objects import notes as c_notes
     return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)

@@ -195,11 +195,9 @@ def test_an_outline_of_a_linux_program(tmp_path, capsys):
 @needs_objdump
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="a program with a window is built on Linux (GTK 4)")
 def test_an_outline_of_a_linux_program_with_a_window(tmp_path):
-    from alankar.bridges.linux import system_flags
-    try:
-        system_flags(["gtk4"], "windows (GTK 4)")
-    except Exception as missing:
-        pytest.skip(str(missing))
+    from alankar.bridges.linux import builds_with
+    if not builds_with(["gtk4"]):
+        pytest.skip("From Alankar's source, building GTK 4's bridge needs its headers (libgtk-4-dev)")
     outline = outline_text(examine(built_for_linux("point_of_sale", tmp_path)))
     print(outline)
     assert "libgtk-4.so.1: windows, buttons and menus (GTK 4)" in outline

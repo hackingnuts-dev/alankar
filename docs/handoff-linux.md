@@ -85,8 +85,8 @@ Everything else came from the Windows cache, checked first.
 - **Vision text order on a messy photo**: `by_reading_order` in `vision_models.c` isn't a strict order, so near-ties come
   out differently with MSVC's and glibc's `qsort`.
 - **`alankar schedules` help text** in `tools/cli.py` still says "Windows Task Scheduler".
-- **CUPS**: Ubuntu's `cups.pc` needs gnutls and avahi's .pc files. The bridge falls back to `/usr/include/cups` and
-  `-lcups`. Optional: `sudo apt install libgnutls28-dev libavahi-client-dev`.
+- **CUPS** (building the bridges from source only): Ubuntu's `cups.pc` needs gnutls and avahi's .pc files. The
+  bridge falls back to `/usr/include/cups/cups.h`. A release has it prebuilt; programs load libcups when first used.
 - **Windows bug, already there before this work**: a Python program run with `ALANKAR_PYTHON_HOME` pointing at a folder
   with no Python crashes (0xC0000005) with no message.
 - **The FFmpeg ffmpeg-vs-ffmpeg test** is skipped on Linux, because there's no `ffmpeg` on PATH and Ubuntu's own GPL

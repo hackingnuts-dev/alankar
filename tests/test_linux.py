@@ -76,20 +76,32 @@ def test_a_windows_only_pillar_is_refused_by_its_line_on_linux(tmp_path, monkeyp
     assert "GTK 4" in refused.value.why
 
 
+def _loads_when_used(exe: Path) -> tuple[list[str], list[str]]:
+    """The libraries a program for Linux is linked with (its ELF's NEEDED), and those it loads when it first uses
+    them (alankar/bridges/linux/lazy.py)."""
+    from alankar.understand.program import read_program
+    program = read_program(exe)
+    return ([name for name in program.libraries if name not in program.loaded_when_used],
+            sorted(program.loaded_when_used))
+
+
 def test_a_program_with_a_window_uses_gtk_on_linux(tmp_path):
-    """A window: on Linux, GTK 4, so the program is linked with glibc and GTK dynamically; from Windows, it can't be
-    built for Linux (GTK is Linux's own), and says where it can be."""
+    """A window: on Linux, GTK 4, so the program is linked with glibc dynamically, and loads GTK when it first opens
+    a window (building it needs no GTK at all); from Windows, it can't be built for Linux (GTK is Linux's own), and
+    says where it can be."""
+    from alankar.bridges.linux import builds_with
     source = 'create a window called Talk\nadd a button called go showing "Go"\n'
     if sys.platform != "linux":
         with pytest.raises((AlankarError, BuildError)) as refused:
             build(source, tmp_path / "window", target="linux")
         assert "can only be built on Linux" in str(refused.value)
         return
-    if subprocess.run(["pkg-config", "--exists", "gtk4"]).returncode != 0:
-        pytest.skip("GTK 4 isn't installed for building (sudo apt install libgtk-4-dev)")
-    exe = build(source, tmp_path / "window", target="linux").exe
-    needs = subprocess.run(["ldd", str(exe)], capture_output=True, text=True).stdout
-    assert "libgtk-4.so" in needs and "libc.so.6" in needs
+    if not builds_with(["gtk4"]):
+        pytest.skip("From Alankar's source, building GTK 4's bridge needs its headers (sudo apt install "
+                    "libgtk-4-dev); a release has it prebuilt")
+    linked, loaded = _loads_when_used(build(source, tmp_path / "window", target="linux").exe)
+    assert "libc.so.6" in linked and not any(name.startswith("libgtk") for name in linked)
+    assert "libgtk-4.so.1" in loaded
 
 
 def test_steps_for_windows_only_are_left_out_of_a_linux_build(tmp_path):
@@ -99,8 +111,8 @@ def test_steps_for_windows_only_are_left_out_of_a_linux_build(tmp_path):
 
 
 def test_a_map_window_uses_gtk_and_cairo_on_linux(tmp_path):
-    """A map in a window: on Linux, drawn by cairo in GTK 4's window, so the program is linked with glibc, GTK and
-    cairo dynamically; a program that only measures distances stays one static file."""
+    """A map in a window: on Linux, drawn by cairo in GTK 4's window, so the program is linked with glibc, and loads
+    GTK and cairo when it first uses them; a program that only measures distances stays one static file."""
     source = 'home is a place "Home" at latitude 51.5 and longitude 0\nshow home in a window\n'
     if sys.platform != "linux":
         from alankar.errors import BuildError
@@ -108,11 +120,13 @@ def test_a_map_window_uses_gtk_and_cairo_on_linux(tmp_path):
             build(source, tmp_path / "map", target="linux")
         assert "can only be built on Linux" in str(refused.value)
         return
-    if subprocess.run(["pkg-config", "--exists", "gtk4"]).returncode != 0:
-        pytest.skip("GTK 4 isn't installed for building (sudo apt install libgtk-4-dev)")
-    needs = subprocess.run(["ldd", str(build(source, tmp_path / "map", target="linux").exe)], capture_output=True,
-                           text=True).stdout
-    assert "libgtk-4.so" in needs and "libcairo.so" in needs and "libc.so.6" in needs
+    from alankar.bridges.linux import builds_with
+    if not builds_with(["gtk4", "cairo"]):
+        pytest.skip("From Alankar's source, building the maps' bridge for windows needs GTK 4's and cairo's headers "
+                    "(sudo apt install libgtk-4-dev); a release has it prebuilt")
+    linked, loaded = _loads_when_used(build(source, tmp_path / "map", target="linux").exe)
+    assert "libc.so.6" in linked and not any(name.startswith(("libgtk", "libcairo")) for name in linked)
+    assert "libgtk-4.so.1" in loaded and "libcairo.so.2" in loaded
 
 
 @pytest.mark.parametrize("pillar, source", [
@@ -330,3 +344,82 @@ def test_a_folder_is_listed_by_name_as_on_windows(tmp_path):
     exe = build('for each name in the folder "files":\n    show name\n', tmp_path / "listing").exe
     shown = subprocess.run([str(exe)], capture_output=True, cwd=tmp_path, timeout=60).stdout.decode("utf-8").split()
     assert shown == ["a1.txt", "a10.txt", "A2.txt", "Apple.txt", "b.txt", "Zebra.txt", "_under.txt", "éclair.txt"]
+
+
+# --- Linux's own libraries, loaded when first used (alankar/bridges/linux/lazy.py) ----------------------------------
+
+TRY_TABLE = [  # (zlib and libm: on every Ubuntu, even a minimal one; and one no computer has)
+    {"key": "z", "what": "compressing (zlib)", "names": ["libz.so.1"], "packages": ["zlib1g"], "functions": ["crc32"]},
+    {"key": "m", "what": "maths", "names": ["libm.so.6"], "packages": ["libc6"], "functions": ["pow", "ldexp"]},
+    {"key": "none", "what": "a test's made-up library", "names": ["libalankar-not-here.so.9"],
+     "packages": ["libc6"], "functions": ["alk_not_here"]},
+]
+TRY_MAIN = r"""
+#include <stdio.h>
+unsigned long crc32(unsigned long crc, const unsigned char *bytes, unsigned length);
+double pow(double x, double y);
+double ldexp(double x, int e);
+int alk_not_here(void);
+volatile double base = 1.5, power = 2.0, fraction = 0.75;   /* (volatile: not worked out when compiled) */
+volatile int shift = 3;
+int main(int argc, char **argv) {
+    printf("%lx %.1f %.1f\n", crc32(0, (const unsigned char *)"abc", 3), pow(base, power), ldexp(fraction, shift));
+    if (argc > 1) printf("%d\n", alk_not_here());
+    return 0;
+}
+"""
+
+
+def _with_lazy_libraries(tmp_path) -> Path:
+    from alankar.bridges.linux import BRIDGE_GLIBC, zig
+    from alankar.bridges.linux.lazy import lazy_objects
+    target = f"x86_64-linux-gnu.{BRIDGE_GLIBC}"
+    (tmp_path / "main.c").write_text(TRY_MAIN, encoding="utf-8")
+    piece = tmp_path / "main.o"
+    done = subprocess.run([*zig(), "cc", "-target", target, "-c", str(tmp_path / "main.c"), "-o", str(piece)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    lazy = lazy_objects([piece], TRY_TABLE)
+    assert len(lazy) == 2
+    exe = tmp_path / "lazy"
+    done = subprocess.run([*zig(), "cc", "-target", target, "-o", str(exe), str(piece), *map(str, lazy)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return exe
+
+
+def test_a_program_names_only_the_libraries_it_calls():
+    from alankar.bridges.linux.lazy import lazy_source
+    text = lazy_source({"crc32"}, TRY_TABLE)
+    assert '"libz.so.1"' in text and "libm.so.6" not in text and "alk_not_here" not in text
+
+
+def test_a_library_is_loaded_when_first_used_and_its_calls_arrive_whole(tmp_path):
+    """crc32 (whole numbers and a pointer), pow and ldexp (floating point in xmm registers, and an int beside one),
+    through trampolines: built with no -l and no headers of theirs, and each library is loaded on the first call."""
+    exe = _with_lazy_libraries(tmp_path)
+    if not sys.platform.startswith("linux"):
+        return
+    linked, loaded = _loads_when_used(exe)
+    assert not any(name.startswith("libz") for name in linked)
+    assert loaded == ["libalankar-not-here.so.9", "libm.so.6", "libz.so.1"]   # (named: loaded only if called)
+    done = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert (done.stdout, done.returncode) == ("352441c2 2.2 6.0\n", 0), done.stderr
+
+
+def test_a_missing_library_says_what_is_missing_and_installs_nothing_unasked(tmp_path):
+    """Not at a terminal, it can't ask: it says which library is missing, what for, the package that brings it and
+    the command, and stops; nothing is installed."""
+    if not sys.platform.startswith("linux"):
+        pytest.skip("runs the program on Linux")
+    exe = _with_lazy_libraries(tmp_path)
+    done = subprocess.run([str(exe), "missing"], capture_output=True, text=True, timeout=120,
+                          stdin=subprocess.DEVNULL)
+    assert done.returncode == 1 and done.stdout.startswith("352441c2")
+    said = done.stderr
+    assert "a test's made-up library" in said and "libalankar-not-here.so.9" in said
+    if Path("/usr/bin/apt-cache").exists():
+        assert "sudo apt install libc6" in said and "Run that, then run the program again." in said
+    else:
+        assert "package manager" in said
+    assert "Installed" not in said and "Install it now?" not in said
