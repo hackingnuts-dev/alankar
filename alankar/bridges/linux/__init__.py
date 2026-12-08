@@ -92,6 +92,18 @@ def for_glibc(wanted: bool = True):
         _glibc_wanted.reset(token)
 
 
+def built_on_linux_only(needs: dict[str, list[str]]) -> BuildError:
+    """What building a program for Linux says on another computer, when the program uses glibc (for Linux's own
+    libraries, or a library built for glibc): it can only be built on Linux, where they are."""
+    uses = list(needs)
+    what = uses[0] if len(uses) == 1 else ", ".join(uses[:-1]) + " and " + uses[-1]
+    modules = list(dict.fromkeys(m for found in needs.values() for m in found))
+    why = (f"which come with Linux itself ({', '.join(modules)}) and need its C library (glibc)" if modules else
+           "which need Linux's own C library (glibc)")
+    return BuildError(f"This program uses {what}, {why}, so it can only be built on Linux (or in WSL): run "
+                      f"'alankar build' there.")
+
+
 def system_flags(modules, what: str = "") -> tuple[list[str], list[str]]:
     """The compiler's and the linker's settings for some of Linux's own libraries (SYSTEM), from pkg-config:
     only on Linux, where they are. A library that isn't there is a plain message, with the command that installs

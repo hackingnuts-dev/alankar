@@ -204,6 +204,9 @@ def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path:
     program = check_source(source, path)
     refuse_for_linux(program)  # (the pillars that are Windows only for now: by the line that uses one)
     needs = linux_system_needs(program)
+    if needs and not sys.platform.startswith("linux"):
+        from .bridges.linux import built_on_linux_only
+        raise built_on_linux_only(needs)
     if program.packages is not None:
         program.packages.write_lock()
     instructions = translate(program, testing, debugging, "linux")
