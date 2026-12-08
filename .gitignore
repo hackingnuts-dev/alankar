@@ -51,3 +51,6 @@ credentials*.json
 
 # Personal notes, kept only on this computer
 alankar language important.txt
+
+# The Zig-against-Microsoft scripts' built programs and results
+bench/scripts/out/

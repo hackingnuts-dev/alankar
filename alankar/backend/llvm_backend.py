@@ -8,6 +8,7 @@ native object file (.obj) for this machine.
 from __future__ import annotations
 
 import re
+import sys
 import threading
 
 from llvmlite import binding as llvm
@@ -1666,9 +1667,17 @@ def build_module(program: InstructionList, triple: str | None = None) -> ir.Modu
         _MODE["exact"] = False
 
 
+def _this_system_triple() -> str:
+    """This computer's: on Windows, MinGW-w64's (linked by Zig), or Microsoft's with ALANKAR_TOOLCHAIN=msvc."""
+    if sys.platform == "win32":
+        from .zig_windows import program_triple
+        return program_triple()
+    return llvm.get_process_triple()
+
+
 def _build_module(program: InstructionList, triple: str | None = None) -> ir.Module:
     module = ir.Module(name="alankar_program")
-    module.triple = triple or llvm.get_process_triple()
+    module.triple = triple or _this_system_triple()
     rt = Runtime(module)
     rt.recording = program.recording  # stopping with a message also records it
     rt.exact = program.exact

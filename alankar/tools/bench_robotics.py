@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("camera", "line", "drive")
 NAMES = {"camera": "find a ball (camera)", "line": "follow a line 10 s", "drive": "drive a square"}
@@ -29,6 +29,7 @@ def descriptions(folder: Path) -> None:
     (folder / "world.txt").write_text(find_world("robot course", BENCH_DIR).text(), encoding="utf-8", newline="\n")
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.robotics import BRIDGE, FLAGS

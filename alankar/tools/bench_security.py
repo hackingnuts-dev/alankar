@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("fingerprint", "encrypt", "decrypt", "sign", "check", "protect", "key_pair", "random_key")
 NAMES = {"fingerprint": "SHA-256 of 16 MB", "encrypt": "encrypt 16 MB", "decrypt": "decrypt 16 MB",
@@ -34,11 +34,12 @@ def data_file(folder: Path) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from .install import sodium_folder
     cl, env = msvc_environment()
-    sodium = sodium_folder()
+    sodium = sodium_folder(by_microsoft=True)  # (its C++ is built by Microsoft's compiler)
     done = subprocess.run([str(cl), "/nologo", "/O2", "/EHsc", "/std:c++17", "/MT", f"/I{sodium / 'include'}",
                            str(source), f"/Fe:{exe}", f"/Fo:{exe.with_suffix('.obj')}", "/link",
                            str(sodium / "lib" / "libsodium.lib")], capture_output=True, text=True, env=env,

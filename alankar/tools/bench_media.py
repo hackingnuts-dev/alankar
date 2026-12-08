@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, machine, speed_test_about
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, machine, speed_test_about
 from .bench_games import Side
 
 SECONDS = 10
@@ -45,6 +45,7 @@ def make_video(path: Path) -> None:
         raise BuildError(f"FFmpeg couldn't make the test video:\n{done.stderr}".strip())
 
 
+@microsofts_objects
 def build_cpp(exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.games import SYSTEM_LIBRARIES, raylib_library, raylib_source

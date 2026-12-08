@@ -1,6 +1,6 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-06. Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-07 (the queue: the owner's new build sequence). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
 ## Just done
 
@@ -16,30 +16,158 @@ Commit a84bbd4, "Reading JSON, the Apache-2.0 licence, and four messages that sa
 
 It is pushed only once both full suites pass on it. This handoff and the plan's move go in the commit after it.
 
+## Benchmark status (Zig against Microsoft), 2026-12-07
+
+On the `self-contained` branch. Fixed and pushed:
+- e87959c: the C locale's character functions and strchr.
+- ed752a9: all of Windows' maths functions, and sincos from Windows' sin and cos.
+- 2e704f1: Alankar's own memcpy, memmove, memset, memcmp, strlen, memchr and strpbrk (`windows_runtime.c`).
+
+Timed in turn after these fixes, every result is within 3% or faster, apart from what is still to check below:
+- science +0.5%; sort −2.5%, matrices +2.4%, primes 0.0%, planets −0.1%, text −1.4%, files +0.8%.
+- games +0.1% per frame (+1.2% on the slowest 1%); media −2.9% (−4.3%); ai +0.4%, with the same picture and
+  accuracy.
+- The website: `/list` −2.4%, `/bookings` −0.7%, `/all` −7.0%, `/` +1.0%.
+- The 13-pillar run (30 rounds in turn) was stopped for the shutdown before speech. Up to then:
+  - every result gave the same answers;
+  - system, robotics, music, documents, maps, healthcare, automation, scheduling, security, cloud and vision were
+    within 3% or faster;
+  - two results were over 3%: robotics "camera" (+3.0%) and signals "events" (+7.7%).
+
+**2026-12-08:** the scripts are in [bench/scripts](../bench/scripts/README.md). Timed again in turn:
+- **Speech** (never timed before): within 3% everywhere, with identical answers. "speak (card)" is +2.0%, to
+  re-check with 30 runs.
+- **Robotics "DIFFERENT":** settled. Zig, Zig with the bridge compiled by cl, and Microsoft all print identical
+  text. Robotics "camera" is +3.5% at 10 runs, to re-check with 30 runs.
+- **Signals "events":** made about a third faster in both builds, with the same answers:
+  - selection instead of an insertion sort;
+  - each Hann window and its bit-reversal swaps kept once per size;
+  - a spectrum's samples and zeros in two loops.
+
+  Zig's build is still 7–10% slower than Microsoft's (best of 30: 11.5 against 10.5 ms). With the signals bridge
+  compiled by cl it is level, so the cause is clang's code for this bridge.
+  - Tried for the bridge alone, with no fix: no unrolling (for each loop, and for all), no vectorising, loop and
+    function alignment, -O1, -O3, and JCC alignment.
+  - "Tuning": Zig's `cc` takes `-mtune=X` as `-mcpu=X`, so those runs used AVX2 and FMA, which older processors
+    lack. They don't count. Real tuning (`target("tune=...")` on the functions: only `tune-cpu` changes) gave
+    nothing.
+  - Frame pointers off (`-fomit-frame-pointer`): no change.
+  - Not tried: a real profiler. Zig writes its debug information as a PDB, which no tool here reads. The owner said
+    no profiler install for now.
+  - **The owner's decision (2026-12-08):** the signals bridge is built by Microsoft's compiler, prebuilt at release,
+    and joined in by Zig's linker. See `build.microsofts_object`, and the list in plan-self-contained.md of the
+    parts that stay with Microsoft's compiler. With it, events is +0.4% and every signals kind is within 3%, with
+    identical answers. Two things had to be kept apart:
+    - the headers' printf options, shared by name with MinGW-w64's: without that, naming sounds couldn't find its
+      model;
+    - its request for `uuid.lib`.
+
+Still to check:
+- **Robotics "camera":** about +3.0–3.5% slower. It is clang's code for the robotics bridge: built by cl, it is
+  level. These flags made no difference: -O3, -fno-unroll-loops, -falign-loops=32, -fno-slp-vectorize,
+  -fno-vectorize and -fomit-frame-pointer.
+- **Robotics "DIFFERENT":** an earlier run printed different results. The 12th-digit difference found was fixed by
+  ed752a9, and robotics' own number check matches. This still needs confirming at the bit level.
+- **Signals "events":** +7.7% in the stopped run. It needs re-timing.
+- **Still to run:** the final 13-pillar run plus design (design is timed as a whole program by `two_ways.py`,
+  because it has no `time_kinds`). Then both full suites, Windows then Linux.
+
+## Next steps (2026-12-08), in order
+
+**A. Benchmarks,** using [plans/zig-vs-msvc-investigation.md](plans/zig-vs-msvc-investigation.md):
+1. Robotics first:
+   - find the first value that differs;
+   - compare the raw bits with the printed text;
+   - check the FMA and fast-math flags in the C bridges and in the LLVM IR;
+   - check the maths functions.
+
+   The results must be correct. Tests are not loosened.
+2. Then the cheap checks:
+   - confirm that the Alankar objects are identical in both builds;
+   - compare the zig cc flags and the C runtime functions each build imports.
+3. Profile and fix only the slowdowns that are still over 3%.
+
+No large tool installs (VTune, the Windows ADK) without asking. Anything not tested is marked **NOT RUN**.
+
+**B. Add the owner's decisions to [plan-roadmap-2027.md](plan-roadmap-2027.md):**
+1. **Step 6:** custom GPTs retire on 11 December 2026.
+   - So step 6 is first a skills-only ChatGPT/Codex plugin, which costs $0.
+   - A remote MCP plugin comes later, and only after asking the owner. It needs HTTPS hosting, sandboxing,
+     verification and review.
+2. **MCP:** one MCP server, with the stdio and Streamable HTTP transports, built on the official MCP Python SDK.
+3. **ESP32:**
+   - The C3 first, through standard LLVM; then the C6 and H2.
+   - The classic ESP32 and the S3 through Espressif's LLVM, by way of textual IR.
+   - ESP-IDF layers in the style of esp-rs, and espflash.
+   - Check which LLVM version llvmlite has.
+   - Wokwi with the user's own token.
+4. **WebAssembly:**
+   - A direct WebAssembly backend, with the Python front end running in Pyodide, for the browser and the phone.
+   - LLVM stays for native builds.
+   - The front end is kept separate from the backends.
+5. **Offline AI on the phone:**
+   - Apple Foundation Models and Gemini Nano, with llama.cpp as the fallback.
+   - Apache-2.0 models only (not Qwen2.5-Coder-3B).
+6. **Signing:** SignPath after the first public release. Never create a Microsoft Artifact Signing account without
+   asking.
+7. **Notices:**
+   - THIRD_PARTY_NOTICES.md;
+   - FreeType under the FTL, and espflash under Apache-2.0;
+   - no NVIDIA SDK files in the repository;
+   - an SBOM at each release.
+
+**C. Continue the self-contained plan.** Stop and ask before VirtualBox's administrator prompt.
+
 ## The queue, in order
 
-1. **Self-contained Alankar.** Plan and the owner's decisions: [plan-self-contained.md](plan-self-contained.md).
-   The user installs one thing: no Python, no Git, no Microsoft C++ Build Tools, no admin rights.
-   - The parts: a private Python; Zig's lld-link and MinGW-w64 instead of Microsoft's linker; every C/C++ bridge
-     prebuilt at release time; installers (Inno Setup per-user, and a Linux tarball, later an AppImage, later
-     winget); a small core with pillars downloaded on demand; an offline bundle; signed add-on packs and
-     `alankar update`; proof on a clean machine.
-   - **Hard rule:** no capability lost, no benchmark more than 3% slower, built programs still need nothing
-     installed. Any trade-off that can't be avoided: ask the owner first.
-   - When it works: the README's install section becomes "download one file and run it", with the core's download
-     size, installed size and minimum PC.
-2. **The Alankar Mobile plan** ([plans/alankar-mobile.md](plans/alankar-mobile.md)): written and committed as a
-   plan only. Revisit it after the self-contained work, since the mobile app reuses the same WebAssembly engine
-   and pack format. Don't build it until the owner says so.
-3. **README and learning docs.** The README, the lessons, the cookbook and the generated reference are written and
-   tested; every example is built and run by `tests/test_learning_docs.py`. Still to do: the README's install
-   section after part 1, and new lessons or recipes for whatever parts 1 and 4 add.
-4. **Alankar for AI tools:** `alankar new` (a new project with everything an AI assistant needs), the rulebook (the
-   rules an AI follows to write correct Alankar, from `alankar/ai/writer.py`), and an MCP server (`alankar mcp`,
-   so AI tools can check, build, run and test Alankar programs); plus a plan for using it remotely.
-5. **The documentation website.** It uses `docs/learn`, `docs/cookbook` and `docs/reference` as they are (front
-   matter, relative links, tested examples: see [writing-docs.md](writing-docs.md)), with "try it" boxes running
-   the WebAssembly engine.
+The owner's build sequence (set 2026-12-07). The details of every step are in
+[plan-roadmap-2027.md](plan-roadmap-2027.md). Each step starts only when the one before it is finished, unless the
+owner says otherwise.
+
+**Hard rules for every step:** no capability lost, no speed loss over 3%, no GPL linked into programs, and nothing
+paid without asking first. Any trade-off that can't be avoided goes to the owner first.
+
+1. **Self-contained Alankar (current).** [plan-self-contained.md](plan-self-contained.md): one download, with no
+   Python, no Git, no Microsoft C++ Build Tools and no admin rights. Zig builds are done. The
+   Zig-against-Microsoft benchmarks are nearly finished: see "Benchmark status" above. Still to do: the rest of the
+   parts, then the clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master
+   after both full suites, the benchmarks and the clean-machine test pass.
+2. **ESP32 and microcontrollers, full depth.**
+   - The RISC-V ESP32-C3, C6 and H2 first, through standard LLVM. Then the classic ESP32 and the S3, through
+     Espressif's LLVM.
+   - ESP-IDF for Wi-Fi, Bluetooth, pins, sensors and deep sleep.
+   - `alankar run on esp32` to build, flash and show the serial output. It uses espflash (MIT or Apache-2.0).
+     esptool is GPL and may only run as a separate tool.
+   - Wokwi when there's no board, and over-the-air updates.
+   - The toolchain is downloaded on first use. Arduino boards keep working.
+3. **README and learning docs:** the install section after step 1, and lessons and recipes for steps 2 and 4.
+4. **AI tools:** `alankar new`, the rulebook and `alankar mcp`.
+5. **A shared WebAssembly engine and the docs website,** with "try it".
+6. **ChatGPT "Alankar Coder" and offline AI providers.**
+7. **Big-software foundations:**
+   - modules and packages;
+   - multithreading and a task scheduler;
+   - SIMD and memory control;
+   - a debugger and a profiler;
+   - hot reload;
+   - an undo/redo engine;
+   - project files with autosave and crash recovery;
+   - a plugin system;
+   - scripting and expressions.
+8. **Pro media pillars:**
+   - GPU compute and shaders: Vulkan, DirectX 12, and CUDA through SPIR-V and PTX;
+   - 2D canvas and vector drawing, and a 3D scene;
+   - OpenImageIO and OpenEXR, and OpenColorIO;
+   - hardware video encoding and decoding;
+   - HarfBuzz and FreeType text, including Hindi;
+   - an animation engine (keyframes, easing, Bézier);
+   - OpenCV tracking and stabilising, and AI for video;
+   - an audio timeline and a frame cache;
+   - OpenFX plugins.
+9. **Alankar Studio.**
+10. **Alankar Mobile:** [plans/alankar-mobile.md](plans/alankar-mobile.md).
+11. **Templates.**
+12. **The flagship proof project:** a motion graphics app on the level of After Effects, with its own design.
 
 ## Standing rules (the owner's)
 

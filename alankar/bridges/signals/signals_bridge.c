@@ -451,16 +451,62 @@ __declspec(dllexport) int alk_sig_part(const int64_t *values, int64_t *answer, c
 
 /* --- frequencies ---------------------------------------------------------------------------------------------- */
 
-/* the fast Fourier transform, in place (n a power of two) */
-static void fft(double *re, double *im, int n) {
+/* A pointer kept once for all threads: the one there, or, if none is, this one (another thread may have been first:
+   then this one is given back and that one used). Read and set atomically. */
+static void *keep_once(void **slot, void *made) {
+#ifdef _WIN32
+    void *kept = InterlockedCompareExchangePointer((void *volatile *)slot, made, NULL);
+#else
+    void *kept = NULL;
+    __atomic_compare_exchange_n(slot, &kept, made, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+#endif
+    if (kept) {
+        free(made);
+        return kept;
+    }
+    return made;
+}
+
+static void *kept_already(void **slot) {
+#ifdef _WIN32
+    return InterlockedCompareExchangePointer((void *volatile *)slot, NULL, NULL);
+#else
+    return __atomic_load_n(slot, __ATOMIC_ACQUIRE);
+#endif
+}
+
+/* The swaps that put n numbers in bit-reversed order (n a power of two, up to 8192), worked out once for each n
+   and kept: [0] is how many pairs, then the pairs. They are the same for every transform of that size, and events
+   makes many transforms. */
+static int32_t *swaps_kept[14];
+
+static const int32_t *bit_reversal_swaps(int n) {
+    int which = 0;
+    while ((1 << which) < n) which++;
+    int32_t *kept = (int32_t *)kept_already((void **)&swaps_kept[which]);
+    if (kept) return kept;
+    int32_t *made = (int32_t *)malloc((1 + n) * sizeof(int32_t)), pairs = 0;
     for (int i = 1, j = 0; i < n; i++) {
         int bit = n >> 1;
         for (; j & bit; bit >>= 1) j ^= bit;
         j ^= bit;
         if (i < j) {
-            double t = re[i]; re[i] = re[j]; re[j] = t;
-            t = im[i]; im[i] = im[j]; im[j] = t;
+            made[1 + 2 * pairs] = i;
+            made[2 + 2 * pairs] = j;
+            pairs++;
         }
+    }
+    made[0] = pairs;
+    return (const int32_t *)keep_once((void **)&swaps_kept[which], made);
+}
+
+/* the fast Fourier transform, in place (n a power of two, up to 8192) */
+static void fft(double *re, double *im, int n) {
+    const int32_t *swaps = bit_reversal_swaps(n);
+    for (int32_t p = 0; p < swaps[0]; p++) {
+        int i = swaps[1 + 2 * p], j = swaps[2 + 2 * p];
+        double t = re[i]; re[i] = re[j]; re[j] = t;
+        t = im[i]; im[i] = im[j]; im[j] = t;
     }
     for (int len = 2; len <= n; len <<= 1) {
         double angle = -2 * PI / len, wr = cos(angle), wi = sin(angle);
@@ -484,6 +530,25 @@ static void fft(double *re, double *im, int n) {
    amplitude: size / 2 + 1 values, malloc'd. */
 typedef struct { int size; double *amplitude; double hertz_each; } Spectrum;
 
+/* The Hann window of a size (a power of two, 256 to 8192), and after it, at [size], its sum. Each size is worked out
+   once and kept (six at most, 130 KB in all): events takes the spectrum of every event, and working out its window
+   each time (up to 8192 cosines) took a quarter of its time. */
+static double *hann_kept[14];
+
+static const double *hann(int size) {
+    int which = 0;
+    while ((1 << which) < size) which++;
+    double *kept = (double *)kept_already((void **)&hann_kept[which]);
+    if (kept) return kept;
+    double *window = (double *)malloc((size + 1) * sizeof(double)), sum = 0;
+    for (int i = 0; i < size; i++) {
+        window[i] = 0.5 - 0.5 * cos(2 * PI * i / size);
+        sum += window[i];
+    }
+    window[size] = sum;
+    return (const double *)keep_once((void **)&hann_kept[which], window);
+}
+
 static Spectrum spectrum(const float *data, int64_t count, int64_t rate) {
     Spectrum s;
     int size = 256;
@@ -492,24 +557,21 @@ static Spectrum spectrum(const float *data, int64_t count, int64_t rate) {
     s.hertz_each = (double)rate / size;
     double *power = (double *)calloc(size / 2 + 1, sizeof(double));
     double *re = (double *)malloc(size * sizeof(double)), *im = (double *)malloc(size * sizeof(double));
-    double *window = (double *)malloc(size * sizeof(double)), window_sum = 0;
-    for (int i = 0; i < size; i++) {
-        window[i] = 0.5 - 0.5 * cos(2 * PI * i / size);
-        window_sum += window[i];
-    }
+    const double *window = hann(size);
+    double window_sum = window[size];
     int pieces = 0;
     for (int64_t start = 0; pieces == 0 || start + size <= count; start += size / 2) {
-        for (int i = 0; i < size; i++) {
-            re[i] = (start + i < count ? data[start + i] : 0) * window[i];
-            im[i] = 0;
-        }
+        /* (the samples there are, then zeros: most events are shorter than their spectrum) */
+        int have = count - start < size ? (int)(count - start) : size, i = 0;
+        for (; i < have; i++) { re[i] = data[start + i] * window[i]; im[i] = 0; }
+        for (; i < size; i++) { re[i] = 0; im[i] = 0; }
         fft(re, im, size);
         for (int k = 0; k <= size / 2; k++) power[k] += re[k] * re[k] + im[k] * im[k];
         pieces++;
     }
     for (int k = 0; k <= size / 2; k++) power[k] = 2 * sqrt(power[k] / pieces) / window_sum;
     s.amplitude = power;
-    free(re); free(im); free(window);
+    free(re); free(im);
     return s;
 }
 
@@ -590,6 +652,31 @@ __declspec(dllexport) int alk_sig_frequencies(const int64_t *values, int64_t *an
 
 /* --- events --------------------------------------------------------------------------------------------------- */
 
+/* The k-th smallest of n numbers (counting from 0): the one a sort would put at k, found without sorting them all
+   (Hoare's selection, the middle of three as the pivot), in time about n. The numbers are reordered. A minute of
+   sound has 6,000 loudnesses: sorting them one by one took most of the time events took. */
+static double kth_smallest(double *x, int64_t n, int64_t k) {
+    int64_t low = 0, high = n - 1;
+    while (low < high) {
+        int64_t middle = low + (high - low) / 2;
+        double t;
+        if (x[middle] < x[low]) { t = x[middle]; x[middle] = x[low]; x[low] = t; }
+        if (x[high] < x[low]) { t = x[high]; x[high] = x[low]; x[low] = t; }
+        if (x[high] < x[middle]) { t = x[high]; x[high] = x[middle]; x[middle] = t; }
+        double pivot = x[middle];
+        int64_t i = low, j = high;
+        while (i <= j) {
+            while (x[i] < pivot) i++;
+            while (pivot < x[j]) j--;
+            if (i <= j) { t = x[i]; x[i] = x[j]; x[j] = t; i++; j--; }
+        }
+        if (k <= j) high = j;
+        else if (k >= i) low = i;
+        else return x[k];   /* (between j and i: all equal to the pivot) */
+    }
+    return x[k];
+}
+
 /* The events in a sound: the stretches where it is clearly louder than its background. Its loudness is measured
    every 10 milliseconds; the background is the quietest tenth of those; an event is where it is 12 decibels above
    that (and at least -70 decibels), until it has been below for 50 milliseconds. Events shorter than 20
@@ -610,13 +697,7 @@ __declspec(dllexport) int alk_sig_events(const int64_t *values, int64_t *answer,
         sorted[i] = level[i];
         if (level[i] > loudest) loudest = level[i];
     }
-    for (int64_t i = 1; i < frames; i++) {  /* (an insertion sort is plenty for the tenth: frames are few) */
-        double v = sorted[i];
-        int64_t j = i - 1;
-        while (j >= 0 && sorted[j] > v) { sorted[j + 1] = sorted[j]; j--; }
-        sorted[j + 1] = v;
-    }
-    double background = sorted[frames / 10];
+    double background = kth_smallest(sorted, frames, frames / 10);
     double threshold = background + 12 > -70 ? background + 12 : -70;
     free(sorted);
     if (loudest < -70) { free(level); return 0; }

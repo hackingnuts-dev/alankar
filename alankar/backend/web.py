@@ -365,12 +365,14 @@ class WebBuild:
 
 def zig() -> list[str]:
     try:
-        import ziglang  # noqa: F401
+        import ziglang
     except ImportError:
         raise BuildError("Building for the web needs Zig's linker. Install it into this Python with: "
                          "python -m pip install \"ziglang==0.17.1\" (or pip install -e \".[web]\" in Alankar's "
                          "folder). 'alankar doctor' checks everything else Alankar needs.") from None
-    return [sys.executable, "-m", "ziglang"]
+    # (Zig itself, beside the package's launcher: 'python -m ziglang' starts a second Python for every call)
+    binary = Path(ziglang.__file__).parent / ("zig.exe" if sys.platform == "win32" else "zig")
+    return [str(binary)] if binary.is_file() else [sys.executable, "-m", "ziglang"]
 
 
 def build_for_web(source: str, path: Path, folder: Path | None = None) -> WebBuild:

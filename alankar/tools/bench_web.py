@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import (BENCH_DIR, CLANG_FLAGS, TARGET, bench_folder, build_clang, build_cpp, clang, machine,
+from .bench import (microsofts_objects, BENCH_DIR, CLANG_FLAGS, TARGET, bench_folder, build_clang, build_cpp, clang, machine,
                     _msvc_environment, speed_test_about)
 
 EXAMPLE = BENCH_DIR.parent / "examples" / "booking"
@@ -47,6 +47,7 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+@microsofts_objects
 def build_load(exe: Path) -> None:
     cl, env = _msvc_environment()
     done = subprocess.run([str(cl), "/nologo", "/O2", "/MT", str(BENCH_DIR / "load.c"), f"/Fe:{exe}",

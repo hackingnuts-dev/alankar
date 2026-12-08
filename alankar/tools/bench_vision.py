@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("load", "edit", "save", "faces", "things", "text")
 NAMES = {"load": "read a JPEG", "edit": "edit a copy", "save": "save a JPEG", "faces": "find the faces",
@@ -28,6 +28,7 @@ TEXT_AT = 14
 PHOTOS = BENCH_DIR.parent / "examples" / "photos"
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.vision import _stb

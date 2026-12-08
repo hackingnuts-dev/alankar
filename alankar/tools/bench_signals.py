@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("load", "tone", "strongest", "events", "save", "identify")
 NAMES = {"load": "read a minute's WAV", "tone": "make a minute's tone", "strongest": "strongest frequency",
@@ -54,6 +54,7 @@ def data_file(folder: Path) -> None:
     (folder / "data.wav").write_bytes(head + data)
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.signals import place_files

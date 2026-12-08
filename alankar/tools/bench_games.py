@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, machine, speed_test_about
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, machine, speed_test_about
 
 GAME = BENCH_DIR.parent / "examples" / "coin_run" / "coin_run.alk"
 FRAMES = 3000      # uncapped
@@ -51,6 +51,7 @@ class Side:
         return min(run[what] for run in self.runs)
 
 
+@microsofts_objects
 def build_cpp(exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.games import SYSTEM_LIBRARIES, raylib_library, raylib_source

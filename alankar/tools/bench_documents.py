@@ -18,7 +18,7 @@ import zlib
 from pathlib import Path
 
 from ..errors import BuildError
-from .bench import BENCH_DIR, TARGET, bench_folder, build_alankar, machine
+from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("report", "labels", "read")
 NAMES = {"report": "make and save a report", "labels": "make and save 63 labels", "read": "read a report's text"}
@@ -36,6 +36,7 @@ def picture(path: Path, width: int = 240, height: int = 120) -> None:
                      chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
+@microsofts_objects
 def build_cpp(source: Path, exe: Path) -> None:
     from ..backend.msvc_linker import msvc_environment
     from ..bridges.documents import HERE, SYSTEM_LIBRARIES, common_object, fonts_object, make_object
