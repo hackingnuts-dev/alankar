@@ -58,3 +58,4 @@ bench/scripts/out/
 # Prebuilt bridges: only ever in a release, never in git
 alankar/bridges/prebuilt/
 alankar/bridges/prebuilt-linux/
+bench/scripts/runs/**/*.txt

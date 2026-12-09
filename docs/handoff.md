@@ -2,6 +2,31 @@
 
 Updated 2026-12-08 (the queue: the owner's complete build order, and releasing early). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
+## Tomorrow's steps (the owner's, 2026-12-08), in order
+
+1. **Merge `docs/plans/master-roadmap-2026-12-08.md` into `docs/plan-roadmap-2027.md` and the queue below,
+   keeping existing details.** Already done on 2026-12-08 in commit d697277: check that it is all there (the
+   file is committed unchanged).
+2. **Rerun both full suites on the latest commit, with proof:** Windows first, then the Linux clone, never at
+   the same time (`bench/scripts/runs/two_suites.sh`). Report the output file's timestamp, the commit in the
+   run's first lines, and the pass, fail and skip counts. The run at 8b194eb was stopped part-way for the shutdown,
+   so it counts for nothing. The last complete run was at adca7c9: 1 failure on each system, fixed in 8b194eb.
+3. **Rebuild the releases, and run the demos runner:**
+   - Windows: `python -m alankar.tools.release windows OUT`, then `installer OUT DIST`, which now also makes the
+     `.tar.xz` for upgrades.
+   - Linux, in WSL: `bench/scripts/runs/linux/build_release.sh`. It needs `ALANKAR_WINDOWS_HOME` set (see the
+     script).
+   - Then run `alankar demos` with the release's own launcher, and check the new versions layout and launchers
+     in the built release.
+4. **Finish `docs/release/CHANGELOG-draft.md` and `docs/release/release-page-0.1-draft.md`** with the measured
+   sizes, SHA-256s and test counts (every "TO MEASURE" and "TO FILL"), and check `docs/release/known-limits.md`.
+   **Show the release page draft to the owner, and publish nothing until the owner says OK.**
+5. **Stop before the VirtualBox administrator prompt** (the clean-machine test), and ask.
+
+The run scripts are kept in `bench/scripts/runs` (and `runs/linux`). They used to live in the session scratchpad;
+their outputs (`*.txt`) are ignored by git. Paths now point there, with no home folder in them. The demo kit is
+committed in `examples/demos`.
+
 ## Just done
 
 Commit a84bbd4, "Reading JSON, the Apache-2.0 licence, and four messages that say what to write":
