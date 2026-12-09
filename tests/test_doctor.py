@@ -117,6 +117,57 @@ def test_the_report_and_its_answer():
     assert said[-1].startswith("2 things are missing")
 
 
+def test_a_pillar_not_installed_yet_is_not_a_problem():
+    """A fresh install: pillars that download on first use are shown as 'not yet', and doctor still answers 0."""
+    def core():
+        return [Finding("Python 3.14", True, "here")]
+
+    def pillars():
+        return [Finding("raylib 6.2", False, "not yet in C:\\x", "alankar install games"),
+                Finding("Map data", False, "not installed", "alankar install maps (about 11 MB; it asks first)")]
+
+    def nothing_here():   # (the editor, in a release without VS Code)
+        return []
+
+    said = []
+    assert doctor.main(said.append, [("Core", core), ("Pillars", pillars), ("The editor", nothing_here)]) == 0
+    text = "\n".join(said)
+    assert "  not yet  raylib 6.2: not yet in C:\\x" in text
+    assert ("           Not installed yet: downloads on first use (it asks first), or now: alankar install games"
+            in text)
+    assert "MISSING" not in text and "Fix:" not in text and "The editor" not in text
+    assert said[-2] == "Everything Alankar needs is here."
+    assert said[-1].startswith("2 parts of pillars are not installed yet")
+
+
+def test_a_real_problem_still_fails_beside_pillars_not_installed_yet():
+    """A broken core, a wrong answer from the graphics card or a check that breaks still answer 1, whatever pillars
+    are waiting to be installed."""
+    def core():
+        return [Finding("Alankar's own files", False, "2 are missing", "run Alankar's installer again")]
+
+    def pillars():
+        return [Finding("raylib 6.2", False, "not yet in C:\\x", "alankar install games"),
+                Finding("The graphics card", False, "it gave a wrong answer", "Install the newest driver")]
+
+    def broken():
+        raise RuntimeError("oops")
+
+    said = []
+    assert doctor.main(said.append, [("Core", core), ("Pillars", pillars), ("Broken", broken)]) == 1
+    text = "\n".join(said)
+    assert "  MISSING  Alankar's own files: 2 are missing\n           Fix: run Alankar's installer again" in text
+    assert "  MISSING  The graphics card" in text and "  not yet  raylib 6.2" in text
+    assert said[-1].startswith("3 things are missing")   # (not the pillar waiting to be installed)
+
+
+def test_a_missing_aws_cli_is_a_note_not_a_problem(monkeypatch):
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: None)
+    monkeypatch.setenv("ProgramFiles", "C:\\nowhere-at-all")
+    aws = [f for f in doctor.check_cloud() if f.what == "The AWS CLI"]
+    assert aws and aws[0].ok and aws[0].note and not aws[0].fix
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="the checks are for Windows")
 def test_the_whole_check_runs_here(capsys):
     """Every check runs on this computer without breaking (what it finds depends on the computer)."""

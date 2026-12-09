@@ -1129,8 +1129,9 @@ def check_cloud() -> list[Finding]:
     aws = shutil.which("aws") or next((str(p) for p in [Path(os.environ.get("ProgramFiles", ""), "Amazon", "AWSCLIV2",
                                                                  "aws.exe")] if p.exists()), None)
     if aws is None:
-        found.append(Finding("The AWS CLI", False, "needed only by programs that use the cloud",
-                             "install it from https://aws.amazon.com/cli/, then follow docs/cloud.md"))
+        # (someone else's tool, needed only by programs that use the cloud: worth knowing, not a problem)
+        found.append(Finding("The AWS CLI", True, "not here; only programs that use the cloud need it (see "
+                             "docs/cloud.md)", note=True))
         return found
     found.append(Finding("The AWS CLI", True, f"at {aws}"))
     profile = os.environ.get("ALANKAR_CLOUD_PROFILE") or "alankar"
@@ -1675,29 +1676,50 @@ def sections_here() -> list:
     return sections + [("Packs", check_packs)] if installed() else sections
 
 
+INSTALL_LATER = "alankar install"
+
+
+def on_demand(f: Finding) -> bool:
+    """A pillar (or a part of one) that simply isn't installed yet: the first program that needs it offers to download
+    it (saying its size and licence, and asking first), so it isn't a problem. Every such check gives 'alankar install
+    ...' as its fix; anything else that fails (Alankar's own files, a wrong answer from the graphics card, a pack whose
+    tests fail) is a real problem."""
+    return not f.ok and not f.note and f.fix.startswith(INSTALL_LATER)
+
+
 def report(findings: list[Finding], say=print) -> None:
     for f in findings:
-        mark = "note" if f.note else "ok" if f.ok else "MISSING"
+        mark = "note" if f.note else "ok" if f.ok else "not yet" if on_demand(f) else "MISSING"
         say(f"  {mark:<8} {f.what}" + (f": {f.detail}" if f.detail else ""))
-        if not f.ok and f.fix:
+        if on_demand(f):
+            say(f"           Not installed yet: downloads on first use (it asks first), or now: {f.fix}")
+        elif not f.ok and f.fix:
             say(f"           Fix: {f.fix}")
 
 
 def main(say=print, sections=None) -> int:
+    """0 when everything Alankar needs is here (pillars not installed yet don't count: they download on first use);
+    1 when something is really missing or broken."""
     say("Alankar doctor: checking what Alankar needs on this computer.")
-    missing = 0
+    missing = later = 0
     for title, check in sections or sections_here():
-        say("")
-        say(title)
         try:
             findings = check()
         except Exception as problem:  # (a check that breaks must not hide the others)
             findings = [Finding(title, False, f"I couldn't check this: {type(problem).__name__}: {problem}")]
+        if not findings:   # (a section with nothing to say here, such as the editor in a release without VS Code)
+            continue
+        say("")
+        say(title)
         report(findings, say)
-        missing += sum(not f.ok for f in findings)
+        later += sum(on_demand(f) for f in findings)
+        missing += sum(not f.ok and not on_demand(f) for f in findings)
     say("")
     if not missing:
         say("Everything Alankar needs is here.")
+        if later:
+            say(f"{later} {'part of a pillar is' if later == 1 else 'parts of pillars are'} not installed yet: each "
+                f"downloads the first time a program needs it, and asks first.")
         return 0
     say(f"{missing} {'thing is' if missing == 1 else 'things are'} missing or not working. Each one says the "
         f"command that fixes it; run 'alankar doctor' again afterwards.")
