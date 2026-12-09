@@ -512,8 +512,8 @@ def linux(out: Path, say=print) -> Path:
     pin, download = python_pinned("linux"), python_download("linux")
     say(f"Python {download.name} ({size_text(download.size)}):")
     _get(download, say)
-    with tarfile.open(download.cached) as archive:
-        archive.extractall(out, filter="data")          # (its one folder, python/: 'data' refuses anything outside)
+    with tarfile.open(download.cached) as python_archive:   # (not 'archive': that is the function used below)
+        python_archive.extractall(out, filter="data")          # (its one folder, python/: 'data' refuses anything outside)
     python = out / "python"
     for name in pin.get("drop", []):
         (python / name).unlink()
