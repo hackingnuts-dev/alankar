@@ -4,7 +4,8 @@
 then on a release goes out whenever a step is finished and every test passes (see [Releases](#releases)).
 
 **Status:** the owner's sequence, set on 2026-12-07 and replaced by this complete order on 2026-12-08. It replaces
-the old queue in [handoff.md](handoff.md). Step 1 is under way. Nothing in steps 2 to 20 is built yet, and none is
+the old queue in [handoff.md](handoff.md). The owner's approved master roadmap of 2026-12-08 is kept as it was
+written in [plans/master-roadmap-2026-12-08.md](plans/master-roadmap-2026-12-08.md), and is merged in here. Step 1 is under way. Nothing in steps 2 to 20 is built yet, and none is
 started until the step before it is finished (or the owner says otherwise). Every size, time and cost here is an
 estimate, to check again before the step starts.
 
@@ -20,7 +21,8 @@ estimate, to check again before the step starts.
 - **Every download pinned with SHA-256,** and its size and licence said before it is downloaded.
 - **Safety limits** for anything on mains power, medical, vehicle and space uses: Alankar programs for them come
   with the limits written down and checked, and never present themselves as certified.
-- **Brain and body interfaces are read-only:** Alankar reads them, never stimulates or writes to them.
+- **Brain and body interfaces are read-only:** Alankar reads them, never stimulates or writes to them, and never
+  controls an implant.
 - **Never bypassing locks or security:** no jailbreaks, no defeating copy protection, firmware signing or account
   locks, on any device.
 - **Test results are always reported with proof:** the output file's timestamp, the commit in the run's first
@@ -31,7 +33,8 @@ estimate, to check again before the step starts.
 ## Releases
 
 **0.1, right after step 1 and the demo kit:**
-- the Windows installer and the Linux package on GitHub Releases, each with its SHA-256 checksum;
+- the Windows installer and the Linux package on GitHub Releases, each with its SHA-256 checksum, signed with the
+  owner's minisign key;
 - a changelog, and a "known limits" page;
 - install instructions in the README;
 - GitHub issue forms for bugs and ideas.
@@ -50,8 +53,11 @@ owner says OK.**
 - `alankar migrate` rewrites old programs to the new way automatically.
 
 **Signing and notices,** for every release:
-- **Signing:** SignPath, after the first public release. Never create a Microsoft Artifact Signing account without
-  asking the owner.
+- **Signing:** the owner's minisign key (Ed25519; its public key is `alankar/toolchain/alankar-signing.pub`, key
+  number 3158CAE1E2DD2F8B). Alankar checks signatures with the libsodium it already ships (Ed25519, and BLAKE2b
+  for pre-hashed signatures), and a release is refused if any secret key is in the repository or the release.
+  Apply to SignPath after the first public release. Never create a Microsoft Artifact Signing account without
+  asking the owner (its billing starts when the account is created).
 - **Notices:**
   - THIRD_PARTY_NOTICES.md (written in step 1: what each release carries, with Microsoft's redistribution terms);
   - FreeType under the FTL, and espflash under Apache-2.0;
@@ -108,9 +114,11 @@ missing is added.
 - operations and SLOs;
 - multi-region and disaster recovery;
 - security;
-- 10 classic case studies, as working templates. The catalogue proposes: a URL shortener, a rate limiter, a chat
-  service, a news feed, a distributed key-value store, a web crawler, a notification system, a ride-hailing
-  proximity service, video streaming, and payments. The owner may swap any of them.
+- 10 classic case studies, as working templates (the owner's list): a URL shortener, chat, a news feed, video
+  streaming, ride sharing, payments, a search engine, notifications, a distributed cache, and a key-value store.
+
+Every concept the master roadmap names is in [concept-catalogue.toml](concept-catalogue.toml) (for example cache
+stampedes, MVCC, Snowflake IDs, gossip, erasure coding, TrustZone, Zigbee and Thread, energy harvesting).
 
 The hard rules apply to every concept. In particular, the safety limits apply wherever a concept touches mains
 power, medical, vehicle or space uses.
@@ -152,7 +160,8 @@ and Microsoft's C++ runtime inside the Windows release), the Inno Setup installe
 see [handoff.md](handoff.md).
 
 Done since: pillars on demand, the offline bundle, Alankar's own signature check (libsodium), and the VS Code
-extension finding the installed Alankar. Still to do: the owner's signing key, packs and `alankar upgrade`, and the
+extension finding the installed Alankar, and the owner's signing key (the public key only is in the repository).
+Still to do: packs and `alankar upgrade`, and the
 clean-machine test (VirtualBox with Windows' free evaluation image, and fresh WSL
 distributions). It merges to master only when both full suites, the benchmarks and the clean-machine test pass.
 
@@ -183,7 +192,7 @@ Wi-Fi, Bluetooth, pins, sensors, deep sleep and over-the-air updates.
   already uses compiles for them. These come first because they need no special compiler.
   - The C3 comes first, on its own, through standard LLVM.
   - The C6 and H2 follow.
-  - Check which LLVM version llvmlite has.
+  - Check llvmlite's LLVM version against the ESP toolchain's.
 - **Then the Xtensa chips: the classic ESP32 and ESP32-S3,** through Espressif's LLVM, which adds the Xtensa
   back end (Apache-2.0 with the LLVM exception). Downloaded and pinned like every toolchain. Alankar hands these
   chips its program as textual LLVM IR, which Espressif's LLVM then compiles.
@@ -197,8 +206,8 @@ Wi-Fi, Bluetooth, pins, sensors, deep sleep and over-the-air updates.
     Alankar's programs.
   - The serial monitor is Alankar's own.
 - **Wokwi without a board:** the simulator, as today, for every new chip and feature (Wi-Fi is simulated too).
-  Wokwi's command-line runs need a token: the user's own token. Any limit or cost of Wokwi's plans is checked and
-  brought to the owner first.
+  Wokwi's command-line runs need a token: the user's own token. Its free plan has 50 CI simulation minutes a month.
+  Any other limit or cost of Wokwi's plans is checked and brought to the owner first.
 - **Over-the-air updates:** a program on a board can be replaced over Wi-Fi (ESP-IDF's OTA, two app partitions
   and a rollback), with a sentence to allow it and `alankar run on esp32 --over-wifi`.
 - **The toolchain is downloaded on first use:** LLVM targets, Espressif's LLVM, ESP-IDF's libraries and
@@ -215,16 +224,21 @@ Wi-Fi, Bluetooth, pins, sensors, deep sleep and over-the-air updates.
 Six levels, each with plain sentences, pinned toolchains and tests:
 
 1. **Compile and flash** for STM32, RP2040, AVR and SAMD, Teensy, nRF52 and nRF53, MSP430, PIC, Raspberry Pi,
-   BeagleBone, x86, ARM64 and RISC-V.
-2. **FPGAs and CPLDs:** Alankar translated to Verilog, built with Yosys and nextpnr; or the vendors' free tools,
-   run separately and only with the user's consent.
+   BeagleBone, x86, ARM64 (Apple M-series, Snapdragon, MediaTek) and RISC-V.
+2. **FPGAs and CPLDs** (Xilinx/AMD, Intel/Altera, Lattice): Alankar translated to Verilog, built with Yosys and
+   nextpnr; or the vendors' free tools, run separately and only with the user's consent.
 3. **A tested parts library:** one description file per sensor, actuator, display, radio, memory or power chip,
-   from which the plain-English sentences for it are generated. Each part is tested in Wokwi, Renode or QEMU.
-4. **Circuit design for passive and discrete parts:** working out values, ngspice simulation, safety margins, a
-   bill of materials, and schematic and PCB files in open formats.
-5. **Appliances, only through official routes:** open firmware, the makers' SDKs, Matter, Thread and Zigbee,
-   infrared, home-automation APIs, or the user's own controller board. Never bypassing locks.
-6. **Lab instruments** through SCPI, VISA and LXI, for research hardware.
+   from which the plain-English sentences for it are generated. Each part is tested in Wokwi, Renode or QEMU, and
+   on real hardware where possible. It is open to contributions, each checked before it is accepted.
+4. **Circuit design for passive and discrete parts:** working out values, ngspice simulation, heat, power and
+   safety margins, a bill of materials, and schematic and PCB files in open formats.
+5. **Appliances** (washing machines, TVs, smart-home devices, drones), **only through official routes:** open
+   firmware, the makers' SDKs, Matter, Thread and Zigbee, infrared, home-automation APIs, or the user's own
+   controller board. Never bypassing locks.
+6. **Research and lab hardware:** instrument control through SCPI, VISA and LXI, data recording, simulation on the
+   science pillar, and digital twins.
+
+The first wave covers the most common parts; more are added continuously.
 
 The safety limits in the hard rules apply throughout: mains power, medical, vehicle and space uses.
 
@@ -263,8 +277,8 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
 
 - **One WebAssembly engine:** built once. The website's "try it" boxes, Studio (step 15) and Mobile (step 16) all
   use it.
-  - A direct WebAssembly back end, with no LLVM, and the Python front end running in Pyodide, for the browser and
-    the phone.
+  - A direct WebAssembly back end, with no LLVM (llvmlite cannot run in a browser), and the Python front end
+    running in Pyodide, for the browser and the phone.
   - LLVM stays for native builds.
   - The front end is kept separate from all the back ends.
 - **The documentation website** uses `docs/learn`, `docs/cookbook` and `docs/reference` as they are (front matter,
@@ -277,8 +291,8 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
 - **The ChatGPT/Codex plugin,** built on the rulebook (step 5), to write, explain and fix Alankar. Custom GPTs
   retire on 11 December 2026, so it is not a custom GPT.
   - First, a skills-only plugin, which costs $0.
-  - Later, a remote MCP plugin, only after asking the owner. It needs HTTPS hosting, sandboxing, verification and
-    review.
+  - Later, a remote MCP plugin, only after asking the owner. It needs public HTTPS hosting, sandboxing, individual
+    verification and OpenAI's review.
 - **Offline AI providers:** Alankar's AI help, and programs that use AI, work with a model on the person's own
   computer, with no internet: Ollama, LM Studio, or any OpenAI-compatible server (llama.cpp's among them). Models
   are chosen by licence, and each download shows its size and licence and asks first.
@@ -288,8 +302,19 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
 
 ## 8. Every kind of database
 
-- **Every kind:** SQL; NoSQL (document, key-value, wide-column, graph); vector; time-series; in-memory; embedded;
-  cloud and serverless; NewSQL; multi-model; columnar and OLAP; object storage; spatial and GIS.
+- **Every kind:**
+  - SQL: PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite;
+  - NoSQL document, key-value, wide-column and graph: MongoDB, Redis/Valkey, Cassandra, Neo4j;
+  - vector: pgvector, Qdrant, Milvus, Chroma, and a built-in FAISS/hnswlib index;
+  - time-series: TimescaleDB, InfluxDB, QuestDB;
+  - in-memory;
+  - embedded: SQLite, DuckDB, LMDB, RocksDB;
+  - cloud and serverless: DynamoDB, Firestore, Cosmos DB, Neon, Supabase, Turso;
+  - NewSQL: CockroachDB, TiDB, YugabyteDB, through the Postgres and MySQL protocols;
+  - multi-model;
+  - columnar and OLAP: DuckDB, ClickHouse, Arrow/Parquet;
+  - object storage of Alankar records;
+  - spatial and GIS: PostGIS, SpatiaLite, GEOS/PROJ/GDAL.
 - **One sentence family** for all of them.
 - **Native wire-protocol clients,** with no GPL client libraries.
 - **Values always sent separately from queries** (never pasted into the query text).
@@ -298,7 +323,8 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
 - **Secrets in the system's keychain,** never in the program.
 - **`alankar db`:** a command for looking at and working with databases.
 - **Local test servers** only with the user's consent.
-- **Storage-engine building blocks,** and a cookbook project that builds a database.
+- **Storage-engine building blocks** (pages, B-trees, LSM trees, a write-ahead log, indexes, a query planner), and
+  a cookbook project that builds a small database.
 
 ## 9. Big-software foundations
 
@@ -341,7 +367,7 @@ starts here: the data structures at scale, storage, APIs and resilience patterns
   the owner's account, and its cost shown first.
 - **Annealing and photonic computers,** through their SDKs.
 - **Neuromorphic chips,** through Lava.
-- **Edge AI accelerators.**
+- **Edge AI accelerators** (Coral, Jetson, NPUs).
 
 ## 12. AI builder
 
@@ -365,7 +391,7 @@ starts here: the data structures at scale, storage, APIs and resilience patterns
 - **Images:** OpenImageIO (Apache-2.0) and OpenEXR (BSD-3-Clause).
 - **Colour:** OpenColorIO (BSD-3-Clause).
 - **Hardware video encoding and decoding:** NVIDIA, AMD and Intel through FFmpeg's LGPL build and each system's
-  own interfaces.
+  own interfaces (NVIDIA through its MIT-licensed headers and the installed driver).
 - **Text:** HarfBuzz (MIT) and FreeType (under its FreeType licence, not the GPL option), including Hindi and
   other scripts that join letters.
 - **An animation engine:** keyframes, easing and Bézier curves.
@@ -381,7 +407,7 @@ Each pillar is like today's: pinned downloads on first use, plain sentences, tes
 
 - A Vulkan and DirectX 12 renderer.
 - An entity-component system (ECS).
-- Physics under a permissive licence (for example Jolt).
+- Physics under a permissive licence (for example Jolt, MIT).
 - 3D audio, and gamepads.
 - glTF models.
 - Multiplayer.
@@ -401,9 +427,10 @@ Writing full Alankar programs on an iPhone or an Android phone, with AI help. Th
 [plans/alankar-mobile.md](plans/alankar-mobile.md).
 - Programs run on the phone through the WebAssembly engine (step 6), with Studio (step 15).
 - The phone can also be a screen for the PC.
-- An optional cloud build.
+- An optional cloud build: off by default, its cost shown first.
 - Offline AI: Apple Foundation Models and Gemini Nano, with a llama.cpp fallback, and Apache-2.0 models only (see
   step 7).
+- The App Store's and Google Play's rules for apps that run code are checked first.
 
 ## 17. Templates
 
@@ -437,13 +464,15 @@ evaluation gate: worse on any safety test means it is rejected. Then it is relea
 
 ## 20. Operating systems
 
-- **Desktop,** as in the existing operating-system plan: [bare-metal.md](bare-metal.md) and
-  `examples/alankar_os`.
+- **Desktop,** as in the existing operating-system plan ([bare-metal.md](bare-metal.md) and
+  `examples/alankar_os`): booting on a virtual machine, memory and processes, files, drivers, windowing, and
+  Alankar apps.
 - **Then mobile, in stages:**
-  1. ARM64;
-  2. QEMU's ARM64 machine;
+  1. the ARM64 target;
+  2. booting on QEMU's ARM64 machine;
   3. a Raspberry Pi;
   4. an open phone, such as a PinePhone;
-  5. a full phone experience.
-- **A faster first route** on the Linux kernel.
-- **Open devices only.**
+  5. a full phone experience: a touch interface, a launcher, notifications, power saving, permissions and an app
+     store.
+- **A faster first route:** an Alankar interface on the Linux kernel (like Ubuntu Touch).
+- **Open devices only,** since ordinary phones lock their bootloaders.

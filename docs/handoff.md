@@ -216,8 +216,12 @@ are those of the 2026-12-07 order: its step 6 is now step 7):
   `toolchain/signing.toml`, and unpacked in `~/.alankar/minisign/2.0.1` for making the owner's key.
 - **No secret keys:** `alankar/tools/secrets_check.py` (also `python -m alankar.tools.secrets_check`). The release
   builder runs it on the repository and on the release. Checked against real minisign secret keys of both kinds.
-- **Concept catalogue:** `docs/concept-catalogue.toml`, then `docs/concept-catalogue.md`: 236 concepts in 33
-  areas, none complete yet, 10 started (the board sentences; Wokwi and QEMU as tools).
+- **Concept catalogue:** `docs/concept-catalogue.toml`, then `docs/concept-catalogue.md`: 265 concepts in 33
+  areas (29 added from the master roadmap, and its ten case studies), none complete yet, 10 started (the board
+  sentences; Wokwi and QEMU as tools).
+- **The owner's signing key:** Ed25519, key number 3158CAE1E2DD2F8B. Only the public key is in the repository
+  (`alankar/toolchain/alankar-signing.pub`); the secret key is on the owner's USB drive, never in the repository.
+  The owner's test signature passed Alankar's own check, and a changed copy was refused.
 - **Frozen round at 5948ed6:** Windows 2333 passed, 0 failed, 58 skipped; clean `alankar-min` 2099 / 0 / 292;
   clean `alankar-desk` 2172 / 0 / 219. The Linux clone suite, run at the same time as the Windows suite, had 1
   failure (a form-automation test got stray keystrokes, " c"); run alone afterwards (at 9ccba40, docs only on top):
@@ -241,12 +245,14 @@ and Linux match. Re-run the licence checks written there (editline, no _gdbm, _d
 
 ## The queue, in order
 
-The owner's complete build order (set 2026-12-08, replacing the one of 2026-12-07). The details of every step, and
-the release plan, are in [plan-roadmap-2027.md](plan-roadmap-2027.md). Each step starts only when the one before
-it is finished, unless the owner says otherwise.
+The owner's complete build order (set 2026-12-08, replacing the one of 2026-12-07). The owner's approved master
+roadmap is kept as written in [plans/master-roadmap-2026-12-08.md](plans/master-roadmap-2026-12-08.md). The
+details of every step, and the release plan, are in [plan-roadmap-2027.md](plan-roadmap-2027.md). Each step starts
+only when the one before it is finished, unless the owner says otherwise.
 
 **Release early, then keep releasing:** Alankar 0.1 ships publicly right after step 1 and the demo kit (the
-Windows installer and the Linux package on GitHub Releases with SHA-256 checksums, a changelog, a "known limits"
+Windows installer and the Linux package on GitHub Releases with SHA-256 checksums, signed with the owner's minisign
+key, a changelog, a "known limits"
 page, install instructions in the README, GitHub issue forms). **Show the owner the release page's draft and wait
 for their OK before publishing.** Then a release whenever a step is finished and every test passes (about every 2
 to 4 weeks; semantic versions; stable and preview channels; `alankar upgrade` updates Alankar itself). From 0.1
@@ -255,19 +261,29 @@ and `alankar migrate` rewrites old programs. (`alankar update hello.alk` stays: 
 
 **Hard rules for every step:** no capability lost; no speed loss over 3%; no GPL linked into Alankar programs;
 nothing paid or hosted without asking; every download pinned with SHA-256; safety limits for mains, medical,
-vehicle and space uses; read-only for brain and body interfaces; never bypassing locks or security; test results
+vehicle and space uses; read-only for brain and body interfaces, never controlling implants; never bypassing
+locks, copy protection or security; test results
 always reported with proof. Any trade-off that can't be avoided goes to the owner first.
 
 **The concept catalogue** (2026-12-08): every system design and embedded design concept, each with a building
 block, sentences, a runnable example (and a template where it fits), a simulation showing it working and failing,
 and a docs page with trade-offs. The embedded half is built with steps 2 and 3; the system design half with steps
 9 and 10. [concept-catalogue.md](concept-catalogue.md) shows which are complete. Edit
-[concept-catalogue.toml](concept-catalogue.toml), then run `python -m alankar.tools.catalogue`.
+[concept-catalogue.toml](concept-catalogue.toml), then run `python -m alankar.tools.catalogue`. The ten case
+studies (the owner's): a URL shortener, chat, a news feed, video streaming, ride sharing, payments, a search
+engine, notifications, a distributed cache, a key-value store.
+
+**Research decisions already made:** signing with the owner's minisign key, checked by Alankar's bundled libsodium
+(Ed25519, BLAKE2b); apply to SignPath after the first public release; never create a Microsoft Artifact Signing
+account without asking (billing starts on creation). Licences: THIRD_PARTY_NOTICES.md; FreeType under the FTL;
+espflash under Apache-2.0; NVIDIA SDK files never in the repository; Microsoft's C++ runtime redistribution terms
+recorded; an SBOM at release time.
 
 1. **Self-contained Alankar (current), then a demo kit.** [plan-self-contained.md](plan-self-contained.md): one
    download, with no Python, no Git, no Microsoft C++ Build Tools and no admin rights. Done: pillars on demand, the
    offline bundle, the signature check (libsodium), and the VS Code extension finding the installed Alankar.
-   Still to do: the owner's signing key (made with the owner, step by step), packs and `alankar upgrade`, then the
+   The owner's signing key is made (public key only in the repository). Still to do: packs and `alankar upgrade`
+   (checked against the owner's public key), then the
    clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master after both full
    suites, the benchmarks and the clean-machine test pass. Then the demo kit: a friendly README, five demos under
    50 lines each in `examples/demos/` (a desktop app, a GPU AI program, a small website, a speed chart against
@@ -279,15 +295,20 @@ and a docs page with trade-offs. The embedded half is built with steps 2 and 3; 
    - ESP-IDF for Wi-Fi, Bluetooth, pins, sensors and deep sleep, through layers modelled on esp-rs.
    - `alankar run on esp32` to build, flash (espflash, Apache-2.0) and show the serial output. esptool is GPL and
      may only run as a separate tool.
-   - Wokwi when there's no board, with the user's own token; over-the-air updates.
-   - The toolchain is downloaded on first use. Arduino boards keep working.
+   - Wokwi when there's no board, with the user's own token (free plan: 50 CI simulation minutes a month);
+     over-the-air updates.
+   - The toolchain is downloaded on first use. Arduino boards keep working. Check llvmlite's LLVM version against
+     the ESP toolchain's.
 3. **Every hardware family and component, six levels:** (1) compile and flash for STM32, RP2040, AVR/SAMD,
-   Teensy, nRF52/53, MSP430, PIC, Raspberry Pi, BeagleBone, x86, ARM64, RISC-V; (2) FPGAs and CPLDs, through
-   Alankar to Verilog with Yosys and nextpnr, or the vendors' free tools run separately with consent; (3) a tested
-   parts library, one description file per part generating plain-English sentences, tested in Wokwi, Renode or
-   QEMU; (4) circuit design for passive and discrete parts (values, ngspice, safety margins, BOM, open schematic
-   and PCB files); (5) appliances only through official routes, never bypassing locks; (6) lab instruments
-   through SCPI, VISA and LXI.
+   Teensy, nRF52/53, MSP430, PIC, Raspberry Pi, BeagleBone, x86, ARM64 (Apple M-series, Snapdragon, MediaTek),
+   RISC-V; (2) FPGAs and CPLDs (Xilinx/AMD, Intel/Altera, Lattice), through Alankar to Verilog with Yosys and
+   nextpnr, or the vendors' free tools run separately with consent; (3) a tested parts library, one description
+   file per part generating plain-English sentences, tested in Wokwi, Renode or QEMU and on real hardware where
+   possible, open to contributions checked before acceptance; (4) circuit design for passive and discrete parts
+   (values, ngspice, heat/power/safety margins, BOM, open schematic and PCB files); (5) appliances (washing
+   machines, TVs, smart-home devices, drones) only through official routes, never bypassing locks; (6) research
+   and lab hardware: SCPI, VISA and LXI, data recording, simulation on the science pillar, digital twins. The
+   first wave covers the most common parts; more are added continuously.
 4. **README and learning docs:** 10 lessons, the generated reference, the cookbook, every example tested; the
    install section after step 1.
 5. **AI tools and the connector:** `alankar new`, `alankar rulebook`, and `alankar mcp` (one MCP server, official
@@ -301,10 +322,11 @@ and a docs page with trade-offs. The embedded half is built with steps 2 and 3; 
    plugin first ($0); a remote MCP plugin later, after asking the owner. Offline: Ollama, LM Studio, any
    OpenAI-compatible server.
 8. **Every kind of database:** SQL, NoSQL, vector, time-series, in-memory, embedded, cloud, NewSQL, multi-model,
-   columnar, object storage, spatial. One sentence family; native wire-protocol clients (no GPL); values always
-   sent separately from queries; transactions, pooling, streaming; migrations that show their plan first; secrets
-   in the keychain; `alankar db`; local test servers only with consent; storage-engine building blocks and a
-   cookbook database project.
+   columnar, object storage, spatial (the named databases are in the roadmap's step 8). One sentence family;
+   native wire-protocol clients (no GPL); values always sent separately from queries; transactions, pooling,
+   streaming; migrations that show their plan first; secrets in the keychain; `alankar db`; local test servers
+   only with consent; storage-engine building blocks (pages, B-tree, LSM, WAL, indexes, query planner) and a
+   cookbook project that builds a small database.
 9. **Big-software foundations:** modules and packages; multithreading and a task scheduler; SIMD and memory
    control; a debugger and a profiler; hot reload; an undo/redo engine; project files with autosave and crash
    recovery; a plugin system; scripting and expressions.
@@ -313,7 +335,7 @@ and a docs page with trade-offs. The embedded half is built with steps 2 and 3; 
     load and chaos tests.
 11. **Supercomputers and new computers:** MPI and GPU clusters; quantum circuits as OpenQASM 3 (free simulators
     by default, cloud quantum computers only with the owner's account and the cost shown first); annealing and
-    photonic SDKs; Lava for neuromorphic chips; edge AI accelerators.
+    photonic SDKs; Lava for neuromorphic chips; edge AI accelerators (Coral, Jetson, NPUs).
 12. **AI builder:** networks in plain English; AI inside apps; self-training with tests that reject worse models;
     LLMs (tokenizers, training, LoRA/QLoRA, quantization, inference, multi-GPU); chat-assistant apps; evaluation,
     red-teaming and model cards; licence tracking for all data and weights.
@@ -321,27 +343,30 @@ and a docs page with trade-offs. The embedded half is built with steps 2 and 3; 
     - GPU compute and shaders: Vulkan, DirectX 12, and CUDA through SPIR-V and PTX;
     - 2D canvas and vector drawing, and a 3D scene;
     - OpenImageIO and OpenEXR, and OpenColorIO;
-    - hardware video encoding and decoding;
+    - hardware video encoding and decoding (NVIDIA through its MIT headers and the installed driver);
     - HarfBuzz and FreeType text, including Hindi;
     - an animation engine (keyframes, easing, Bézier);
     - OpenCV tracking and stabilising, and AI for video;
     - an audio timeline and a frame cache;
     - OpenFX plugins.
-14. **Big games on Windows and Linux:** a Vulkan/DirectX 12 renderer, ECS, permissive physics (for example Jolt),
+14. **Big games on Windows and Linux:** a Vulkan/DirectX 12 renderer, ECS, permissive physics (for example Jolt, MIT),
     3D audio, gamepads, glTF, multiplayer, an editor in Alankar Studio, Steam-ready builds. Proof: a complete 3D
     multiplayer game.
 15. **Alankar Studio:** the IDE, with an AI panel and online and offline agents.
 16. **Alankar Mobile:** [plans/alankar-mobile.md](plans/alankar-mobile.md) (iPhone and Android, on-device
-    WebAssembly, the phone as a screen for the PC, optional cloud build, offline AI with Apache-2.0 models only).
+    WebAssembly, the phone as a screen for the PC, optional cloud build off by default with its cost shown first,
+    offline AI with Apache-2.0 models only; check the App Store's and Play's rules for apps that run code).
 17. **Templates** for every kind of software.
 18. **An After Effects-class app,** with its own name and design.
 19. **A self-improving AI assistant built in Alankar,** with an evaluation gate (worse on any safety test means
     rejected), automatic rollback, and locks it can never change itself: budgets for compute, money and time; no
     new permissions, resources, network access, or changes to its own tests and gate without the owner's approval;
     automatic releases only within the owner's limits; full logs, an off switch, rollback to any version.
-20. **Operating systems:** the desktop, as in the existing OS plan ([bare-metal.md](bare-metal.md)); then mobile
-    in stages (ARM64, QEMU ARM64, Raspberry Pi, an open phone such as a PinePhone, a full phone experience), with a
-    faster first route on the Linux kernel. Open devices only.
+20. **Operating systems:** the desktop, as in the existing OS plan ([bare-metal.md](bare-metal.md)): boot on a VM,
+    memory and processes, files, drivers, windowing, Alankar apps; then mobile in stages (ARM64, QEMU ARM64,
+    Raspberry Pi, an open phone such as a PinePhone, a full phone experience with touch UI, launcher,
+    notifications, power saving, permissions and an app store), with a faster first route: an Alankar interface
+    on the Linux kernel (like Ubuntu Touch). Open devices only, since ordinary phones lock their bootloaders.
 
 ## Standing rules (the owner's)
 

@@ -11,42 +11,42 @@ A concept is complete when it has:
 
 Embedded concepts are built with roadmap steps 2 and 3, system design with steps 9 and 10 ([plan-roadmap-2027.md](plan-roadmap-2027.md)).
 
-**0 of 236 concepts complete.**
+**0 of 265 concepts complete.**
 
 | Area | Kind | Concepts | Complete | Started |
 |---|---|---|---|---|
-| [Program structures and statecharts](#program-structures-and-statecharts) | Embedded design | 6 | 0 | 0 |
-| [RTOS and scheduling](#rtos-and-scheduling) | Embedded design | 7 | 0 | 0 |
+| [Program structures and statecharts](#program-structures-and-statecharts) | Embedded design | 7 | 0 | 0 |
+| [RTOS and scheduling](#rtos-and-scheduling) | Embedded design | 8 | 0 | 0 |
 | [Real-time timing](#real-time-timing) | Embedded design | 5 | 0 | 0 |
-| [Memory and DMA](#memory-and-dma) | Embedded design | 7 | 0 | 0 |
-| [Peripherals and buses](#peripherals-and-buses) | Embedded design | 11 | 0 | 6 |
+| [Memory and DMA](#memory-and-dma) | Embedded design | 10 | 0 | 0 |
+| [Peripherals and buses](#peripherals-and-buses) | Embedded design | 12 | 0 | 6 |
 | [HAL, BSP and bootloaders](#hal-bsp-and-bootloaders) | Embedded design | 5 | 0 | 0 |
-| [Low power](#low-power) | Embedded design | 5 | 0 | 1 |
+| [Low power](#low-power) | Embedded design | 7 | 0 | 1 |
 | [Reliability](#reliability) | Embedded design | 6 | 0 | 0 |
-| [Secure boot and A/B OTA](#secure-boot-and-ab-ota) | Embedded design | 6 | 0 | 0 |
+| [Secure boot and A/B OTA](#secure-boot-and-ab-ota) | Embedded design | 8 | 0 | 0 |
 | [Control and DSP](#control-and-dsp) | Embedded design | 7 | 0 | 0 |
-| [Protocols](#protocols) | Embedded design | 7 | 0 | 1 |
+| [Protocols](#protocols) | Embedded design | 9 | 0 | 1 |
 | [Concurrency](#concurrency) | Embedded design | 6 | 0 | 0 |
-| [Debugging and testing](#debugging-and-testing) | Embedded design | 7 | 0 | 2 |
-| [Hardware design](#hardware-design) | Embedded design | 6 | 0 | 0 |
+| [Debugging and testing](#debugging-and-testing) | Embedded design | 9 | 0 | 2 |
+| [Hardware design](#hardware-design) | Embedded design | 8 | 0 | 0 |
 | [Safety-standard checks](#safety-standard-checks) | Embedded design | 5 | 0 | 0 |
-| [Product lifecycle](#product-lifecycle) | Embedded design | 5 | 0 | 0 |
+| [Product lifecycle](#product-lifecycle) | Embedded design | 6 | 0 | 0 |
 | [Scaling and load balancing](#scaling-and-load-balancing) | System design | 9 | 0 | 0 |
 | [Caching](#caching) | System design | 8 | 0 | 0 |
 | [Replication and sharding](#replication-and-sharding) | System design | 8 | 0 | 0 |
-| [Consistency models](#consistency-models) | System design | 7 | 0 | 0 |
-| [Consensus and clocks](#consensus-and-clocks) | System design | 9 | 0 | 0 |
+| [Consistency models](#consistency-models) | System design | 9 | 0 | 0 |
+| [Consensus and clocks](#consensus-and-clocks) | System design | 11 | 0 | 0 |
 | [Distributed transactions](#distributed-transactions) | System design | 6 | 0 | 0 |
 | [Messaging, event sourcing and CQRS](#messaging-event-sourcing-and-cqrs) | System design | 8 | 0 | 0 |
 | [Architecture styles](#architecture-styles) | System design | 8 | 0 | 0 |
 | [APIs](#apis) | System design | 9 | 0 | 0 |
 | [Resilience patterns](#resilience-patterns) | System design | 7 | 0 | 0 |
-| [Data structures at scale](#data-structures-at-scale) | System design | 9 | 0 | 0 |
-| [Batch and stream processing](#batch-and-stream-processing) | System design | 7 | 0 | 0 |
-| [Storage](#storage) | System design | 7 | 0 | 0 |
-| [Operations and SLOs](#operations-and-slos) | System design | 7 | 0 | 0 |
+| [Data structures at scale](#data-structures-at-scale) | System design | 10 | 0 | 0 |
+| [Batch and stream processing](#batch-and-stream-processing) | System design | 8 | 0 | 0 |
+| [Storage](#storage) | System design | 10 | 0 | 0 |
+| [Operations and SLOs](#operations-and-slos) | System design | 9 | 0 | 0 |
 | [Multi-region and disaster recovery](#multi-region-and-disaster-recovery) | System design | 7 | 0 | 0 |
-| [Security](#security) | System design | 9 | 0 | 0 |
+| [Security](#security) | System design | 10 | 0 | 0 |
 | [Classic case studies](#classic-case-studies) | System design | 10 | 0 | 0 |
 
 ## Embedded design (built with steps 2 and 3)
@@ -61,6 +61,7 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | Hierarchical statecharts (Harel, UML) |   |   |   | — |   |   | not started |  |
 | Event queues and active objects |   |   |   | — |   |   | not started |  |
 | Cooperative schedulers |   |   |   | — |   |   | not started |  |
+| Event loops |   |   |   | — |   |   | not started |  |
 
 ### RTOS and scheduling
 
@@ -73,6 +74,7 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | FreeRTOS |   |   |   |   |   |   | not started |  |
 | Zephyr |   |   |   |   |   |   | not started |  |
 | Tickless idle |   |   |   | — |   |   | not started |  |
+| Deferred interrupt work |   |   |   | — |   |   | not started |  |
 
 ### Real-time timing
 
@@ -92,6 +94,9 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | Memory pools |   |   |   | — |   |   | not started |  |
 | Linker scripts and memory maps |   |   |   | — |   |   | not started |  |
 | Memory protection units (MPU) |   |   |   | — |   |   | not started |  |
+| Memory management units (MMU) |   |   |   | — |   |   | not started |  |
+| Memory-mapped I/O (MMIO) |   |   |   | — |   |   | not started |  |
+| Alignment |   |   |   | — |   |   | not started |  |
 | DMA transfers and ring buffers |   |   |   | — |   |   | not started |  |
 | Caches and DMA coherency |   |   |   | — |   |   | not started |  |
 | Flash wear and EEPROM emulation |   |   |   | — |   |   | not started |  |
@@ -111,6 +116,7 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | USB |   |   |   | — |   |   | not started |  |
 | 1-Wire |   |   |   | — |   |   | not started |  |
 | I2S |   |   |   | — |   |   | not started |  |
+| Ethernet |   |   |   | — |   |   | not started |  |
 
 ### HAL, BSP and bootloaders
 
@@ -131,6 +137,8 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | Duty cycling |   |   |   | — |   |   | not started |  |
 | Clock gating and frequency scaling |   |   |   | — |   |   | not started |  |
 | Power budgets and battery life |   |   |   | — |   |   | not started |  |
+| Battery management |   |   |   | — |   |   | not started |  |
+| Energy harvesting |   |   |   | — |   |   | not started |  |
 
 ### Reliability
 
@@ -153,6 +161,8 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | Delta updates |   |   |   | — |   |   | not started |  |
 | Anti-rollback counters |   |   |   | — |   |   | not started |  |
 | Secure elements and key storage |   |   |   | — |   |   | not started |  |
+| TrustZone |   |   |   | — |   |   | not started |  |
+| Device provisioning (keys and identities) |   |   |   | — |   |   | not started |  |
 
 ### Control and DSP
 
@@ -176,6 +186,8 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | CoAP |   |   |   | — |   |   | not started |  |
 | BLE | ✓ | ✓ |   | — |   |   | 2 of 5 | advertising, and sending to a connected phone (ESP32) |
 | LoRaWAN |   |   |   | — |   |   | not started |  |
+| Zigbee |   |   |   | — |   |   | not started |  |
+| Thread |   |   |   | — |   |   | not started |  |
 | Matter |   |   |   | — |   |   | not started |  |
 
 ### Concurrency
@@ -194,12 +206,14 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | Concept | Block | Sentences | Example | Template | Simulation | Docs | State | Notes |
 |---|---|---|---|---|---|---|---|---|
 | JTAG and SWD |   |   |   | — |   |   | not started |  |
+| GDB |   |   |   | — |   |   | not started |  |
 | Renode |   |   |   | — |   |   | not started |  |
 | QEMU | ✓ |   |   | — |   |   | 1 of 5 | 'alankar run for bare metal' runs a program in QEMU |
 | Wokwi | ✓ |   |   | — |   |   | 1 of 5 | 'alankar simulate' runs a board's program on a simulated board |
 | Hardware-in-the-loop |   |   |   | — |   |   | not started |  |
 | Unit tests on the host |   |   |   | — |   |   | not started |  |
 | Tracing (ITM, SWO) and logic analysers |   |   |   | — |   |   | not started |  |
+| Fuzzing |   |   |   | — |   |   | not started |  |
 
 ### Hardware design
 
@@ -209,7 +223,9 @@ Embedded concepts are built with roadmap steps 2 and 3, system design with steps
 | PCB layout |   |   |   | — |   |   | not started |  |
 | Power supplies and decoupling |   |   |   | — |   |   | not started |  |
 | Signal integrity |   |   |   | — |   |   | not started |  |
+| Grounding |   |   |   | — |   |   | not started |  |
 | EMC |   |   |   | — |   |   | not started |  |
+| Thermal design |   |   |   | — |   |   | not started |  |
 | Component choice and the bill of materials |   |   |   | — |   |   | not started |  |
 
 ### Safety-standard checks
@@ -232,6 +248,7 @@ Alankar checks a program against a standard's rules; certification stays separat
 | Manufacturing tests |   |   |   | — |   |   | not started |  |
 | Provisioning and serial numbers |   |   |   | — |   |   | not started |  |
 | Field updates and telemetry |   |   |   | — |   |   | not started |  |
+| Field diagnostics |   |   |   | — |   |   | not started |  |
 | End of life |   |   |   | — |   |   | not started |  |
 
 ## System design (built with steps 9 and 10)
@@ -287,6 +304,8 @@ Alankar checks a program against a standard's rules; certification stays separat
 | Session guarantees (read your writes, monotonic reads) |   |   |   | — |   |   | not started |  |
 | Eventual consistency |   |   |   | — |   |   | not started |  |
 | Isolation levels (read committed, snapshot, serializable) |   |   |   | — |   |   | not started |  |
+| ACID and BASE |   |   |   | — |   |   | not started |  |
+| Multi-version concurrency control (MVCC) |   |   |   | — |   |   | not started |  |
 
 ### Consensus and clocks
 
@@ -301,6 +320,8 @@ Alankar checks a program against a standard's rules; certification stays separat
 | Vector clocks |   |   |   | — |   |   | not started |  |
 | Hybrid logical clocks |   |   |   | — |   |   | not started |  |
 | Fencing tokens |   |   |   | — |   |   | not started |  |
+| Distributed locks |   |   |   | — |   |   | not started |  |
+| Unique ID generation (Snowflake IDs) |   |   |   | — |   |   | not started |  |
 
 ### Distributed transactions
 
@@ -378,6 +399,7 @@ Alankar checks a program against a standard's rules; certification stays separat
 | Skip lists |   |   |   | — |   |   | not started |  |
 | LSM trees |   |   |   | — |   |   | not started |  |
 | Geohashes and quadtrees |   |   |   | — |   |   | not started |  |
+| Gossip protocols |   |   |   | — |   |   | not started |  |
 
 ### Batch and stream processing
 
@@ -390,6 +412,7 @@ Alankar checks a program against a standard's rules; certification stays separat
 | Watermarks and late data |   |   |   | — |   |   | not started |  |
 | Exactly-once processing |   |   |   | — |   |   | not started |  |
 | Lambda and kappa architectures |   |   |   | — |   |   | not started |  |
+| Data warehouses, data lakes and lakehouses |   |   |   | — |   |   | not started |  |
 
 ### Storage
 
@@ -402,6 +425,9 @@ Alankar checks a program against a standard's rules; certification stays separat
 | Large files and chunking |   |   |   | — |   |   | not started |  |
 | Inverted indexes (search) |   |   |   | — |   |   | not started |  |
 | Time-series storage |   |   |   | — |   |   | not started |  |
+| Block and file storage |   |   |   | — |   |   | not started |  |
+| Erasure coding |   |   |   | — |   |   | not started |  |
+| Database indexes |   |   |   | — |   |   | not started |  |
 
 ### Operations and SLOs
 
@@ -413,6 +439,8 @@ Alankar checks a program against a standard's rules; certification stays separat
 | Blue-green, canary and rolling deployments |   |   |   | — |   |   | not started |  |
 | Feature flags |   |   |   | — |   |   | not started |  |
 | Capacity planning |   |   |   | — |   |   | not started |  |
+| Service discovery |   |   |   | — |   |   | not started |  |
+| Configuration management |   |   |   | — |   |   | not started |  |
 | Incident response and postmortems |   |   |   | — |   |   | not started |  |
 
 ### Multi-region and disaster recovery
@@ -440,20 +468,21 @@ Alankar checks a program against a standard's rules; certification stays separat
 | Abuse and rate limits |   |   |   | — |   |   | not started |  |
 | Audit logs |   |   |   | — |   |   | not started |  |
 | Zero trust |   |   |   | — |   |   | not started |  |
+| DDoS protection |   |   |   | — |   |   | not started |  |
 
 ### Classic case studies
 
-Each is a working template. The ten are proposed; the owner may swap any of them.
+Each is a working template. The owner's ten (the master roadmap, 2026-12-08).
 
 | Concept | Block | Sentences | Example | Template | Simulation | Docs | State | Notes |
 |---|---|---|---|---|---|---|---|---|
 | A URL shortener |   |   |   |   |   |   | not started |  |
-| A rate limiter |   |   |   |   |   |   | not started |  |
 | A chat service |   |   |   |   |   |   | not started |  |
 | A news feed |   |   |   |   |   |   | not started |  |
-| A distributed key-value store |   |   |   |   |   |   | not started |  |
-| A web crawler |   |   |   |   |   |   | not started |  |
-| A notification system |   |   |   |   |   |   | not started |  |
-| A ride-hailing proximity service |   |   |   |   |   |   | not started |  |
 | A video streaming service |   |   |   |   |   |   | not started |  |
+| A ride-sharing service |   |   |   |   |   |   | not started |  |
 | A payment system |   |   |   |   |   |   | not started |  |
+| A search engine |   |   |   |   |   |   | not started |  |
+| A notification system |   |   |   |   |   |   | not started |  |
+| A distributed cache |   |   |   |   |   |   | not started |  |
+| A distributed key-value store |   |   |   |   |   |   | not started |  |

@@ -24,6 +24,7 @@ concepts = [
   { name = "Hierarchical statecharts (Harel, UML)" },
   { name = "Event queues and active objects" },
   { name = "Cooperative schedulers" },
+  { name = "Event loops" },
 ]
 
 [[area]]
@@ -37,6 +38,7 @@ concepts = [
   { name = "FreeRTOS", template = true },
   { name = "Zephyr", template = true },
   { name = "Tickless idle" },
+  { name = "Deferred interrupt work" },
 ]
 
 [[area]]
@@ -58,6 +60,9 @@ concepts = [
   { name = "Memory pools" },
   { name = "Linker scripts and memory maps" },
   { name = "Memory protection units (MPU)" },
+  { name = "Memory management units (MMU)" },
+  { name = "Memory-mapped I/O (MMIO)" },
+  { name = "Alignment" },
   { name = "DMA transfers and ring buffers" },
   { name = "Caches and DMA coherency" },
   { name = "Flash wear and EEPROM emulation" },
@@ -78,6 +83,7 @@ concepts = [
   { name = "USB" },
   { name = "1-Wire" },
   { name = "I2S" },
+  { name = "Ethernet" },
 ]
 
 [[area]]
@@ -100,6 +106,8 @@ concepts = [
   { name = "Duty cycling" },
   { name = "Clock gating and frequency scaling" },
   { name = "Power budgets and battery life" },
+  { name = "Battery management" },
+  { name = "Energy harvesting" },
 ]
 
 [[area]]
@@ -124,6 +132,8 @@ concepts = [
   { name = "Delta updates" },
   { name = "Anti-rollback counters" },
   { name = "Secure elements and key storage" },
+  { name = "TrustZone" },
+  { name = "Device provisioning (keys and identities)" },
 ]
 
 [[area]]
@@ -149,6 +159,8 @@ concepts = [
   { name = "CoAP" },
   { name = "BLE", done = ["block", "sentences"], note = "advertising, and sending to a connected phone (ESP32)" },
   { name = "LoRaWAN" },
+  { name = "Zigbee" },
+  { name = "Thread" },
   { name = "Matter" },
 ]
 
@@ -169,12 +181,14 @@ name = "Debugging and testing"
 kind = "embedded"
 concepts = [
   { name = "JTAG and SWD" },
+  { name = "GDB" },
   { name = "Renode" },
   { name = "QEMU", done = ["block"], note = "'alankar run for bare metal' runs a program in QEMU" },
   { name = "Wokwi", done = ["block"], note = "'alankar simulate' runs a board's program on a simulated board" },
   { name = "Hardware-in-the-loop" },
   { name = "Unit tests on the host" },
   { name = "Tracing (ITM, SWO) and logic analysers" },
+  { name = "Fuzzing" },
 ]
 
 [[area]]
@@ -185,7 +199,9 @@ concepts = [
   { name = "PCB layout" },
   { name = "Power supplies and decoupling" },
   { name = "Signal integrity" },
+  { name = "Grounding" },
   { name = "EMC" },
+  { name = "Thermal design" },
   { name = "Component choice and the bill of materials" },
 ]
 
@@ -209,6 +225,7 @@ concepts = [
   { name = "Manufacturing tests" },
   { name = "Provisioning and serial numbers" },
   { name = "Field updates and telemetry" },
+  { name = "Field diagnostics" },
   { name = "End of life" },
 ]
 
@@ -266,6 +283,8 @@ concepts = [
   { name = "Session guarantees (read your writes, monotonic reads)" },
   { name = "Eventual consistency" },
   { name = "Isolation levels (read committed, snapshot, serializable)" },
+  { name = "ACID and BASE" },
+  { name = "Multi-version concurrency control (MVCC)" },
 ]
 
 [[area]]
@@ -281,6 +300,8 @@ concepts = [
   { name = "Vector clocks" },
   { name = "Hybrid logical clocks" },
   { name = "Fencing tokens" },
+  { name = "Distributed locks" },
+  { name = "Unique ID generation (Snowflake IDs)" },
 ]
 
 [[area]]
@@ -364,6 +385,7 @@ concepts = [
   { name = "Skip lists" },
   { name = "LSM trees" },
   { name = "Geohashes and quadtrees" },
+  { name = "Gossip protocols" },
 ]
 
 [[area]]
@@ -377,6 +399,7 @@ concepts = [
   { name = "Watermarks and late data" },
   { name = "Exactly-once processing" },
   { name = "Lambda and kappa architectures" },
+  { name = "Data warehouses, data lakes and lakehouses" },
 ]
 
 [[area]]
@@ -390,6 +413,9 @@ concepts = [
   { name = "Large files and chunking" },
   { name = "Inverted indexes (search)" },
   { name = "Time-series storage" },
+  { name = "Block and file storage" },
+  { name = "Erasure coding" },
+  { name = "Database indexes" },
 ]
 
 [[area]]
@@ -402,6 +428,8 @@ concepts = [
   { name = "Blue-green, canary and rolling deployments" },
   { name = "Feature flags" },
   { name = "Capacity planning" },
+  { name = "Service discovery" },
+  { name = "Configuration management" },
   { name = "Incident response and postmortems" },
 ]
 
@@ -431,21 +459,22 @@ concepts = [
   { name = "Abuse and rate limits" },
   { name = "Audit logs" },
   { name = "Zero trust" },
+  { name = "DDoS protection" },
 ]
 
 [[area]]
 name = "Classic case studies"
 kind = "system design"
-note = "Each is a working template. The ten are proposed; the owner may swap any of them."
+note = "Each is a working template. The owner's ten (the master roadmap, 2026-12-08)."
 concepts = [
   { name = "A URL shortener", template = true },
-  { name = "A rate limiter", template = true },
   { name = "A chat service", template = true },
   { name = "A news feed", template = true },
-  { name = "A distributed key-value store", template = true },
-  { name = "A web crawler", template = true },
-  { name = "A notification system", template = true },
-  { name = "A ride-hailing proximity service", template = true },
   { name = "A video streaming service", template = true },
+  { name = "A ride-sharing service", template = true },
   { name = "A payment system", template = true },
+  { name = "A search engine", template = true },
+  { name = "A notification system", template = true },
+  { name = "A distributed cache", template = true },
+  { name = "A distributed key-value store", template = true },
 ]
