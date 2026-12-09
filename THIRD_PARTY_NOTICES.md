@@ -22,11 +22,43 @@ exception), as separate DLLs that can be replaced.
 | cattrs | 26.2.1 | MIT | `cattrs-26.2.1.dist-info/licenses/` |
 | attrs | 26.1.0 | MIT | `attrs-26.1.0.dist-info/licenses/` |
 | typing-extensions | 4.16.0 | PSF License 2.0 | `typing_extensions-4.16.0.dist-info/licenses/` |
+| mcp (the official MCP Python SDK, for `alankar mcp`) | 2.3.0 | MIT | `mcp-2.3.0.dist-info/licenses/` |
+| mcp-types | 2.3.0 | MIT | `mcp_types-2.3.0.dist-info/licenses/` |
+| anyio | 4.16.0 | MIT | `anyio-4.16.0.dist-info/licenses/` |
+| pydantic | 2.14.4 | MIT | `pydantic-2.14.4.dist-info/licenses/` |
+| pydantic-core | 2.50.5 | MIT | `pydantic_core-2.50.5.dist-info/licenses/` |
+| annotated-types | 0.8.0 | MIT | `annotated_types-0.8.0.dist-info/licenses/` |
+| typing-inspection | 0.4.5 | MIT | `typing_inspection-0.4.5.dist-info/licenses/` |
+| starlette | 1.10.0 | BSD 3-Clause | `starlette-1.10.0.dist-info/licenses/` |
+| uvicorn | 0.56.0 | BSD 3-Clause | `uvicorn-0.56.0.dist-info/licenses/` |
+| sse-starlette | 3.7.1 | BSD 3-Clause | `sse_starlette-3.7.1.dist-info/licenses/` |
+| click | 8.5.1 | BSD 3-Clause | `click-8.5.1.dist-info/licenses/` |
+| httpx2 | 2.18.1 | BSD 3-Clause | `httpx2-2.18.1.dist-info/licenses/` |
+| httpcore2 | 2.18.1 | BSD 3-Clause | `httpcore2-2.18.1.dist-info/licenses/` |
+| h11 | 0.16.0 | MIT | `h11-0.16.0.dist-info/licenses/` |
+| idna | 3.21 | BSD 3-Clause | `idna-3.21.dist-info/licenses/` |
+| truststore | 0.10.5 | MIT | `truststore-0.10.5.dist-info/licenses/` |
+| jsonschema | 4.26.0 | MIT | `jsonschema-4.26.0.dist-info/licenses/` |
+| jsonschema-specifications | 2025.9.1 | MIT | `jsonschema_specifications-2025.9.1.dist-info/licenses/` |
+| referencing | 0.37.0 | MIT | `referencing-0.37.0.dist-info/licenses/` |
+| rpds-py | 2026.9.1 | MIT | `rpds_py-2026.9.1.dist-info/licenses/` |
+| PyJWT | 2.15.1 | MIT | `pyjwt-2.15.1.dist-info/licenses/` |
+| python-multipart | 0.0.34 | Apache 2.0 | `python_multipart-0.0.34.dist-info/licenses/` |
+| cryptography (its wheel carries OpenSSL, Apache 2.0) | 51.0.1 | Apache 2.0 (or BSD 3-Clause, as you choose) | `cryptography-51.0.1.dist-info/licenses/` |
+| cffi | 2.1.1 | MIT No Attribution (MIT-0) | `cffi-2.1.1.dist-info/licenses/` |
+| pycparser | 3.12 | BSD 3-Clause | `pycparser-3.12.dist-info/licenses/` |
+| opentelemetry-api | 1.46.1 | Apache 2.0 | `opentelemetry_api-1.46.1.dist-info/licenses/` |
 | SGP4 (in Alankar's source) | as in python-sgp4 2.27 | MIT | `alankar/bridges/science/sgp4/LICENSE` |
 | libsodium, in Alankar's signature check (`alankar_signatures.dll`, `libalankar_signatures.so`: packs and `alankar upgrade` check signatures with it), built by Zig from its pinned source | 1.0.22 | ISC | `LICENSE-libsodium`, beside the library in `alankar/bridges/prebuilt/signatures-*` (Windows) or `alankar/bridges/prebuilt-linux/signatures-*` (Linux) |
 
 (The `.dist-info` folders are in the release's Python packages folder: `python/Lib/site-packages` on Windows,
 `python/lib/python3.14/site-packages` on Linux.)
+
+The Windows release's Python packages also hold pywin32, which the MCP Python SDK uses on Windows only:
+
+| What | Version | Licence | Its licence text in the release |
+|---|---|---|---|
+| pywin32 | 312 | PSF License 2.0 | `pywin32-312.dist-info/licenses/` |
 
 ## The Windows release
 

@@ -273,6 +273,13 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
 - **Local use** asks the person's permission before anything runs.
 - **A remote version** runs every request in an isolated sandbox, and is set up only after asking the owner
   (hosting costs).
+- **Order (the owner, 2026-12-09):** the local part (stdio, `alankar new`, `alankar rulebook`, runs sandboxed with
+  permission prompts) comes right after the 0.1 release, before steps 2 and 3. The remote version (Streamable HTTP)
+  stays for later.
+- **Status (2026-12-09):** the local part is built on the `mcp` branch, and merges after 0.1. See
+  [docs/ai-assistants.md](ai-assistants.md) and the handoff.
+  - Phones aren't a target yet (step 16): `package` says so, and offers the web.
+  - The sandbox is a Windows AppContainer with a job object, and Landlock on Linux.
 
 ## 6. WebAssembly engine and docs website
 

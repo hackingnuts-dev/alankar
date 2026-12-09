@@ -85,7 +85,12 @@ def _copy_shipped(out: Path) -> None:
 
 # What Alankar runs with (pyproject.toml's dependencies, Capstone among them, and its langserver and web extras), not
 # its tests' tools.
-RUNTIME = ["llvmlite", "capstone", "ziglang", "pygls", "lsprotocol", "cattrs", "attrs", "typing-extensions"]
+RUNTIME = ["llvmlite", "capstone", "ziglang", "pygls", "lsprotocol", "cattrs", "attrs", "typing-extensions",
+           # 'alankar mcp': the MCP Python SDK and what it needs (pywin32 on Windows only, by its marker)
+           "mcp", "mcp-types", "anyio", "pydantic", "pydantic-core", "annotated-types", "typing-inspection",
+           "starlette", "uvicorn", "sse-starlette", "click", "httpx2", "httpcore2", "h11", "idna", "truststore",
+           "jsonschema", "jsonschema-specifications", "referencing", "rpds-py", "pyjwt", "python-multipart",
+           "cryptography", "cffi", "pycparser", "opentelemetry-api", "pywin32"]
 
 LAUNCHER = ('@echo off\r\n'
             'rem Alankar, with its own Python (python\\): nothing else is needed.\r\n'
