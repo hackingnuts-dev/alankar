@@ -1,6 +1,7 @@
 """No secret key is ever published (alankar/tools/secrets_check.py): the release builder refuses a repository or a
 release that holds one. The keys here are made while the test runs (never committed): minisign's two kinds, as
-minisign 2.0.1 writes them, and a PEM private key's outline."""
+minisign 2.0.1 writes them, and a PEM private key's outline. (Put together with join, not +: Python joins
+constants written with + when it compiles, and this file's cached .pyc would then hold a key's marker.)"""
 
 import base64
 import os
@@ -30,7 +31,7 @@ def _minisign_secret(kdf: bytes, kind: bytes = b"Ed") -> bytes:
     ("bare.txt", _minisign_secret(b"Sc").split(b"\n", 1)[1]),   # (the key's line alone)
     ("slh.txt", _minisign_secret(b"Sc", b"SL")),
     ("slh-bare.txt", _minisign_secret(bytes(2), b"SL").split(b"\n", 1)[1]),
-    ("id.txt", ("-----" + "BEGIN OPENSSH " + "PRIVATE KEY-----\nAAAA\n").encode()),
+    ("id.txt", "-".join(["", "", "", "", "", "BEGIN OPENSSH PRIVATE KEY", "", "", "", "", "\nAAAA\n"]).encode()),
 ])
 def test_secret_keys_are_found(tmp_path, name, data):
     (tmp_path / "deep").mkdir()
