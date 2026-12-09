@@ -1,6 +1,6 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-08 (the queue: the owner's complete build order, and releasing early). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits for the owner's OK). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
 ## Tomorrow's steps (the owner's, 2026-12-08), in order
 
@@ -22,6 +22,31 @@ Updated 2026-12-08 (the queue: the owner's complete build order, and releasing e
    sizes, SHA-256s and test counts (every "TO MEASURE" and "TO FILL"), and check `docs/release/known-limits.md`.
    **Show the release page draft to the owner, and publish nothing until the owner says OK.**
 5. **Stop before the VirtualBox administrator prompt** (the clean-machine test), and ask.
+
+**Done on 2026-12-09:**
+1. **The merge:** checked. Everything in the master roadmap is in the roadmap (four items in other words).
+2. **The suites:**
+   - At 1c6ac16, Windows passed (2412/0/58). Linux failed 1 (2354/1/115): `test_the_graphics_card` expected
+     the card's clock above 0, and an idle card in WSL reads 0 MHz (`nvidia-smi` too). The test now accepts 0:
+     86fb935.
+   - Both then passed at 86fb935 (Windows 2412/0/58, Linux 2355/0/115).
+   - Rebuilding found the Linux builder broken since adca7c9: `linux()` hid `archive()` behind its tar file's
+     name. Fixed, with a test, in 1c66771.
+   - Both passed at 1c66771: Windows `bench/scripts/out/full-windows.txt`, 14:41:33, 2413 passed, 0 failed, 58
+     skipped, 0 changed tracked files at the start and end; Linux `bench/scripts/runs/linux/clone_suite.txt`,
+     14:51:08, 2356 passed, 0 failed, 115 skipped.
+3. **The releases, built from 1c66771:**
+   - Windows: `win_release_build.sh`, into `build/release-0.1`.
+   - Linux: `linux/build_release.sh`, with `WSLENV=ALANKAR_WINDOWS_HOME/p`.
+   - Each package, unpacked into a fresh folder (`win_check_package.sh`, `linux/check_package.sh`): 0.1.0,
+     `doctor --core` and a program built and run all passed.
+   - The demos, with the release's launcher (`win_release_demos.sh`, `build/release-0.1/demos.txt`): 5 ran, 0
+     failed.
+   - The VS Code extension 0.4.1 is packaged.
+4. **The drafts** are filled in: sizes, SHA-256s, the tests, and memory (`peak_memory.ps1 -Release`, and
+   `-KeepHome` for a later build). Linux's minimum glibc was found with `linux/glibc_needed.sh`: 2.28, and 2.32
+   for the AI pillar. The release page was shown to the owner.
+5. **Stopped before the VirtualBox administrator prompt.** The clean-machine test hasn't run.
 
 The run scripts are kept in `bench/scripts/runs` (and `runs/linux`). They used to live in the session scratchpad;
 their outputs (`*.txt`) are ignored by git. Paths now point there, with no home folder in them. The demo kit is

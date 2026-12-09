@@ -1,4 +1,4 @@
-# Changelog (DRAFT: not published; finish it with the measured sizes, then show the owner)
+# Changelog (DRAFT: not published; sizes measured on 2026-12-09, shown to the owner with the release page)
 
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
@@ -10,9 +10,9 @@ The first public release.
 ### One download, nothing else installed
 
 - **Windows:** an installer for Windows 10 and 11 (x86-64). It installs for you alone, with no administrator
-  rights, and puts `alankar` on your PATH. Download TO MEASURE, installed TO MEASURE.
-- **Linux:** a `.tar.xz` for 64-bit Linux (glibc 2.28 or newer). Unpack it and run `alankar/bin/alankar`.
-  Download TO MEASURE, unpacked TO MEASURE.
+  rights, and puts `alankar` on your PATH. Download 118.2 MB, installed about 660 MB.
+- **Linux:** a `.tar.xz` for 64-bit Linux (glibc 2.28 or newer; the AI pillar's LibTorch needs 2.32 or newer).
+  Unpack it and run `alankar/bin/alankar`. Download 122.8 MB, unpacked about 690 MB.
 - **What's inside:** Alankar's own Python (private to it), LLVM (llvmlite) and Zig, which build programs. On
   Windows it also carries OpenCASCADE, whisper.cpp and Microsoft's C++ runtime, prebuilt. No Git, no compiler and
   no Python of your own are needed.
@@ -50,5 +50,8 @@ The language and its pillars, as built since 30 November 2026: see the README, t
 
 ### Tests
 
-TO FILL: both full suites at the release's commit (Windows, then Linux), with the date, the commit, and the
-passed, failed and skipped counts.
+Both full suites at 1c66771, the release's commit, on 2026-12-09:
+- **Windows:** 2413 passed, 0 failed, 58 skipped.
+- **Linux** (a fresh clone, Ubuntu in WSL): 2356 passed, 0 failed, 115 skipped.
+
+The installer on a clean Windows computer has not been tested yet.

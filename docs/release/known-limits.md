@@ -1,6 +1,7 @@
 # Known limits of Alankar 0.1
 
-(DRAFT: not published. Check each line again on the rebuilt releases, then show the owner with the release page.)
+(DRAFT: not published. Checked on 2026-12-09 against the releases built from 1c66771; shown to the owner with the
+release page.)
 
 Alankar 0.1 is its first public release. This page lists what it can't do yet, and what to expect. Each limit
 that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
@@ -12,8 +13,11 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 - **Linux:** programs with windows, sound, speech, printing or maps use Linux's own desktop libraries. A computer
   without them (a server, or a minimal install) builds the program, then names the missing library, its Ubuntu
   package and the command that installs it. It asks first, and never installs anything by itself.
-- **The first build is slow.** It peaks at about 1.3 GB of memory, while Zig makes its C runtime once. Later
-  builds use under 200 MB.
+- **Linux needs glibc 2.28 or newer** (Ubuntu 18.10 and later, Debian 10 and later, RHEL 8 and later). The AI
+  pillar's LibTorch parts need glibc 2.32 or newer (Ubuntu 20.10 and later, Debian 11 and later, RHEL 9 and later).
+- **The first build is slow.** It takes about half a minute and peaks at about 1.2 GB of memory, while Zig makes
+  its C runtime once. Later builds take about a second and use under 100 MB (measured on 2026-12-09 with the 0.1
+  Windows release: 26 s and 1,221 MB, then 1 s and 35 MB).
 
 ## Installing and upgrading
 
