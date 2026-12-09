@@ -69,6 +69,30 @@ test.beforeEach(() => {
     workspaceFolders = [];
 });
 
+/** An installed Alankar with versions (as its installer and 'alankar upgrade' lay it out): the one 'current'
+ * names is used. */
+function versionedRelease(current, others) {
+    const root = path.join(folder(), 'Alankar');
+    const python = (version) => windows
+        ? path.join(root, 'versions', version, 'python', 'python.exe')
+        : path.join(root, 'versions', version, 'python', 'bin', 'python3');
+    touch(path.join(root, windows ? 'alankar.cmd' : path.join('bin', 'alankar')));
+    fs.writeFileSync(path.join(root, 'current'), current);
+    for (const version of [current, ...others]) {
+        touch(python(version));
+        touch(path.join(root, 'versions', version, windows ? 'alankar.cmd' : path.join('bin', 'alankar')));
+    }
+    return { root, launcherFolder: windows ? root : path.join(root, 'bin'), python: python(current) };
+}
+
+test('an installed Alankar with versions: the Python of the version "current" names', () => {
+    const made = versionedRelease('0.2.0', ['0.1.0']);
+    withEnvironment({ PATH: made.launcherFolder, LOCALAPPDATA: folder() }, () => {
+        assert.strictEqual(installedAlankarPython(), made.python);
+    });
+    assert.deepStrictEqual(pythonArgs(made.python, ['-m', 'x']), ['-I', '-m', 'x']);
+});
+
 test('the installed Alankar is found through its launcher on the PATH, and its Python gets -I', () => {
     const made = release();
     withEnvironment({ PATH: [folder(), made.launcherFolder].join(path.delimiter), LOCALAPPDATA: folder() }, () => {

@@ -1,0 +1,19 @@
+[pack]
+name = "shapes"
+version = "1.0.0"
+alankar = ">=0.1"
+description = "squares and cubes, for Alankar's tests of packs"
+licence = "Apache-2.0"
+tests = ["tests/shapes_test.alk"]
+
+[[file]]
+path = "shapes.alk"
+size = 194
+sha256 = "82bea3e709ffbc6f59f59f09c5acf6d356aed06e496a6de506ee6384dda4c705"
+licence = "Apache-2.0"
+
+[[file]]
+path = "tests/shapes_test.alk"
+size = 167
+sha256 = "cc1c0d4df1114269a318658ab56c95396d6138da30f469aff665ba1b95a10214"
+licence = "Apache-2.0"

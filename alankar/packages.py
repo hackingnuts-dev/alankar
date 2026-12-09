@@ -66,11 +66,15 @@ def fingerprint(folder: Path) -> str:
 
 
 def package_folders(start: Path) -> list[Path]:
-    """Every packages folder a program in this folder can use, nearest first."""
+    """Every packages folder a program in this folder can use, nearest first; then the packs installed with
+    'alankar pack add' (packs.py: ~/.alankar/packs)."""
+    from .packs import packs_folder
     found = []
     for folder in [start, *start.parents]:
         if (folder / FOLDER).is_dir():
             found.append(folder / FOLDER)
+    if packs_folder().is_dir():
+        found.append(packs_folder())
     return found
 
 
@@ -116,6 +120,17 @@ class Resolver:
         there = versions_of(name, start)
         if not there:
             return "missing"
+        chosen = self._choose(name, wanted, there)
+        if isinstance(chosen, tuple):
+            from .packs import is_installed_pack, problem_with
+            if is_installed_pack(chosen[1]):
+                problem = problem_with(chosen[1])
+                if problem:
+                    self.chosen.pop(name, None)
+                    return f"pack {chosen[0]} {problem}"
+        return chosen
+
+    def _choose(self, name: str, wanted: str | None, there: list[tuple[str, Path]]) -> tuple[str, Path] | str:
         locked = self.locked.get(name)
         if locked is not None and matches(locked.version, wanted):
             folder = dict(there).get(locked.version)

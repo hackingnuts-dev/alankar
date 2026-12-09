@@ -43,24 +43,34 @@ function isFile(file) {
  * The Python inside an installed Alankar (a release: one folder with its own Python), or null. Found as the
  * person's terminal finds Alankar: `alankar.cmd` (Windows) or `alankar` (Linux) on the PATH, whose Python is
  * python\python.exe beside it, or ../python/bin/python3 from bin/alankar; on Windows also the installer's own
- * folder, %LOCALAPPDATA%\Programs\Alankar.
+ * folder, %LOCALAPPDATA%\Programs\Alankar. An installed Alankar keeps each version in versions/X.Y.Z and uses
+ * the one its `current` file names (`alankar upgrade` changes it), so that version's Python is the one.
  */
 function installedAlankarPython() {
     const windows = process.platform === 'win32';
     const candidates = [];
+    const add = (root) => {
+        const python = windows ? ['python', 'python.exe'] : ['python', 'bin', 'python3'];
+        let current = '';
+        try { current = fs.readFileSync(path.join(root, 'current'), 'utf8').trim(); } catch { /* (not versioned) */ }
+        if (current && /^[0-9A-Za-z.-]+$/.test(current)) {
+            candidates.push(path.join(root, 'versions', current, ...python));
+        }
+        candidates.push(path.join(root, ...python));
+    };
     for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
         const launcher = path.join(dir, windows ? 'alankar.cmd' : 'alankar');
         if (!isFile(launcher)) continue;
         if (windows) {
-            candidates.push(path.join(dir, 'python', 'python.exe'));
+            add(dir);
         } else {
             let real = launcher;
             try { real = fs.realpathSync(launcher); } catch { /* (a broken link: its own folder) */ }
-            candidates.push(path.join(path.dirname(path.dirname(real)), 'python', 'bin', 'python3'));
+            add(path.dirname(path.dirname(real)));
         }
     }
     if (windows && process.env.LOCALAPPDATA) {
-        candidates.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'Alankar', 'python', 'python.exe'));
+        add(path.join(process.env.LOCALAPPDATA, 'Programs', 'Alankar'));
     }
     return candidates.find((python) => isFile(python) && isReleasePython(python)) || null;
 }

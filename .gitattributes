@@ -3,3 +3,4 @@ examples/**/*.txt -text
 examples/**/*.csv -text
 # Signed test files: a changed line ending would be a changed file, and its signature would (rightly) fail.
 tests/data/signatures/* -text
+tests/data/packs/** -text

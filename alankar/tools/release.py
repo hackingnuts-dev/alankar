@@ -91,6 +91,61 @@ LAUNCHER = ('@echo off\r\n'
             'rem Alankar, with its own Python (python\\): nothing else is needed.\r\n'
             '"%~dp0python\\python.exe" -E -s -m alankar %*\r\n')
 
+# An installed Alankar keeps each version in versions\X.Y.Z, and runs the one 'current' names (alankar/tools/
+# upgrade.py): these launchers are the ones on the PATH. ('current' holds only the version, with no line end.)
+INSTALLED_LAUNCHER = ('@echo off\r\n'
+                      'rem Alankar: runs the version named in "current" (versions\\X.Y.Z), which "alankar upgrade" '
+                      'changes.\r\n'
+                      'setlocal\r\n'
+                      'set /p ALANKAR_IN_USE=<"%~dp0current"\r\n'
+                      '"%~dp0versions\\%ALANKAR_IN_USE%\\python\\python.exe" -E -s -m alankar %*\r\n')
+INSTALLED_LINUX_LAUNCHER = """#!/bin/sh
+# Alankar: runs the version named in ../current (../versions/X.Y.Z), which 'alankar upgrade' changes.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/../versions/$(cat "$here/../current")/bin/alankar" "$@"
+"""
+
+
+def installed_layout(top: Path, version: str, system: str = "windows") -> None:
+    """The files beside versions/ in an installed Alankar: the launcher on the PATH, and 'current'."""
+    top.mkdir(parents=True, exist_ok=True)
+    (top / "current").write_bytes(version.encode("ascii"))
+    if system == "windows":
+        (top / "alankar.cmd").write_bytes(INSTALLED_LAUNCHER.encode("ascii"))
+    else:
+        (top / "bin").mkdir(exist_ok=True)
+        launcher = top / "bin" / "alankar"
+        launcher.write_text(INSTALLED_LINUX_LAUNCHER, encoding="utf-8", newline="\n")
+        launcher.chmod(0o755)
+
+
+def archive(release: Path, packed: Path, system: str, say=print) -> Path:
+    """A release folder packed as an installed Alankar is laid out (alankar/versions/X.Y.Z, the launcher and
+    'current'), as .tar.xz: the Linux package, and on both systems what 'alankar upgrade' downloads."""
+    import io
+    import lzma
+    import tarfile
+    from .install import size_text
+    release = Path(release).resolve()
+    v = version()
+    say(f"Packing {packed.name} (xz, its strongest setting)...")
+
+    def small(archive_file, name: str, data: bytes, mode: int) -> None:
+        info = tarfile.TarInfo(name)
+        info.size, info.mode, info.mtime = len(data), mode, 1767225600
+        archive_file.addfile(info, io.BytesIO(data))
+
+    with tarfile.open(packed, "w:xz", preset=9 | lzma.PRESET_EXTREME) as archive_file:
+        archive_file.add(release, arcname=f"alankar/versions/{v}",
+                         filter=lambda entry: None if "__pycache__" in entry.name else entry)
+        small(archive_file, "alankar/current", v.encode("ascii"), 0o644)
+        if system == "windows":
+            small(archive_file, "alankar/alankar.cmd", INSTALLED_LAUNCHER.encode("ascii"), 0o755)
+        else:
+            small(archive_file, "alankar/bin/alankar", INSTALLED_LINUX_LAUNCHER.encode("utf-8"), 0o755)
+    say(f"Done: {packed} ({size_text(packed.stat().st_size)})")
+    return packed
+
 
 def python_pinned(system: str = "windows") -> dict:
     with open(PYTHON_PINNED, "rb") as f:
@@ -494,12 +549,8 @@ def linux(out: Path, say=print) -> Path:
     launcher.chmod(0o755)
     _no_secret_keys(out, say)
 
-    packed =out.with_name(f"alankar-{version()}-linux-x64.tar.xz")
-    say(f"Packing {packed.name} (xz, its strongest setting)...")
-    import lzma
-    with tarfile.open(packed, "w:xz", preset=9 | lzma.PRESET_EXTREME) as archive:
-        archive.add(out, arcname="alankar", filter=lambda entry: None if "__pycache__" in entry.name else entry)
-    say(f"Done: {out}, and {packed} ({size_text(packed.stat().st_size)})")
+    archive(out, out.with_name(f"alankar-{version()}-linux-x64.tar.xz"), "linux", say)
+    say(f"Done: {out}")
     return out
 
 
@@ -525,17 +576,78 @@ def version() -> str:
 
 
 def installer(release: Path, out: Path, say=print) -> Path:
-    """The installer .exe for a release's folder, made by Inno Setup (installer/alankar.iss)."""
+    """The installer .exe for a release's folder, made by Inno Setup (installer/alankar.iss), and the same release
+    as .tar.xz, which 'alankar upgrade' downloads."""
+    import tempfile
     release, out = Path(release).resolve(), Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    done = subprocess.run([str(inno_compiler()), "/Q", f"/DRelease={release}", f"/DVersion={version()}",
-                           f"/O{out}", str(INSTALLER_SCRIPT)],
-                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=7200)
+    with tempfile.TemporaryDirectory() as top:
+        installed_layout(Path(top), version(), "windows")
+        done = subprocess.run([str(inno_compiler()), "/Q", f"/DRelease={release}", f"/DTop={top}",
+                               f"/DVersion={version()}", f"/O{out}", str(INSTALLER_SCRIPT)],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=7200)
     if done.returncode:
         raise BuildError(f"Inno Setup couldn't make the installer:\n{done.stdout}{done.stderr}".strip())
     made = out / f"alankar-{version()}-windows-x64.exe"
     say(f"Done: {made}")
+    archive(release, out / f"alankar-{version()}-windows-x64.tar.xz", "windows", say)
     return made
+
+
+def versions_add(listed: Path, channel: str, archives: list[Path], changes: list[str], date: str,
+                 url_base: str | None = None, say=print) -> Path:
+    """Add this version to the list 'alankar upgrade' reads (versions.toml, published with the releases), with each
+    archive's size and SHA-256. The list is then signed by the owner (minisign -S -m versions.toml), and both files
+    are uploaded to the release tagged 'versions'."""
+    import hashlib
+    import tarfile
+    from .upgrade import read_list, version_order
+    v = version()
+    version_order(v)
+    if channel not in ("stable", "preview"):
+        raise BuildError("The channel is stable or preview.")
+    base = url_base or f"https://github.com/hackingnuts-dev/alankar/releases/download/v{v}"
+    text = listed.read_text(encoding="utf-8") if listed.is_file() else (
+        "# The versions of Alankar 'alankar upgrade' can install: written by 'python -m alankar.tools.release "
+        "versions-add',\n# signed with Alankar's key (versions.toml.minisig).\n")
+    if any(r.version == v for r in read_list(text)):
+        raise BuildError(f"{listed.name} already lists {v}.")
+    licences = ", ".join(f'"{x}"' for x in release_licences())
+    block = [f'\n[[version]]\nversion = "{v}"\nchannel = "{channel}"\ndate = "{date}"\nchanges = [\n']
+    block += [f'  "{c.replace(chr(92), chr(92) * 2).replace(chr(34), chr(92) + chr(34))}",\n' for c in changes]
+    block.append("]\n")
+    for packed in archives:
+        packed = Path(packed)
+        system = "windows-x86_64" if "-windows-" in packed.name else "linux-x86_64"
+        digest = hashlib.sha256()
+        with open(packed, "rb") as f:
+            while chunk := f.read(1 << 22):
+                digest.update(chunk)
+        with tarfile.open(packed) as opened:
+            unpacked = sum(m.size for m in opened.getmembers() if m.isfile())
+        block.append(f'\n[[version.file]]\nsystem = "{system}"\nname = "{packed.name}"\nurl = "{base}/{packed.name}"\n'
+                     f'size = {packed.stat().st_size}\ninstalled = {unpacked}\nsha256 = "{digest.hexdigest()}"\n'
+                     f'licences = [{licences}]\n')
+    text = text.rstrip("\n") + "\n" + "".join(block)
+    read_list(text)
+    listed.write_text(text, encoding="utf-8", newline="\n")
+    say(f"Added {v} ({channel}) to {listed}. Sign it: minisign -S -s <Alankar's secret key> -m \"{listed}\"")
+    return listed
+
+
+def release_licences() -> list[str]:
+    """The licences of what a release carries (THIRD_PARTY_NOTICES.md's table, and Alankar's own)."""
+    found = {"Apache 2.0"}
+    notices = SOURCE / "THIRD_PARTY_NOTICES.md"
+    if notices.is_file():
+        for line in notices.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if not line.startswith("|") or len(cells) < 3 or cells[2] in ("Licence", "---") or set(cells[2]) <= {"-"}:
+                continue
+            first = re.split(r"[;,(]", cells[2])[0].strip()
+            if first:
+                found.add(first)
+    return sorted(found)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -543,9 +655,19 @@ def main(argv: list[str] | None = None) -> int:
     usage = ("Usage: python -m alankar.tools.release windows OUT\n"
              "       python -m alankar.tools.release linux OUT        (on Linux; also makes OUT's .tar.xz)\n"
              "       python -m alankar.tools.release test-tools OUT   (the test tools beside the release in OUT)\n"
-             "       python -m alankar.tools.release installer RELEASE OUT")
+             "       python -m alankar.tools.release installer RELEASE OUT   (and OUT's .tar.xz, for upgrades)\n"
+             "       python -m alankar.tools.release versions-add LIST stable|preview DATE ARCHIVE... "
+             "[--change TEXT]...")
     if argv[:1] == ["installer"] and len(argv) == 3:
         installer(Path(argv[1]), Path(argv[2]))
+        return 0
+    if argv[:1] == ["versions-add"] and len(argv) >= 5:
+        words, changes = argv[1:], []
+        while "--change" in words:
+            at = words.index("--change")
+            changes.append(words[at + 1])
+            del words[at:at + 2]
+        versions_add(Path(words[0]), words[1], [Path(a) for a in words[3:]], changes, words[2])
         return 0
     makers = {"windows": windows, "linux": linux, "test-tools": test_tools}
     if len(argv) != 2 or argv[0] not in makers:

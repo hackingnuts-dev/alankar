@@ -2,7 +2,7 @@
   "name": "alankar",
   "displayName": "Alankar",
   "description": "Plain-English programming: colouring, autocomplete, live plain-English mistakes with quick fixes, hover help, formatting (alankar tidy), a debugger with breakpoints, a simulated board to watch hardware programs on (with the Wokwi extension), and Run, Debug, Test, Documentation, Interactive and Write-with-AI buttons for .alk files.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "alankar",
   "license": "Apache-2.0",
   "engines": {

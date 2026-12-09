@@ -1,0 +1,26 @@
+# A list of versions for Alankar's tests of 'alankar upgrade', signed with a test key (test.pub here; its secret key
+# was deleted after signing).
+
+[[version]]
+version = "9.0.0"
+channel = "stable"
+date = "2026-12-08"
+changes = ["a test version"]
+
+[[version.file]]
+system = "windows-x86_64"
+name = "alankar-9.0.0-windows-x64.tar.xz"
+url = "https://example.invalid/alankar-9.0.0-windows-x64.tar.xz"
+size = 1000
+installed = 5000
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+licences = ["Apache 2.0"]
+
+[[version.file]]
+system = "linux-x86_64"
+name = "alankar-9.0.0-linux-x64.tar.xz"
+url = "https://example.invalid/alankar-9.0.0-linux-x64.tar.xz"
+size = 1000
+installed = 5000
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+licences = ["Apache 2.0"]

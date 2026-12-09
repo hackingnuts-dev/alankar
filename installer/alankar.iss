@@ -1,13 +1,20 @@
 ; Alankar's installer for Windows (docs/plan-self-contained.md, part 4), made by Inno Setup 7 from the folder
 ; 'python -m alankar.tools.release windows' builds:
 ;     python -m alankar.tools.release installer RELEASE OUT
-; which runs: ISCC /DRelease=RELEASE /DVersion=X.Y.Z /O OUT installer\alankar.iss
+; which runs: ISCC /DRelease=RELEASE /DTop=TOP /DVersion=X.Y.Z /O OUT installer\alankar.iss
 ;
 ; It installs for the person alone, with no administrator rights, into %LOCALAPPDATA%\Programs\Alankar; puts
 ; 'alankar' on their own PATH; and uninstalls cleanly from Settings.
+;
+; Each version goes in a folder of its own, versions\X.Y.Z, and the launcher on the PATH (alankar.cmd, from TOP)
+; runs the one named in 'current' (alankar/tools/upgrade.py): 'alankar upgrade' adds a version there and changes
+; 'current'; a newer installer does the same.
 
 #ifndef Release
   #error Give the release's folder: /DRelease=...
+#endif
+#ifndef Top
+  #error Give the folder with the launcher and 'current' (release.installed_layout): /DTop=...
 #endif
 #ifndef Version
   #define Version "0.1.0"
@@ -44,11 +51,16 @@ WizardStyle=modern
 
 [Files]
 ; (not __pycache__: a release folder that has run Alankar holds its compiled modules, which Python makes again)
-Source: "{#Release}\*"; DestDir: "{app}"; Excludes: "__pycache__"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Release}\*"; DestDir: "{app}\versions\{#Version}"; Excludes: "__pycache__"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Top}\alankar.cmd"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Top}\current"; DestDir: "{app}"; Flags: ignoreversion
 
 [UninstallDelete]
-; (what Alankar's Python writes while it runs: its compiled modules)
-Type: filesandordirs; Name: "{app}\python"
+; (what Alankar's Python writes while it runs, its compiled modules, and what 'alankar upgrade' added: other versions,
+; and the files naming the ones in use)
+Type: filesandordirs; Name: "{app}\versions"
+Type: files; Name: "{app}\current"
+Type: files; Name: "{app}\previous"
 
 [Code]
 const

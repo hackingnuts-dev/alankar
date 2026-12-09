@@ -52,6 +52,7 @@ OWN_FILES = [
     "bridges/cloud/cloud_tool.c",
     "patterns/core.patterns", "boards/uno.toml", "boards/esp32.toml", "boards/pico.toml", "toolchain/ai.toml",
     "toolchain/games.toml", "toolchain/media.toml", "toolchain/design.toml", "toolchain/build_tools.toml",
+    "toolchain/signing.toml", "toolchain/alankar-signing.pub", "bridges/signatures/signatures.c",
     "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
     "bridges/torch/gpu_check.cpp", "bridges/torch/card.h", "bridges/games/games_bridge.c",
     "bridges/games/games_web.js", "bridges/media/media_bridge.c", "bridges/page/page_web.js",
@@ -1617,10 +1618,60 @@ RELEASE_LINUX_SECTIONS = [
 ]
 
 
-def sections_here() -> list:
+def check_builds() -> list[Finding]:
+    """Build and run a one-line program: the whole of Alankar's core working together on this computer."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as scratch:
+        program = Path(scratch) / "doctor_hello.alk"
+        program.write_text('show "Alankar works"\n', encoding="utf-8")
+        try:
+            ran = subprocess.run([sys.executable, "-I", "-m", "alankar", "run", str(program), "--no-input"],
+                                 capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                 stdin=subprocess.DEVNULL, timeout=900, cwd=scratch)
+        except (OSError, subprocess.TimeoutExpired) as problem:
+            return [Finding("Building and running a program", False, f"it didn't finish: {problem}")]
+    if ran.returncode == 0 and "Alankar works" in ran.stdout:
+        return [Finding("Building and running a program", True, "a one-line program was built and ran")]
+    said = (ran.stdout + ran.stderr).strip().splitlines()
+    return [Finding("Building and running a program", False, " / ".join(said[-4:]) or f"exit code {ran.returncode}")]
+
+
+def check_packs() -> list[Finding]:
+    """Each installed pack: its signature and files as installed, and its tests passing."""
+    from .. import packs
+    from .pack import run_tests
+    findings = []
+    for name, version, folder in packs.installed():
+        problem = packs.problem_with(folder)
+        if problem:
+            findings.append(Finding(f"The {name} pack {version}", False, f"it can't be used: {problem}",
+                                    f"alankar pack add (its .alkpack) again, or alankar pack remove {name}"))
+            continue
+        said: list[str] = []
+        passed = run_tests(name, version, folder, say=said.append)
+        findings.append(Finding(f"The {name} pack {version}", passed,
+                                "signed and as installed; its tests pass" if passed else
+                                "its tests fail: " + " / ".join(s.strip() for s in said[:4]),
+                                "" if passed else f"alankar pack check {name}   (to see why)"))
+    return findings
+
+
+def core_sections() -> list:
+    """'alankar doctor --core': only Alankar's own core, as 'alankar upgrade' checks a new version before using it."""
     if in_a_release():
-        return RELEASE_LINUX_SECTIONS if ON_LINUX else RELEASE_SECTIONS
-    return LINUX_SECTIONS if ON_LINUX else SECTIONS
+        return [("Python (Alankar's own)", lambda: _reinstalled(check_python())),
+                ("Alankar's files", lambda: _reinstalled(check_own_files())),
+                ("Building programs", lambda: [*_reinstalled(check_zig()), *check_builds()])]
+    return [("Python", check_python), ("Alankar's files", check_own_files),
+            ("Building programs", lambda: [*check_zig(), *check_builds()])]
+
+
+def sections_here() -> list:
+    from ..packs import installed
+    packs = [("Packs", check_packs)] if installed() else []
+    if in_a_release():
+        return (RELEASE_LINUX_SECTIONS if ON_LINUX else RELEASE_SECTIONS) + packs
+    return (LINUX_SECTIONS if ON_LINUX else SECTIONS) + packs
 
 
 def report(findings: list[Finding], say=print) -> None:

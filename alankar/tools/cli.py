@@ -272,6 +272,23 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--small", action="store_true", help="also the smaller models for vision and speech")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
 
+    p = commands.add_parser("pack", help="add-on packs, signed: 'alankar pack add shapes-1.0.0.alkpack', or list, "
+                                         "check, remove, trust, make, zip")
+    p.add_argument("action", choices=["add", "list", "check", "remove", "trust", "make", "zip"])
+    p.add_argument("target", nargs="?", default=None, help="add: the .alkpack or folder; check, remove: the pack's "
+                                                           "name; trust: a public key file; make, zip: the folder")
+    p.add_argument("version", nargs="?", default=None, help="remove: only this version")
+    p.add_argument("--unsigned", action="store_true", help="add: install a pack that isn't signed (only one you "
+                                                           "know and trust)")
+    p.add_argument("--yes", action="store_true", help="don't ask")
+
+    p = commands.add_parser("upgrade", help="update Alankar itself to its newest version (it shows what changed "
+                                            "and asks first)")
+    p.add_argument("--preview", action="store_true", help="the preview channel: versions not yet stable")
+    p.add_argument("--check", action="store_true", help="only say whether there is a newer version")
+    p.add_argument("--back", action="store_true", help="go back to the version used before the last upgrade")
+    p.add_argument("--yes", action="store_true", help="don't ask")
+
     p = commands.add_parser("schedules", help="list the schedules programs keep in Windows Task Scheduler (', even "
                                               "after a restart'), or remove them: 'alankar schedules remove NAME'")
     p.add_argument("action", nargs="?", choices=["remove"], help="remove a program's schedules")
@@ -282,8 +299,11 @@ def make_parser() -> argparse.ArgumentParser:
                                           "'alankar cloud cleanup' (it asks first)")
     p.add_argument("action", choices=["list", "cleanup"], help="list what was made, or delete it")
 
-    commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
-                                       "fixes whatever is missing")
+    p = commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command "
+                                           "that fixes whatever is missing")
+    p.add_argument("--core", action="store_true", help="only Alankar's own core (its Python, its files, building "
+                                                       "and running a program), as 'alankar upgrade' checks a new "
+                                                       "version")
 
     mine_help = ("say the program is yours, or that you have permission to examine it (needed for a program "
                  "Alankar didn't build)")
@@ -428,6 +448,18 @@ def _main(argv: list[str] | None = None) -> int:
         from .install import main as install
         return install(args.what.lower() if args.what else None, yes=args.yes, sample=args.sample,
                        small=args.small)
+    if args.command == "pack":
+        from .pack import main as pack
+        if args.action in ("add", "remove", "trust", "make", "zip") and not args.target:
+            print(f"'alankar pack {args.action}' needs what to {args.action}: see 'alankar pack --help'.",
+                  file=sys.stderr)
+            return 2
+        return pack(args.action, args.target, args.version, unsigned=args.unsigned, yes=args.yes,
+                    can_ask=can_ask(args), say=lambda *words, **how: print(*words, **how, flush=True))
+    if args.command == "upgrade":
+        from .upgrade import main as upgrade
+        return upgrade(preview=args.preview, check_only=args.check, back=args.back, yes=args.yes,
+                       can_ask=can_ask(args), say=lambda *words, **how: print(*words, **how, flush=True))
     if args.command == "schedules":
         from .schedules import main as schedules
         return schedules(args.action, args.program, args.everything)
@@ -435,8 +467,9 @@ def _main(argv: list[str] | None = None) -> int:
         from .cloud import main as cloud
         return cloud(args.action, say=lambda *words, **how: print(*words, **how, flush=True))
     if args.command == "doctor":
-        from .doctor import main as doctor
-        return doctor(say=lambda *words, **how: print(*words, **how, flush=True))
+        from .doctor import core_sections, main as doctor
+        return doctor(say=lambda *words, **how: print(*words, **how, flush=True),
+                      sections=core_sections() if args.core else None)
     if args.command in ("functions", "instructions", "outline"):
         return _understand(args)
     if args.command == "parity":

@@ -242,6 +242,50 @@ packages; and `alankar migrate` rewrites old programs to the new way):
 - shows what changed, the size and the licences;
 - downloads and checks the update, then switches to it, keeping the old version until the new one passes `doctor`.
 
+**Built (2026-12-08):**
+- **Packs** (`alankar/packs.py`, `alankar pack add|list|check|remove|trust|make|zip`):
+  - A pack is a folder or a `.alkpack` zip: `pack.toml` (name, version, the Alankar versions it works with,
+    description, licence, tests, and every file with its size, SHA-256 and licence) and `pack.toml.minisig`. As
+    `pack.toml` holds every file's SHA-256, its signature covers them all. A file not listed is refused, and so is a
+    path that leaves the pack.
+  - Its sentences are taught in Alankar, in `NAME.alk`, which may use C functions from the pack's own libraries.
+    Libraries prebuilt per system go in `systems/windows-x86_64/` and `systems/linux-x86_64/`; only this
+    computer's are installed, beside `NAME.alk`. Its tests are `.alk` files with `test that` sentences.
+  - **The one extension point** is the package resolver (`packages.package_folders`): installed packs
+    (`~/.alankar/packs/NAME/VERSION`) are found after a program's own `packages` folders, and used with the same
+    sentence, `use the shapes package, version 1`, and the same lock file.
+  - **Trust:** Alankar's own key (in the release), and keys the person trusts with `alankar pack trust`, which
+    shows the key's number and asks. An unsigned pack is installed only with `--unsigned`, which is asking for it
+    by name. A wrong signature is never installed.
+  - **Each use checks again:** every time a program uses an installed pack, its signature and every file are
+    checked. A pack changed, added to or unsigned after it was installed is refused, with a message that says how
+    to fix it.
+  - **`alankar doctor`** checks every installed pack and runs its tests. The tests are run from a copy, so nothing
+    is written into the pack.
+  - **Not yet:** packs that add to the compiler itself in Python (new kinds of sentence, with their checker and
+    translator). The existing pillars becoming packs needs that. It comes when a pillar is first moved out.
+    Nothing that works today is changed.
+- **The installed layout,** so an upgrade can switch, and switch back:
+  - `Alankar\alankar.cmd` (Linux `bin/alankar`) is on the PATH and runs `versions\<current>\`.
+  - `current` names the version in use, and `previous` the one before.
+  - The release folder is unchanged inside `versions\X.Y.Z`, and its own launcher still works alone.
+  - The installer installs this way, and so does the Linux `.tar.xz` (`alankar/bin/alankar`, `alankar/current`,
+    `alankar/versions/X.Y.Z`).
+  - The installer also makes the Windows `.tar.xz` for upgrades.
+  - The VS Code extension (0.4.1) follows `current`.
+- **`alankar upgrade`** (`alankar/tools/upgrade.py`):
+  1. It reads `versions.toml` and `versions.toml.minisig` from the release tagged `versions`, a fixed address for
+     both channels, and refuses the list unless Alankar's own key signed it.
+  2. It picks the newest version for this computer: stable, or with `--preview` the previews too. It shows what
+     changed, the size and the licences, and asks; `--check` only says.
+  3. It downloads, checking the size and the SHA-256 from the signed list, and unpacks into `versions/`.
+  4. It runs the new version's own `alankar doctor --core` (its Python, its files, Zig, and a one-line program
+     built and run). Only if that passes does `current` change.
+  5. The previous version stays (`alankar upgrade --back`), and older ones are removed.
+
+  From Alankar's source it says to use git. `python -m alankar.tools.release versions-add` writes a version's
+  entry, which the owner then signs.
+
 ## 8. Proving it on a clean computer
 
 **Windows:** Windows Sandbox can't be used here: it needs Windows 11 Pro, and this computer has Windows 11

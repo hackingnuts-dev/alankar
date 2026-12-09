@@ -227,8 +227,16 @@ are those of the 2026-12-07 order: its step 6 is now step 7):
   failure (a form-automation test got stray keystrokes, " c"); run alone afterwards (at 9ccba40, docs only on top):
   2277 passed, 0 failed, 114 skipped. The frozen-round script now runs the two suites one after the other, as the
   standing rule says.
-- NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also packs
-  and `alankar upgrade` (not written yet), the release builders with the signature library in them, the
+- **Packs and `alankar upgrade`** (docs/plan-self-contained.md, part 7, "Built"): `alankar pack
+  add|list|check|remove|trust|make|zip`, signed with minisign and checked with Alankar's libsodium, found as
+  packages after a program's own; `alankar upgrade [--preview] [--check] [--back]` reads the signed
+  `versions.toml` from the release tagged `versions`, and switches `current` only after the new version's
+  `alankar doctor --core` passes. An installed Alankar now keeps each version in `versions/X.Y.Z` (installer, Linux
+  package, VS Code extension 0.4.1). Tests: `tests/test_packs.py`, `tests/test_upgrade.py`, with a pack and a list
+  signed by a minisign test key (secret key deleted).
+- NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also a real
+  `alankar upgrade` between two built releases (none is published; the tests use stand-in versions), the new
+  launchers inside a built release, the release builders with the signature library in them, the
   extension's Linux test (a link to bin/alankar: WSL has no Node.js), and the extension inside VS Code itself with
   an installed Alankar (the clean machine).
 - **VS Code extension 0.4.0:** finds Python in this order: the setting, a `.venv`, the installed Alankar
@@ -282,8 +290,8 @@ recorded; an SBOM at release time.
 1. **Self-contained Alankar (current), then a demo kit.** [plan-self-contained.md](plan-self-contained.md): one
    download, with no Python, no Git, no Microsoft C++ Build Tools and no admin rights. Done: pillars on demand, the
    offline bundle, the signature check (libsodium), and the VS Code extension finding the installed Alankar.
-   The owner's signing key is made (public key only in the repository). Still to do: packs and `alankar upgrade`
-   (checked against the owner's public key), then the
+   The owner's signing key is made (public key only in the repository). Signed packs and `alankar upgrade` are
+   written (see the status above). Still to do: both releases built again with them, then the
    clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master after both full
    suites, the benchmarks and the clean-machine test pass. Then the demo kit: a friendly README, five demos under
    50 lines each in `examples/demos/` (a desktop app, a GPU AI program, a small website, a speed chart against
