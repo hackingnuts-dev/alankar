@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Guestbook</title>
+<h1>Guestbook ({{ the length of (every entry) }} signed)</h1>
+<form method="post" action="/sign">
+  <input name="name" placeholder="Your name">
+  <input name="words" placeholder="A few words">
+  <button>Sign</button>
+</form>
+<ul>
+{{ for each entry in every entry }}<li><b>{{ entry's name }}</b>: {{ entry's words }}</li>
+{{ end }}</ul>

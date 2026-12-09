@@ -103,6 +103,12 @@ sentences, completes them as you type, and underlines mistakes.
 
 Then carry on with [the lessons](docs/learn/01-first-program.md).
 
+## Five demos
+
+[examples/demos](examples/demos) has five programs, each under 50 lines: a desktop app, AI on the graphics card,
+a small website, speed against C++, and a 3D model for printing. `alankar demos` builds and runs them all, and
+[What is Alankar?](docs/what-is-alankar.md) says it in one page.
+
 ## What you can build
 
 Each area of Alankar is called a **pillar**. All of them work with the same kind of sentences:

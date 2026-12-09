@@ -234,6 +234,16 @@ are those of the 2026-12-07 order: its step 6 is now step 7):
   `alankar doctor --core` passes. An installed Alankar now keeps each version in `versions/X.Y.Z` (installer, Linux
   package, VS Code extension 0.4.1). Tests: `tests/test_packs.py`, `tests/test_upgrade.py`, with a pack and a list
   signed by a minisign test key (secret key deleted).
+- **The demo kit:** `examples/demos` (five demos under 50 lines: a bill splitter window, handwritten digits on
+  the graphics card, a guestbook website, primes in Alankar and C++ as a speed chart, a 3D-printable phone
+  stand), `alankar demos` (`alankar/tools/demos.py`: builds and runs them in `~/.alankar/demos`, never
+  downloads; a missing pillar is skipped with its command), `docs/what-is-alankar.md` (one page, measured claims
+  only, with where each was measured), and GitHub issue forms (`.github/ISSUE_TEMPLATE`). From the source on
+  Windows: 5 ran, 0 skipped, 0 failed. Tests: `tests/test_demos.py`.
+- **Suites at adca7c9** (Windows `bench/scripts/out/full-windows.txt`, 22:09:18, 0 changed tracked files at start
+  and end: 2404 passed, 1 failed, 58 skipped; Linux clone: 2347 passed, 1 failed, 115 skipped). The one failure,
+  the same on both, was `test_doctor_release`: `sections_here()` returned a new list instead of the one it
+  names; fixed in the next commit.
 - NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also a real
   `alankar upgrade` between two built releases (none is published; the tests use stand-in versions), the new
   launchers inside a built release, the release builders with the signature library in them, the

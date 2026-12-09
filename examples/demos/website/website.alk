@@ -1,0 +1,23 @@
+note: Demo 3, a small website: a guestbook that keeps what visitors write, even after it stops. Run it with
+note: 'alankar run website.alk', then open http://localhost:8000 (it listens only on this computer). The page,
+note: guestbook.html, shows every entry with each value made safe to show, so no one can put code in the page.
+
+serve a website on port 8000
+keep what is remembered
+
+when someone asks for /:
+    reply with the page guestbook.html
+
+when someone asks for /entries:
+    reply with every entry
+
+when someone sends a form to /sign:
+    name is the form's name without the spaces around it
+    words is the form's words without the spaces around it
+    if name is "" or words is "":
+        reply with "Please give your name and a few words.", status 400
+    otherwise if the length of words is more than 500:
+        reply with "Please keep it under 500 letters.", status 400
+    otherwise:
+        remember an entry with name name and words words
+        reply by going to "/"

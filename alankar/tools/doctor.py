@@ -1668,10 +1668,11 @@ def core_sections() -> list:
 
 def sections_here() -> list:
     from ..packs import installed
-    packs = [("Packs", check_packs)] if installed() else []
     if in_a_release():
-        return (RELEASE_LINUX_SECTIONS if ON_LINUX else RELEASE_SECTIONS) + packs
-    return (LINUX_SECTIONS if ON_LINUX else SECTIONS) + packs
+        sections = RELEASE_LINUX_SECTIONS if ON_LINUX else RELEASE_SECTIONS
+    else:
+        sections = LINUX_SECTIONS if ON_LINUX else SECTIONS
+    return sections + [("Packs", check_packs)] if installed() else sections
 
 
 def report(findings: list[Finding], say=print) -> None:

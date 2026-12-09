@@ -1,0 +1,30 @@
+note: Demo 5, a 3D model: a stand that holds a phone upright, ready to 3D print. It checks the model can be
+note: printed, then saves it for a printer (STL and 3MF) and for CAD programs (STEP). It needs the design pillar:
+note: in Alankar for Windows it comes ready; on Linux, 'alankar install design'.
+
+note: the base; a lip at its front, so the phone can't slide off; and a back for the phone to rest against,
+note: 12 millimetres behind the lip (room for a phone in its case)
+base is a box 80 by 70 by 6 millimetres
+lip is a box 80 by 6 by 16 millimetres moved forwards by 32
+back is a box 80 by 6 by 90 millimetres moved forwards by 14
+stand is base plus lip plus back
+round the vertical edges of stand by 2
+
+note: a hole through the back, above the lip, for the charging cable
+cut a hole of diameter 12 through the front of stand at 0, 30
+
+note: two holes in the base behind the back, to screw the stand to a desk
+cut a hole of diameter 4 through the top of stand at minus 30, minus 22
+cut a hole of diameter 4 through the top of stand at 30, minus 22
+
+show stand
+show "Volume: " joined with (the volume of stand rounded to 1 decimal place) joined with " cubic millimetres"
+check is the print check of stand
+if check's ready:
+    show "Ready to print."
+otherwise:
+    show check's problems
+save stand as "phone_stand.stl"
+save stand as "phone_stand.3mf"
+save stand as "phone_stand.step"
+show "Saved phone_stand.stl, phone_stand.3mf and phone_stand.step."

@@ -1,0 +1,19 @@
+note: Demo 4, speed against C++: count the prime numbers below two million, by trying to divide each odd number
+note: by the odd numbers up to its square root. speed.cpp does exactly the same steps in C++. 'alankar demos'
+note: builds both, runs each three times on this computer, and draws the fastest times as a chart.
+
+limit is 2000000
+count is 1
+n is 3
+while n is less than limit:
+    prime is yes
+    divisor is 3
+    while divisor times divisor is at most n:
+        if the remainder of n divided by divisor is 0:
+            prime is no
+            stop
+        add 2 to divisor
+    if prime:
+        add 1 to count
+    add 2 to n
+show count

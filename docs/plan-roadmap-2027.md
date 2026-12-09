@@ -161,8 +161,8 @@ see [handoff.md](handoff.md).
 
 Done since: pillars on demand, the offline bundle, Alankar's own signature check (libsodium), and the VS Code
 extension finding the installed Alankar, the owner's signing key (the public key only is in the repository), signed
-packs and `alankar upgrade` (with each version in a folder of its own). Still to do: the releases built again with
-them, and the
+packs and `alankar upgrade` (with each version in a folder of its own), and the demo kit (`examples/demos`,
+`alankar demos`, `docs/what-is-alankar.md`). Still to do: the releases built again with them, and the
 clean-machine test (VirtualBox with Windows' free evaluation image, and fresh WSL
 distributions). It merges to master only when both full suites, the benchmarks and the clean-machine test pass.
 

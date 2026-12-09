@@ -1,0 +1,52 @@
+name: Something doesn't work
+description: A program that won't build or runs wrongly, a confusing message, or Alankar itself failing.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. Please don't paste passwords, keys, tokens or anything private: this page is public.
+  - type: input
+    id: version
+    attributes:
+      label: Alankar's version
+      description: What `alankar --version` says.
+      placeholder: alankar 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Computer
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux (say which in the details)
+        - WSL
+    validations:
+      required: true
+  - type: textarea
+    id: program
+    attributes:
+      label: The program
+      description: The smallest program that shows the problem, if there is one.
+      render: alankar
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The command you ran and everything it said (copy the text, rather than a screenshot).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: alankar doctor
+      description: What `alankar doctor` says (it lists what Alankar finds on this computer).
+      render: text

@@ -282,6 +282,12 @@ def make_parser() -> argparse.ArgumentParser:
                                                            "know and trust)")
     p.add_argument("--yes", action="store_true", help="don't ask")
 
+    p = commands.add_parser("demos", help="build and run the five demos (examples/demos): a desktop app, AI on "
+                                          "the graphics card, a website, speed against C++, a 3D model")
+    p.add_argument("--only", choices=["desktop", "ai", "website", "speed", "model"], default=None,
+                   help="just one of them")
+    p.add_argument("--out", type=Path, default=None, help="the folder to work in (default: ~/.alankar/demos)")
+
     p = commands.add_parser("upgrade", help="update Alankar itself to its newest version (it shows what changed "
                                             "and asks first)")
     p.add_argument("--preview", action="store_true", help="the preview channel: versions not yet stable")
@@ -456,6 +462,9 @@ def _main(argv: list[str] | None = None) -> int:
             return 2
         return pack(args.action, args.target, args.version, unsigned=args.unsigned, yes=args.yes,
                     can_ask=can_ask(args), say=lambda *words, **how: print(*words, **how, flush=True))
+    if args.command == "demos":
+        from .demos import main as demos
+        return demos(args.only, args.out, say=lambda *words, **how: print(*words, **how, flush=True))
     if args.command == "upgrade":
         from .upgrade import main as upgrade
         return upgrade(preview=args.preview, check_only=args.check, back=args.back, yes=args.yes,
