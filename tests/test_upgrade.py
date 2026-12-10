@@ -61,8 +61,32 @@ def test_the_signed_list_is_read_only_with_the_right_key(home, tmp_path):
     with pytest.raises(UpgradeProblem, match="isn't signed with Alankar's key"):
         upgrade.fetch_list(changed.as_uri(), key=(DATA / "test.pub").read_text(encoding="utf-8"))
     (tmp_path / "versions.toml.minisig").unlink()
-    with pytest.raises(UpgradeProblem, match="couldn't be read"):
+    with pytest.raises(upgrade.CantCheck, match="Couldn't check for updates") as missing:
         upgrade.fetch_list(changed.as_uri(), key=(DATA / "test.pub").read_text(encoding="utf-8"))
+    assert "versions.toml.minisig" in missing.value.reason   # (the reason is kept, for a line of its own)
+
+
+def test_up_to_date_says_so_with_a_rocket_where_it_can_be_shown():
+    assert upgrade.latest_text("0.1.1", "utf-8") == ("You're on the latest version (0.1.1). Alankar Sharma is working "
+                                                     "on the next one! \N{ROCKET}")
+    assert upgrade.latest_text("0.1.1", "cp1252") == ("You're on the latest version (0.1.1). Alankar Sharma is "
+                                                      "working on the next one!")
+    said = []
+    assert upgrade.upgrade(Path("."), [_release("0.1.1")], "0.1.1", say=said.append) == 0
+    assert said and said[0].startswith("You're on the latest version (0.1.1).")
+
+
+def test_a_list_that_cant_be_read_is_said_kindly(home, monkeypatch, tmp_path):
+    root = tmp_path / "Alankar"
+    (root / "versions" / "0.1.1").mkdir(parents=True)
+    (root / "current").write_text("0.1.1")
+    monkeypatch.setattr(upgrade, "install_root", lambda own_folder=None: root)
+    monkeypatch.setattr(upgrade, "fetch_list", lambda *a, **k: (_ for _ in ()).throw(
+        upgrade.CantCheck("the list of versions couldn't be read from https://example: HTTP Error 404")))
+    said = []
+    assert upgrade.main(say=said.append) == 1
+    assert said == ["Couldn't check for updates: no internet connection? Alankar Sharma is working on it.",
+                    "  (the list of versions couldn't be read from https://example: HTTP Error 404)"]
 
 
 def test_nothing_is_fetched_offline(home, monkeypatch):

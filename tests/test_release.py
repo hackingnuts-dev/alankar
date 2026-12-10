@@ -164,3 +164,18 @@ def test_a_release_records_alankar_with_what_it_needs_but_not_the_test_tools(tmp
 
 def test_the_launcher_starts_the_private_python_ignoring_the_computers_settings():
     assert '"%~dp0python\\python.exe" -E -s -m alankar %*' in LAUNCHER
+
+
+def test_no_function_hides_one_of_the_builders_own_functions():
+    """A local name (a with ... as, a loop variable, an assignment) that is also one of release.py's functions hides
+    it for the rest of that function: linux() once named its tar file 'archive', then couldn't call archive()."""
+    import ast
+    from alankar.tools import release
+    tree = ast.parse(Path(release.__file__).read_text(encoding="utf-8"))
+    functions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    hidden = []
+    for function in (node for node in tree.body if isinstance(node, ast.FunctionDef)):
+        for node in ast.walk(function):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id in functions:
+                hidden.append(f"{function.name}: {node.id}")
+    assert not hidden, hidden

@@ -364,7 +364,8 @@ def test_the_graphics_card(tmp_path):
     assert 0 <= float(usage) <= 100 and 0 <= float(activity) <= 100
     assert 10 <= float(temperature) <= 110
     assert 0 < float(power) <= float(limit) * 1.5 and float(limit) > 0
-    assert 0 < float(clock) <= float(highest) * 1.2 and float(memory_clock) > 0
+    # (the clock it runs at this moment: an idle card can read 0 MHz, as nvidia-smi shows too, in WSL)
+    assert 0 <= float(clock) <= float(highest) * 1.2 and float(memory_clock) > 0
     assert 0 <= int(state) <= 15
     assert limited in ("nothing", "nothing to do", "power limit", "temperature", "power supply",
                        "temperature or power supply", "clock setting", "sync boost", "a reason NVIDIA doesn't name",

@@ -1,6 +1,6 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-08 (the queue: the owner's complete build order, and releasing early). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits for the owner's OK). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
 ## Tomorrow's steps (the owner's, 2026-12-08), in order
 
@@ -18,10 +18,61 @@ Updated 2026-12-08 (the queue: the owner's complete build order, and releasing e
      script).
    - Then run `alankar demos` with the release's own launcher, and check the new versions layout and launchers
      in the built release.
-4. **Finish `docs/release/CHANGELOG-draft.md` and `docs/release/release-page-0.1-draft.md`** with the measured
+4. **Finish `docs/release/CHANGELOG-draft.md` (now `CHANGELOG.md`) and `docs/release/release-page-0.1-draft.md`** with the measured
    sizes, SHA-256s and test counts (every "TO MEASURE" and "TO FILL"), and check `docs/release/known-limits.md`.
    **Show the release page draft to the owner, and publish nothing until the owner says OK.**
 5. **Stop before the VirtualBox administrator prompt** (the clean-machine test), and ask.
+
+**Done on 2026-12-09:**
+1. **The merge:** checked. Everything in the master roadmap is in the roadmap (four items in other words).
+2. **The suites:**
+   - At 1c6ac16, Windows passed (2412/0/58). Linux failed 1 (2354/1/115): `test_the_graphics_card` expected
+     the card's clock above 0, and an idle card in WSL reads 0 MHz (`nvidia-smi` too). The test now accepts 0:
+     86fb935.
+   - Both then passed at 86fb935 (Windows 2412/0/58, Linux 2355/0/115).
+   - Rebuilding found the Linux builder broken since adca7c9: `linux()` hid `archive()` behind its tar file's
+     name. Fixed, with a test, in 1c66771.
+   - Both passed at 1c66771: Windows `bench/scripts/out/full-windows.txt`, 14:41:33, 2413 passed, 0 failed, 58
+     skipped, 0 changed tracked files at the start and end; Linux `bench/scripts/runs/linux/clone_suite.txt`,
+     14:51:08, 2356 passed, 0 failed, 115 skipped.
+3. **The releases, built from 1c66771:**
+   - Windows: `win_release_build.sh`, into `build/release-0.1`.
+   - Linux: `linux/build_release.sh`, with `WSLENV=ALANKAR_WINDOWS_HOME/p`.
+   - Each package, unpacked into a fresh folder (`win_check_package.sh`, `linux/check_package.sh`): 0.1.0,
+     `doctor --core` and a program built and run all passed.
+   - The demos, with the release's launcher (`win_release_demos.sh`, `build/release-0.1/demos.txt`): 5 ran, 0
+     failed.
+   - The VS Code extension 0.4.1 is packaged.
+4. **The drafts** are filled in: sizes, SHA-256s, the tests, and memory (`peak_memory.ps1 -Release`, and
+   `-KeepHome` for a later build). Linux's minimum glibc was found with `linux/glibc_needed.sh`: 2.28, and 2.32
+   for the AI pillar. The release page was shown to the owner.
+5. **Stopped before the VirtualBox administrator prompt.** The owner then approved it, and the clean-machine test
+   ran (scripts in `bench/scripts/runs/clean`, results in `build/clean-machine/test-*.txt`):
+   - VirtualBox 7.2.22 (core only, no network drivers), with Windows 11 Home from Microsoft's ordinary ISO, checked
+     against its published SHA-256. The VM `alankar-clean-win11` is kept in `build/clean-machine/vm`, with the
+     snapshot `clean-windows` (taken switched off: live snapshots crawl under Hyper-V). The ISO was deleted.
+   - The first run found `alankar doctor` answering 1 on a fresh install, listing the on-demand pillars as MISSING.
+     Fixed in d630eca: they show as "not yet", and real problems still fail.
+   - Both suites passed at d630eca (Windows 2416/0/58, 19:28:11; Linux 2359/0/115, 19:37:36). The releases were
+     rebuilt from it, and the demos ran 5/0 with the release's launcher (19:39:25).
+   - The re-test from the snapshot passed: installed in 83 s, on the PATH, doctor 0, a program built and run, the
+     demos 4 ran and 1 skipped (AI), and uninstalled. Only `.alankar` (1.8 MB of cache) is left, now in known-limits.
+   - Not done: LibTorch's line in doctor says CUDA on a computer without NVIDIA (unchanged; in known-limits, for
+     0.1.1).
+6. **Alankar 0.1.0 is published (2026-12-09, 20:28 local; 2026-12-10 01:28:55 UTC):**
+   https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.0
+   - The 3% check against master (`release_vs_master.sh`, mains power, fastest of 10): the six core tasks were
+     within -0.4% and +1.5%, with the same output. Then self-contained was merged into master (7f0602c).
+   - The tag v0.1.0 is on the docs commit 89316ea. The files were built from d630eca; only the README and
+     docs/release differ.
+   - The owner signed the four files and SHA256SUMS with minisign 2.0.1 (key 3158CAE1E2DD2F8B). Alankar's own
+     check (`verify_release_signatures.py`) verified all 5 and refused a changed copy. The secret-key scan was clean.
+   - Downloaded back from GitHub: 10 files, `sha256sum -c SHA256SUMS` OK, and all 5 signatures verified.
+   - Pushed: master, self-contained, and mcp (unmerged: it starts from 1c6ac16, and merges after its suites).
+   - Next, per the priority change: step 5's local part (the mcp branch), then 0.1.1 (LibTorch's processor build
+     on Windows without NVIDIA). `alankar upgrade`'s signed list of versions (the `versions` release) isn't
+     published yet. Until it is, `alankar upgrade` in 0.1.0 says "The list of versions couldn't be read ...: HTTP
+     Error 404" (checked with the release's launcher). Publishing a list naming 0.1.0 needs the owner's signature.
 
 The run scripts are kept in `bench/scripts/runs` (and `runs/linux`). They used to live in the session scratchpad;
 their outputs (`*.txt`) are ignored by git. Paths now point there, with no home folder in them. The demo kit is

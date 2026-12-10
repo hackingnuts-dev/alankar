@@ -41,6 +41,30 @@ class UpgradeProblem(Exception):
     pass
 
 
+CANT_CHECK = "Couldn't check for updates: no internet connection? Alankar Sharma is working on it."
+
+
+class CantCheck(UpgradeProblem):
+    """The list of versions couldn't be fetched at all (no internet, or the server didn't give it). Not a problem
+    with this Alankar: it is said kindly, with the reason on a line of its own."""
+
+    def __init__(self, reason: str):
+        super().__init__(CANT_CHECK)
+        self.reason = reason
+
+
+def latest_text(current: str, encoding: str | None = None) -> str:
+    """What 'alankar upgrade' says when this is the newest version. The rocket only where it can be shown: a
+    console, file or pipe in an older code page gets the words without it, rather than an error."""
+    words = f"You're on the latest version ({current}). Alankar Sharma is working on the next one!"
+    encoding = encoding if encoding is not None else (getattr(sys.stdout, "encoding", None) or "ascii")
+    try:
+        "\N{ROCKET}".encode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        return words
+    return words + " \N{ROCKET}"
+
+
 def version_order(text: str) -> tuple[int, ...]:
     """0.2.0-preview.1 comes before 0.2.0, which comes before 0.2.1."""
     match = _VERSION.match(text)
@@ -126,7 +150,7 @@ def fetch_list(url: str = VERSIONS_URL, key: str | None = None) -> list[Release]
         listed = _read_url(url)
         signature = _read_url(url + ".minisig", 10_000).decode("utf-8", "replace")
     except (OSError, ValueError) as problem:
-        raise UpgradeProblem(f"The list of versions couldn't be read from {url}: {problem}") from None
+        raise CantCheck(f"the list of versions couldn't be read from {url}: {problem}") from None
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch) / "versions.toml"
         copy.write_bytes(listed)
@@ -237,7 +261,7 @@ def upgrade(root: Path, releases: list[Release], current: str, preview: bool = F
     system = system or this_system()
     release = newest(releases, current, preview, system)
     if release is None:
-        say(f"Alankar {current} is the newest{' (previews included)' if preview else ''}.")
+        say(latest_text(current))
         return 0
     download = release.for_system(system)
     say(f"Alankar {release.version} ({release.channel}{', ' + release.date if release.date else ''}) is "
@@ -309,6 +333,10 @@ def main(preview: bool = False, check_only: bool = False, back: bool = False, ye
     try:
         releases = fetch_list()
         return upgrade(root, releases, current_version(root), preview, check_only, ask, say)
+    except CantCheck as problem:
+        say(str(problem))
+        say(f"  ({problem.reason})")
+        return 1
     except UpgradeProblem as problem:
         say(f"Upgrade problem: {problem}")
         return 1
