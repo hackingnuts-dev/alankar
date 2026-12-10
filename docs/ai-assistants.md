@@ -41,11 +41,15 @@ and you answer yes or no.
 ## Claude Desktop
 
 Claude Desktop isn't tied to a folder, so give the server one with `--root`. Open the settings file (in Claude
-Desktop: Settings, Developer, Edit Config):
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+Desktop: Settings, Developer, Edit Config, which opens the right file wherever it is):
+- Windows, Claude Desktop from the Microsoft Store:
+  `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\claude_desktop_config.json` (the Store
+  keeps each app's settings in its own package folder)
+- Windows, Claude Desktop from claude.ai's installer: `%APPDATA%\Claude\claude_desktop_config.json`
 - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json` (Alankar doesn't run on macOS yet)
 
-Add Alankar under `mcpServers`, with your own user name and folder:
+Add Alankar under `mcpServers`, with your own user name and folder (keep any servers already there, with a comma
+between them):
 
 ```json
 {
@@ -104,5 +108,8 @@ needs a yes that Claude Desktop can't give, so do those in a terminal.
     time, and packaged it.
   - In headless mode nobody is there to answer the question, so its runs were declined, as they should be. The
     same server then ran the app's tests and two runs when the question was answered yes.
+  - From the rebuilt Windows release (2026-12-09), Claude Code 2.1.341 (headless, with only the Alankar tools and a
+    config of its own, `--mcp-config ... --strict-mcp-config`) read the rulebook, wrote a greeting program that
+    checked clean, and built it; the program ran and said "Hello, Asha!".
   - Claude Desktop, VS Code and Codex: NOT RUN yet.
   - A program with a window, run in the sandbox: NOT RUN yet.
