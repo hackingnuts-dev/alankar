@@ -91,6 +91,10 @@ Root: HKCU; Subkey: "Software\Classes\Alankar.Program\DefaultIcon"; ValueType: s
 Root: HKCU; Subkey: "Software\Classes\Alankar.Program\shell\open"; ValueType: string; ValueName: ""; ValueData: "Open in Alankar Studio"
 Root: HKCU; Subkey: "Software\Classes\Alankar.Program\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\alankar-studio.exe"" ""%1"""
 
+[Run]
+; (the Finish page's "Launch Alankar Studio" box, ticked; a silent install doesn't start it)
+Filename: "{app}\alankar-studio.exe"; Description: "Launch Alankar Studio"; WorkingDir: "{userdocs}"; Flags: nowait postinstall skipifsilent
+
 [UninstallDelete]
 ; (what Alankar's Python writes while it runs, its compiled modules, and what 'alankar upgrade' added: other versions,
 ; and the files naming the ones in use)

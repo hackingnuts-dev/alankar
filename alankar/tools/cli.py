@@ -164,6 +164,8 @@ def make_parser() -> argparse.ArgumentParser:
 
     p = commands.add_parser("run", help="build the program and run it ('run for bare metal': in a virtual machine)")
     _no_input(p)
+    # (Alankar Studio's: where it reads how long building and running took)
+    p.add_argument("--times-file", type=Path, default=None, help=argparse.SUPPRESS)
     p.add_argument("program", type=Path, metavar="[for bare metal] program")
     p.add_argument("words", nargs=argparse.REMAINDER,
                    help="words to type after the program's name (it sees them as 'the words typed after the "
@@ -591,7 +593,7 @@ def _main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "run":
-            return _run(source, args.program, words=args.words)
+            return _run(source, args.program, words=args.words, times_file=args.times_file)
 
         if args.command == "update":
             return _update(source, args.program)
@@ -656,14 +658,26 @@ def _every_sentence(sentences):
             yield from _every_sentence(inner)
 
 
-def _run(source: str, program: Path, testing: bool = False, words: list[str] | None = None) -> int:
-    """Build into a work folder (see workfolders.py) and run it here, so the person can answer its questions."""
+def _run(source: str, program: Path, testing: bool = False, words: list[str] | None = None,
+         times_file: Path | None = None) -> int:
+    """Build into a work folder (see workfolders.py) and run it here, so the person can answer its questions. It is
+    built as fast as it can be for this computer (as 'alankar demos' compares it with C++): it runs only here.
+    times_file: where Alankar Studio reads how long building and running took ('built=S' and 'ran=S' lines)."""
+    import time
     from ..workfolders import work_folder
     with work_folder("alankar-run-") as work:
-        result = build(source, work / program_file(program).name, testing=testing, path=program)
+        started = time.perf_counter()
+        result = build(source, work / program_file(program).name, optimise=3, testing=testing, path=program,
+                       for_this_computer=True)
+        built = time.perf_counter() - started
         _warn(result.warnings)
         sys.stdout.flush()
-        return subprocess.run([str(result.exe), *(words or [])]).returncode
+        started = time.perf_counter()
+        code = subprocess.run([str(result.exe), *(words or [])]).returncode
+        ran = time.perf_counter() - started
+        if times_file:
+            Path(times_file).write_text(f"built={built:.3f}\nran={ran:.3f}\n", encoding="ascii")
+        return code
 
 
 def _bare_metal(source: str, program: Path, run: bool, output: Path | None) -> int:

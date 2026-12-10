@@ -2,6 +2,7 @@
 with the Zig that comes with Alankar into a small window program, it runs a program and shows its output, and a
 mistake's line in red, and the installer puts it in the Start menu and behind .alk files."""
 
+import re
 import struct
 import subprocess
 import sys
@@ -53,6 +54,13 @@ def test_the_installer_puts_studio_in_the_start_menu_on_the_desktop_if_asked_and
     assert "HKLM" not in ISS   # (for the person alone: no administrator rights)
 
 
+def test_the_finish_page_offers_to_launch_studio_ticked():
+    line = next(line for line in ISS.splitlines() if line.startswith('Filename: "{app}\\alankar-studio.exe"'))
+    assert 'Description: "Launch Alankar Studio"' in line
+    assert "postinstall" in line and "skipifsilent" in line
+    assert "unchecked" not in line   # (ticked unless the person unticks it)
+
+
 def test_a_windows_release_carries_studio():
     release = (ROOT / "alankar" / "tools" / "release.py").read_text(encoding="utf-8")
     assert "build_studio(out / EXE" in release
@@ -98,9 +106,33 @@ def test_run_shows_what_the_program_shows(built, tmp_path):
                          'show "1 to 10 add up to " joined with total\n')
     assert "Running good.alk" in seen
     assert "1 to 10 add up to 55" in seen
-    assert "Finished in" in seen
+    # (building and running apart: "Built in 0.22 s · Ran in 0.14 s")
+    assert re.search(r"Built in \d+\.\d+ s · Ran in \d+\.\d+ s", seen), seen
     assert "exit=0" in seen and "mistakes=0" in seen
     assert "keywords_coloured=4" in seen   # set, for, set, show (and not 'note')
+
+
+@windows_only
+def test_a_long_mistake_wraps_in_the_output_and_nothing_is_cut_off(built, tmp_path):
+    name = "a_very_long_name_for_the_total_of_everything_counted_so_far_in_this_program"
+    seen = run_in_studio(built, tmp_path, "long.alk", f"set {name} to 0\nshow {name} plus {name} plus\n")
+    assert "Line 2:" in seen and "mistakes=1" in seen
+    shown = int(re.search(r"lines_shown=(\d+)", seen).group(1))
+    paragraphs = seen.split("\nexit=")[0].count("\n") + 1
+    assert shown > paragraphs   # (the long message takes more than one line on screen)
+    assert "lines_cut_off=0" in seen
+
+
+@windows_only
+def test_a_program_s_speed_is_the_same_as_from_the_command_line(built, tmp_path):
+    # Studio's Run is 'alankar run': built as fast as it can be for this computer, as 'alankar demos' builds it
+    from alankar.tools import cli
+    source = (ROOT / "alankar" / "tools" / "cli.py").read_text(encoding="utf-8")
+    run = source[source.index("def _run("):source.index("def _bare_metal(")]
+    assert "optimise=3" in run and "for_this_computer=True" in run
+    assert hasattr(cli, "_run")
+    studio_c = (ROOT / "studio" / "windows" / "studio.c").read_text(encoding="utf-8")
+    assert "-m alankar run --times-file" in studio_c
 
 
 @windows_only

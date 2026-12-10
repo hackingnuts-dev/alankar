@@ -106,6 +106,7 @@ static WNDPROC editor_proc, output_proc, input_proc;
 /* the running program */
 static HANDLE job, process, child_out, child_in, reader;
 static ULONGLONG run_started;
+static wchar_t times_path[MAX_PATH];     /* where 'alankar run' writes how long building and running took */
 static BOOL stopping;
 
 /* --test-run */
@@ -604,12 +605,18 @@ static void run_program(void)
                       L"Install Alankar again to put it back.\n", COLOUR_MISTAKE, 0);
         return;
     }
-    wchar_t message[MAX_PATH + 32], folder[MAX_PATH], command[MAX_PATH * 3];
+    wchar_t message[MAX_PATH + 32], folder[MAX_PATH], command[MAX_PATH * 4];
     swprintf(message, MAX_PATH + 32, L"Running %ls ...\n", file_name(file_path));
     append_output(message, COLOUR_STUDIO, CFE_BOLD);
     wcscpy_s(folder, MAX_PATH, file_path);
     *wcsrchr(folder, L'\\') = 0;
-    swprintf(command, MAX_PATH * 3, L"\"%ls\" -E -s -X utf8 -m alankar run \"%ls\"", python, file_path);
+    /* (Alankar writes how long building and running took to times_path: shown when the program finishes) */
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    swprintf(times_path, MAX_PATH, L"%lsalankar-studio-times-%lu.txt", temp, GetCurrentProcessId());
+    DeleteFileW(times_path);
+    swprintf(command, MAX_PATH * 4, L"\"%ls\" -E -s -X utf8 -m alankar run --times-file \"%ls\" \"%ls\"", python,
+             times_path, file_path);
 
     SECURITY_ATTRIBUTES inherit = {sizeof inherit, NULL, TRUE};
     HANDLE out_read, out_write, in_read, in_write;
@@ -659,6 +666,48 @@ static void stop_program(void)
     TerminateJobObject(job, 1);
 }
 
+/* How long building and running took, from what 'alankar run' wrote ("built=S" and "ran=S" lines); FALSE when it
+ * wrote nothing (a mistake stopped the build, or the program was stopped). */
+static BOOL read_times(double *built, double *ran)
+{
+    HANDLE f = CreateFileW(times_path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return FALSE;
+    char text[128] = {0};
+    DWORD got = 0;
+    ReadFile(f, text, sizeof text - 1, &got, NULL);
+    CloseHandle(f);
+    DeleteFileW(times_path);
+    const char *b = strstr(text, "built="), *r = strstr(text, "ran=");
+    if (!b || !r) return FALSE;
+    *built = atof(b + 6);
+    *ran = atof(r + 4);
+    return TRUE;
+}
+
+/* A time to read at a glance: "0.13 s" under 10 seconds, "14.5 s" above. */
+static void seconds_text(wchar_t *text, size_t size, double seconds)
+{
+    swprintf(text, size, seconds < 10 ? L"%.2f s" : L"%.1f s", seconds);
+}
+
+/* (for tests) the output's lines that reach past the panel's right edge, where they can't be read */
+static int lines_cut_off(void)
+{
+    RECT area;
+    GetClientRect(output, &area);
+    int cut = 0;
+    LRESULT lines = SendMessageW(output, EM_GETLINECOUNT, 0, 0);
+    for (LRESULT i = 0; i < lines; i++) {
+        LRESULT start = SendMessageW(output, EM_LINEINDEX, (WPARAM)i, 0);
+        LRESULT length = SendMessageW(output, EM_LINELENGTH, (WPARAM)start, 0);
+        if (start < 0 || length <= 0) continue;
+        POINTL at;
+        SendMessageW(output, EM_POSFROMCHAR, (WPARAM)&at, start + length - 1);
+        if (at.x > area.right - scale(4)) cut++;
+    }
+    return cut;
+}
+
 static void program_done(DWORD code)
 {
     WaitForSingleObject(reader, INFINITE);
@@ -671,10 +720,17 @@ static void program_done(DWORD code)
     set_running(FALSE);
 
     int first, mistakes = colour_mistakes(&first);
-    wchar_t message[200];
-    double seconds = (double)(GetTickCount64() - run_started) / 1000.0;
+    wchar_t message[200], built_text[32], ran_text[32];
+    double seconds = (double)(GetTickCount64() - run_started) / 1000.0, built = 0, ran = 0;
+    BOOL timed = read_times(&built, &ran);
     if (stopping) {
         append_output(L"\nStopped.\n", COLOUR_STUDIO, CFE_BOLD);
+    } else if (code == 0 && timed) {
+        /* building and running apart: a program's own speed is the second ("Built in 0.22 s · Ran in 0.14 s") */
+        seconds_text(built_text, 32, built);
+        seconds_text(ran_text, 32, ran);
+        swprintf(message, 200, L"\nBuilt in %ls \x00B7 Ran in %ls\n", built_text, ran_text);
+        append_output(message, COLOUR_STUDIO, CFE_BOLD);
     } else if (code == 0) {
         swprintf(message, 200, L"\nFinished in %.1f seconds.\n", seconds);
         append_output(message, COLOUR_STUDIO, CFE_BOLD);
@@ -693,8 +749,9 @@ static void program_done(DWORD code)
     if (test_out[0]) {   /* --test-run: what Studio saw, then close */
         wchar_t *shown = get_text(output, FALSE);
         wchar_t *report = malloc((wcslen(shown) + 300) * sizeof(wchar_t));
-        swprintf(report, wcslen(shown) + 300, L"%ls\nexit=%lu\nmistakes=%d\nerror_line=%d\nkeywords_coloured=%d\n",
-                 shown, (unsigned long)code, mistakes, error_line, keywords_coloured);
+        swprintf(report, wcslen(shown) + 300, L"%ls\nexit=%lu\nmistakes=%d\nerror_line=%d\nkeywords_coloured=%d\n"
+                 L"lines_shown=%d\nlines_cut_off=%d\n", shown, (unsigned long)code, mistakes, error_line,
+                 keywords_coloured, (int)SendMessageW(output, EM_GETLINECOUNT, 0, 0), lines_cut_off());
         for (wchar_t *c = report; *c; c++)
             if (*c == L'\r') *c = L'\n';
         int n;
@@ -999,13 +1056,15 @@ static void make_controls(HWND hwnd)
     gutter = CreateWindowExW(0, L"AlankarStudioLineNumbers", L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, hwnd, NULL,
                              instance, NULL);
 
+    /* (long lines wrap at the panel's edge, whatever its size: margins, not a fixed rectangle, and the scroll bar is
+       always there, so the width they wrap at doesn't change when one is needed) */
     output = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE
-                             | ES_AUTOVSCROLL | ES_READONLY | ES_NOHIDESEL, 0, 0, 0, 0, hwnd, (HMENU)ID_OUTPUT,
-                             instance, NULL);
+                             | ES_AUTOVSCROLL | ES_DISABLENOSCROLL | ES_READONLY | ES_NOHIDESEL, 0, 0, 0, 0, hwnd,
+                             (HMENU)ID_OUTPUT, instance, NULL);
     SendMessageW(output, EM_SETBKGNDCOLOR, 0, RGB(0xFA, 0xFA, 0xFC));
     set_font(output, L"Consolas", 11);
-    RECT inside = {scale(8), scale(6), 0, 0};
-    SendMessageW(output, EM_SETRECT, 1, (LPARAM)&inside);
+    SendMessageW(output, EM_SETTARGETDEVICE, 0, 0);   /* (0: wrap at the window's edge) */
+    SendMessageW(output, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(scale(8), scale(8)));
     output_proc = (WNDPROC)SetWindowLongPtrW(output, GWLP_WNDPROC, (LONG_PTR)output_clicks);
 
     input = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
