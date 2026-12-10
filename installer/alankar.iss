@@ -48,12 +48,28 @@ LZMAUseSeparateProcess=yes
 ChangesEnvironment=yes
 UninstallDisplayName=Alankar {#Version}
 WizardStyle=modern
+; (a welcome page, with the logo's side panel: Inno Setup leaves it out unless asked)
+DisableWelcomePage=no
+; The Akshara logo (installer/branding, see its README; © 2026 Alankar Sharma, not under the Apache licence): the
+; setup's icon, Add/Remove Programs' icon, and the wizard's pictures. Setup picks the size that fits the display's
+; scaling (100% to 250%). The side panel uses the BMPs, which come in all 7 sizes; the corner picture uses the
+; PNGs, whose background is transparent.
+SetupIconFile=branding\alankar.ico
+UninstallDisplayIcon={app}\alankar.ico
+WizardImageFile=branding\wizard-image-164x314.bmp,branding\wizard-image-192x386.bmp,branding\wizard-image-246x459.bmp,branding\wizard-image-273x556.bmp,branding\wizard-image-328x604.bmp,branding\wizard-image-355x700.bmp,branding\wizard-image-410x797.bmp
+WizardSmallImageFile=branding\wizard-small-55x55.png,branding\wizard-small-64x68.png,branding\wizard-small-83x80.png,branding\wizard-small-92x97.png,branding\wizard-small-110x106.png,branding\wizard-small-119x123.png,branding\wizard-small-138x140.png
 
 [Files]
 ; (not __pycache__: a release folder that has run Alankar holds its compiled modules, which Python makes again)
 Source: "{#Release}\*"; DestDir: "{app}\versions\{#Version}"; Excludes: "__pycache__"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Top}\alankar.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Top}\current"; DestDir: "{app}"; Flags: ignoreversion
+Source: "branding\alankar.ico"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+; (one shortcut in the Start menu: Alankar's interactive mode, in a console window, with the logo; removed on
+; uninstall)
+Name: "{userprograms}\Alankar"; Filename: "{app}\alankar.cmd"; Parameters: "interactive"; WorkingDir: "{userdocs}"; IconFilename: "{app}\alankar.ico"; Comment: "Type one sentence at a time and see what it does"
 
 [UninstallDelete]
 ; (what Alankar's Python writes while it runs, its compiled modules, and what 'alankar upgrade' added: other versions,

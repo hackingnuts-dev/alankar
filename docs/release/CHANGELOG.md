@@ -8,6 +8,9 @@ and anything being replaced gives a deprecation warning for at least one release
 - **`alankar upgrade`** says "You're on the latest version (0.1.1). Alankar Sharma is working on the next one! 🚀"
   when there is nothing newer. When the list of versions can't be read, it says "Couldn't check for updates: no
   internet connection? Alankar Sharma is working on it.", with the reason on the next line.
+- **The Alankar logo (Akshara)** is the installer's icon, Add/Remove Programs' icon and the wizard's pictures. The
+  installer now has a welcome page, and adds an "Alankar" Start-menu shortcut that opens `alankar interactive`. The
+  logo is © 2026 Alankar Sharma, all rights reserved; the Apache licence covers the code only (NOTICE).
 - Still to come in 0.1.1: on Windows without an NVIDIA card, AI gets LibTorch's processor build, and `alankar
   doctor` names it.
 
