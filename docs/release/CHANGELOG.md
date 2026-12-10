@@ -1,4 +1,4 @@
-# Changelog (DRAFT: not published; sizes measured on 2026-12-09, shown to the owner with the release page)
+# Changelog
 
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.

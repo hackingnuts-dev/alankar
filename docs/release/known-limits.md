@@ -1,8 +1,5 @@
 # Known limits of Alankar 0.1
 
-(DRAFT: not published. Checked on 2026-12-09 against the releases built from d630eca; shown to the owner with the
-release page.)
-
 Alankar 0.1 is its first public release. This page lists what it can't do yet, and what to expect. Each limit
 that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 
@@ -28,7 +25,8 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
   by hand if you want the space back.
 - **`alankar upgrade` is new in 0.1.** It is first used for real when 0.2 comes out.
 - **Big pillars are downloaded when a program first needs them,** not with the installer. Alankar says each
-  one's size and licence, and asks first. LibTorch for AI with an NVIDIA card is the largest, at about 2.5 GB.
+  one's size and licence, and asks first. LibTorch for AI is the largest: 3.8 GB to download on Windows; on Linux, 128 MB for the
+  processor, or about 2.5 GB with an NVIDIA card.
   `alankar bundle` puts every pillar on a USB drive, for a computer with no internet.
 - **Python inside Alankar:** 3.14.11 on Windows, and 3.14.10 on Linux, until python-build-standalone publishes
   3.14.11. Alankar's Python is private to it and isn't put on the PATH.
@@ -39,6 +37,9 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
   loops, taught sentences, waiting, and the pins. ESP32 programs are compiled through arduino-cli. Alankar
   compiled straight to the chip is step 2 of the roadmap.
 - **AI on the graphics card needs an NVIDIA card.** Without one, networks run on the processor, more slowly.
+- **`alankar doctor` may name LibTorch "with CUDA" on a computer without an NVIDIA card.** On Windows, Alankar 0.1
+  uses LibTorch's CUDA build on every computer, so `alankar install ai` downloads it (3.8 GB) there too, and
+  networks run on the processor. Fixed in 0.1.1.
 - **Healthcare is for learning only.** It isn't a medical device, and mustn't be used to diagnose or treat
   anyone.
 - **Packs:** a pack teaches its sentences in Alankar, and may bring its own C libraries. Packs can't yet add new

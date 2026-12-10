@@ -18,7 +18,7 @@ Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits fo
      script).
    - Then run `alankar demos` with the release's own launcher, and check the new versions layout and launchers
      in the built release.
-4. **Finish `docs/release/CHANGELOG-draft.md` and `docs/release/release-page-0.1-draft.md`** with the measured
+4. **Finish `docs/release/CHANGELOG-draft.md` (now `CHANGELOG.md`) and `docs/release/release-page-0.1-draft.md`** with the measured
    sizes, SHA-256s and test counts (every "TO MEASURE" and "TO FILL"), and check `docs/release/known-limits.md`.
    **Show the release page draft to the owner, and publish nothing until the owner says OK.**
 5. **Stop before the VirtualBox administrator prompt** (the clean-machine test), and ask.

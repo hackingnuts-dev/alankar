@@ -25,7 +25,41 @@ Well done!
 
 ## Install
 
-Alankar needs Python 3.11 or newer to build programs (the programs it builds don't need Python, or Alankar).
+Alankar comes as one download with everything it needs inside: no Python, Git or compiler of your own. The
+programs it builds don't need Alankar to run.
+
+**On Windows 10 or 11 (64-bit):** download `alankar-0.1.0-windows-x64.exe` from
+[the 0.1.0 release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.0) and run it. It installs for
+you alone, with no administrator rights, and puts `alankar` on your PATH. Windows SmartScreen may warn about an
+unknown publisher: the installer isn't code-signed yet.
+
+**On Linux (64-bit x86-64):** download `alankar-0.1.0-linux-x64.tar.xz` from
+[the same release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.0) and unpack it:
+
+```
+tar -xf alankar-0.1.0-linux-x64.tar.xz
+./alankar/bin/alankar doctor
+```
+
+**Then, in a new terminal:**
+
+```
+alankar doctor
+alankar demos
+```
+
+`alankar doctor` checks that everything Alankar needs is here, and ends with "Everything Alankar needs is here".
+It also lists the pillars (AI, games, speech and others) that aren't installed yet: each downloads the first time
+a program needs it, says its size and licence, and asks first. `alankar demos` builds and runs five small
+programs.
+
+**The editor:** any text editor works. VS Code with Alankar's extension (`alankar-0.4.1.vsix`, in the same
+release: Extensions, the `...` menu, Install from VSIX) colours your sentences, completes them as you type, and
+underlines mistakes.
+
+## Build from source (for contributors)
+
+To work on Alankar itself, run it from its source. This needs Python 3.11 or newer.
 
 **On Windows:**
 
@@ -58,9 +92,7 @@ alankar doctor
 ```
 
 `alankar doctor` checks everything Alankar needs, and for anything missing, says the exact command that fixes it.
-
-**The editor:** any text editor works. VS Code with Alankar's extension (in `editor/vscode`) colours your
-sentences, completes them as you type, and underlines mistakes.
+The VS Code extension's source is in `editor/vscode`.
 
 ## Your first program in 5 minutes
 
