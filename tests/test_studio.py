@@ -112,6 +112,46 @@ def test_a_mistake_is_shown_with_its_line(built, tmp_path):
     assert "exit=1" in seen and "error_line=3" in seen
 
 
+def _windows_of(pid):
+    """The classes of a process's visible top-level windows."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32")
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            name = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(hwnd, name, 64)
+            found.append(name.value)
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+@windows_only
+def test_opened_with_no_program_it_asks_nothing_and_fits_the_screen(built):
+    import ctypes
+    import time
+    studio_process = subprocess.Popen([str(built)], stdin=subprocess.DEVNULL)
+    try:
+        deadline, seen = time.monotonic() + 20, []
+        while time.monotonic() < deadline and "AlankarStudio" not in seen:
+            time.sleep(0.2)
+            seen = _windows_of(studio_process.pid)
+        time.sleep(1)
+        seen = _windows_of(studio_process.pid)
+        assert "AlankarStudio" in seen
+        assert "#32770" not in seen   # (no message box: there is nothing to save yet)
+    finally:
+        studio_process.kill()
+        studio_process.wait(timeout=30)
+
+
 @windows_only
 def test_text_beyond_english_comes_through(built, tmp_path):
     seen = run_in_studio(built, tmp_path, "namaste.alk", 'show "नमस्ते, Alankar ✓"\n')

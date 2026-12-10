@@ -1,0 +1,90 @@
+# Alankar Studio: the plan
+
+Alankar Studio is a small built-in editor, so beginners never need a terminal. You write a program, press Run (F5),
+and see what it shows. A mistake is shown with its line, in red. It is part of 0.1.1, Windows first. This page says
+what was chosen and why, and how Linux comes next.
+
+## What it does (both systems)
+
+- A window with the Alankar logo, a code area with line numbers, and colours for Alankar's words:
+
+  | Colour | What |
+  |---|---|
+  | Bold blue | A sentence's first word |
+  | Violet | Maths words |
+  | Green | Text in quotes |
+  | Orange | Numbers |
+  | Grey italic | `note:` lines |
+
+  The words come from the pattern table at build time (`alankar/tools/studio.py`), so Studio colours exactly the
+  words the compiler knows.
+- A big Run button and F5. While a program runs, the button becomes Stop (Shift+F5), which ends the program and
+  everything it started.
+- An output panel below it. "Line N:" lines are in red, and double-clicking one goes to that line. The line-number
+  gutter marks the first mistake. An Answer box sends typed answers to a program that asks.
+- File: New, Open, Save, Save As (`.alk`). Examples: the five demos, copied to Documents/Alankar/Examples first,
+  so the installed ones stay as they are.
+- A program is run with the Alankar it was installed with: `python -X utf8 -m alankar run FILE`, with the program's
+  folder as the working folder. Nothing is downloaded.
+
+## Windows (done, in 0.1.1)
+
+`studio/windows/studio.c` is about 1,200 lines of C. It uses only Windows' own parts: user32, gdi32, comctl32,
+comdlg32, shell32, and the RichEdit control in msftedit.dll. It is compiled by the Zig that comes with Alankar
+(`zig cc -target x86_64-windows-gnu`) when a release is built. That gives `alankar-studio.exe`, about 0.5 MB, which
+opens its window in about 0.1 s and uses about 21 MB (about 3 MB of it its own private memory). It has no GPL code
+and needs nothing installed.
+
+The installer adds:
+- a Start-menu shortcut "Alankar Studio", with alankar.ico;
+- a desktop shortcut, if its box is ticked (it starts unticked);
+- the `.alk` file type under HKCU\Software\Classes, so double-clicking a program opens it in Studio. It is for this
+  person alone and removed on uninstall.
+
+The copy at the top of the install folder starts the Studio in `versions\<current>\`, so `alankar upgrade`
+upgrades Studio too.
+
+### Why C, and not Alankar or Tkinter
+
+- **Alankar itself** (the desktop-app pillar) was the first choice. Its windows have buttons, one-line text boxes,
+  labels, lists and menus. They don't yet have a multi-line code area with colours and line numbers, Open and Save
+  dialogs, keys like F5, or a way to run another program and read what it shows. Adding those is weeks of work.
+  Once they exist, Studio can be rewritten in Alankar. Until then, the C is kept small and plain.
+- **Tkinter**: the release's Python (Python's embeddable build) has no Tkinter. Adding it means about 12 MB of
+  Tcl/Tk files, a slower start, and a look that doesn't match Windows.
+- **Electron or a web view**: hundreds of MB, or a dependency on WebView2. Neither fits "light on memory".
+
+## Linux (next)
+
+The same window, written in C against **GTK 4** with **GtkSourceView 5**. Both are LGPL-2.1-or-later, used through
+dynamic linking only, so no GPL code is involved. GtkSourceView gives line numbers, undo, and colouring by a
+language file. Alankar's language file (`alankar.lang`) is made from the pattern table, as keywords.h is on Windows.
+
+- **Build:** with the release's Zig (`zig cc`), against the system's GTK headers. It is built on the release
+  machine (WSL Ubuntu 24.04), as the Linux release is.
+- **Running a program:** `g_subprocess_new` with stdout and stderr merged and stdin piped. Its output is read
+  asynchronously on the main loop. Stop sends SIGTERM to the process group, then SIGKILL after 2 seconds.
+- **Desktop integration:** the Linux package installs `~/.local/share/applications/alankar-studio.desktop` (with
+  the logo as `alankar.png` under the hicolor icon theme) and a MIME type `text/x-alankar` for `*.alk`. Both are
+  per user, with no root. They are removed when Alankar is removed.
+- **If GTK 4 isn't present** (servers, minimal systems): `alankar studio` says so and gives the one command that
+  installs it for that distribution (`sudo apt install libgtk-4-1 libgtksourceview-5-0` on Ubuntu or Debian). It
+  never runs `sudo` itself. Programs still run with `alankar run`.
+- **Tests:** the same `--test-run FILE OUT` mode as on Windows, run under `xvfb-run` in the Linux suite, with a good
+  program, a mistake, and non-English text.
+- **Checks before it ships:** start time under 2 s and memory measured on the WSL machine. A screenshot of a demo
+  running and of a mistake shown. The licences of GTK and GtkSourceView added to THIRD_PARTY_NOTICES.md.
+
+## What is tested
+
+`tests/test_studio.py`:
+- the coloured words are the language's own;
+- the header is valid C;
+- Studio includes only Windows' own headers;
+- the installer's shortcuts, desktop box and `.alk` type are in place;
+- a release carries Studio;
+- on Windows, a real build is a window program under 2 MB, and runs a good program, shows a mistake with its line,
+  and passes non-English text through unchanged.
+
+The clean-VM test installs the release, then checks the Start menu, a double-clicked `.alk` file, a demo from
+Examples and a mistake, with screenshots.

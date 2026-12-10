@@ -386,9 +386,9 @@ static BOOL open_program(const wchar_t *path)
     return TRUE;
 }
 
-static void new_program(void)
+static void new_program(BOOL ask)
 {
-    if (!may_leave()) return;
+    if (ask && !may_leave()) return;
     SETTEXTEX how = {ST_DEFAULT, 1200};
     SendMessageW(editor, EM_SETTEXTEX, (WPARAM)&how, (LPARAM)L"show \"Hello from Alankar\"\r");
     file_path[0] = 0;
@@ -1090,7 +1090,7 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         }
         if (id == ID_RUN_BUTTON) id = process ? IDM_STOP : IDM_RUN;
         switch (id) {
-        case IDM_NEW: new_program(); break;
+        case IDM_NEW: new_program(TRUE); break;
         case IDM_OPEN: open_dialog(); break;
         case IDM_SAVE: save(); break;
         case IDM_SAVE_AS: save_as(); break;
@@ -1210,10 +1210,17 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     kind.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     RegisterClassExW(&kind);
 
+    /* 1000 x 720 at 100% scaling, but never bigger than the screen's free area (above the taskbar), and centred */
     UINT system_dpi = GetDpiForSystem();
+    RECT free_area;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &free_area, 0);
+    int width = MulDiv(1000, (int)system_dpi, 96), height = MulDiv(720, (int)system_dpi, 96);
+    int free_width = free_area.right - free_area.left, free_height = free_area.bottom - free_area.top;
+    if (width > free_width) width = free_width;
+    if (height > free_height) height = free_height;
     HWND hwnd = CreateWindowExW(0, L"AlankarStudio", L"Alankar Studio", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-                                CW_USEDEFAULT, CW_USEDEFAULT, MulDiv(1000, (int)system_dpi, 96),
-                                MulDiv(720, (int)system_dpi, 96), NULL, make_menu(), hinstance, NULL);
+                                free_area.left + (free_width - width) / 2, free_area.top + (free_height - height) / 2,
+                                width, height, NULL, make_menu(), hinstance, NULL);
     ACCEL keys[] = {
         {FVIRTKEY, VK_F5, IDM_RUN},
         {FVIRTKEY | FSHIFT, VK_F5, IDM_STOP},
@@ -1225,7 +1232,7 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     accelerators = CreateAcceleratorTableW(keys, sizeof keys / sizeof keys[0]);
 
     if (open_first && exists(open_first)) open_program(open_first);
-    else new_program();
+    else new_program(FALSE);   /* (nothing to save yet: setting the code's font counts as a change) */
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);
     SetFocus(editor);
