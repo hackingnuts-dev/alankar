@@ -932,6 +932,10 @@ static void lay_out(void)
     MoveWindow(input, scale(86), top + code_height + label + out + scale(5), w - scale(98), answer - scale(10),
                TRUE);
     InvalidateRect(window, NULL, TRUE);
+    /* (all of the code and the output painted again: when the window is snapped or resized, text wrapped for the
+       old width could otherwise stay at the right edge) */
+    RedrawWindow(editor, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+    RedrawWindow(output, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
 }
 
 static void paint_window(void)
