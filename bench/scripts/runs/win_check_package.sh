@@ -2,9 +2,10 @@
 # Unpack the Windows upgrade archive (laid out as an installed Alankar: versions\X.Y.Z, current, alankar.cmd) into
 # a fresh folder and check its launcher: the version, 'doctor --core', and a program built and run.
 cd /c/dev/alankar || exit 2
-TOP=build/release-0.1/package-check
+R=${ALANKAR_RELEASE_DIR:-build/release-0.1}
+TOP=$R/package-check
 rm -rf "$TOP" && mkdir -p "$TOP"
-tar -xf build/release-0.1/dist/alankar-0.1.0-windows-x64.tar.xz -C "$TOP" || exit 2
+tar -xf $R/dist/alankar-0.1.0-windows-x64.tar.xz -C "$TOP" || exit 2
 ls "$TOP/alankar" "$TOP/alankar/versions"
 echo "current: $(cat "$TOP/alankar/current")"
 A="$(cygpath -wa "$TOP/alankar/alankar.cmd")"
