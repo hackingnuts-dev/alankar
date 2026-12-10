@@ -90,6 +90,9 @@ Root: HKCU; Subkey: "Software\Classes\Alankar.Program"; ValueType: string; Value
 Root: HKCU; Subkey: "Software\Classes\Alankar.Program\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\alankar.ico"
 Root: HKCU; Subkey: "Software\Classes\Alankar.Program\shell\open"; ValueType: string; ValueName: ""; ValueData: "Open in Alankar Studio"
 Root: HKCU; Subkey: "Software\Classes\Alankar.Program\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\alankar-studio.exe"" ""%1"""
+; Studio's own settings (Ask AI on or off, the AI, the model; never a key): taken away on uninstall
+Root: HKCU; Subkey: "Software\Alankar\Studio"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Alankar"; Flags: uninsdeletekeyifempty
 
 [Run]
 ; (the Finish page's "Launch Alankar Studio" box, ticked; a silent install doesn't start it)

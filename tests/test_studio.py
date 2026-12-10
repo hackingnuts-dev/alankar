@@ -35,10 +35,13 @@ def test_the_header_is_c_with_the_version():
 
 
 def test_studio_uses_nothing_but_windows_own_parts():
-    source = (ROOT / "studio" / "windows" / "studio.c").read_text(encoding="utf-8")
-    included = {line.split()[1].strip("<>\"") for line in source.splitlines() if line.startswith("#include")}
+    included = set()
+    for name in ("studio.c", "ask_ai.c"):
+        source = (ROOT / "studio" / "windows" / name).read_text(encoding="utf-8")
+        included |= {line.split()[1].strip("<>\"") for line in source.splitlines() if line.startswith("#include")}
     assert included <= {"windows.h", "commctrl.h", "commdlg.h", "richedit.h", "richole.h", "tom.h", "shellapi.h",
-                        "shlobj.h", "stdio.h", "stdlib.h", "string.h", "wchar.h", "wctype.h", "keywords.h"}
+                        "shlobj.h", "stdio.h", "stdlib.h", "string.h", "wchar.h", "wctype.h", "keywords.h",
+                        "wincred.h", "ask_ai.c"}   # (wincred.h: Windows Credential Manager, for AI keys)
 
 
 def test_the_installer_puts_studio_in_the_start_menu_on_the_desktop_if_asked_and_behind_alk_files():

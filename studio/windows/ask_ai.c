@@ -1,0 +1,759 @@
+/* Ask AI, in Alankar Studio for Windows: describe a program in plain English, and an AI writes it into the editor.
+ * (Included in studio.c, so it shares Studio's window, editor and output panel.)
+ *
+ * The owner's rules (docs/plan-studio.md), each kept here:
+ *   1. Off by default: until it is turned on in AI > AI settings, Ask AI starts nothing and sends nothing.
+ *   2. The person's own keys, entered in AI settings, are kept only in Windows Credential Manager ("Alankar
+ *      Studio/<provider>", CredWriteW). Never in a file, the registry, a log or the output; shown only as "sk-...abcd".
+ *      Studio's settings in the registry are only: on or off, the AI, the model.
+ *   3. Before anything is sent, the AI, the exact model and a rough cost are shown ('alankar ask-ai estimate', from
+ *      a dated price table); Send is pressed after that, never before. Local models say they're free.
+ *   4. What the AI writes goes into the editor (Ctrl+Z puts back what was there). Nothing runs until Run is pressed.
+ *   5. Studio works fully without it, offline: nothing is sent unless Ask AI is on and Send is pressed.
+ *
+ * The asking itself is 'alankar ask-ai write' (alankar/tools/ask_ai.py): it reads the key from Credential Manager,
+ * asks, has Alankar's checker look at the program, and asks for fixes. Stop ends it at any time.
+ *
+ * For tests: --test-ask FILE REQUEST OUT asks for the program described in REQUEST (UTF-8) as a person would (cost
+ * first, then Send), and writes what Studio showed, the editor's text and whether anything ran to OUT;
+ * --test-save-key PROVIDER KEYFILE OUT saves a key the way AI settings does and writes how it is shown.
+ * ALANKAR_STUDIO_SETTINGS_KEY and ALANKAR_CREDENTIAL_PREFIX keep tests away from the person's own settings and keys.
+ */
+
+#include <wincred.h>
+
+#define IDM_ASK_AI 1301
+#define IDM_AI_SETTINGS 1302
+#define WM_APP_AI_OUTPUT (WM_APP + 3)
+#define WM_APP_AI_DONE (WM_APP + 4)
+#define ID_SET_ON 4001
+#define ID_SET_PROVIDER 4002
+#define ID_SET_MODEL 4003
+#define ID_SET_FIND 4004
+#define ID_SET_KEY 4005
+#define ID_SET_KEY_SHOWN 4006
+#define ID_SET_SAVE_KEY 4007
+#define ID_SET_REMOVE_KEY 4008
+#define ID_ASK_TEXT 4101
+#define ID_ASK_COST 4102
+#define ID_ASK_SEND 4103
+#define ID_POPUP_OK 4901
+#define ID_POPUP_CANCEL 4902
+
+typedef struct {
+    const wchar_t *id;         /* as alankar ask-ai knows it */
+    const wchar_t *name;       /* as the settings show it */
+    BOOL needs_key;
+} AiProvider;
+
+static const AiProvider AI_PROVIDERS[] = {
+    {L"claude", L"Claude (Anthropic): your own key", TRUE},
+    {L"openrouter", L"OpenRouter: your own key", TRUE},
+    {L"ollama", L"Ollama: free, runs on this computer", FALSE},
+    {L"lmstudio", L"LM Studio: free, runs on this computer", FALSE},
+};
+#define AI_PROVIDER_COUNT (int)(sizeof AI_PROVIDERS / sizeof AI_PROVIDERS[0])
+
+static BOOL ai_on;                        /* off until the person turns it on */
+static wchar_t ai_provider[32], ai_model[256];
+static HANDLE ai_job, ai_process, ai_out, ai_reader;
+static BOOL ai_stopping;
+static wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH];
+static int programs_run;                  /* (for tests) how many times Run started a program */
+static wchar_t test_ask_out[MAX_PATH], test_ask_request[MAX_PATH], test_cost_shown[1024];
+static BOOL test_cost_before_send;
+
+/* ---- settings: HKCU\Software\Alankar\Studio (no key is ever kept there) ------------------------------------------ */
+
+static const wchar_t *settings_key(void)
+{
+    static wchar_t key[256];
+    if (!key[0] && !GetEnvironmentVariableW(L"ALANKAR_STUDIO_SETTINGS_KEY", key, 256))
+        wcscpy_s(key, 256, L"Software\\Alankar\\Studio");
+    return key;
+}
+
+static void load_ai_settings(void)
+{
+    DWORD on = 0, size = sizeof on;
+    if (RegGetValueW(HKEY_CURRENT_USER, settings_key(), L"AskAI", RRF_RT_REG_DWORD, NULL, &on, &size) != ERROR_SUCCESS)
+        on = 0;
+    ai_on = on != 0;
+    size = sizeof ai_provider;
+    if (RegGetValueW(HKEY_CURRENT_USER, settings_key(), L"AIProvider", RRF_RT_REG_SZ, NULL, ai_provider, &size))
+        ai_provider[0] = 0;
+    size = sizeof ai_model;
+    if (RegGetValueW(HKEY_CURRENT_USER, settings_key(), L"AIModel", RRF_RT_REG_SZ, NULL, ai_model, &size))
+        ai_model[0] = 0;
+}
+
+static void save_ai_settings(void)
+{
+    DWORD on = ai_on ? 1 : 0;
+    RegSetKeyValueW(HKEY_CURRENT_USER, settings_key(), L"AskAI", REG_DWORD, &on, sizeof on);
+    RegSetKeyValueW(HKEY_CURRENT_USER, settings_key(), L"AIProvider", REG_SZ, ai_provider,
+                    (DWORD)((wcslen(ai_provider) + 1) * sizeof(wchar_t)));
+    RegSetKeyValueW(HKEY_CURRENT_USER, settings_key(), L"AIModel", REG_SZ, ai_model,
+                    (DWORD)((wcslen(ai_model) + 1) * sizeof(wchar_t)));
+}
+
+static const AiProvider *find_provider(const wchar_t *id)
+{
+    for (int i = 0; i < AI_PROVIDER_COUNT; i++)
+        if (!wcscmp(AI_PROVIDERS[i].id, id)) return &AI_PROVIDERS[i];
+    return NULL;
+}
+
+/* ---- keys: Windows Credential Manager only ----------------------------------------------------------------------- */
+
+static void key_target(const wchar_t *provider, wchar_t *target, size_t size)
+{
+    wchar_t prefix[128];
+    if (!GetEnvironmentVariableW(L"ALANKAR_CREDENTIAL_PREFIX", prefix, 128)) wcscpy_s(prefix, 128, L"Alankar Studio/");
+    swprintf(target, size, L"%ls%ls", prefix, provider);
+}
+
+/* The saved key (UTF-8 in Credential Manager), or NULL; the caller wipes and frees it. */
+static wchar_t *read_key(const wchar_t *provider)
+{
+    wchar_t target[256];
+    key_target(provider, target, 256);
+    PCREDENTIALW found = NULL;
+    if (!CredReadW(target, CRED_TYPE_GENERIC, 0, &found)) return NULL;
+    wchar_t *key = utf8_to_wide((const char *)found->CredentialBlob, (int)found->CredentialBlobSize);
+    SecureZeroMemory(found->CredentialBlob, found->CredentialBlobSize);
+    CredFree(found);
+    return key;
+}
+
+static BOOL save_key(const wchar_t *provider, const wchar_t *key)
+{
+    while (*key == L' ' || *key == L'\t') key++;
+    int length;
+    char *bytes = wide_to_utf8(key, &length);
+    while (length > 0 && (unsigned char)bytes[length - 1] <= ' ') bytes[--length] = 0;
+    wchar_t target[256];
+    key_target(provider, target, 256);
+    CREDENTIALW credential = {0};
+    credential.Type = CRED_TYPE_GENERIC;
+    credential.TargetName = target;
+    credential.CredentialBlobSize = (DWORD)length;
+    credential.CredentialBlob = (LPBYTE)bytes;
+    credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    credential.UserName = L"Alankar Studio";
+    BOOL ok = length > 0 && CredWriteW(&credential, 0);
+    SecureZeroMemory(bytes, (size_t)length);
+    free(bytes);
+    return ok;
+}
+
+static void delete_key(const wchar_t *provider)
+{
+    wchar_t target[256];
+    key_target(provider, target, 256);
+    CredDeleteW(target, CRED_TYPE_GENERIC, 0);
+}
+
+/* How a saved key is shown: its first three and last four characters ("sk-...abcd"), never more. */
+static void key_shown(const wchar_t *provider, wchar_t *text, size_t size)
+{
+    wchar_t *key = read_key(provider);
+    size_t n = key ? wcslen(key) : 0;
+    if (!key || !n) swprintf(text, size, L"No key saved.");
+    else if (n <= 12) swprintf(text, size, L"Saved: a short key.");
+    else swprintf(text, size, L"Saved: %.3ls...%ls", key, key + n - 4);
+    if (key) {
+        SecureZeroMemory(key, n * sizeof(wchar_t));
+        free(key);
+    }
+}
+
+/* ---- running 'alankar ask-ai' ----------------------------------------------------------------------------------- */
+
+/* 'alankar ask-ai WORDS', waited for (models, estimate): what it printed, or NULL if Alankar couldn't start. */
+static wchar_t *ask_alankar(const wchar_t *words, DWORD *code)
+{
+    wchar_t python[MAX_PATH];
+    if (!alankar_python(python)) return NULL;
+    size_t n = wcslen(python) + wcslen(words) + 64;
+    wchar_t *command = malloc(n * sizeof(wchar_t));
+    swprintf(command, n, L"\"%ls\" -E -s -X utf8 -m alankar ask-ai %ls", python, words);
+    SECURITY_ATTRIBUTES inherit = {sizeof inherit, NULL, TRUE};
+    HANDLE out_read, out_write;
+    CreatePipe(&out_read, &out_write, &inherit, 0);
+    SetHandleInformation(out_read, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW start = {0};
+    start.cb = sizeof start;
+    start.dwFlags = STARTF_USESTDHANDLES;
+    start.hStdOutput = out_write;
+    start.hStdError = out_write;
+    start.hStdInput = NULL;
+    PROCESS_INFORMATION started;
+    HCURSOR was = SetCursor(LoadCursorW(NULL, IDC_WAIT));
+    BOOL ok = CreateProcessW(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, own_folder, &start, &started);
+    CloseHandle(out_write);
+    free(command);
+    if (!ok) {
+        CloseHandle(out_read);
+        SetCursor(was);
+        return NULL;
+    }
+    size_t have = 0, room = 4096;
+    char *bytes = malloc(room);
+    DWORD got;
+    while (ReadFile(out_read, bytes + have, (DWORD)(room - have - 1), &got, NULL) && got) {
+        have += got;
+        if (room - have < 1024) bytes = realloc(bytes, room *= 2);
+    }
+    WaitForSingleObject(started.hProcess, 60000);
+    *code = 1;
+    GetExitCodeProcess(started.hProcess, code);
+    CloseHandle(started.hProcess);
+    CloseHandle(started.hThread);
+    CloseHandle(out_read);
+    SetCursor(was);
+    wchar_t *text = utf8_to_wide(bytes, (int)have);
+    free(bytes);
+    for (wchar_t *c = text; *c; c++)
+        if (*c == L'\r') *c = L' ';
+    return text;
+}
+
+static BOOL write_utf8_file(const wchar_t *path, const wchar_t *text)
+{
+    int n;
+    char *bytes = wide_to_utf8(text, &n);
+    HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
+    DWORD written = 0;
+    BOOL ok = f != INVALID_HANDLE_VALUE && WriteFile(f, bytes, (DWORD)n, &written, NULL) && written == (DWORD)n;
+    if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+    free(bytes);
+    return ok;
+}
+
+static wchar_t *read_utf8_file(const wchar_t *path)
+{
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return NULL;
+    DWORD size = GetFileSize(f, NULL), got = 0;
+    char *bytes = malloc((size_t)size + 1);
+    ReadFile(f, bytes, size, &got, NULL);
+    CloseHandle(f);
+    wchar_t *text = utf8_to_wide(bytes, (int)got);
+    free(bytes);
+    return text;
+}
+
+static void ai_temp_paths(void)
+{
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    swprintf(ai_request_path, MAX_PATH, L"%lsalankar-studio-ask-%lu.txt", temp, GetCurrentProcessId());
+    swprintf(ai_program_path, MAX_PATH, L"%lsalankar-studio-answer-%lu.alk", temp, GetCurrentProcessId());
+}
+
+/* The rough cost line for what is typed ('alankar ask-ai estimate'): FALSE, with the reason in text, if none. */
+static BOOL ai_estimate(const wchar_t *request, wchar_t *text, size_t size)
+{
+    ai_temp_paths();
+    if (!write_utf8_file(ai_request_path, request)) {
+        swprintf(text, size, L"Studio couldn't write the request to its temporary folder.");
+        return FALSE;
+    }
+    wchar_t words[MAX_PATH + 400];
+    swprintf(words, MAX_PATH + 400, L"estimate %ls \"%ls\" \"%ls\"", ai_provider, ai_model, ai_request_path);
+    DWORD code;
+    wchar_t *said = ask_alankar(words, &code);
+    DeleteFileW(ai_request_path);
+    if (!said) {
+        swprintf(text, size, L"Alankar couldn't be started, so Ask AI can't work.");
+        return FALSE;
+    }
+    /* (one line of JSON; the "text" field is the sentence to show) */
+    wchar_t *field = code == 0 ? wcsstr(said, L"\"text\": \"") : NULL;
+    if (field) {
+        field += 9;
+        size_t i = 0;
+        for (wchar_t *c = field; *c && *c != L'"' && i + 1 < size; c++) {
+            if (*c == L'\\' && c[1]) c++;
+            text[i++] = *c;
+        }
+        text[i] = 0;
+    } else {
+        wchar_t *reason = wcsstr(said, L"AI: ");
+        swprintf(text, size, L"%ls", reason ? reason + 4 : said);
+    }
+    free(said);
+    return field != NULL;
+}
+
+static void set_asking(BOOL asking)
+{
+    SetWindowTextW(run_button, asking ? L"\x25A0  Stop AI" : L"\x25B6  Run   (F5)");
+    InvalidateRect(run_button, NULL, TRUE);
+}
+
+static DWORD WINAPI read_ai_output(LPVOID unused)
+{
+    (void)unused;
+    char buffer[4096 + 4];
+    int kept = 0;
+    for (;;) {
+        DWORD got = 0;
+        if (!ReadFile(ai_out, buffer + kept, 4096, &got, NULL) || got == 0) break;
+        int n = kept + (int)got, whole = n, back = 0;
+        while (back < 3 && back < n && ((unsigned char)buffer[n - 1 - back] & 0xC0) == 0x80) back++;
+        if (back < n) {
+            unsigned char lead = (unsigned char)buffer[n - 1 - back];
+            int needs = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+            if (needs > back + 1) whole = n - back - 1;
+        }
+        PostMessageW(window, WM_APP_AI_OUTPUT, 0, (LPARAM)utf8_to_wide(buffer, whole));
+        kept = n - whole;
+        memmove(buffer, buffer + whole, (size_t)kept);
+    }
+    WaitForSingleObject(ai_process, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(ai_process, &code);
+    PostMessageW(window, WM_APP_AI_DONE, code, 0);
+    return 0;
+}
+
+/* Send: 'alankar ask-ai write' in the background; what it says appears in the output panel. */
+static void ai_send(const wchar_t *request)
+{
+    wchar_t python[MAX_PATH];
+    clear_output();
+    if (!alankar_python(python)) {
+        append_output(L"Alankar isn't beside Studio, so Ask AI can't work.\n", COLOUR_MISTAKE, 0);
+        return;
+    }
+    ai_temp_paths();
+    DeleteFileW(ai_program_path);
+    if (!write_utf8_file(ai_request_path, request)) {
+        append_output(L"Studio couldn't write the request to its temporary folder.\n", COLOUR_MISTAKE, 0);
+        return;
+    }
+    wchar_t command[MAX_PATH * 4 + 600];
+    swprintf(command, MAX_PATH * 4 + 600, L"\"%ls\" -E -s -X utf8 -m alankar ask-ai write %ls \"%ls\" \"%ls\" \"%ls\"",
+             python, ai_provider, ai_model, ai_request_path, ai_program_path);
+    SECURITY_ATTRIBUTES inherit = {sizeof inherit, NULL, TRUE};
+    HANDLE out_read, out_write;
+    CreatePipe(&out_read, &out_write, &inherit, 0);
+    SetHandleInformation(out_read, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW start = {0};
+    start.cb = sizeof start;
+    start.dwFlags = STARTF_USESTDHANDLES;
+    start.hStdOutput = out_write;
+    start.hStdError = out_write;
+    PROCESS_INFORMATION started;
+    ai_job = CreateJobObjectW(NULL, NULL);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {0};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(ai_job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
+    BOOL ok = CreateProcessW(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, own_folder,
+                             &start, &started);
+    CloseHandle(out_write);
+    if (!ok) {
+        CloseHandle(out_read);
+        CloseHandle(ai_job);
+        ai_job = NULL;
+        DeleteFileW(ai_request_path);
+        append_output(L"Alankar couldn't be started, so Ask AI can't work.\n", COLOUR_MISTAKE, 0);
+        return;
+    }
+    AssignProcessToJobObject(ai_job, started.hProcess);
+    ResumeThread(started.hThread);
+    CloseHandle(started.hThread);
+    ai_process = started.hProcess;
+    ai_out = out_read;
+    ai_stopping = FALSE;
+    append_output(L"Ask AI ...\n", COLOUR_STUDIO, CFE_BOLD);
+    ai_reader = CreateThread(NULL, 0, read_ai_output, NULL, 0, NULL);
+    set_asking(TRUE);
+}
+
+static void ai_stop(void)
+{
+    if (!ai_process) return;
+    ai_stopping = TRUE;
+    TerminateJobObject(ai_job, 1);
+}
+
+static void write_test_ask_report(DWORD code);
+
+/* The answer: into the editor, replacing the selection, or the whole program (Ctrl+Z puts it back). Never run. */
+static void ai_done(DWORD code)
+{
+    WaitForSingleObject(ai_reader, INFINITE);
+    CloseHandle(ai_reader);
+    CloseHandle(ai_process);
+    CloseHandle(ai_out);
+    CloseHandle(ai_job);
+    ai_reader = ai_process = ai_out = ai_job = NULL;
+    set_asking(FALSE);
+    DeleteFileW(ai_request_path);
+    wchar_t *program = (code == 0 || code == 2) && !ai_stopping ? read_utf8_file(ai_program_path) : NULL;
+    DeleteFileW(ai_program_path);
+    if (ai_stopping) {
+        append_output(L"\nStopped: nothing was put in the editor.\n", COLOUR_STUDIO, CFE_BOLD);
+    } else if (program && program[0]) {
+        CHARRANGE chosen;
+        SendMessageW(editor, EM_EXGETSEL, 0, (LPARAM)&chosen);
+        if (chosen.cpMin == chosen.cpMax) SendMessageW(editor, EM_SETSEL, 0, -1);   /* (no selection: all of it) */
+        SendMessageW(editor, EM_REPLACESEL, TRUE, (LPARAM)program);                 /* (TRUE: Ctrl+Z undoes it) */
+        colour_program();
+        SendMessageW(editor, EM_SETSEL, 0, 0);
+        SendMessageW(editor, EM_SCROLLCARET, 0, 0);
+        append_output(code == 0 ? L"\nThe program is in the editor. Nothing has run: read it, then press Run (F5) "
+                                  L"when you're ready. Ctrl+Z puts back what was there.\n"
+                                : L"\nThe program is in the editor, with the mistakes above still in it. Nothing has "
+                                  L"run. Fix them, or ask again. Ctrl+Z puts back what was there.\n",
+                      code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
+        SetFocus(editor);
+    } else {
+        append_output(L"\nNothing was put in the editor.\n", COLOUR_MISTAKE, CFE_BOLD);
+    }
+    free(program);
+    if (test_ask_out[0]) write_test_ask_report(code);
+}
+
+/* ---- small popup windows (settings, asking) --------------------------------------------------------------------- */
+
+static int popup_result;
+static WNDPROC popup_handler;
+
+static HWND popup_control(HWND parent, const wchar_t *kind, const wchar_t *text, DWORD style, int x, int y, int w,
+                          int h, int id)
+{
+    HWND control = CreateWindowExW(!wcscmp(kind, L"EDIT") ? WS_EX_CLIENTEDGE : 0, kind, text,
+                                   WS_CHILD | WS_VISIBLE | style, scale(x), scale(y), scale(w), scale(h), parent,
+                                   (HMENU)(INT_PTR)id, instance, NULL);
+    SendMessageW(control, WM_SETFONT, (WPARAM)ui_font, TRUE);
+    return control;
+}
+
+static LRESULT CALLBACK popup_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l)
+{
+    if (message == WM_CLOSE) {
+        popup_result = 0;
+        DestroyWindow(hwnd);
+        return 0;
+    }
+    if (message == WM_CTLCOLORSTATIC) {
+        SetBkMode((HDC)w, TRANSPARENT);
+        return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
+    }
+    if (popup_handler) {   /* (-1: not handled there) */
+        LRESULT handled = popup_handler(hwnd, message, w, l);
+        if (handled != -1) return handled;
+    }
+    return DefWindowProcW(hwnd, message, w, l);
+}
+
+static HWND make_popup(const wchar_t *title, int width, int height, WNDPROC handler)
+{
+    static BOOL registered;
+    if (!registered) {
+        WNDCLASSW kind = {0};
+        kind.lpfnWndProc = popup_messages;
+        kind.hInstance = instance;
+        kind.lpszClassName = L"AlankarStudioPopup";
+        kind.hCursor = LoadCursorW(NULL, IDC_ARROW);
+        kind.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+        RegisterClassW(&kind);
+        registered = TRUE;
+    }
+    popup_handler = handler;
+    RECT around;
+    GetWindowRect(window, &around);
+    RECT size = {0, 0, scale(width), scale(height)};
+    AdjustWindowRectExForDpi(&size, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME, dpi);
+    int w = size.right - size.left, h = size.bottom - size.top;
+    return CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"AlankarStudioPopup", title,
+                           WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
+                           around.left + (around.right - around.left - w) / 2, around.top + (around.bottom - around.top - h) / 2, w, h, window, NULL, instance, NULL);
+}
+
+/* Shown until it is closed; Studio's own window waits. popup_result: what closed it (1: OK or Send). */
+static int show_popup(HWND popup, HWND first)
+{
+    popup_result = 0;
+    EnableWindow(window, FALSE);
+    ShowWindow(popup, SW_SHOW);
+    SetFocus(first);
+    MSG msg;
+    while (IsWindow(popup) && GetMessageW(&msg, NULL, 0, 0) > 0) {
+        if (!IsDialogMessageW(popup, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    EnableWindow(window, TRUE);
+    SetForegroundWindow(window);
+    popup_handler = NULL;
+    return popup_result;
+}
+
+/* ---- AI settings ------------------------------------------------------------------------------------------------ */
+
+static HWND set_on, set_provider, set_model, set_key, set_key_shown, set_save_key, set_remove_key;
+
+static int chosen_provider(void)
+{
+    int i = (int)SendMessageW(set_provider, CB_GETCURSEL, 0, 0);
+    return i >= 0 && i < AI_PROVIDER_COUNT ? i : -1;
+}
+
+/* The models to choose from: the dated price table's, or (Find models) those Ollama or LM Studio has. */
+static void fill_models(BOOL ask_local)
+{
+    int i = chosen_provider();
+    if (i < 0) return;
+    wchar_t typed[256];
+    GetWindowTextW(set_model, typed, 256);
+    SendMessageW(set_model, CB_RESETCONTENT, 0, 0);
+    if (!AI_PROVIDERS[i].needs_key && !ask_local) {
+        SetWindowTextW(set_model, typed);
+        return;
+    }
+    wchar_t words[64];
+    swprintf(words, 64, L"models %ls", AI_PROVIDERS[i].id);
+    DWORD code;
+    wchar_t *said = ask_alankar(words, &code);
+    if (!said || code) {
+        MessageBoxW(GetParent(set_model), said && wcsstr(said, L"AI: ") ? wcsstr(said, L"AI: ") + 4
+                    : L"The models couldn't be listed.", L"AI settings", MB_ICONINFORMATION);
+        SetWindowTextW(set_model, typed);
+        free(said);
+        return;
+    }
+    wchar_t *next = NULL, *first = NULL;
+    for (wchar_t *line = wcstok(said, L"\n", &next); line; line = wcstok(NULL, L"\n", &next)) {
+        while (*line == L' ') line++;
+        if (!*line) continue;
+        if (!first) first = line;
+        SendMessageW(set_model, CB_ADDSTRING, 0, (LPARAM)line);
+    }
+    BOOL known = typed[0] && SendMessageW(set_model, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)typed) != CB_ERR;
+    SetWindowTextW(set_model, known ? typed : first ? first : typed);
+    if (!first && ask_local)
+        MessageBoxW(GetParent(set_model), L"No models were found there. Download one first (in LM Studio, or with "
+                    L"'ollama pull'), then press Find models again.", L"AI settings", MB_ICONINFORMATION);
+    free(said);
+}
+
+static void show_key_state(void)
+{
+    int i = chosen_provider();
+    BOOL needs = i >= 0 && AI_PROVIDERS[i].needs_key;
+    wchar_t text[96] = L"No key needed: it runs on this computer, and nothing is sent out.";
+    if (needs) key_shown(AI_PROVIDERS[i].id, text, 96);
+    SetWindowTextW(set_key_shown, text);
+    EnableWindow(set_key, needs);
+    EnableWindow(set_save_key, needs);
+    EnableWindow(set_remove_key, needs);
+}
+
+static LRESULT CALLBACK settings_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l)
+{
+    (void)l;
+    if (message != WM_COMMAND) return -1;
+    int id = LOWORD(w), i = chosen_provider();
+    if (id == ID_SET_PROVIDER && HIWORD(w) == CBN_SELCHANGE) {
+        SetWindowTextW(set_model, L"");
+        fill_models(FALSE);
+        show_key_state();
+    } else if (id == ID_SET_FIND && i >= 0) {
+        fill_models(TRUE);
+    } else if (id == ID_SET_SAVE_KEY && i >= 0) {
+        int n = GetWindowTextLengthW(set_key);
+        wchar_t *key = calloc((size_t)n + 1, sizeof(wchar_t));
+        GetWindowTextW(set_key, key, n + 1);
+        BOOL saved = n > 0 && save_key(AI_PROVIDERS[i].id, key);
+        SecureZeroMemory(key, (size_t)n * sizeof(wchar_t));
+        free(key);
+        SetWindowTextW(set_key, L"");
+        show_key_state();
+        if (!saved) MessageBoxW(hwnd, n ? L"The key couldn't be saved in Windows Credential Manager."
+                                        : L"Paste your key first.", L"AI settings", MB_ICONWARNING);
+    } else if (id == ID_SET_REMOVE_KEY && i >= 0) {
+        delete_key(AI_PROVIDERS[i].id);
+        show_key_state();
+    } else if (id == ID_POPUP_OK) {
+        ai_on = SendMessageW(set_on, BM_GETCHECK, 0, 0) == BST_CHECKED;
+        wcscpy_s(ai_provider, 32, i >= 0 ? AI_PROVIDERS[i].id : L"");
+        GetWindowTextW(set_model, ai_model, 256);
+        save_ai_settings();
+        popup_result = 1;
+        DestroyWindow(hwnd);
+    } else if (id == ID_POPUP_CANCEL || id == IDCANCEL) {
+        DestroyWindow(hwnd);
+    } else {
+        return -1;
+    }
+    return 0;
+}
+
+static void ai_settings(void)
+{
+    load_ai_settings();
+    HWND popup = make_popup(L"AI settings", 560, 352, settings_messages);
+    set_on = popup_control(popup, L"BUTTON", L"Turn on Ask AI (it is off until you turn it on; Studio works fully "
+                           L"without it)", BS_AUTOCHECKBOX | WS_TABSTOP, 16, 14, 528, 24, ID_SET_ON);
+    SendMessageW(set_on, BM_SETCHECK, ai_on ? BST_CHECKED : BST_UNCHECKED, 0);
+    popup_control(popup, L"STATIC", L"AI:", 0, 16, 54, 70, 22, 0);
+    set_provider = popup_control(popup, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 90, 50, 454,
+                                 200, ID_SET_PROVIDER);
+    for (int i = 0; i < AI_PROVIDER_COUNT; i++)
+        SendMessageW(set_provider, CB_ADDSTRING, 0, (LPARAM)AI_PROVIDERS[i].name);
+    popup_control(popup, L"STATIC", L"Model:", 0, 16, 92, 70, 22, 0);
+    set_model = popup_control(popup, L"COMBOBOX", L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, 90,
+                              88, 330, 240, ID_SET_MODEL);
+    popup_control(popup, L"BUTTON", L"Find models", WS_TABSTOP, 430, 87, 114, 28, ID_SET_FIND);
+    popup_control(popup, L"STATIC", L"Your key:", 0, 16, 138, 70, 22, 0);
+    set_key = popup_control(popup, L"EDIT", L"", ES_PASSWORD | ES_AUTOHSCROLL | WS_TABSTOP, 90, 134, 330, 26,
+                            ID_SET_KEY);
+    SendMessageW(set_key, EM_SETCUEBANNER, TRUE, (LPARAM)L"Paste your API key here");
+    set_save_key = popup_control(popup, L"BUTTON", L"Save key", WS_TABSTOP, 430, 133, 114, 28, ID_SET_SAVE_KEY);
+    set_key_shown = popup_control(popup, L"STATIC", L"", 0, 90, 168, 330, 22, ID_SET_KEY_SHOWN);
+    set_remove_key = popup_control(popup, L"BUTTON", L"Remove key", WS_TABSTOP, 430, 166, 114, 28, ID_SET_REMOVE_KEY);
+    popup_control(popup, L"STATIC", L"Keys are kept only in Windows Credential Manager, never in a file, and are never "
+                  L"shown again in full. Before anything is sent, Studio shows the model and a rough cost, and waits "
+                  L"for you to press Send. What the AI writes never runs until you press Run.", 0, 16, 210, 528, 80, 0);
+    popup_control(popup, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, 330, 306, 100, 30, ID_POPUP_OK);
+    popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 444, 306, 100, 30, ID_POPUP_CANCEL);
+    for (int i = 0; i < AI_PROVIDER_COUNT; i++)
+        if (!wcscmp(AI_PROVIDERS[i].id, ai_provider)) SendMessageW(set_provider, CB_SETCURSEL, (WPARAM)i, 0);
+    SetWindowTextW(set_model, ai_model);
+    if (chosen_provider() >= 0 && AI_PROVIDERS[chosen_provider()].needs_key) fill_models(FALSE);
+    show_key_state();
+    show_popup(popup, set_on);
+}
+
+/* ---- asking ----------------------------------------------------------------------------------------------------- */
+
+static HWND ask_text, ask_cost, ask_send;
+static BOOL cost_shown;   /* Send is a second press: the cost is shown first, for exactly what is typed */
+
+static LRESULT CALLBACK ask_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l)
+{
+    (void)l;
+    if (message != WM_COMMAND) return -1;
+    int id = LOWORD(w);
+    if (id == ID_ASK_TEXT && HIWORD(w) == EN_CHANGE && cost_shown) {
+        cost_shown = FALSE;   /* (changed: the cost is shown again before Send) */
+        SetWindowTextW(ask_send, L"See the cost");
+        SetWindowTextW(ask_cost, L"Press See the cost: Studio shows the model and a rough cost before anything is "
+                       L"sent.");
+    } else if (id == ID_ASK_SEND || id == IDOK) {
+        int n = GetWindowTextLengthW(ask_text);
+        wchar_t *request = calloc((size_t)n + 1, sizeof(wchar_t));
+        GetWindowTextW(ask_text, request, n + 1);
+        if (!n) {
+            SetWindowTextW(ask_cost, L"Describe the program you want first.");
+        } else if (!cost_shown) {
+            wchar_t text[1024];
+            cost_shown = ai_estimate(request, text, 1024);
+            SetWindowTextW(ask_cost, text);
+            if (cost_shown) {
+                SetWindowTextW(ask_send, L"Send");
+                wcscpy_s(test_cost_shown, 1024, text);
+            }
+        } else {
+            test_cost_before_send = test_cost_shown[0] != 0;
+            ai_send(request);
+            popup_result = 1;
+            DestroyWindow(hwnd);
+        }
+        free(request);
+    } else if (id == ID_POPUP_CANCEL || id == IDCANCEL) {
+        DestroyWindow(hwnd);
+    } else {
+        return -1;
+    }
+    return 0;
+}
+
+static void ask_ai(void)
+{
+    load_ai_settings();
+    if (!ai_on || !find_provider(ai_provider)) {
+        /* (off: nothing is started, nothing is sent) */
+        if (test_ask_out[0]) {
+            write_test_ask_report(0);
+            return;
+        }
+        if (MessageBoxW(window, ai_on ? L"Choose an AI in AI settings first." :
+                        L"Ask AI is off. It writes a program from what you describe, using an AI you choose: Claude "
+                        L"or OpenRouter with your own key, or a free model on this computer (Ollama, LM Studio).\n\n"
+                        L"Open AI settings to turn it on?", L"Ask AI", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+            ai_settings();
+        return;
+    }
+    if (process || ai_process) {
+        MessageBoxW(window, L"Wait for the program (or the AI) to finish, or press Stop, first.", L"Ask AI",
+                    MB_ICONINFORMATION);
+        return;
+    }
+    const AiProvider *chosen = find_provider(ai_provider);
+    wchar_t title[128];
+    swprintf(title, 128, L"Ask AI: %ls", chosen->name);
+    HWND popup = make_popup(title, 620, 330, ask_messages);
+    popup_control(popup, L"STATIC", L"Describe the program you want, in plain English. The AI writes it into the "
+                  L"editor (replacing what is selected, or the whole program); nothing runs until you press Run.", 0,
+                  16, 12, 588, 44, 0);
+    ask_text = popup_control(popup, L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
+                             | WS_TABSTOP, 16, 60, 588, 120, ID_ASK_TEXT);
+    SendMessageW(ask_text, EM_SETLIMITTEXT, 4000, 0);
+    ask_cost = popup_control(popup, L"STATIC", L"Press See the cost: Studio shows the model and a rough cost before "
+                             L"anything is sent.", 0, 16, 190, 588, 84, ID_ASK_COST);
+    ask_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 286, 120, 30,
+                             ID_ASK_SEND);
+    popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 286, 100, 30, ID_POPUP_CANCEL);
+    cost_shown = FALSE;
+    if (test_ask_out[0]) {   /* --test-ask: type the request, See the cost, then Send, as a person would */
+        wchar_t *request = read_utf8_file(test_ask_request);
+        SetWindowTextW(ask_text, request ? request : L"");
+        free(request);
+        PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
+        PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
+    }
+    show_popup(popup, ask_text);
+    if (test_ask_out[0] && !ai_process) write_test_ask_report(1);   /* (the cost couldn't be shown: not sent) */
+}
+
+/* --test-ask: what Studio showed, what is in the editor, and whether anything ran; then close */
+static void write_test_ask_report(DWORD code)
+{
+    wchar_t *shown = get_text(output, FALSE), *code_text = get_text(editor, FALSE);
+    size_t n = wcslen(shown) + wcslen(code_text) + wcslen(test_cost_shown) + 400;
+    wchar_t *report = malloc(n * sizeof(wchar_t));
+    swprintf(report, n, L"ai_on=%d\nprovider=%ls\nmodel=%ls\ncost_shown=%ls\ncost_before_send=%d\nexit=%lu\n"
+             L"programs_run=%d\n--- output\n%ls\n--- editor\n%ls\n", ai_on, ai_provider, ai_model, test_cost_shown,
+             test_cost_before_send, (unsigned long)code, programs_run, shown, code_text);
+    for (wchar_t *c = report; *c; c++)
+        if (*c == L'\r') *c = L'\n';
+    write_utf8_file(test_ask_out, report);
+    free(report);
+    free(shown);
+    free(code_text);
+    SendMessageW(editor, EM_SETMODIFY, FALSE, 0);
+    DestroyWindow(window);
+}
+
+/* --test-save-key PROVIDER KEYFILE OUT: save the key as AI settings does; OUT says how it is shown now */
+static int test_save_key(const wchar_t *provider, const wchar_t *key_file, const wchar_t *out)
+{
+    wchar_t *key = read_utf8_file(key_file), text[128];
+    BOOL saved = key && save_key(provider, key);
+    if (key) {
+        SecureZeroMemory(key, wcslen(key) * sizeof(wchar_t));
+        free(key);
+    }
+    key_shown(provider, text, 128);
+    wchar_t report[200];
+    swprintf(report, 200, L"saved=%d\nshown=%ls\n", saved, text);
+    write_utf8_file(out, report);
+    return saved ? 0 : 1;
+}

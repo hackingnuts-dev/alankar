@@ -295,6 +295,10 @@ def make_parser() -> argparse.ArgumentParser:
                                            "(Windows)")
     p.add_argument("file", nargs="?", type=Path, default=None, help="the .alk program to open")
 
+    p = commands.add_parser("ask-ai", help="what Alankar Studio's Ask AI runs (models, estimate, write: see "
+                                           "alankar/tools/ask_ai.py)")
+    p.add_argument("words", nargs=argparse.REMAINDER)
+
     commands.add_parser("clear-runs", help="delete the programs 'alankar run' saved so they start at once (each is "
                                            "built again the next time it runs)")
 
@@ -475,6 +479,9 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "demos":
         from .demos import main as demos
         return demos(args.only, args.out, say=lambda *words, **how: print(*words, **how, flush=True))
+    if args.command == "ask-ai":
+        from .ask_ai import main as ask_ai
+        return ask_ai(args.words, say=lambda *words: print(*words, flush=True))
     if args.command == "clear-runs":
         from ..saved_runs import clear, folder
         count, size = clear()

@@ -19,6 +19,13 @@ and anything being replaced gives a deprecation warning for at least one release
   program (about 0.5 MB) built with Alankar's own Zig: it works offline and needs no downloads. Linux comes next.
   After a run it says how long building and running took ("Built in 0.40 s · Ran in 0.13 s"), its output wraps
   to the panel's width, and the installer's last page has a ticked "Launch Alankar Studio" box.
+- **Ask AI in Alankar Studio** (AI menu, Ctrl+K): describe a program in plain English, and an AI writes it into
+  the editor. It is off until you turn it on in AI > AI settings. You choose Claude or OpenRouter with your own key
+  (kept only in Windows Credential Manager, and shown only as `sk-...abcd`), or a free model on your own computer
+  through Ollama or LM Studio. Before anything is sent, Studio shows the model and a rough cost from a dated price
+  list, and waits for Send. Alankar's checker looks at what the AI wrote and asks it to fix mistakes (up to 3
+  tries); a thinking model's thinking is left out. The program goes into the editor (Ctrl+Z puts back what was
+  there), and nothing runs until you press Run. Without it, Studio works as before, offline.
 - **`alankar run` builds for speed and starts at once the second time.** It builds the program as `alankar demos`
   does (fully optimised, for this computer), and keeps what it built in ~/.alankar/cache/runs: the same program
   runs again without being built again. It is used only if everything is exactly as it was: the program's text

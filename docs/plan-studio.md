@@ -75,7 +75,25 @@ language file. Alankar's language file (`alankar.lang`) is made from the pattern
 - **Checks before it ships:** start time under 2 s and memory measured on the WSL machine. A screenshot of a demo
   running and of a mistake shown. The licences of GTK and GtkSourceView added to THIRD_PARTY_NOTICES.md.
 
-## Ask AI (planned for 0.1.1, the owner's request of 2026-12-10; not built yet)
+## Ask AI (for 0.1.1, the owner's request of 2026-12-10; built 2026-12-10)
+
+**Built** as `studio/windows/ask_ai.c` (included in studio.c), `alankar ask-ai` (`alankar/tools/ask_ai.py`),
+`alankar/ai/providers.py` and `alankar/ai/keys.py`; tested in `tests/test_studio_ask_ai.py`. Where it differs from
+the plan below:
+- Studio does the window work; the asking is `alankar ask-ai write`, which Studio runs in the background (Stop ends
+  it). It uses Python's own `urllib`, not WinHTTP: no new library either way, and it reuses `alankar write`'s
+  checker loop (the checker's mistakes go back to the AI, up to 3 tries).
+- The guide sent is `alankar write`'s full one (about 45,000 tokens), so a local model needs a context length of at
+  least 65,536.
+- Time limits: 180 s for each answer from a cloud AI, 600 s from a model on this computer (60 s was too short for
+  a local model reading the guide).
+- A thinking model's `<think>...</think>` is removed; only what follows it can reach the editor, and thinking that
+  ran out gives a plain error, not a program.
+- Settings: `HKCU\Software\Alankar\Studio` (AskAI, AIProvider, AIModel), removed on uninstall. Keys stay in
+  Credential Manager after an uninstall (they're the person's; AI settings > Remove key deletes one).
+- Before Send there is a "See the cost" press: the cost is worked out for exactly what is typed, and typing again
+  asks for it again.
+- Linux (libsecret) comes with Studio for Linux.
 
 An "Ask AI" panel: you describe what you want in plain English, and an AI writes the Alankar program into the
 editor.

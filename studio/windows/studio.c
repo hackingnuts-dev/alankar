@@ -10,7 +10,9 @@
  *     shows appears in the output panel, a mistake's 'Line N:' in red (double-click it to go to the line), and an
  *     Answer box sends typed answers to a program that asks. Stop (Shift+F5) ends it and everything it started;
  *   - File: New, Open, Save, Save As; Examples: the five demos, copied to Documents\Alankar\Examples first, so the
- *     installed ones stay as they are.
+ *     installed ones stay as they are;
+ *   - AI: Ask AI (Ctrl+K) writes a program from a description, with an AI the person chooses; off until turned on in
+ *     AI settings, and nothing it writes runs until Run is pressed (ask_ai.c, included below).
  *
  * Where it is: in a release's folder, beside python\ and examples\. An installed Alankar has a copy at its top
  * (beside 'current'), which the Start menu, the desktop and .alk files open: that copy starts the one in
@@ -592,10 +594,13 @@ static BOOL alankar_python(wchar_t *python)
     return exists(python);
 }
 
+#include "ask_ai.c"   /* Ask AI: AI settings, and asking for a program (off until it is turned on) */
+
 static void run_program(void)
 {
-    if (process) return;
+    if (process || ai_process) return;   /* (never while the AI is writing: Run is pressed afterwards) */
     if (!save()) return;
+    programs_run++;
     wchar_t python[MAX_PATH];
     clear_output();
     error_line = 0;
@@ -1012,7 +1017,7 @@ static void draw_run_button(const DRAWITEMSTRUCT *item)
 static HMENU make_menu(void)
 {
     HMENU bar = CreateMenu(), file = CreatePopupMenu(), run = CreatePopupMenu(), examples = CreatePopupMenu(),
-          help = CreatePopupMenu();
+          ai = CreatePopupMenu(), help = CreatePopupMenu();
     AppendMenuW(file, MF_STRING, IDM_NEW, L"&New\tCtrl+N");
     AppendMenuW(file, MF_STRING, IDM_OPEN, L"&Open...\tCtrl+O");
     AppendMenuW(file, MF_STRING, IDM_SAVE, L"&Save\tCtrl+S");
@@ -1022,10 +1027,13 @@ static HMENU make_menu(void)
     AppendMenuW(run, MF_STRING, IDM_RUN, L"&Run\tF5");
     AppendMenuW(run, MF_STRING, IDM_STOP, L"&Stop\tShift+F5");
     for (int i = 0; i < (int)EXAMPLE_COUNT; i++) AppendMenuW(examples, MF_STRING, IDM_EXAMPLE + i, EXAMPLES[i].title);
+    AppendMenuW(ai, MF_STRING, IDM_ASK_AI, L"&Ask AI to write a program...\tCtrl+K");
+    AppendMenuW(ai, MF_STRING, IDM_AI_SETTINGS, L"AI &settings...");
     AppendMenuW(help, MF_STRING, IDM_ABOUT, L"&About Alankar Studio");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)file, L"&File");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)run, L"&Run");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)examples, L"&Examples");
+    AppendMenuW(bar, MF_POPUP, (UINT_PTR)ai, L"&AI");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)help, L"&Help");
     return bar;
 }
@@ -1151,8 +1159,14 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
             InvalidateRect(gutter, NULL, TRUE);
             return 0;
         }
+        if (id == ID_RUN_BUTTON && ai_process) {
+            ai_stop();
+            return 0;
+        }
         if (id == ID_RUN_BUTTON) id = process ? IDM_STOP : IDM_RUN;
         switch (id) {
+        case IDM_ASK_AI: ask_ai(); break;
+        case IDM_AI_SETTINGS: ai_settings(); break;
         case IDM_NEW: new_program(TRUE); break;
         case IDM_OPEN: open_dialog(); break;
         case IDM_SAVE: save(); break;
@@ -1180,11 +1194,21 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
     case WM_APP_DONE:
         program_done((DWORD)w);
         return 0;
+    case WM_APP_AI_OUTPUT: {
+        wchar_t *text = (wchar_t *)l;
+        append_output(text, COLOUR_TEXT, 0);
+        free(text);
+        return 0;
+    }
+    case WM_APP_AI_DONE:
+        ai_done((DWORD)w);
+        return 0;
     case WM_SETFOCUS:
         SetFocus(editor);
         return 0;
     case WM_CLOSE:
         if (process) stop_program();
+        if (ai_process) ai_stop();
         if (!test_out[0] && !may_leave()) return 0;
         DestroyWindow(hwnd);
         return 0;
@@ -1250,6 +1274,15 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
             open_first = args[i + 1];
             wcscpy_s(test_out, MAX_PATH, args[i + 2]);
             i += 2;
+        } else if (!wcscmp(args[i], L"--test-ask") && i + 3 < count) {
+            open_first = args[i + 1];
+            wcscpy_s(test_ask_request, MAX_PATH, args[i + 2]);
+            wcscpy_s(test_ask_out, MAX_PATH, args[i + 3]);
+            i += 3;
+        } else if (!wcscmp(args[i], L"--test-save-key") && i + 3 < count) {
+            int code = test_save_key(args[i + 1], args[i + 2], args[i + 3]);
+            LocalFree(args);
+            return code;
         } else if (!open_first) {
             open_first = args[i];
         }
@@ -1291,6 +1324,7 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
         {FVIRTKEY | FCONTROL, 'O', IDM_OPEN},
         {FVIRTKEY | FCONTROL, 'S', IDM_SAVE},
         {FVIRTKEY | FCONTROL | FSHIFT, 'S', IDM_SAVE_AS},
+        {FVIRTKEY | FCONTROL, 'K', IDM_ASK_AI},
     };
     accelerators = CreateAcceleratorTableW(keys, sizeof keys / sizeof keys[0]);
 
@@ -1300,6 +1334,7 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     UpdateWindow(hwnd);
     SetFocus(editor);
     if (test_out[0]) PostMessageW(hwnd, WM_COMMAND, IDM_RUN, 0);
+    if (test_ask_out[0]) PostMessageW(hwnd, WM_COMMAND, IDM_ASK_AI, 0);
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {

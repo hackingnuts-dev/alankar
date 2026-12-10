@@ -66,7 +66,7 @@ def build(out: Path, version: str | None = None, say=print) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
-        for name in ("studio.c", "studio.rc", "studio.manifest"):
+        for name in ("studio.c", "ask_ai.c", "studio.rc", "studio.manifest"):   # (studio.c includes ask_ai.c)
             shutil.copy2(STUDIO_SOURCE / name, work / name)
         shutil.copy2(ICON, work / "alankar.ico")
         header = keywords_header(version)
@@ -78,7 +78,8 @@ def build(out: Path, version: str | None = None, say=print) -> Path:
         command = zig() + ["cc", "-target", "x86_64-windows-gnu", "-O2", "-municode", "-std=c11",
                            "-Wall", "-Wno-missing-braces", "-Wl,--subsystem,windows", "-o", str(out), "studio.c",
                            "studio.rc",
-                           "-lcomctl32", "-lcomdlg32", "-lgdi32", "-luser32", "-lshell32", "-lole32", "-luuid"]
+                           "-lcomctl32", "-lcomdlg32", "-lgdi32", "-luser32", "-lshell32", "-lole32", "-luuid",
+                           "-ladvapi32"]   # (advapi32: Credential Manager for AI keys, the registry for settings)
         done = subprocess.run(command, cwd=work, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                               timeout=600)
         if done.returncode or not out.is_file():
