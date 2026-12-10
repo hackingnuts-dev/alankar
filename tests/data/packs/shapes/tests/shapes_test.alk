@@ -1,0 +1,4 @@
+note: The shapes pack's own tests, run by 'alankar pack check' and 'alankar doctor'.
+use the shapes package, version 1
+test that square 4 is 16
+test that cube 3 is 27

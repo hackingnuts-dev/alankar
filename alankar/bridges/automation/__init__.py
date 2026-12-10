@@ -59,9 +59,9 @@ def linux_inputs(other_programs: bool = False) -> list:
     """The pillar built for Linux by Zig: planned changes to files (Alankar's own C, nothing else: a program that
     only plans changes stays one static file), and, for a program that works other programs, AT-SPI's side
     (libatspi, Linux desktops' accessibility bus; the program is then linked with glibc)."""
-    from ..linux import compile_bridge, system_flags
+    from ..linux import compile_bridge
     found = [compile_bridge(source, flags=[f"-I{HERE}"], parts=[HEADER]) for source in (COMMON, FILES_POSIX)]
     if other_programs:
-        cflags, _ = system_flags(["atspi-2", "gobject-2.0"], "other programs (AT-SPI)")
-        found.append(compile_bridge(UI_ATSPI, flags=[f"-I{HERE}", *cflags], parts=[HEADER]))
+        found.append(compile_bridge(UI_ATSPI, flags=[f"-I{HERE}"], parts=[HEADER], modules=["atspi-2", "gobject-2.0"],
+                                    what="other programs (AT-SPI)"))
     return found

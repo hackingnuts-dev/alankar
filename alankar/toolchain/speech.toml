@@ -8,7 +8,8 @@
 #
 #   whisper.cpp   the speech recogniser's code (MIT, the ggml authors), built here with Microsoft's compiler: for the
 #                 processor always, and for the graphics card through Vulkan when the LunarG Vulkan SDK is installed
-#                 (only to build; a program uses the vulkan-1.dll that comes with the graphics driver)
+#                 (only to build; a program uses the vulkan-1.dll that comes with the graphics driver). A Windows
+#                 release comes with it built, with Vulkan, so there it isn't downloaded or built.
 #   whisper       OpenAI's Whisper large-v3-turbo, quantised to 5 bits for whisper.cpp (MIT, OpenAI): hears English,
 #                 Hindi and 97 other languages. --small: Whisper small (MIT), quicker, and weaker at Hindi.
 #   vad           Silero VAD v6.2.0 (MIT, the Silero Team), as whisper.cpp's ggml file: finds where someone is

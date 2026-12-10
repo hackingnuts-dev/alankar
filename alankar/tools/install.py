@@ -185,6 +185,10 @@ def check_file(download: Download, path: Path) -> None:
 # --- downloading ------------------------------------------------------------------------------------
 
 def _fetch(download: Download, say) -> None:
+    if os.environ.get("ALANKAR_OFFLINE"):   # (installing from an offline bundle: nothing is downloaded)
+        raise InstallError(f"{download.name} isn't in the offline bundle, and nothing is downloaded while installing "
+                           f"from one. Make the bundle again with this version of Alankar, on a computer with "
+                           f"internet.")
     part = download.cached.with_name(download.cached.name + ".part")
     part.parent.mkdir(parents=True, exist_ok=True)
     have = part.stat().st_size if part.exists() else 0
@@ -359,9 +363,10 @@ def _install_ai(yes: bool, say, ask) -> int:
                     say("Nothing was downloaded.")
                     return 1
         from ..platforms import on_linux
-        if on_linux():  # (before downloading: without libstdc++'s headers the bridge to LibTorch can't be built)
-            from ..bridges.torch.linux import libstdcxx_headers
-            libstdcxx_headers()
+        from ..bridges.linux import in_a_release
+        if on_linux() and not in_a_release():  # (from Alankar's source, before downloading: without libstdc++'s
+            from ..bridges.torch.linux import libstdcxx_headers  # headers the bridge to LibTorch can't be built;
+            libstdcxx_headers()                                   # a release has it prebuilt)
         for d in downloads():
             _get(d, say)
         _unpack_libtorch(downloads()[0], say)
@@ -476,7 +481,8 @@ def install_games(yes: bool = False, say=print, ask=input) -> int:
         library = raylib_linux_library(say)
         say(f"The graphics and games pillar is ready: {library} ({size_text(library.stat().st_size)}).")
         return 0
-    say("Building raylib with Microsoft's compiler (once; later games reuse it)...")
+    from ..backend.zig_windows import use_msvc
+    say(f"Building raylib with {'Microsoft' if use_msvc() else 'Zig'}'s compiler (once; later games reuse it)...")
     from ..bridges.games import raylib_library
     library = raylib_library()
     say(f"The graphics and games pillar is ready: {library.name} ({size_text(library.stat().st_size)}).")
@@ -707,6 +713,9 @@ def occt_installed() -> bool:
     if on_linux():  # (OCCT built for Linux by Zig: alankar/bridges/design/linux.py)
         from ..bridges.design.linux import occt_linux_installed
         return occt_linux_installed()
+    from ..bridges.design import shipped
+    if shipped():   # (a Windows release: built when the release was made)
+        return True
     if os.environ.get("ALANKAR_OCCT"):
         return (occt_folder() / "inc" / "Standard_Version.hxx").exists()
     marker = _marker(occt_folder())
@@ -816,7 +825,10 @@ def install_design(yes: bool = False, say=print, ask=input) -> int:
         return install_design_for_linux(yes, say, ask)
     download = occt_download()
     version = design_pinned()["occt"]["version"]
-    if occt_installed():
+    from ..bridges.design import shipped
+    if shipped():
+        say(f"OpenCASCADE {version} came with Alankar, built: there is nothing to download or build.")
+    elif occt_installed():
         say(f"OpenCASCADE {version} is already installed.")
     else:
         needed = not (download.cached.exists() and download.cached.stat().st_size == download.size)
@@ -1013,11 +1025,11 @@ def _build_sodium_for_windows(download: Download, say) -> None:
 
 
 def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, system: str, defines: list,
-                  file_defines: dict | None = None, stamp: str | None = None) -> None:
+                  file_defines: dict | None = None, stamp: str | None = None, extra_flags: list | None = None) -> None:
     """src/libsodium from the archive (and the version header libsodium's build.zig uses), each .c (and, where
     its build uses them, .S) built by Zig for this target, and all of them put into lib/libsodium.a, with include/
     beside it. file_defines: more settings for the files so named. stamp: what the marker says (else the source's
-    fingerprint)."""
+    fingerprint). extra_flags: more for every file (-fPIC, for a shared library)."""
     import subprocess
     import tarfile
     from concurrent.futures import ThreadPoolExecutor
@@ -1051,7 +1063,7 @@ def _build_sodium(download: Download, say, folder: Path, zig_target_name: str, s
     say(f"  Building libsodium for {system} with Zig ({len(pieces)} files)...")
     objects = work / "objects"
     objects.mkdir()
-    flags = ["-target", zig_target_name, *SODIUM_FLAGS, *(f"-D{d}" for d in defines),
+    flags = ["-target", zig_target_name, *SODIUM_FLAGS, *(extra_flags or []), *(f"-D{d}" for d in defines),
              f"-I{source / 'include' / 'sodium'}", f"-I{source / 'include'}"]
 
     def build(numbered):
@@ -1978,7 +1990,7 @@ def speech_downloads(small: bool = False) -> list[Download]:
     pinned = speech_pinned()
     w = pinned["whisper"]
     prefix = "small_" if small else ""
-    found = [whisper_source_download(),
+    found = ([] if whisper_prebuilt() else [whisper_source_download()]) + [
              Download(f"speech-{w[prefix + 'file']}",
                       f"https://huggingface.co/{w['repository']}/resolve/{w['commit']}/{w[prefix + 'file']}",
                       w[prefix + "size"], w[prefix + "sha256"], what="Whisper"),
@@ -2120,25 +2132,18 @@ def _make_speech(small: bool, say) -> None:
     work = folder.with_name(folder.name + ".unpacking")
     if work.exists():
         shutil.rmtree(work)
-    build = _build_whisper(say)
-    source = build.parent / "s"
-    say(f"  Putting whisper.cpp, Whisper and the translators in {folder}...")
-    (work / "whisper" / "include").mkdir(parents=True)
     from ..platforms import on_linux
-    if on_linux():
+    shipped = whisper_prebuilt()
+    build = None if shipped else _build_whisper(say)
+    say(f"  Putting whisper.cpp, Whisper and the translators in {folder}...")
+    if shipped:   # (a Windows release's: built when the release was made)
+        shutil.copytree(shipped, work / "whisper")
+    elif on_linux():
+        (work / "whisper" / "include").mkdir(parents=True)
         _keep_whisper_for_linux(build, work / "whisper")
+        _keep_whisper_headers(build, work / "whisper")
     else:
-        (work / "whisper" / "lib").mkdir()
-        for dll in (build / "bin").glob("*.dll"):
-            shutil.copyfile(dll, work / "whisper" / dll.name)
-        for lib in ("whisper.lib", "ggml.lib", "ggml-base.lib"):
-            found = next(build.rglob(lib), None)
-            if found is None:
-                raise InstallError(f"whisper.cpp built, but {lib} isn't there.")
-            shutil.copyfile(found, work / "whisper" / "lib" / lib)
-    for header in [source / "include" / "whisper.h", *(source / "ggml" / "include").glob("*.h")]:
-        shutil.copyfile(header, work / "whisper" / "include" / header.name)
-    shutil.copyfile(source / "LICENSE", work / "whisper" / "LICENSE")
+        _keep_whisper_for_windows(build, work / "whisper")
     got = {d.name: d for d in speech_downloads(small)}
     prefix = "small_" if small else ""
     w = pinned["whisper"]
@@ -2188,22 +2193,96 @@ def _make_speech(small: bool, say) -> None:
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(work, folder)
-    shutil.rmtree(build.parent, ignore_errors=True)
+    if build is not None:
+        shutil.rmtree(build.parent, ignore_errors=True)
     _marker(folder).write_text(_speech_fingerprint(small) + "\n" + ("vulkan" if speech_has_vulkan() else "processor"))
 
 
-def _linux_build_tools() -> tuple[Path, Path]:
-    """CMake and Ninja on Linux: the ones in this Python's own folder (python -m pip install cmake ninja), or the
-    system's."""
-    found = []
-    for name in ("cmake", "ninja"):
-        beside = Path(sys.executable).parent / name
-        tool = beside if beside.exists() else shutil.which(name)
-        if not tool:
-            raise InstallError(f"Building whisper.cpp on Linux needs CMake and Ninja, and {name} isn't there. Install "
-                               f"both into this Python with: {sys.executable} -m pip install cmake ninja")
-        found.append(Path(tool))
-    return found[0], found[1]
+BUILD_TOOLS_PINNED = Path(__file__).parents[1] / "toolchain" / "build_tools.toml"
+
+
+@cache
+def build_tools_pinned() -> dict:
+    with open(BUILD_TOOLS_PINNED, "rb") as f:
+        return tomllib.load(f)
+
+
+def build_tools_folder() -> Path:
+    """Where Alankar's own CMake and Ninja for Linux are unpacked (toolchain/build_tools.toml)."""
+    pins = build_tools_pinned()
+    return alankar_home() / "build-tools" / f"cmake-{pins['cmake']['version']}-ninja-{pins['ninja']['version']}"
+
+
+def _found_build_tool(name: str) -> Path | None:
+    """CMake or Ninja: beside Alankar's Python (from its source, requirements-linux-build.lock), on the PATH, or
+    Alankar's own copy."""
+    beside = Path(sys.executable).parent / name
+    if beside.exists():
+        return beside
+    if found := shutil.which(name):
+        return Path(found)
+    own = build_tools_folder() / name / build_tools_pinned()[name]["program"]
+    return own if own.exists() else None
+
+
+def build_tools_downloads() -> list[Download]:
+    """The pinned CMake and Ninja that would have to be downloaded: none where both are here already."""
+    pins = build_tools_pinned()
+    return [Download(pins[name]["file"], pins[name]["url"], pins[name]["size"], pins[name]["sha256"],
+                     what=pins[name]["what"]) for name in ("cmake", "ninja") if _found_build_tool(name) is None]
+
+
+def _unpack_build_tool(name: str, download: Download) -> None:
+    """The programs (and CMake's modules) from a pinned wheel, which is a zip file: only what is under its data
+    folder, with the programs made runnable."""
+    pin = build_tools_pinned()[name]
+    final = build_tools_folder() / name
+    work = final.with_name(f"{name}.unpacking")
+    if work.exists():
+        shutil.rmtree(work)
+    with zipfile.ZipFile(download.cached) as z:
+        for entry in z.infolist():
+            if entry.is_dir() or not entry.filename.startswith(pin["inside"]):
+                continue
+            target = work / entry.filename[len(pin["inside"]):]
+            if not target.resolve().is_relative_to(work.resolve()):  # (a name that would climb out of the folder)
+                raise InstallError(f"{download.name} has an unsafe name in it: {entry.filename}.")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(entry) as data, open(target, "wb") as out:
+                shutil.copyfileobj(data, out)
+            if (entry.external_attr >> 16) & 0o111 or entry.filename.endswith(pin["program"]):
+                target.chmod(0o755)
+    if not (work / pin["program"]).exists():
+        raise InstallError(f"{download.name} has no {pin['program']} under {pin['inside']}.")
+    if final.exists():
+        shutil.rmtree(final)
+    os.replace(work, final)
+
+
+def linux_build_tools(say=print) -> tuple[Path, Path]:
+    """CMake and Ninja on Linux, which OpenCASCADE's and whisper.cpp's builds need: the ones already here, or
+    Alankar's own, downloaded (toolchain/build_tools.toml: size and SHA-256 checked) and unpacked once. The
+    install that calls this has already said their size and asked."""
+    for download in build_tools_downloads():
+        name = "cmake" if download.name.startswith("cmake") else "ninja"
+        _get(download, say)
+        say(f"  Unpacking {name} into {build_tools_folder() / name}...")
+        _unpack_build_tool(name, download)
+    cmake, ninja = _found_build_tool("cmake"), _found_build_tool("ninja")
+    if cmake is None or ninja is None:
+        raise InstallError("CMake and Ninja were unpacked, but aren't where they should be: "
+                           f"{build_tools_folder()}. Please report this.")
+    return cmake, ninja
+
+
+def build_tools_said(say=print) -> None:
+    """The line an install says, before it asks, about CMake and Ninja when they must be downloaded."""
+    needed = build_tools_downloads()
+    if needed:
+        pins = build_tools_pinned()
+        names = [pins[d.name.split("-")[0]] for d in needed]
+        say(f"  To build it: {' and '.join(p['what'].split(',')[0] + ' (' + p['licence'] + ')' for p in names)}, "
+            f"{size_text(sum(d.size for d in needed))}, kept in {build_tools_folder()}")
 
 
 def _zig_tools(folder: Path) -> dict[str, Path]:
@@ -2250,7 +2329,7 @@ def _build_whisper_for_linux(say) -> Path:
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(entry) as data, open(target, "wb") as out:
                 shutil.copyfileobj(data, out)
-    cmake, ninja = _linux_build_tools()
+    cmake, ninja = linux_build_tools(say)
     tools = _zig_tools(home / "zig")
     log = home / "build.log"
     with open(log, "w", encoding="utf-8") as out:
@@ -2272,6 +2351,66 @@ def _build_whisper_for_linux(say) -> Path:
         if done.returncode != 0:
             raise InstallError(f"whisper.cpp didn't build; what the compiler said is in {log}.")
     return build
+
+
+def _keep_whisper_headers(build: Path, there: Path) -> None:
+    """whisper.cpp's headers (include/: whisper.h and ggml's, which the bridge is built against) and its LICENSE."""
+    source = build.parent / "s"
+    for header in [source / "include" / "whisper.h", *(source / "ggml" / "include").glob("*.h")]:
+        shutil.copyfile(header, there / "include" / header.name)
+    shutil.copyfile(source / "LICENSE", there / "LICENSE")
+
+
+def _keep_whisper_for_windows(build: Path, there: Path) -> None:
+    """whisper.dll and ggml's DLLs (the processor's backends, and Vulkan's if it was built), the import libraries a
+    program links with (lib/), the headers and the LICENSE."""
+    (there / "lib").mkdir(parents=True)
+    (there / "include").mkdir()
+    for dll in (build / "bin").glob("*.dll"):
+        shutil.copyfile(dll, there / dll.name)
+    for lib in ("whisper.lib", "ggml.lib", "ggml-base.lib"):
+        found = next(build.rglob(lib), None)
+        if found is None:
+            raise InstallError(f"whisper.cpp built, but {lib} isn't there.")
+        shutil.copyfile(found, there / "lib" / lib)
+    _keep_whisper_headers(build, there)
+
+
+def whisper_prebuilt_name() -> str:
+    """The name a Windows release gives whisper.cpp, built (in alankar/bridges/prebuilt): what it is built from."""
+    w = speech_pinned()["whisper_cpp"]
+    made = hashlib.sha256("\0".join([w["sha256"], *w["cmake"], "GGML_VULKAN=ON"]).encode()).hexdigest()[:16]
+    return f"whisper-{w['version']}-vulkan-{made}"
+
+
+def whisper_prebuilt() -> Path | None:
+    """A Windows release's whisper.cpp, built when the release was made, for the processor and, through Vulkan, for
+    graphics cards: so a person's computer needs neither the Build Tools nor the Vulkan SDK (a program uses the
+    vulkan-1.dll that comes with the graphics driver)."""
+    from ..platforms import on_linux
+    if on_linux():
+        return None
+    from ..bridges.build import PREBUILT
+    folder = PREBUILT / whisper_prebuilt_name()
+    return folder if (folder / "whisper.dll").exists() else None
+
+
+def prebuild_whisper(target: Path, say=print) -> Path:
+    """For a Windows release: whisper.cpp built from its pinned source, with Vulkan, into target/<its name>. The
+    computer making the release needs the Build Tools and the LunarG Vulkan SDK."""
+    if vulkan_sdk() is None:
+        raise InstallError("Making a Windows release needs the LunarG Vulkan SDK, to build whisper.cpp for graphics "
+                           "cards too ([vulkan_sdk] in alankar/toolchain/speech.toml).")
+    _get(whisper_source_download(), say)
+    build = _build_whisper(say)
+    there = target / whisper_prebuilt_name()
+    if there.exists():
+        shutil.rmtree(there)
+    _keep_whisper_for_windows(build, there)
+    if not (there / "ggml-vulkan.dll").exists():
+        raise InstallError("whisper.cpp built, but without Vulkan (ggml-vulkan.dll isn't there).")
+    shutil.rmtree(build.parent, ignore_errors=True)
+    return there
 
 
 def _keep_whisper_for_linux(build: Path, there: Path) -> None:
@@ -2301,13 +2440,15 @@ def install_speech_for_linux(yes: bool = False, say=print, ask=input, small: boo
         say(f"The speech pillar is already installed{' (the smaller models)' if small else ''}, for the processor.")
     else:
         downloads = ([] if onnxruntime_linux_installed() else [onnxruntime_download()]) + speech_downloads(small)
-        needed = [d for d in downloads if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
+        needed = [d for d in downloads + build_tools_downloads()
+                  if not (d.cached.exists() and d.cached.stat().st_size == d.size)]
         w = pinned["whisper"]
         prefix = "small_" if small else ""
         say("Reading text aloud needs nothing more: it uses eSpeak NG (sudo apt install espeak-ng, if it isn't there "
             "yet) and the desktop's speech service. Hearing speech and translating need:")
         say(f"  whisper.cpp {pinned['whisper_cpp']['version']}'s source (MIT licence), "
             f"{size_text(pinned['whisper_cpp']['size'])}, built here with Zig, for the processor")
+        build_tools_said(say)
         say(f"  OpenAI's Whisper {'small' if small else 'large-v3-turbo (5-bit)'} (MIT licence), "
             f"{size_text(w[prefix + 'size'])}: it hears English and Hindi"
             + (". Its Hindi is noticeably weaker than the full model's." if small else "."))
@@ -2359,8 +2500,13 @@ def install_speech(yes: bool = False, say=print, ask=input, small: bool = False)
         prefix = "small_" if small else ""
         say("Reading text aloud needs nothing more: it uses the voices that come with Windows. Hearing speech and "
             "translating need:")
-        say(f"  whisper.cpp {pinned['whisper_cpp']['version']}'s source (MIT licence), "
-            f"{size_text(pinned['whisper_cpp']['size'])}, built here with Microsoft's compiler")
+        shipped = whisper_prebuilt()
+        if shipped:
+            say(f"  whisper.cpp {pinned['whisper_cpp']['version']} (MIT licence) came with Alankar, built for the "
+                f"processor and for graphics cards (Vulkan): nothing to download or build for it")
+        else:
+            say(f"  whisper.cpp {pinned['whisper_cpp']['version']}'s source (MIT licence), "
+                f"{size_text(pinned['whisper_cpp']['size'])}, built here with Microsoft's compiler")
         say(f"  OpenAI's Whisper {'small' if small else 'large-v3-turbo (5-bit)'} (MIT licence), "
             f"{size_text(w[prefix + 'size'])}: it hears English and Hindi"
             + (". Its Hindi is noticeably weaker than the full model's." if small else "."))
@@ -2374,9 +2520,9 @@ def install_speech(yes: bool = False, say=print, ask=input, small: bool = False)
         if not onnxruntime_installed():
             say(f"  and ONNX Runtime {ort['version']} (MIT licence, Microsoft), which runs the translators: about "
                 f"22 MB kept.")
-        if vulkan:
+        if vulkan and not shipped:
             say(f"  The Vulkan SDK ({vulkan.name}) is installed, so whisper.cpp is built for the graphics card too.")
-        else:
+        elif not shipped:
             say("  The Vulkan SDK isn't installed, so whisper.cpp is built for the processor only (it works, more "
                 "slowly). To use the graphics card, install the LunarG Vulkan SDK (vulkan.lunarg.com; it needs an "
                 "administrator) and run 'alankar install speech' again.")

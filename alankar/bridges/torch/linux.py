@@ -37,9 +37,14 @@ FLAGS = ["-O2", "-std=c++17", "-fPIC", "-fno-sanitize=all", "-fvisibility=hidden
 APT_PACKAGE = "libstdc++-15-dev"
 
 
+# The glibc the bridge to LibTorch is built for: LibTorch itself asks for 2.28, but libstdc++'s headers (GCC 11 and
+# newer) use __libc_single_threaded, which glibc has had since 2.32 (Ubuntu 22.04 has 2.35). Fixed, whatever this
+# computer has, so a release's prebuilt bridge serves every computer from there.
+TORCH_GLIBC = "2.32"
+
+
 def _target() -> str:
-    from ..linux import glibc_version
-    return f"x86_64-linux-gnu.{glibc_version()}"
+    return f"x86_64-linux-gnu.{TORCH_GLIBC}"
 
 
 def _version(name: str) -> tuple:
@@ -81,13 +86,20 @@ def _compile_flags() -> list[str]:
     # '#include_next <stdlib.h>' must find them after its own, so libstdc++'s folders go before every system one.
     # An empty --system-header-prefix= then treats every header included as a system header again, as GCC's
     # libstdc++ expects: clang accepts its GCC-only constexpr maths there, and LibTorch's warnings stay quiet.)
-    return ["-target", _target(), *FLAGS, *(f"-I{h}" for h in libstdcxx_headers()), "--system-header-prefix=",
-            f"-I{root / 'include'}", f"-I{root / 'include' / 'torch' / 'csrc' / 'api' / 'include'}", f"-I{HERE}"]
+    # (-g0 and the -ffile-prefix-maps: nothing built here names the folders it was built in, LibTorch's headers'
+    # __FILE__ included: a release ships these prebuilt)
+    return ["-target", _target(), *FLAGS, "-g0", f"-ffile-prefix-map={root}=libtorch",
+            f"-ffile-prefix-map={HERE}=alankar/bridges/torch", *(f"-I{h}" for h in libstdcxx_headers()),
+            "--system-header-prefix=", f"-I{root / 'include'}",
+            f"-I{root / 'include' / 'torch' / 'csrc' / 'api' / 'include'}", f"-I{HERE}"]
 
 
-def _link_flags(rpath: str) -> list[str]:
+def _link_flags() -> list[str]:
+    """The bridge and the tools find LibTorch's libraries beside themselves ($ORIGIN: the bridge is placed beside
+    them, next to the program) or where run_tool says (LD_LIBRARY_PATH): never in a folder of the computer that
+    built them."""
     from . import libtorch
-    return ["-nostdlib++", f"-L{libtorch() / 'lib'}", *LIBRARIES, *_runtime(), f"-Wl,-rpath,{rpath}",
+    return ["-nostdlib++", "-s", f"-L{libtorch() / 'lib'}", *LIBRARIES, *_runtime(), "-Wl,-rpath,$ORIGIN",
             "-Wl,--enable-new-dtags"]
 
 
@@ -111,37 +123,65 @@ def _stamp() -> str:
     return marker.read_text() if marker.exists() else ""
 
 
+def prebuilt_folder(source: Path) -> str:
+    """The name a release gives what it prebuilds from this source against this LibTorch (alankar/bridges/
+    prebuilt-linux): what it is built from, with no folders in it, so every computer finds it."""
+    from . import libtorch
+    from ..linux import _zig_version
+    made = hashlib.sha256()
+    for part in (Path(source).read_bytes(), (HERE / "card.h").read_bytes(), "\0".join(FLAGS).encode(),
+                 libtorch().name.encode(), _stamp().encode(), _zig_version().encode(), _target().encode()):
+        made.update(part + b"\1")
+    return f"torch-{Path(source).stem}-{libtorch().name}-{made.hexdigest()[:16]}"
+
+
 def _build(source: Path, named: str, extra: list[str], what: str) -> Path:
+    """What is built from source against LibTorch: a release's prebuilt copy if it has one (so a person's computer
+    needs no libstdc++ headers); otherwise built here, once, and kept in the cache."""
+    import shutil
     from ..build import cache_folder
-    from ..linux import zig
+    from ..linux import PREBUILT, RECORD, in_a_release, zig
+    source = Path(source)
+    shipped = PREBUILT / prebuilt_folder(source) / named
+    if shipped.exists():
+        return shipped
+    if in_a_release() and not os.environ.get(RECORD):
+        raise BuildError(f"Alankar's {what} for Linux, built against this LibTorch, should have come prebuilt with "
+                         f"this release, and it isn't there ({shipped.parent.name}). Please report this; "
+                         f"'alankar install ai' again, or reinstalling Alankar, may put it right.")
     flags = [*_compile_flags(), *extra]
     result = cache_folder() / "linux-bridges" / f"{source.stem}-{_fingerprint(source, flags)}" / named
-    if result.exists():
-        return result
-    result.parent.mkdir(parents=True, exist_ok=True)
-    partly = result.with_name(f"{named}.{os.getpid()}.part")
-    done = subprocess.run([*zig(), "c++", *flags, "-o", str(partly), str(source)], capture_output=True, text=True,
-                          stdin=subprocess.DEVNULL)
-    if done.returncode != 0:
-        partly.unlink(missing_ok=True)
-        raise BuildError(f"Zig's compiler couldn't build Alankar's {what} for Linux:\n{done.stdout}{done.stderr}"
-                         .strip())
-    os.replace(partly, result)
+    if not result.exists():
+        result.parent.mkdir(parents=True, exist_ok=True)
+        partly = result.with_name(f"{named}.{os.getpid()}.part")
+        done = subprocess.run([*zig(), "c++", *flags, "-o", str(partly), str(source)], capture_output=True,
+                              text=True, stdin=subprocess.DEVNULL)
+        if done.returncode != 0:
+            partly.unlink(missing_ok=True)
+            raise BuildError(f"Zig's compiler couldn't build Alankar's {what} for Linux:\n"
+                             f"{done.stdout}{done.stderr}".strip())
+        os.replace(partly, result)
+    if os.environ.get(RECORD):   # (the release builder keeps it: alankar/tools/release.py)
+        kept = Path(os.environ[RECORD]) / shipped.parent.name
+        kept.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(result, kept / named)
     return result
 
 
 def bridge_library() -> Path:
     """libalankar_torch.so, built (once) from torch_bridge.cpp, and kept in the cache in a folder named by a
     fingerprint of what went into it."""
-    return _build(BRIDGE, BRIDGE_NAME, ["-shared", f"-Wl,-soname,{BRIDGE_NAME}", "-s", *_link_flags("$ORIGIN")],
+    return _build(BRIDGE, BRIDGE_NAME, ["-shared", f"-Wl,-soname,{BRIDGE_NAME}", *_link_flags()],
                   "torch_bridge.cpp")
 
 
 def build_tool(source: Path) -> Path:
-    """A small C++ program built against LibTorch (gpu_check.cpp), which finds LibTorch's libraries where they
-    are."""
-    from . import libtorch
-    return _build(Path(source), Path(source).stem, _link_flags(str(libtorch() / "lib")), Path(source).name)
+    """A small C++ program built against LibTorch (gpu_check.cpp; bench's train_digits.cpp). It finds LibTorch's
+    libraries through LD_LIBRARY_PATH (run_tool sets it)."""
+    # (--allow-shlib-undefined: the system's libgcc_s.so.1 asks for its own glibc's newer functions; the computer
+    # that runs the tool has both, as a shared library like the bridge is never asked to check)
+    return _build(Path(source), Path(source).stem, [*_link_flags(), "-Wl,--allow-shlib-undefined"],
+                  Path(source).name)
 
 
 def link_libraries(pictures: bool) -> list[str]:

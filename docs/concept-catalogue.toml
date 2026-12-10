@@ -1,0 +1,480 @@
+# The concept catalogue: every well-known system design and embedded design concept (the owner's master plan,
+# "Every system design and embedded design concept"). A living list: a concept is added when it is found missing,
+# and its parts are marked as they are built. docs/concept-catalogue.md is made from this file:
+#     python -m alankar.tools.catalogue
+# (a test fails if the page is out of date).
+#
+# Each concept is complete when it has every part:
+#   block        a built-in building block (in the language or its library)
+#   sentences    plain-English sentences for it (in a .patterns file, with examples)
+#   example      a runnable example program, tested
+#   template     a starting project ('alankar new'), only where template = true
+#   simulation   a simulation that shows it working, and failing (the failure it guards against, or causes)
+#   docs         a docs page with its trade-offs
+#
+# done = the parts built so far. note = what is there already, or what it needs.
+
+[[area]]
+name = "Program structures and statecharts"
+kind = "embedded"
+concepts = [
+  { name = "Superloop" },
+  { name = "Interrupt-driven foreground and background" },
+  { name = "Finite state machines", template = true },
+  { name = "Hierarchical statecharts (Harel, UML)" },
+  { name = "Event queues and active objects" },
+  { name = "Cooperative schedulers" },
+  { name = "Event loops" },
+]
+
+[[area]]
+name = "RTOS and scheduling"
+kind = "embedded"
+concepts = [
+  { name = "Tasks, priorities and preemption" },
+  { name = "Rate-monotonic and earliest-deadline-first scheduling" },
+  { name = "Mutexes, semaphores and message queues" },
+  { name = "Priority inversion and priority inheritance" },
+  { name = "FreeRTOS", template = true },
+  { name = "Zephyr", template = true },
+  { name = "Tickless idle" },
+  { name = "Deferred interrupt work" },
+]
+
+[[area]]
+name = "Real-time timing"
+kind = "embedded"
+concepts = [
+  { name = "Hard and soft real time" },
+  { name = "Worst-case execution time (WCET)" },
+  { name = "Jitter and interrupt latency" },
+  { name = "Hardware timers, input capture and output compare" },
+  { name = "Deadline monitoring" },
+]
+
+[[area]]
+name = "Memory and DMA"
+kind = "embedded"
+concepts = [
+  { name = "Static, stack and heap memory" },
+  { name = "Memory pools" },
+  { name = "Linker scripts and memory maps" },
+  { name = "Memory protection units (MPU)" },
+  { name = "Memory management units (MMU)" },
+  { name = "Memory-mapped I/O (MMIO)" },
+  { name = "Alignment" },
+  { name = "DMA transfers and ring buffers" },
+  { name = "Caches and DMA coherency" },
+  { name = "Flash wear and EEPROM emulation" },
+]
+
+[[area]]
+name = "Peripherals and buses"
+kind = "embedded"
+concepts = [
+  { name = "GPIO", done = ["block", "sentences"], note = "pins on and off, on every board" },
+  { name = "ADC" },
+  { name = "DAC", done = ["block", "sentences"], note = "'set pin 25 to 1.5 volts' (boards with a DAC)" },
+  { name = "PWM", done = ["block", "sentences"], note = "'dim the light on pin 5 to 40 percent'" },
+  { name = "UART (serial)", done = ["block", "sentences"], note = "'send ... over serial'" },
+  { name = "I2C", done = ["block", "sentences"], note = "reading and writing a device's registers by address" },
+  { name = "SPI", done = ["block", "sentences"], note = "'send 0x9F over SPI and call the answer reply'" },
+  { name = "CAN" },
+  { name = "USB" },
+  { name = "1-Wire" },
+  { name = "I2S" },
+  { name = "Ethernet" },
+]
+
+[[area]]
+name = "HAL, BSP and bootloaders"
+kind = "embedded"
+concepts = [
+  { name = "Hardware abstraction layers (HAL)" },
+  { name = "Board support packages (BSP)" },
+  { name = "Device trees" },
+  { name = "Startup code and vector tables" },
+  { name = "Bootloaders" },
+]
+
+[[area]]
+name = "Low power"
+kind = "embedded"
+concepts = [
+  { name = "Sleep modes" },
+  { name = "Deep sleep and wake sources", done = ["block", "sentences"], note = "'sleep deeply for 10 minutes' (ESP32)" },
+  { name = "Duty cycling" },
+  { name = "Clock gating and frequency scaling" },
+  { name = "Power budgets and battery life" },
+  { name = "Battery management" },
+  { name = "Energy harvesting" },
+]
+
+[[area]]
+name = "Reliability"
+kind = "embedded"
+concepts = [
+  { name = "Watchdogs" },
+  { name = "Brown-out detection" },
+  { name = "Fault handlers (hard faults)" },
+  { name = "Assertions and safe states" },
+  { name = "Error-correcting memory" },
+  { name = "Redundancy (dual channels, voting)" },
+]
+
+[[area]]
+name = "Secure boot and A/B OTA"
+kind = "embedded"
+concepts = [
+  { name = "Chain of trust and secure boot" },
+  { name = "Signed firmware" },
+  { name = "A/B partitions and rollback", template = true },
+  { name = "Delta updates" },
+  { name = "Anti-rollback counters" },
+  { name = "Secure elements and key storage" },
+  { name = "TrustZone" },
+  { name = "Device provisioning (keys and identities)" },
+]
+
+[[area]]
+name = "Control and DSP"
+kind = "embedded"
+concepts = [
+  { name = "PID control", template = true },
+  { name = "Kalman filters" },
+  { name = "Field-oriented control (FOC)" },
+  { name = "FFT" },
+  { name = "FIR and IIR filters" },
+  { name = "Fixed-point arithmetic" },
+  { name = "Sensor fusion (complementary filters)" },
+]
+
+[[area]]
+name = "Protocols"
+kind = "embedded"
+concepts = [
+  { name = "Modbus" },
+  { name = "CANopen" },
+  { name = "MQTT", template = true },
+  { name = "CoAP" },
+  { name = "BLE", done = ["block", "sentences"], note = "advertising, and sending to a connected phone (ESP32)" },
+  { name = "LoRaWAN" },
+  { name = "Zigbee" },
+  { name = "Thread" },
+  { name = "Matter" },
+]
+
+[[area]]
+name = "Concurrency"
+kind = "embedded"
+concepts = [
+  { name = "Critical sections" },
+  { name = "Atomics and memory barriers" },
+  { name = "Lock-free ring buffers" },
+  { name = "Interrupt-safe queues" },
+  { name = "Reentrancy" },
+  { name = "Races and deadlocks" },
+]
+
+[[area]]
+name = "Debugging and testing"
+kind = "embedded"
+concepts = [
+  { name = "JTAG and SWD" },
+  { name = "GDB" },
+  { name = "Renode" },
+  { name = "QEMU", done = ["block"], note = "'alankar run for bare metal' runs a program in QEMU" },
+  { name = "Wokwi", done = ["block"], note = "'alankar simulate' runs a board's program on a simulated board" },
+  { name = "Hardware-in-the-loop" },
+  { name = "Unit tests on the host" },
+  { name = "Tracing (ITM, SWO) and logic analysers" },
+  { name = "Fuzzing" },
+]
+
+[[area]]
+name = "Hardware design"
+kind = "embedded"
+concepts = [
+  { name = "Schematics and netlists" },
+  { name = "PCB layout" },
+  { name = "Power supplies and decoupling" },
+  { name = "Signal integrity" },
+  { name = "Grounding" },
+  { name = "EMC" },
+  { name = "Thermal design" },
+  { name = "Component choice and the bill of materials" },
+]
+
+[[area]]
+name = "Safety-standard checks"
+kind = "embedded"
+note = "Alankar checks a program against a standard's rules; certification stays separate (an assessor's work)."
+concepts = [
+  { name = "MISRA-style rules" },
+  { name = "IEC 61508 (functional safety)" },
+  { name = "ISO 26262 (road vehicles)" },
+  { name = "DO-178C (airborne software)" },
+  { name = "IEC 62304 (medical device software)" },
+]
+
+[[area]]
+name = "Product lifecycle"
+kind = "embedded"
+concepts = [
+  { name = "Requirements and traceability" },
+  { name = "Manufacturing tests" },
+  { name = "Provisioning and serial numbers" },
+  { name = "Field updates and telemetry" },
+  { name = "Field diagnostics" },
+  { name = "End of life" },
+]
+
+[[area]]
+name = "Scaling and load balancing"
+kind = "system design"
+concepts = [
+  { name = "Vertical and horizontal scaling" },
+  { name = "Stateless services" },
+  { name = "Load-balancing algorithms (round robin, least connections, weighted)" },
+  { name = "Layer 4 and layer 7 load balancers" },
+  { name = "Health checks" },
+  { name = "Consistent hashing" },
+  { name = "Autoscaling" },
+  { name = "Rate limiting (token bucket, leaky bucket, sliding window)" },
+  { name = "Back-pressure" },
+]
+
+[[area]]
+name = "Caching"
+kind = "system design"
+concepts = [
+  { name = "Cache-aside" },
+  { name = "Read-through and write-through" },
+  { name = "Write-behind" },
+  { name = "Eviction (LRU, LFU, TTL)" },
+  { name = "Cache invalidation" },
+  { name = "CDNs and edge caching" },
+  { name = "Cache stampedes" },
+  { name = "Distributed caches" },
+]
+
+[[area]]
+name = "Replication and sharding"
+kind = "system design"
+concepts = [
+  { name = "Leader-follower replication" },
+  { name = "Multi-leader replication" },
+  { name = "Leaderless replication (quorums, read repair, hinted handoff)" },
+  { name = "Synchronous and asynchronous replication" },
+  { name = "Range and hash sharding" },
+  { name = "Rebalancing and resharding" },
+  { name = "Hot keys" },
+  { name = "Secondary indexes across shards" },
+]
+
+[[area]]
+name = "Consistency models"
+kind = "system design"
+concepts = [
+  { name = "CAP" },
+  { name = "PACELC" },
+  { name = "Linearizability (strong consistency)" },
+  { name = "Sequential and causal consistency" },
+  { name = "Session guarantees (read your writes, monotonic reads)" },
+  { name = "Eventual consistency" },
+  { name = "Isolation levels (read committed, snapshot, serializable)" },
+  { name = "ACID and BASE" },
+  { name = "Multi-version concurrency control (MVCC)" },
+]
+
+[[area]]
+name = "Consensus and clocks"
+kind = "system design"
+concepts = [
+  { name = "Raft" },
+  { name = "Paxos" },
+  { name = "Leader election and leases" },
+  { name = "Quorums" },
+  { name = "Physical clocks and skew (NTP)" },
+  { name = "Lamport clocks" },
+  { name = "Vector clocks" },
+  { name = "Hybrid logical clocks" },
+  { name = "Fencing tokens" },
+  { name = "Distributed locks" },
+  { name = "Unique ID generation (Snowflake IDs)" },
+]
+
+[[area]]
+name = "Distributed transactions"
+kind = "system design"
+concepts = [
+  { name = "Two-phase commit (2PC)" },
+  { name = "Three-phase commit" },
+  { name = "Sagas (orchestrated and choreographed)" },
+  { name = "Transactional outbox" },
+  { name = "Idempotency keys" },
+  { name = "Compensating actions" },
+]
+
+[[area]]
+name = "Messaging, event sourcing and CQRS"
+kind = "system design"
+concepts = [
+  { name = "Queues" },
+  { name = "Publish and subscribe" },
+  { name = "Delivery guarantees (at most, at least, exactly once)" },
+  { name = "Ordering and partitions" },
+  { name = "Dead-letter queues" },
+  { name = "Event sourcing" },
+  { name = "CQRS" },
+  { name = "Change data capture" },
+]
+
+[[area]]
+name = "Architecture styles"
+kind = "system design"
+concepts = [
+  { name = "Monoliths and modular monoliths", template = true },
+  { name = "Microservices", template = true },
+  { name = "Event-driven architecture" },
+  { name = "Serverless" },
+  { name = "Layered and hexagonal architecture" },
+  { name = "Service meshes and sidecars" },
+  { name = "Strangler fig" },
+  { name = "Backends for frontends" },
+]
+
+[[area]]
+name = "APIs"
+kind = "system design"
+concepts = [
+  { name = "REST", template = true },
+  { name = "gRPC" },
+  { name = "GraphQL" },
+  { name = "WebSockets and server-sent events" },
+  { name = "Webhooks" },
+  { name = "Pagination" },
+  { name = "Versioning" },
+  { name = "Idempotent APIs" },
+  { name = "API gateways" },
+]
+
+[[area]]
+name = "Resilience patterns"
+kind = "system design"
+concepts = [
+  { name = "Timeouts" },
+  { name = "Retries with backoff and jitter" },
+  { name = "Circuit breakers" },
+  { name = "Bulkheads" },
+  { name = "Fallbacks and graceful degradation" },
+  { name = "Load shedding" },
+  { name = "Chaos testing" },
+]
+
+[[area]]
+name = "Data structures at scale"
+kind = "system design"
+concepts = [
+  { name = "Bloom filters" },
+  { name = "Cuckoo and counting filters" },
+  { name = "HyperLogLog" },
+  { name = "Count-min sketches" },
+  { name = "CRDTs" },
+  { name = "Merkle trees" },
+  { name = "Skip lists" },
+  { name = "LSM trees" },
+  { name = "Geohashes and quadtrees" },
+  { name = "Gossip protocols" },
+]
+
+[[area]]
+name = "Batch and stream processing"
+kind = "system design"
+concepts = [
+  { name = "MapReduce" },
+  { name = "Batch pipelines" },
+  { name = "Stream processing" },
+  { name = "Windows (tumbling, sliding, session)" },
+  { name = "Watermarks and late data" },
+  { name = "Exactly-once processing" },
+  { name = "Lambda and kappa architectures" },
+  { name = "Data warehouses, data lakes and lakehouses" },
+]
+
+[[area]]
+name = "Storage"
+kind = "system design"
+concepts = [
+  { name = "Relational, key-value, document, wide-column and graph stores" },
+  { name = "B-trees and LSM trees" },
+  { name = "Write-ahead logs" },
+  { name = "Object storage" },
+  { name = "Large files and chunking" },
+  { name = "Inverted indexes (search)" },
+  { name = "Time-series storage" },
+  { name = "Block and file storage" },
+  { name = "Erasure coding" },
+  { name = "Database indexes" },
+]
+
+[[area]]
+name = "Operations and SLOs"
+kind = "system design"
+concepts = [
+  { name = "SLIs, SLOs and error budgets" },
+  { name = "Metrics, logs and traces" },
+  { name = "Alerting" },
+  { name = "Blue-green, canary and rolling deployments" },
+  { name = "Feature flags" },
+  { name = "Capacity planning" },
+  { name = "Service discovery" },
+  { name = "Configuration management" },
+  { name = "Incident response and postmortems" },
+]
+
+[[area]]
+name = "Multi-region and disaster recovery"
+kind = "system design"
+concepts = [
+  { name = "Active-passive" },
+  { name = "Active-active" },
+  { name = "RPO and RTO" },
+  { name = "Backups and restore drills" },
+  { name = "Geo-routing" },
+  { name = "Failover and failback" },
+  { name = "Data residency" },
+]
+
+[[area]]
+name = "Security"
+kind = "system design"
+concepts = [
+  { name = "Authentication (passwords, OAuth 2 and OpenID Connect, passkeys)" },
+  { name = "Authorization (RBAC, ABAC)" },
+  { name = "TLS and mutual TLS" },
+  { name = "Secrets management" },
+  { name = "Encryption at rest" },
+  { name = "Input validation and injection" },
+  { name = "Abuse and rate limits" },
+  { name = "Audit logs" },
+  { name = "Zero trust" },
+  { name = "DDoS protection" },
+]
+
+[[area]]
+name = "Classic case studies"
+kind = "system design"
+note = "Each is a working template. The owner's ten (the master roadmap, 2026-12-08)."
+concepts = [
+  { name = "A URL shortener", template = true },
+  { name = "A chat service", template = true },
+  { name = "A news feed", template = true },
+  { name = "A video streaming service", template = true },
+  { name = "A ride-sharing service", template = true },
+  { name = "A payment system", template = true },
+  { name = "A search engine", template = true },
+  { name = "A notification system", template = true },
+  { name = "A distributed cache", template = true },
+  { name = "A distributed key-value store", template = true },
+]

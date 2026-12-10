@@ -58,6 +58,14 @@
     alankar instructions app.exe   its machine instructions (--function main, or an address), names and text shown
     alankar outline app.exe     a plain-English outline of what a program you built does, from the program alone
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
+    alankar bundle E:\\offline  every pillar's pinned files in a folder or on a USB drive (or only those named:
+                                'alankar bundle E:\\offline games ai'), for a computer with no internet
+    alankar install --from E:\\offline   there: each file checked against its SHA-256, then installed, nothing
+                                downloaded
+
+Pillars on demand: when build, run, test or debug needs a pillar that isn't installed, and it is run in a terminal,
+it offers that pillar's 'alankar install' (which says the size and licence, and asks first), then carries on. With
+--no-input (or ALANKAR_NO_INPUT set), or with no terminal, it stops instead and says the command.
 """
 
 from __future__ import annotations
@@ -72,6 +80,43 @@ from .. import __version__
 from ..compiler import analyse, build, read_source, this_system
 from ..errors import AlankarError, BuildError
 from ..reader.tree import TestThat
+
+NO_INPUT = "ALANKAR_NO_INPUT"   # (set, as --no-input: never ask; a missing pillar stops the build with its command)
+
+
+def _no_input(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--no-input", action="store_true",
+                   help="never ask anything: if the program needs a pillar that isn't installed, stop and say the "
+                        "command that installs it (as in VS Code, scripts and tests)")
+
+
+class _PillarWanted(Exception):
+    """A build stopped because the program needs a pillar that isn't installed, and the person can be asked."""
+
+    def __init__(self, problem: BuildError):
+        super().__init__(str(problem))
+        self.problem = problem
+
+
+def can_ask(args) -> bool:
+    """Pillars on demand: only when a person is there to answer (a terminal, both ways), and not --no-input."""
+    import os
+    if getattr(args, "no_input", False) or os.environ.get(NO_INPUT):
+        return False
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def offer_pillar(problem: BuildError, say=print) -> bool:
+    """The program needs a pillar that isn't installed: say so, and run its 'alankar install', which says what it
+    downloads, how big and under which licence (each file pinned by its SHA-256), and asks before downloading
+    anything. True when it was installed, so the command can carry on."""
+    from . import install
+    say(str(problem))
+    say(f"It can be installed now ('alankar install {problem.pillar}'):")
+    return install.main(problem.pillar) == 0
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -101,6 +146,7 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", dest="program_version", default=None, metavar="VERSION",
                    help="its version, such as 1.2 or 2.0.1 (default: 1.0.0.0)")
     p.add_argument("--description", default=None, help="what it is, as Windows shows it (default: its name)")
+    _no_input(p)
 
     p = commands.add_parser("simulate", help="run a board's program on a simulated board (Wokwi), with no board "
                                              "at all, and show what it sends over serial")
@@ -116,6 +162,7 @@ def make_parser() -> argparse.ArgumentParser:
     p.set_defaults(output=None, port=None)
 
     p = commands.add_parser("run", help="build the program and run it ('run for bare metal': in a virtual machine)")
+    _no_input(p)
     p.add_argument("program", type=Path, metavar="[for bare metal] program")
     p.add_argument("words", nargs=argparse.REMAINDER,
                    help="words to type after the program's name (it sees them as 'the words typed after the "
@@ -123,6 +170,7 @@ def make_parser() -> argparse.ArgumentParser:
 
     p = commands.add_parser("test", help="run the program's 'test that' sentences and say which pass")
     p.add_argument("program", type=Path)
+    _no_input(p)
 
     p = commands.add_parser("write", help="describe a program in English and let the AI write it")
     p.add_argument("description", help='what the program should do, e.g. "say hello to the world"')
@@ -145,6 +193,7 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--stop-at", type=int, action="append", default=[], metavar="LINE",
                    help="also pause at this line (can be given more than once)")
     p.add_argument("--step", action="store_true", help="pause at the very first line")
+    _no_input(p)
 
     p = commands.add_parser("update", help="choose the newest versions of the packages a program uses, and lock them")
     p.add_argument("program", type=Path)
@@ -202,7 +251,8 @@ def make_parser() -> argparse.ArgumentParser:
                                         "media: FFmpeg; design: OpenCASCADE; security: libsodium; "
                                         "signals: ONNX Runtime and the BirdNET+ V3.0 sound model; vision: the "
                                         "models that find faces, things and text; speech: whisper.cpp, Whisper and "
-                                        "Opus-MT; documents: PDFium; maps: Natural Earth's map data")
+                                        "Opus-MT; documents: PDFium; maps: Natural Earth's map data; "
+                                        "internet: Mbed TLS (Linux); records: SQLite (Linux)")
     p.add_argument("--sample", action="store_true", help="the healthcare pillar's sample scan: a CT of a test object "
                                                          "(the TAM-ARa phantom, 40.5 MiB, CC BY 4.0), kept in "
                                                          "~/.alankar/cache (it asks first)")
@@ -211,6 +261,39 @@ def make_parser() -> argparse.ArgumentParser:
                                                         "small and the int8 translators (731 MB in all), quicker, "
                                                         "but noticeably weaker at Hindi")
     p.add_argument("--yes", action="store_true", help="don't ask before downloading")
+    p.add_argument("--from", dest="bundle", type=Path, default=None, metavar="FOLDER",
+                   help="install from an offline bundle made by 'alankar bundle' (every pillar in it, or the one "
+                        "named): each file checked against its SHA-256, nothing downloaded")
+
+    p = commands.add_parser("bundle", help="put every pillar's pinned files in a folder (or on a USB drive), for "
+                                           "a computer with no internet: 'alankar install --from' there")
+    p.add_argument("folder", type=Path)
+    p.add_argument("pillars", nargs="*", help="only these pillars (default: all of them)")
+    p.add_argument("--small", action="store_true", help="also the smaller models for vision and speech")
+    p.add_argument("--yes", action="store_true", help="don't ask before downloading")
+
+    p = commands.add_parser("pack", help="add-on packs, signed: 'alankar pack add shapes-1.0.0.alkpack', or list, "
+                                         "check, remove, trust, make, zip")
+    p.add_argument("action", choices=["add", "list", "check", "remove", "trust", "make", "zip"])
+    p.add_argument("target", nargs="?", default=None, help="add: the .alkpack or folder; check, remove: the pack's "
+                                                           "name; trust: a public key file; make, zip: the folder")
+    p.add_argument("version", nargs="?", default=None, help="remove: only this version")
+    p.add_argument("--unsigned", action="store_true", help="add: install a pack that isn't signed (only one you "
+                                                           "know and trust)")
+    p.add_argument("--yes", action="store_true", help="don't ask")
+
+    p = commands.add_parser("demos", help="build and run the five demos (examples/demos): a desktop app, AI on "
+                                          "the graphics card, a website, speed against C++, a 3D model")
+    p.add_argument("--only", choices=["desktop", "ai", "website", "speed", "model"], default=None,
+                   help="just one of them")
+    p.add_argument("--out", type=Path, default=None, help="the folder to work in (default: ~/.alankar/demos)")
+
+    p = commands.add_parser("upgrade", help="update Alankar itself to its newest version (it shows what changed "
+                                            "and asks first)")
+    p.add_argument("--preview", action="store_true", help="the preview channel: versions not yet stable")
+    p.add_argument("--check", action="store_true", help="only say whether there is a newer version")
+    p.add_argument("--back", action="store_true", help="go back to the version used before the last upgrade")
+    p.add_argument("--yes", action="store_true", help="don't ask")
 
     p = commands.add_parser("schedules", help="list the schedules programs keep in Windows Task Scheduler (', even "
                                               "after a restart'), or remove them: 'alankar schedules remove NAME'")
@@ -222,8 +305,11 @@ def make_parser() -> argparse.ArgumentParser:
                                           "'alankar cloud cleanup' (it asks first)")
     p.add_argument("action", choices=["list", "cleanup"], help="list what was made, or delete it")
 
-    commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command that "
-                                       "fixes whatever is missing")
+    p = commands.add_parser("doctor", help="check everything Alankar needs on this computer, and say the command "
+                                           "that fixes whatever is missing")
+    p.add_argument("--core", action="store_true", help="only Alankar's own core (its Python, its files, building "
+                                                       "and running a program), as 'alankar upgrade' checks a new "
+                                                       "version")
 
     mine_help = ("say the program is yours, or that you have permission to examine it (needed for a program "
                  "Alankar didn't build)")
@@ -278,7 +364,7 @@ def _understand(args) -> int:
         return 1
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     args = make_parser().parse_args(argv)
     if args.command == "write":
         return _write(args)
@@ -353,10 +439,36 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "bench":
         from .bench import main as bench
         return bench(max(1, args.runs), args.task, args.markdown)
+    if args.command == "bundle":
+        from .bundle import main as bundle
+        return bundle(args.folder, [p.lower() for p in args.pillars], small=args.small, yes=args.yes)
+    if args.command == "install" and args.bundle:
+        from .bundle import install_from
+        from .install import InstallError
+        try:
+            return install_from(args.bundle, args.what.lower() if args.what else None, yes=True)
+        except (InstallError, OSError) as problem:
+            print(f"Install problem: {problem}", file=sys.stderr)
+            return 2
     if args.command == "install":
         from .install import main as install
         return install(args.what.lower() if args.what else None, yes=args.yes, sample=args.sample,
                        small=args.small)
+    if args.command == "pack":
+        from .pack import main as pack
+        if args.action in ("add", "remove", "trust", "make", "zip") and not args.target:
+            print(f"'alankar pack {args.action}' needs what to {args.action}: see 'alankar pack --help'.",
+                  file=sys.stderr)
+            return 2
+        return pack(args.action, args.target, args.version, unsigned=args.unsigned, yes=args.yes,
+                    can_ask=can_ask(args), say=lambda *words, **how: print(*words, **how, flush=True))
+    if args.command == "demos":
+        from .demos import main as demos
+        return demos(args.only, args.out, say=lambda *words, **how: print(*words, **how, flush=True))
+    if args.command == "upgrade":
+        from .upgrade import main as upgrade
+        return upgrade(preview=args.preview, check_only=args.check, back=args.back, yes=args.yes,
+                       can_ask=can_ask(args), say=lambda *words, **how: print(*words, **how, flush=True))
     if args.command == "schedules":
         from .schedules import main as schedules
         return schedules(args.action, args.program, args.everything)
@@ -364,8 +476,9 @@ def main(argv: list[str] | None = None) -> int:
         from .cloud import main as cloud
         return cloud(args.action, say=lambda *words, **how: print(*words, **how, flush=True))
     if args.command == "doctor":
-        from .doctor import main as doctor
-        return doctor(say=lambda *words, **how: print(*words, **how, flush=True))
+        from .doctor import core_sections, main as doctor
+        return doctor(say=lambda *words, **how: print(*words, **how, flush=True),
+                      sections=core_sections() if args.core else None)
     if args.command in ("functions", "instructions", "outline"):
         return _understand(args)
     if args.command == "parity":
@@ -489,9 +602,32 @@ def main(argv: list[str] | None = None) -> int:
         print(mistake, file=sys.stderr)
         return 1
     except BuildError as problem:
+        if getattr(problem, "pillar", None) and can_ask(args):
+            raise _PillarWanted(problem) from problem
         print(f"Build problem: {problem}", file=sys.stderr)
         return 2
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Pillars on demand: when 'build', 'run', 'test' or 'debug' stops because the program needs a pillar that isn't
+    installed, and a person is there to answer, its 'alankar install' is offered (it says the size and licence, and
+    asks first); once it is installed, the command carries on. Each pillar is offered once."""
+    offered: set[str] = set()
+    while True:
+        try:
+            return _main(argv)
+        except _PillarWanted as wanted:
+            problem = wanted.problem
+            if problem.pillar in offered:   # (installed, and still missing: say why, as without asking)
+                print(f"Build problem: {problem}", file=sys.stderr)
+                return 2
+            if not offer_pillar(problem):
+                print(f"Not built: it needs the {problem.pillar} pillar ('alankar install {problem.pillar}' installs "
+                      f"it).", file=sys.stderr)
+                return 2
+            offered.add(problem.pillar)
+            print("Carrying on.", flush=True)
 
 
 def program_file(program: Path, target: str | None = None) -> Path:

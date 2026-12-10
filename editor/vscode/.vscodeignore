@@ -4,3 +4,4 @@
 **/*.map
 **/*.ts
 node_modules/@vscode/vsce/**
+test/**

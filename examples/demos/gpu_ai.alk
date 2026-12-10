@@ -1,0 +1,15 @@
+note: Demo 2, AI on the graphics card: a small neural network learns to read handwritten digits (0 to 9) from
+note: 60,000 examples, then is tested on 10,000 it has never seen. It needs the AI pillar: 'alankar install ai'
+note: (it says the size and licence and asks first). With an NVIDIA graphics card it trains there; otherwise on
+note: the processor, more slowly.
+
+show "Networks run on " joined with where networks run
+
+training is the handwritten digits for training
+testing is the handwritten digits for testing
+create a network called reader with layers of 784, 128 and 10
+
+measure how long this takes and call it seconds:
+    train reader on training 3 times
+show "Trained 3 times over the 60,000 examples in " joined with (seconds rounded to 1 decimal place) joined with " seconds."
+show "Right on digits it has never seen: " joined with the accuracy of reader on testing joined with "%"

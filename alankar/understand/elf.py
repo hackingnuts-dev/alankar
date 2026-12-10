@@ -127,6 +127,22 @@ def read_elf(path: Path, data: bytes):
                 program.main_address = target
             else:
                 program.named[target] = name
+
+    # Linux's own libraries it loads when it first calls one of their functions (alankar/bridges/linux/lazy.py):
+    # each function's name, trampoline, slot and library
+    if ".alankar_lazy" in by_name:
+        _, _, address, _, size = by_name[".alankar_lazy"]
+        for k in range(size // 32):
+            name = c_text(pointer_at(address + 32 * k))
+            trampoline, slot = pointer_at(address + 32 * k + 8), pointer_at(address + 32 * k + 16)
+            library = c_text(pointer_at(address + 32 * k + 24))
+            if not name or not library:
+                continue
+            if library not in program.libraries:
+                program.libraries.append(library)
+                program.loaded_when_used.add(library)
+            program.imports[slot] = Import(library, name, slot)
+            program.named[trampoline] = name
     return program
 
 

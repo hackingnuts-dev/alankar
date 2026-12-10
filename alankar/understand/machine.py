@@ -1,6 +1,6 @@
-"""A program's machine instructions, read with Microsoft's own disassembler (dumpbin /disasm, from the Build Tools
-Alankar already needs), or for a Linux program with GNU objdump (from binutils, which Linux has), and the functions
-they make up. (objdump's way of writing instructions is turned into dumpbin's, so the rest is the same for both.)
+"""A program's machine instructions, read by Capstone (a disassembler, BSD 3-clause, that comes with Alankar as a
+Python package: nothing else is installed), for a Windows program and a Linux one alike, and the functions they make
+up. Each instruction is written as Microsoft's own disassembler (dumpbin) writes it, so the rest reads one way.
 
 A function's start and end come from the program's exception table (.pdata: every 64-bit Windows function that
 calls another, or uses the stack, is listed there, so Windows can unwind it), and functions too small to be listed
@@ -12,12 +12,9 @@ the program's own code, the code Alankar added, or the C runtime's.
 from __future__ import annotations
 
 import re
-import subprocess
 from dataclasses import dataclass, field
 from functools import cache
-from pathlib import Path
 
-from ..errors import AlankarError, BuildError
 from .program import Program
 
 _LINE = re.compile(r"^\s+([0-9A-F]{16}): (\S+)(?:\s+(.*))?$")
@@ -59,117 +56,75 @@ class Function:
 
 
 @cache
-def dumpbin() -> Path:
-    from ..backend.msvc_linker import find_msvc
-    tool = find_msvc().link_exe.parent / "dumpbin.exe"
-    if not tool.exists():
-        raise BuildError(f"Microsoft's disassembler isn't where the linker is ({tool}). It comes with 'Visual Studio "
-                         f"Build Tools' ('Desktop development with C++'); run 'alankar doctor'.")
-    return tool
+def _disassembler():
+    """Capstone (BSD 3-clause; the capstone package, in requirements.lock), set to x86-64 and to skip bytes that
+    aren't instructions (data among the code) instead of stopping at them."""
+    import capstone
+    reader = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    reader.skipdata = True
+    return reader
 
 
-def objdump() -> str:
-    import shutil
-    import sys
-    found = shutil.which("objdump")
-    if found is None:
-        if not sys.platform.startswith("linux"):
-            raise AlankarError("Reading a Linux program's instructions needs GNU objdump, which comes with Linux.",
-                               fix="Run this in Linux (or WSL): 'alankar outline' there reads the same file.")
-        raise AlankarError("Reading a Linux program's instructions needs GNU objdump, which isn't installed.",
-                           fix="Install it with: sudo apt install binutils")
-    return found
-
-
-_OBJDUMP_LINE = re.compile(r"^\s*([0-9a-f]+):\s+(.*)$")
-_HEX = re.compile(r"\b0x([0-9a-f]+)\b")
-_RIP = re.compile(r"\[rip[+-]0x[0-9a-f]+\]")
-_COMMENT_ADDRESS = re.compile(r"#\s*([0-9a-f]+)")
+_RIP = re.compile(r"\[rip ([+-]) 0x([0-9a-f]+)\]")
+_ONLY_NUMBER = re.compile(r"\[0x([0-9a-f]+)\]")
+_NUMBER = re.compile(r"\b0x([0-9a-f]+)\b")   # (Capstone writes 0 to 9 as they are, as Microsoft's does)
 _CONSTANT = re.compile(r",([0-9A-F]+)h$")
-_PREFIXES = {"bnd", "notrack", "ds", "cs", "lock", "rep", "repz", "repnz", "repe", "repne", "data16", "addr32"}
+_DROPPED_PREFIXES = ("bnd ", "notrack ")
 
 
-def _from_objdump(line: str) -> tuple[int, str, str] | None:
-    """One of objdump's lines ('  401020:\tcall   401234 <x>') as dumpbin writes it (address, mnemonic, operands:
-    addresses as 16 hex digits, numbers as 6C6Ch, 'dword ptr', and [rip+...] as the address it reaches)."""
-    m = _OBJDUMP_LINE.match(line)
-    if not m or "\t" not in line:
-        return None
-    address, rest = int(m.group(1), 16), m.group(2).strip()
-    comment = ""
-    if "#" in rest:
-        rest, comment = rest.split("#", 1)
-    rest = re.sub(r"<[^>]*>", "", rest).strip()
-    words = rest.split(None, 1)
-    if not words:
-        return None
-    mnemonic, operands = words[0], words[1] if len(words) > 1 else ""
-    while mnemonic in _PREFIXES and operands:
-        prefix = mnemonic
-        mnemonic, _, operands = operands.partition(" ")
-        if prefix in ("rep", "repz", "repnz", "repe", "repne", "lock"):
-            mnemonic = f"{prefix} {mnemonic}"
-    operands = operands.strip()
-    if (mnemonic == "call" or mnemonic in JUMPS) and (t := re.fullmatch(r"(?:0x)?([0-9a-f]+)", operands)):
-        return address, mnemonic, f"{int(t.group(1), 16):016X}"
-    reached = _COMMENT_ADDRESS.search(comment)
-    if reached and _RIP.search(operands):
-        operands = _RIP.sub(f"[{int(reached.group(1), 16):016X}h]", operands)
-    operands = re.sub(r"\b(BYTE|WORD|DWORD|QWORD|XMMWORD|YMMWORD|TBYTE) PTR\b", lambda w: w.group(0).lower(),
-                      operands)
-    operands = re.sub(r"\bds:0x([0-9a-f]+)\b", lambda h: f"[{int(h.group(1), 16):016X}h]", operands)
-    operands = _HEX.sub(lambda h: f"{int(h.group(1), 16):X}h", operands)
-    return address, mnemonic, operands
+def _number(value: int) -> str:
+    """A number as Microsoft's disassembler writes it: 0 to 9 as they are, the rest in hexadecimal with an h (and a
+    0 first when it starts with a letter: 0E0h)."""
+    if value < 10:
+        return str(value)
+    text = f"{value:X}"
+    return f"{'0' if text[0] > '9' else ''}{text}h"
+
+
+def written(address: int, size: int, mnemonic: str, operands: str) -> tuple[str, str]:
+    """One of Capstone's instructions ('mov', 'dword ptr [rcx + 0x10], 0x6c6c6548') as Microsoft's disassembler
+    writes it ('mov', 'dword ptr [rcx+10h],6C6C6548h'): addresses as 16 hex digits, numbers as 6C6Ch, and
+    [rip+...] as the address it reaches."""
+    for prefix in _DROPPED_PREFIXES:
+        mnemonic = mnemonic.removeprefix(prefix)
+    if (mnemonic == "call" or mnemonic in JUMPS) and (t := re.fullmatch(r"0x([0-9a-f]+)", operands)):
+        return mnemonic, f"{int(t.group(1), 16):016X}"
+    if "rip" in operands:
+        following = address + size   # (where the next instruction starts: what [rip+...] counts from)
+        operands = _RIP.sub(lambda m: f"[{(following + (1 if m.group(1) == '+' else -1) * int(m.group(2), 16)):016X}h]",
+                            operands)
+    if "[0x" in operands:
+        operands = _ONLY_NUMBER.sub(lambda m: f"[{int(m.group(1), 16):016X}h]", operands)
+    if " " in operands:
+        operands = operands.replace(", ", ",").replace(" + ", "+").replace(" - ", "-").replace(" * ", "*")
+    if "0x" in operands:
+        operands = _NUMBER.sub(lambda m: _number(int(m.group(1), 16)), operands)
+    return mnemonic, operands
 
 
 def instructions(program: Program) -> list[Instruction]:
-    """Every instruction in the program's code, in order."""
-    if program.kind == "elf":
-        done = subprocess.run([objdump(), "-d", "-M", "intel", "--no-show-raw-insn", "-w", "-j", program.code.name,
-                               str(program.path)], capture_output=True, text=True, encoding="utf-8",
-                              errors="replace")
-        if done.returncode != 0:
-            raise AlankarError(f"objdump couldn't read {program.path.name}: "
-                               f"{(done.stdout + done.stderr).strip()[:300]}")
-        found = []
-        for line in done.stdout.splitlines():
-            read = _from_objdump(line)
-            if read is None:
-                continue
-            address, mnemonic, operands = read
-            made = Instruction(address, mnemonic, operands)
-            if (mnemonic == "call" or mnemonic in JUMPS) and (t := _ADDRESS.fullmatch(operands)):
-                made.target = int(t.group(1), 16)
-            if m2 := _MEMORY.search(operands):
-                made.memory = int(m2.group(1), 16)
-            elif mnemonic in ("mov", "lea") and (m3 := _CONSTANT.search(operands)):
-                # (a program that isn't position-independent reaches its text by its address, as a number)
-                constant = int(m3.group(1), 16)
-                section = program.section_at(constant)
-                if section is not None and not section.executable:
-                    made.memory = constant
-            found.append(made)
-        return found
-    done = subprocess.run([str(dumpbin()), "/nologo", "/disasm:nobytes", str(program.path)], capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
-    if done.returncode != 0:
-        raise AlankarError(f"Microsoft's disassembler couldn't read {program.path.name}: "
-                           f"{(done.stdout + done.stderr).strip()[:300]}")
+    """Every instruction in the program's code, in order: read by Capstone, for a Windows program and a Linux one
+    alike (nothing else needs to be installed)."""
+    code = program.code
+    raw = program.data[code.file_offset:code.file_offset + min(code.file_size, code.size or code.file_size)]
     found = []
-    for line in done.stdout.splitlines():
-        m = _LINE.match(line)
-        if not m:
+    for address, size, mnemonic, operands in _disassembler().disasm_lite(raw, code.address):
+        if mnemonic == ".byte":   # (a byte that isn't an instruction: skipped, as data among the code)
             continue
-        address, mnemonic, operands = int(m.group(1), 16), m.group(2), (m.group(3) or "").strip()
-        operands = re.sub(r"\s+", " ", operands)
+        mnemonic, operands = written(address, size, mnemonic, operands)
         made = Instruction(address, mnemonic, operands)
         if (mnemonic == "call" or mnemonic in JUMPS) and (t := _ADDRESS.fullmatch(operands)):
             made.target = int(t.group(1), 16)
-        if m2 := _MEMORY.search(operands):
-            made.memory = int(m2.group(1), 16)
+        if m := _MEMORY.search(operands):
+            made.memory = int(m.group(1), 16)
+        elif program.kind == "elf" and mnemonic in ("mov", "lea") and (m := _CONSTANT.search(operands)):
+            # (a Linux program that isn't position-independent reaches its text by its address, as a number)
+            constant = int(m.group(1), 16)
+            section = program.section_at(constant)
+            if section is not None and not section.executable:
+                made.memory = constant
         found.append(made)
     return found
-
 
 @dataclass
 class Analysis:

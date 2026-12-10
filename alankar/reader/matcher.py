@@ -357,8 +357,18 @@ def _package(line: SourceLine, captured, found: list[AlankarError], path: Path |
         found.append(AlankarError(
             f"I can't find the {name} package.", at=line,
             why=f"Packages are looked for in a 'packages' folder next to the program or in a folder above it, one "
-                f"folder for each version: packages/{name}/1.0.0/{name}.alk.",
-            fix=f"Put the package there (or check its name).", span=captured["name"][0].span))
+                f"folder for each version: packages/{name}/1.0.0/{name}.alk; then among the packs installed with "
+                f"'alankar pack add'.",
+            fix=f"Put the package there, or install its pack (or check its name).", span=captured["name"][0].span))
+        return None
+    elif chosen.startswith("pack "):
+        _, version, problem = chosen.split(" ", 2)
+        found.append(AlankarError(
+            f"The installed {name} pack {version} can't be used: {problem}.", at=line,
+            why="An installed pack is checked each time it is used: its signature, and every file against the "
+                "SHA-256 its signed pack.toml lists, so a pack changed after it was installed is never built in.",
+            fix=f"Install the pack again from its .alkpack ('alankar pack add'), or remove it ('alankar pack "
+                f"remove {name}').", span=captured["name"][0].span))
         return None
     elif chosen.startswith("no version "):
         found.append(AlankarError(
@@ -388,6 +398,9 @@ def _package(line: SourceLine, captured, found: list[AlankarError], path: Path |
                 "program's name."))
         return None
     version, folder = chosen
+    from ..packs import is_installed_pack
+    if is_installed_pack(folder):
+        return folder / f"{name}.alk", f"the {name} pack {version} ({name}.alk)"
     return folder / f"{name}.alk", f"packages/{name}/{version}/{name}.alk"
 
 

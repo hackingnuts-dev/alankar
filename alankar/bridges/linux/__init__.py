@@ -92,6 +92,18 @@ def for_glibc(wanted: bool = True):
         _glibc_wanted.reset(token)
 
 
+def built_on_linux_only(needs: dict[str, list[str]]) -> BuildError:
+    """What building a program for Linux says on another computer, when the program uses glibc (for Linux's own
+    libraries, or a library built for glibc): it can only be built on Linux, where they are."""
+    uses = list(needs)
+    what = uses[0] if len(uses) == 1 else ", ".join(uses[:-1]) + " and " + uses[-1]
+    modules = list(dict.fromkeys(m for found in needs.values() for m in found))
+    why = (f"which come with Linux itself ({', '.join(modules)}) and need its C library (glibc)" if modules else
+           "which need Linux's own C library (glibc)")
+    return BuildError(f"This program uses {what}, {why}, so it can only be built on Linux (or in WSL): run "
+                      f"'alankar build' there.")
+
+
 def system_flags(modules, what: str = "") -> tuple[list[str], list[str]]:
     """The compiler's and the linker's settings for some of Linux's own libraries (SYSTEM), from pkg-config:
     only on Linux, where they are. A library that isn't there is a plain message, with the command that installs
@@ -178,44 +190,125 @@ def runtime_objects() -> list[Path]:
 
 
 MSVC_NAMES = HERE / "msvc_names.h"  # (Microsoft's names for standard functions, which the bridges were written with)
-_COMMON = ["-target", ZIG_TARGET, "-O2", "-fno-sanitize=all", "-D_GNU_SOURCE", "-include", str(MSVC_NAMES)]
+# (-g0: no debugging information, which Zig's compiler adds unless told not to. A program is linked with -s, which
+# drops it anyway, and a release's prebuilt bridges must not carry the folders they were built in)
+_COMMON = ["-target", ZIG_TARGET, "-O2", "-g0", "-fno-sanitize=all", "-D_GNU_SOURCE", "-include", str(MSVC_NAMES)]
 BRIDGE_C_FLAGS = [*_COMMON, "-std=gnu11"]
 BRIDGE_CPP_FLAGS = [*_COMMON, "-std=c++17"]
 
 
+# A bridge for glibc is compiled for this version of it, the oldest Alankar supports (llvmlite's), whatever this
+# computer has: so one object, made when a release is, serves every computer, and never asks for a function a
+# newer glibc's headers would give it another name (strtol is __isoc23_strtol from 2.38).
+BRIDGE_GLIBC = "2.28"
+
+# A release's bridges, made when it is (alankar/tools/release.py), by the portable name below: a person's
+# computer then needs nothing to build a program that uses Linux's own libraries (no -dev packages, no pkg-config).
+PREBUILT = HERE.parent / "prebuilt-linux"
+RECORD = "ALANKAR_RECORD_PREBUILT"   # (set by the release builder: every bridge built is also copied there)
+
+
+def in_a_release() -> bool:
+    """Is this Alankar a release (its own Python, its bridges prebuilt), not its source?"""
+    from ...own_folder import OWN_FOLDER
+    return not (OWN_FOLDER / "pyproject.toml").is_file()
+
+
+def builds_with(modules) -> bool:
+    """Can programs that use these of Linux's own libraries (pkg-config's names) be built here? In a release, always
+    (their bridges come prebuilt); from Alankar's source, when their headers are installed."""
+    import shutil
+    if in_a_release():
+        return True
+    return shutil.which("pkg-config") is not None and all(
+        subprocess.run(["pkg-config", "--exists", m], capture_output=True).returncode == 0 for m in modules)
+
+
+def bridge_target() -> str:
+    return f"x86_64-linux-gnu.{BRIDGE_GLIBC}" if on_glibc() else ZIG_TARGET
+
+
 def _bridge_flags(cplusplus: bool) -> list[str]:
-    return ["-target", zig_target(), *(BRIDGE_CPP_FLAGS if cplusplus else BRIDGE_C_FLAGS)[2:]]
+    return ["-target", bridge_target(), *(BRIDGE_CPP_FLAGS if cplusplus else BRIDGE_C_FLAGS)[2:]]
 
 
-def compile_bridge(source: Path, flags: list | tuple = (), parts: list | tuple = (), extra: str = "") -> Path:
+def _portable(flag: str) -> str:
+    """A setting without this computer's folders in it (Alankar's package, its home folder), so the same bridge
+    has the same name on every computer."""
+    from ..build import alankar_home
+    package = str(HERE.parent.parent)
+    flag = flag.replace(str(MSVC_NAMES), "<msvc_names.h>").replace(package, "<alankar>")
+    return flag.replace(str(alankar_home()), "<home>")
+
+
+def _zig_version() -> str:
+    try:
+        from importlib.metadata import version
+        return version("ziglang")
+    except Exception:  # noqa: BLE001 (Zig from elsewhere: its folder stands for its version)
+        return _fingerprint()
+
+
+CUPS_HEADER = Path("/usr/include/cups/cups.h")
+
+
+def _compile_flags(modules, what: str) -> list[str]:
+    """The compiler's settings for Linux's own libraries' headers (pkg-config's), asked for only when a bridge is
+    compiled here (from Alankar's source; a release has its bridges prebuilt). CUPS: Ubuntu's cups.pc asks for
+    GnuTLS's and Avahi's .pc files, which libcups2-dev doesn't bring, so its header, in /usr/include, does."""
+    modules = list(modules)
+    if "cups" in modules and subprocess.run(["pkg-config", "--exists", "cups"], capture_output=True).returncode != 0:
+        if not CUPS_HEADER.exists():
+            raise BuildError("Building this bridge needs CUPS' header, which this computer doesn't have yet. Install it "
+                             "with: sudo apt install libcups2-dev")
+        modules.remove("cups")
+    return system_flags(modules, what)[0] if modules else []
+
+
+def compile_bridge(source: Path, flags: list | tuple = (), parts: list | tuple = (), extra: str = "",
+                   modules: list | tuple = (), what: str = "") -> Path:
     """A pillar's bridge (C, or C++ for a .cpp), compiled for Linux by Zig once, then kept in Alankar's cache,
     named by a fingerprint of everything that went into it: the source, the files it includes (parts), the
-    settings and Zig itself. A C++ one is named NAME.cpp.o, so the program is linked with Zig's libc++."""
+    settings, Linux's own libraries it is built against (modules, pkg-config's names: their headers' settings are
+    asked for only when it is compiled here) and Zig itself. A C++ one is named NAME.cpp.o, so the program is
+    linked with Zig's libc++. A release's prebuilt copy (PREBUILT) is used when there is one."""
+    import shutil
     from ..build import cache_folder
     source = Path(source).resolve()
     cplusplus = source.suffix == ".cpp"
-    every_flag = [*_bridge_flags(cplusplus), *map(str, flags)]
+    base = [*_bridge_flags(cplusplus), *map(str, flags)]
     made = hashlib.sha256()
     for piece in (source, MSVC_NAMES, *map(Path, parts)):
         made.update(piece.name.encode() + b"\0" + piece.read_bytes() + b"\1")
-    made.update(("\0".join(every_flag) + "\1" + extra + "\1" + _fingerprint()).encode())
+    made.update(("\0".join(map(_portable, base)) + "\1" + "\0".join(modules) + "\1" + extra + "\1"
+                 + _zig_version()).encode())
+    name = f"{source.stem}-{made.hexdigest()[:16]}{'.cpp' if cplusplus else ''}.o"
+    shipped = PREBUILT / name
+    if shipped.exists():
+        return shipped
     folder = cache_folder() / "linux-bridges"
     folder.mkdir(parents=True, exist_ok=True)
-    result = folder / f"{source.stem}-{made.hexdigest()[:16]}{'.cpp' if cplusplus else ''}.o"
-    if result.exists():
-        return result
-    work = Path(tempfile.mkdtemp(prefix=f"{source.stem}.building-", dir=folder))  # (builds at once: each its own)
-    try:
-        done = subprocess.run([*zig(), "c++" if cplusplus else "cc", *every_flag, "-c", str(source), "-o",
-                               str(work / result.name)], capture_output=True, text=True)
-        if done.returncode != 0:
-            raise BuildError(f"Zig's compiler couldn't build Alankar's {source.name} for Linux:\n"
-                             f"{done.stdout}{done.stderr}".strip())
-        os.replace(work / result.name, result)
-    finally:
-        for piece in work.iterdir():
-            piece.unlink()
-        work.rmdir()
+    result = folder / name
+    if not result.exists():
+        if modules and in_a_release() and not os.environ.get(RECORD):
+            raise BuildError(f"Alankar's {source.name} for Linux should have come prebuilt with this release, and it "
+                             f"isn't there ({name}). Please report this; reinstalling Alankar may put it back.")
+        cflags = _compile_flags(modules, what)
+        work = Path(tempfile.mkdtemp(prefix=f"{source.stem}.building-", dir=folder))  # (builds at once: each its own)
+        try:
+            done = subprocess.run([*zig(), "c++" if cplusplus else "cc", *base, *cflags, "-c", str(source), "-o",
+                                   str(work / result.name)], capture_output=True, text=True)
+            if done.returncode != 0:
+                raise BuildError(f"Zig's compiler couldn't build Alankar's {source.name} for Linux:\n"
+                                 f"{done.stdout}{done.stderr}".strip())
+            os.replace(work / result.name, result)
+        finally:
+            for piece in work.iterdir():
+                piece.unlink()
+            work.rmdir()
+    if os.environ.get(RECORD):
+        Path(os.environ[RECORD]).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(result, Path(os.environ[RECORD]) / name)
     return result
 
 
@@ -224,8 +317,7 @@ GTK = HERE / "gtk_ui.c"
 
 def gtk_inputs() -> list[Path]:
     """Windows, buttons, text boxes, labels, lists and menus, on GTK 4 (gtk_ui.c), built for glibc."""
-    cflags, _ = system_flags(["gtk4"], "windows (GTK 4)")
-    return [compile_bridge(GTK, flags=cflags, parts=[HERE / "outline_names.h"])]
+    return [compile_bridge(GTK, modules=["gtk4"], what="windows (GTK 4)", parts=[HERE / "outline_names.h"])]
 
 
 def link(program_object: Path, exe: Path, extra: list | tuple = (), libraries: list | tuple = ()) -> None:

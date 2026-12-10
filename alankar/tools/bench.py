@@ -33,8 +33,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..errors import AlankarError, BuildError
+from ..own_folder import OWN_FOLDER
 
-BENCH_DIR = Path(__file__).resolve().parents[2] / "bench"
+BENCH_DIR = OWN_FOLDER / "bench"
 TARGET = 1.10  # within 10% of C++
 TASKS = [  # (file name, what it is), in the plan's order
     ("sort_numbers", "Sorting a million numbers"),
@@ -137,7 +138,16 @@ def build_clang(source: Path, exe: Path, libraries: tuple[str, ...] = ()) -> Non
         raise BuildError(f"clang++ couldn't build {source.name}:\n{done.stdout}{done.stderr}".strip())
 
 
-BUILD_DIR = BENCH_DIR / "build"   # (git-ignored)
+def _build_dir() -> Path:
+    """bench/build in Alankar's source (git-ignored); in a self-contained Alankar, whose folder may be read-only (a
+    Linux one unpacked into /opt), bench-build in Alankar's home folder (~/.alankar)."""
+    if (OWN_FOLDER / "pyproject.toml").is_file():
+        return BENCH_DIR / "build"
+    from ..bridges.build import alankar_home
+    return alankar_home() / "bench-build"
+
+
+BUILD_DIR = _build_dir()
 
 
 @contextmanager

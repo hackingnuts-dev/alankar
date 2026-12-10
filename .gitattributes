@@ -1,3 +1,8 @@
 # Example data files are kept byte for byte as committed (a program counts their characters), on every system.
 examples/**/*.txt -text
 examples/**/*.csv -text
+# Signed test files: a changed line ending would be a changed file, and its signature would (rightly) fail.
+tests/data/signatures/* -text
+tests/data/packs/** -text
+# Run scripts run in WSL too: LF line ends, always.
+bench/scripts/runs/**/*.sh text eol=lf

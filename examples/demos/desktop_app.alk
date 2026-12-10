@@ -1,0 +1,29 @@
+note: Demo 1, a desktop app: split a bill between friends, with a tip. 'alankar run desktop_app.alk' opens its
+note: window; 'alankar build desktop_app.alk' makes a program that runs on its own, on a computer without Alankar.
+
+create a window called Splitter, 380 by 470
+add a heading called title showing "Split the bill"
+add a label called bill_label showing "The bill"
+add a text box called bill showing "60"
+add a label called people_label showing "How many people"
+add a text box called people showing "3"
+add a label called tip_label showing "Tip, in percent"
+add a text box called tip showing "10"
+add a button called work_out showing "Work it out"
+add a label called answer
+add a heading called past_title showing "Worked out so far"
+add a list called past
+
+when work_out is clicked:
+    total is the number in bill's text
+    count is the number in people's text
+    percent is the number in tip's text
+    if count is less than 1:
+        set answer's text to "At least one person has to pay."
+    otherwise if total is less than 0 or percent is less than 0:
+        set answer's text to "The bill and the tip can't be less than nothing."
+    otherwise:
+        each is (total plus total times percent divided by 100) divided by count
+        line is count joined with " people pay " joined with (each rounded to 2 decimal places) joined with " each"
+        set answer's text to line
+        add line to past

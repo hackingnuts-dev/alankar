@@ -187,8 +187,10 @@ def other_programs_here() -> str | None:
         return None
     if not os.environ.get("DISPLAY") or not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
         return "there is no desktop here (DISPLAY and a session D-Bus) for the test form"
-    if subprocess.run(["pkg-config", "--exists", "atspi-2", "gtk4"]).returncode != 0:
-        return "AT-SPI and GTK 4 aren't installed for building (sudo apt install libatspi2.0-dev libgtk-4-dev)"
+    if shutil.which("pkg-config") is None or \
+            subprocess.run(["pkg-config", "--exists", "atspi-2", "gtk4"]).returncode != 0:
+        return ("the tests' own form is built against GTK 4's headers, and AT-SPI's and GTK 4's aren't here (only "
+                "for these tests: sudo apt install pkg-config libatspi2.0-dev libgtk-4-dev)")
     return None
 
 

@@ -1,6 +1,68 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-07 (the queue: the owner's new build sequence). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits for the owner's OK). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+
+## Tomorrow's steps (the owner's, 2026-12-08), in order
+
+1. **Merge `docs/plans/master-roadmap-2026-12-08.md` into `docs/plan-roadmap-2027.md` and the queue below,
+   keeping existing details.** Already done on 2026-12-08 in commit d697277: check that it is all there (the
+   file is committed unchanged).
+2. **Rerun both full suites on the latest commit, with proof:** Windows first, then the Linux clone, never at
+   the same time (`bench/scripts/runs/two_suites.sh`). Report the output file's timestamp, the commit in the
+   run's first lines, and the pass, fail and skip counts. The run at 8b194eb was stopped part-way for the shutdown,
+   so it counts for nothing. The last complete run was at adca7c9: 1 failure on each system, fixed in 8b194eb.
+3. **Rebuild the releases, and run the demos runner:**
+   - Windows: `python -m alankar.tools.release windows OUT`, then `installer OUT DIST`, which now also makes the
+     `.tar.xz` for upgrades.
+   - Linux, in WSL: `bench/scripts/runs/linux/build_release.sh`. It needs `ALANKAR_WINDOWS_HOME` set (see the
+     script).
+   - Then run `alankar demos` with the release's own launcher, and check the new versions layout and launchers
+     in the built release.
+4. **Finish `docs/release/CHANGELOG-draft.md` (now `CHANGELOG.md`) and `docs/release/release-page-0.1-draft.md`** with the measured
+   sizes, SHA-256s and test counts (every "TO MEASURE" and "TO FILL"), and check `docs/release/known-limits.md`.
+   **Show the release page draft to the owner, and publish nothing until the owner says OK.**
+5. **Stop before the VirtualBox administrator prompt** (the clean-machine test), and ask.
+
+**Done on 2026-12-09:**
+1. **The merge:** checked. Everything in the master roadmap is in the roadmap (four items in other words).
+2. **The suites:**
+   - At 1c6ac16, Windows passed (2412/0/58). Linux failed 1 (2354/1/115): `test_the_graphics_card` expected
+     the card's clock above 0, and an idle card in WSL reads 0 MHz (`nvidia-smi` too). The test now accepts 0:
+     86fb935.
+   - Both then passed at 86fb935 (Windows 2412/0/58, Linux 2355/0/115).
+   - Rebuilding found the Linux builder broken since adca7c9: `linux()` hid `archive()` behind its tar file's
+     name. Fixed, with a test, in 1c66771.
+   - Both passed at 1c66771: Windows `bench/scripts/out/full-windows.txt`, 14:41:33, 2413 passed, 0 failed, 58
+     skipped, 0 changed tracked files at the start and end; Linux `bench/scripts/runs/linux/clone_suite.txt`,
+     14:51:08, 2356 passed, 0 failed, 115 skipped.
+3. **The releases, built from 1c66771:**
+   - Windows: `win_release_build.sh`, into `build/release-0.1`.
+   - Linux: `linux/build_release.sh`, with `WSLENV=ALANKAR_WINDOWS_HOME/p`.
+   - Each package, unpacked into a fresh folder (`win_check_package.sh`, `linux/check_package.sh`): 0.1.0,
+     `doctor --core` and a program built and run all passed.
+   - The demos, with the release's launcher (`win_release_demos.sh`, `build/release-0.1/demos.txt`): 5 ran, 0
+     failed.
+   - The VS Code extension 0.4.1 is packaged.
+4. **The drafts** are filled in: sizes, SHA-256s, the tests, and memory (`peak_memory.ps1 -Release`, and
+   `-KeepHome` for a later build). Linux's minimum glibc was found with `linux/glibc_needed.sh`: 2.28, and 2.32
+   for the AI pillar. The release page was shown to the owner.
+5. **Stopped before the VirtualBox administrator prompt.** The owner then approved it, and the clean-machine test
+   ran (scripts in `bench/scripts/runs/clean`, results in `build/clean-machine/test-*.txt`):
+   - VirtualBox 7.2.22 (core only, no network drivers), with Windows 11 Home from Microsoft's ordinary ISO, checked
+     against its published SHA-256. The VM `alankar-clean-win11` is kept in `build/clean-machine/vm`, with the
+     snapshot `clean-windows` (taken switched off: live snapshots crawl under Hyper-V). The ISO was deleted.
+   - The first run found `alankar doctor` answering 1 on a fresh install, listing the on-demand pillars as MISSING.
+     Fixed in d630eca: they show as "not yet", and real problems still fail.
+   - Both suites passed at d630eca (Windows 2416/0/58, 19:28:11; Linux 2359/0/115, 19:37:36). The releases were
+     rebuilt from it, and the demos ran 5/0 with the release's launcher (19:39:25).
+   - The re-test from the snapshot passed: installed in 83 s, on the PATH, doctor 0, a program built and run, the
+     demos 4 ran and 1 skipped (AI), and uninstalled. Only `.alankar` (1.8 MB of cache) is left, now in known-limits.
+   - Not done: LibTorch's line in doctor says CUDA on a computer without NVIDIA (unchanged).
+   - **Waiting for the owner:** the release page's OK, then the signatures, the tag at d630eca and publishing.
+
+The run scripts are kept in `bench/scripts/runs` (and `runs/linux`). They used to live in the session scratchpad;
+their outputs (`*.txt`) are ignored by git. Paths now point there, with no home folder in them. The demo kit is
+committed in `examples/demos`.
 
 ## Just done
 
@@ -89,7 +151,8 @@ Still to check:
 
 No large tool installs (VTune, the Windows ADK) without asking. Anything not tested is marked **NOT RUN**.
 
-**B. Add the owner's decisions to [plan-roadmap-2027.md](plan-roadmap-2027.md):**
+**B. Add the owner's decisions to [plan-roadmap-2027.md](plan-roadmap-2027.md)** (done; the step numbers here
+are those of the 2026-12-07 order: its step 6 is now step 7):
 1. **Step 6:** custom GPTs retire on 11 December 2026.
    - So step 6 is first a skills-only ChatGPT/Codex plugin, which costs $0.
    - A remote MCP plugin comes later, and only after asking the owner. It needs HTTPS hosting, sandboxing,
@@ -118,56 +181,272 @@ No large tool installs (VTune, the Windows ADK) without asking. Anything not tes
 
 **C. Continue the self-contained plan.** Stop and ask before VirtualBox's administrator prompt.
 
+**Step C status (2026-12-08, at 115e04f):**
+- `python -m alankar.tools.release windows|linux|installer|test-tools` builds the self-contained Alankar:
+  - Windows:
+    - Python 3.14.11 embeddable, and the installer made by Inno Setup 7.1.1 (installed per user, no
+      administrator);
+    - **100.7 MB** to download, **539 MB** installed;
+    - the signals bridge ships prebuilt by Microsoft's compiler.
+  - Linux:
+    - python-build-standalone 3.14.10, with `_dbm` (Berkeley DB, AGPL) left out;
+    - a **120.8 MB** `.tar.xz`, **703 MB** unpacked.
+- Zig isn't trimmed, because the download is under 200 MB.
+- Full suite with the release's own Python on Windows: 2312 passed, 0 failed, 56 skipped.
+- Clean Ubuntu 24.04.5 (a fresh WSL distribution, `alankar-clean`, with the system's Python hidden): it builds
+  and runs, and installs internet, records and security. The suite: 2046 passed, 43 failed, 275 skipped,
+  4 errors.
+  - 46 were the Linux pillars that linked the system's own libraries through pkg-config (automation,
+    documents, maps' windows, music, speech, scheduling, windows with GTK), so they needed -dev packages. The
+    owner asked that users never need pkg-config or -dev packages. Now:
+    - every such bridge, and raylib, is prebuilt in the release, for glibc 2.28;
+    - programs load Linux's libraries when they first call one (trampolines, `bridges/linux/lazy.py`);
+    - a missing library is named, with its Ubuntu package and the command, and the program asks at a terminal,
+      never installing anything silently;
+    - the bridge to LibTorch and its tools are prebuilt too, for glibc 2.32, as libstdc++'s headers ask;
+    - see docs/linux-status.md.
+  - Retested at d9e4067 on two fresh Ubuntu 24.04.5 WSL distributions:
+    - `alankar-min` is the image as it comes;
+    - `alankar-desk` adds a desktop's runtime libraries: 25.5 MB from apt, plus eSpeak NG at 5.2 MB.
+    - Neither has `pkg-config`, and neither has a -dev package except `systemd-dev`. Ubuntu's own `systemd` and
+      `udev` depend on it; it holds no headers or libraries (D-Bus interface XML and two .pc files); apt can't
+      remove it without breaking systemd; and nothing in Alankar uses it.
+    - The full suite ran as a normal user with systemd --user:
+      - minimal: 2088 passed, 0 failed, 285 skipped;
+      - desktop: 2094 passed, 0 failed, 279 skipped.
+    - On the minimal one, a window or voice program builds, then names the missing library, its package and
+      the command; at a terminal it asks, and "n" installs nothing.
+  - 1 was the systemd timer, run as root. Run as a normal user (`tester`, with systemd --user), it passes.
+- Minimum computer, measured:
+  - The first build peaks at 1.3 GB of memory, while Zig makes its C runtime once. Later builds stay under
+    200 MB.
+  - Disk: about 700 MB.
+- **Stopped for the owner:**
+  - VirtualBox 7.2.22: its installer needs an administrator.
+  - The Windows 11 evaluation page asks to "Register, then download", which is a sign-up.
+- **Frozen-commit proof, 7e079c1 (2026-12-08), no edits during the runs:**
+  - Windows full suite: 2325 passed, 0 failed, 59 skipped (`bench/scripts/out/full-windows.txt`, 15:41:36; 0
+    changed tracked files at its start and end).
+  - Linux full suite, a native clone on the dev Ubuntu: 2276 passed, 0 failed, 108 skipped.
+  - Clean `alankar-min`: 2098 passed, 0 failed, 286 skipped. Clean `alankar-desk`, with the AI pillar
+    installed: 2171 passed, 0 failed, 213 skipped.
+  - The round before, at 41a29dc, found 3 failures, fixed in 7e079c1. From Windows, a program for Linux that
+    needs glibc had lost its "build it on Linux" message, and `build_tools.toml` was missing from OWN_FILES.
+- **A release's doctor** checks only what the release needs. Its own parts are fixed by the release itself;
+  other people's tools (arduino-cli, wokwi-cli, QEMU, VS Code) are listed only when they are there. On both clean
+  setups, no fix names pip, uv, winget, curl, npm, CMake, Ninja, Node.js or VS Code.
+- **CMake and Ninja for Linux** are Alankar's own pinned download (`toolchain/build_tools.toml`, 31.4 MB,
+  BSD-3-Clause and Apache-2.0), fetched by `install design` and `install speech` when needed.
+- **AI on the clean desktop, as a user:** `alankar install ai` downloaded LibTorch for CUDA and NVIDIA's
+  libraries (2.48 GB, every SHA-256 matched) and checked the RTX 5090. The digits example scored 97.56%, and the
+  AI tests passed: 225 passed, 0 failed, 2 skipped. Asking a network about a picture needs `install games` on
+  Linux (stb_image from raylib's source), as doctor says.
+- **The Windows bridge to LibTorch** and its tools ship prebuilt (Microsoft's compiler, `/pathmap` so no folder of
+  the builder's is in them). With Visual Studio hidden, the release's AI tests: 22 passed, 0 failed, 4 skipped.
+- **No Build Tools on a Windows user's computer (owner's choice, 2026-12-08: ship them inside the release):**
+  the Windows release now carries OpenCASCADE 8.0.2 and the design bridge (42 MB), whisper.cpp 1.9.6 with Vulkan
+  (56 MB) and Microsoft's C++ runtime 14.44.35112 (1.8 MB, unchanged), all in `bridges/prebuilt`, built from the
+  pinned sources by `release.py` with ALANKAR_HOME in the build folder (no home path in them). The release went
+  from 555 MB to 663 MB on disk (Capstone adds 8.8 MB). `install design` and `install speech` say so and build
+  nothing; a release's doctor no longer checks for the Build Tools. Licences: `THIRD_PARTY_NOTICES.md` (with
+  Microsoft's redistribution terms, quoted from its Learn page; the Build Tools' own licence page gives no text to
+  an automated fetch, so the owner should confirm their Visual Studio licence covers the Distributable Code).
+  With Visual Studio hidden and a new Alankar home: install design, games and speech, make and build the bracket
+  (its .exe runs with only Windows' folders on PATH), outline it (`build/win-fresh-user.txt`).
+- **Machine-code reading** (`alankar outline`, `functions`, `instructions`) uses Capstone 5.0.9 (BSD-3, a
+  pinned wheel in requirements.lock; 1.27 MB for Windows, 1.49 MB for Linux), not dumpbin or objdump. On six
+  programs (three examples, cmd.exe, notepad.exe, python.exe) its functions, calls, imports, texts, outline and
+  listing are the same as dumpbin's; only one invalid byte in data, in two of cmd.exe's 774 functions, is skipped.
+  The whole analysis is 1.6% faster on cmd.exe and 24 to 39% faster on the others. A Linux program's instructions
+  are now read on Windows too.
+- **Pillars on demand:** each "pillar missing" error names its pillar; `build`, `run`, `test` and `debug` in a
+  terminal offer that pillar's `alankar install` (which says size and licence and asks), then carry on. With
+  `--no-input`, `ALANKAR_NO_INPUT` or no terminal they stop with the command. Checked in a real terminal in WSL
+  (`script`): answering no downloads nothing; answering yes built raylib in a new home and the game was built.
+- **Offline bundle:** `alankar bundle FOLDER [pillars]` puts each pillar's pinned files (once each, from the cache
+  or downloaded, checked) in `FOLDER/files` with `bundle.toml` (name, size, SHA-256, URL, what, pillars);
+  `alankar install --from FOLDER [pillar]` checks each file again, places it in the cache and runs the installs
+  with `ALANKAR_OFFLINE` set, so `_fetch` refuses to download. On Linux the bundle also carries CMake and Ninja,
+  and both LibTorch builds. Checked on Windows: games and documents bundled, then installed from the bundle into
+  an empty home (raylib built, PDFium unpacked). A full Windows bundle is 46 files, 5.87 GB. Packs (minisign) and
+  `alankar upgrade` are next.
+- **Signature check (libsodium):** `alankar/bridges/signatures` checks minisign Ed25519 signatures, prehashed (ED)
+  and legacy (Ed), with libsodium's `crypto_sign_ed25519_verify_detached` and BLAKE2b-512. libsodium is built by
+  Zig from its pinned source into `alankar_signatures.dll` (352 KB) or `libalankar_signatures.so` (glibc 2.28,
+  needs only libc.so.6). Each release carries it. Tests use real minisign 2.0.1 signatures (test keys deleted).
+  minisign's own downloads were checked against its author's key. minisign 2.0.1 is pinned in
+  `toolchain/signing.toml`, and unpacked in `~/.alankar/minisign/2.0.1` for making the owner's key.
+- **No secret keys:** `alankar/tools/secrets_check.py` (also `python -m alankar.tools.secrets_check`). The release
+  builder runs it on the repository and on the release. Checked against real minisign secret keys of both kinds.
+- **Concept catalogue:** `docs/concept-catalogue.toml`, then `docs/concept-catalogue.md`: 265 concepts in 33
+  areas (29 added from the master roadmap, and its ten case studies), none complete yet, 10 started (the board
+  sentences; Wokwi and QEMU as tools).
+- **The owner's signing key:** Ed25519, key number 3158CAE1E2DD2F8B. Only the public key is in the repository
+  (`alankar/toolchain/alankar-signing.pub`); the secret key is on the owner's USB drive, never in the repository.
+  The owner's test signature passed Alankar's own check, and a changed copy was refused.
+- **Frozen round at 5948ed6:** Windows 2333 passed, 0 failed, 58 skipped; clean `alankar-min` 2099 / 0 / 292;
+  clean `alankar-desk` 2172 / 0 / 219. The Linux clone suite, run at the same time as the Windows suite, had 1
+  failure (a form-automation test got stray keystrokes, " c"); run alone afterwards (at 9ccba40, docs only on top):
+  2277 passed, 0 failed, 114 skipped. The frozen-round script now runs the two suites one after the other, as the
+  standing rule says.
+- **Packs and `alankar upgrade`** (docs/plan-self-contained.md, part 7, "Built"): `alankar pack
+  add|list|check|remove|trust|make|zip`, signed with minisign and checked with Alankar's libsodium, found as
+  packages after a program's own; `alankar upgrade [--preview] [--check] [--back]` reads the signed
+  `versions.toml` from the release tagged `versions`, and switches `current` only after the new version's
+  `alankar doctor --core` passes. An installed Alankar now keeps each version in `versions/X.Y.Z` (installer, Linux
+  package, VS Code extension 0.4.1). Tests: `tests/test_packs.py`, `tests/test_upgrade.py`, with a pack and a list
+  signed by a minisign test key (secret key deleted).
+- **The demo kit:** `examples/demos` (five demos under 50 lines: a bill splitter window, handwritten digits on
+  the graphics card, a guestbook website, primes in Alankar and C++ as a speed chart, a 3D-printable phone
+  stand), `alankar demos` (`alankar/tools/demos.py`: builds and runs them in `~/.alankar/demos`, never
+  downloads; a missing pillar is skipped with its command), `docs/what-is-alankar.md` (one page, measured claims
+  only, with where each was measured), and GitHub issue forms (`.github/ISSUE_TEMPLATE`). From the source on
+  Windows: 5 ran, 0 skipped, 0 failed. Tests: `tests/test_demos.py`.
+- **Suites at adca7c9** (Windows `bench/scripts/out/full-windows.txt`, 22:09:18, 0 changed tracked files at start
+  and end: 2404 passed, 1 failed, 58 skipped; Linux clone: 2347 passed, 1 failed, 115 skipped). The one failure,
+  the same on both, was `test_doctor_release`: `sections_here()` returned a new list instead of the one it
+  names; fixed in the next commit.
+- NOT RUN: the installer on a computer (it changes the user's PATH), so on the clean Windows machine. Also a real
+  `alankar upgrade` between two built releases (none is published; the tests use stand-in versions), the new
+  launchers inside a built release, the release builders with the signature library in them, the
+  extension's Linux test (a link to bin/alankar: WSL has no Node.js), and the extension inside VS Code itself with
+  an installed Alankar (the clean machine).
+- **VS Code extension 0.4.0:** finds Python in this order: the setting, a `.venv`, the installed Alankar
+  (`alankar.cmd` or `alankar` on the PATH, or `%LOCALAPPDATA%\Programs\Alankar`), then `python`. A release's
+  Python gets `-I` everywhere the extension starts it. Its tests are `editor/vscode/test` (Node's runner, VS
+  Code's API stood in for), and `tests/test_vscode_extension.py` runs them where Node.js is. Against the real
+  Windows release (`build/self-contained-windows`, only Windows' folders on the PATH): found its
+  `python\python.exe`, ran it with `-I`, and the language server imported. Packaged with the local `vsce`:
+  `alankar-0.4.0.vsix`, 443 KB, not committed. Node.js is for development only.
+
+**Follow-up the owner asked for (2026-12-08):** when python-build-standalone publishes CPython 3.14.11, move
+`[linux]` in `alankar/toolchain/python.toml` to it, with its new size and SHA-256 from GitHub, so Windows (3.14.11)
+and Linux match. Re-run the licence checks written there (editline, no _gdbm, _dbm dropped).
+
 ## The queue, in order
 
-The owner's build sequence (set 2026-12-07). The details of every step are in
-[plan-roadmap-2027.md](plan-roadmap-2027.md). Each step starts only when the one before it is finished, unless the
-owner says otherwise.
+The owner's complete build order (set 2026-12-08, replacing the one of 2026-12-07). The owner's approved master
+roadmap is kept as written in [plans/master-roadmap-2026-12-08.md](plans/master-roadmap-2026-12-08.md). The
+details of every step, and the release plan, are in [plan-roadmap-2027.md](plan-roadmap-2027.md). Each step starts
+only when the one before it is finished, unless the owner says otherwise.
 
-**Hard rules for every step:** no capability lost, no speed loss over 3%, no GPL linked into programs, and nothing
-paid without asking first. Any trade-off that can't be avoided goes to the owner first.
+**Release early, then keep releasing:** Alankar 0.1 ships publicly right after step 1 and the demo kit (the
+Windows installer and the Linux package on GitHub Releases with SHA-256 checksums, signed with the owner's minisign
+key, a changelog, a "known limits"
+page, install instructions in the README, GitHub issue forms). **Show the owner the release page's draft and wait
+for their OK before publishing.** Then a release whenever a step is finished and every test passes (about every 2
+to 4 weeks; semantic versions; stable and preview channels; `alankar upgrade` updates Alankar itself). From 0.1
+on: existing programs keep working, a deprecation warning for at least one release before anything is replaced,
+and `alankar migrate` rewrites old programs. (`alankar update hello.alk` stays: a program's packages.)
 
-1. **Self-contained Alankar (current).** [plan-self-contained.md](plan-self-contained.md): one download, with no
-   Python, no Git, no Microsoft C++ Build Tools and no admin rights. Zig builds are done. The
-   Zig-against-Microsoft benchmarks are nearly finished: see "Benchmark status" above. Still to do: the rest of the
-   parts, then the clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master
-   after both full suites, the benchmarks and the clean-machine test pass.
-2. **ESP32 and microcontrollers, full depth.**
-   - The RISC-V ESP32-C3, C6 and H2 first, through standard LLVM. Then the classic ESP32 and the S3, through
-     Espressif's LLVM.
-   - ESP-IDF for Wi-Fi, Bluetooth, pins, sensors and deep sleep.
-   - `alankar run on esp32` to build, flash and show the serial output. It uses espflash (MIT or Apache-2.0).
-     esptool is GPL and may only run as a separate tool.
-   - Wokwi when there's no board, and over-the-air updates.
-   - The toolchain is downloaded on first use. Arduino boards keep working.
-3. **README and learning docs:** the install section after step 1, and lessons and recipes for steps 2 and 4.
-4. **AI tools:** `alankar new`, the rulebook and `alankar mcp`.
-5. **A shared WebAssembly engine and the docs website,** with "try it".
-6. **ChatGPT "Alankar Coder" and offline AI providers.**
-7. **Big-software foundations:**
-   - modules and packages;
-   - multithreading and a task scheduler;
-   - SIMD and memory control;
-   - a debugger and a profiler;
-   - hot reload;
-   - an undo/redo engine;
-   - project files with autosave and crash recovery;
-   - a plugin system;
-   - scripting and expressions.
-8. **Pro media pillars:**
-   - GPU compute and shaders: Vulkan, DirectX 12, and CUDA through SPIR-V and PTX;
-   - 2D canvas and vector drawing, and a 3D scene;
-   - OpenImageIO and OpenEXR, and OpenColorIO;
-   - hardware video encoding and decoding;
-   - HarfBuzz and FreeType text, including Hindi;
-   - an animation engine (keyframes, easing, Bézier);
-   - OpenCV tracking and stabilising, and AI for video;
-   - an audio timeline and a frame cache;
-   - OpenFX plugins.
-9. **Alankar Studio.**
-10. **Alankar Mobile:** [plans/alankar-mobile.md](plans/alankar-mobile.md).
-11. **Templates.**
-12. **The flagship proof project:** a motion graphics app on the level of After Effects, with its own design.
+**Hard rules for every step:** no capability lost; no speed loss over 3%; no GPL linked into Alankar programs;
+nothing paid or hosted without asking; every download pinned with SHA-256; safety limits for mains, medical,
+vehicle and space uses; read-only for brain and body interfaces, never controlling implants; never bypassing
+locks, copy protection or security; test results
+always reported with proof. Any trade-off that can't be avoided goes to the owner first.
+
+**The concept catalogue** (2026-12-08): every system design and embedded design concept, each with a building
+block, sentences, a runnable example (and a template where it fits), a simulation showing it working and failing,
+and a docs page with trade-offs. The embedded half is built with steps 2 and 3; the system design half with steps
+9 and 10. [concept-catalogue.md](concept-catalogue.md) shows which are complete. Edit
+[concept-catalogue.toml](concept-catalogue.toml), then run `python -m alankar.tools.catalogue`. The ten case
+studies (the owner's): a URL shortener, chat, a news feed, video streaming, ride sharing, payments, a search
+engine, notifications, a distributed cache, a key-value store.
+
+**Research decisions already made:** signing with the owner's minisign key, checked by Alankar's bundled libsodium
+(Ed25519, BLAKE2b); apply to SignPath after the first public release; never create a Microsoft Artifact Signing
+account without asking (billing starts on creation). Licences: THIRD_PARTY_NOTICES.md; FreeType under the FTL;
+espflash under Apache-2.0; NVIDIA SDK files never in the repository; Microsoft's C++ runtime redistribution terms
+recorded; an SBOM at release time.
+
+1. **Self-contained Alankar (current), then a demo kit.** [plan-self-contained.md](plan-self-contained.md): one
+   download, with no Python, no Git, no Microsoft C++ Build Tools and no admin rights. Done: pillars on demand, the
+   offline bundle, the signature check (libsodium), and the VS Code extension finding the installed Alankar.
+   The owner's signing key is made (public key only in the repository). Signed packs and `alankar upgrade` are
+   written (see the status above). Still to do: both releases built again with them, then the
+   clean-machine test (stop and ask before VirtualBox's administrator prompt). It merges to master after both full
+   suites, the benchmarks and the clean-machine test pass. Then the demo kit: a friendly README, five demos under
+   50 lines each in `examples/demos/` (a desktop app, a GPU AI program, a small website, a speed chart against
+   C++, a 3D model or a robot/ESP32 simulation), a script that runs them all, and a one-page "what is Alankar".
+   Honest claims only.
+2. **ESP32 and microcontrollers.**
+   - The ESP32-C3 first, through standard LLVM's RISC-V; then the C6 and H2. The classic ESP32 and the S3
+     through Espressif's LLVM, handed textual LLVM IR.
+   - ESP-IDF for Wi-Fi, Bluetooth, pins, sensors and deep sleep, through layers modelled on esp-rs.
+   - `alankar run on esp32` to build, flash (espflash, Apache-2.0) and show the serial output. esptool is GPL and
+     may only run as a separate tool.
+   - Wokwi when there's no board, with the user's own token (free plan: 50 CI simulation minutes a month);
+     over-the-air updates.
+   - The toolchain is downloaded on first use. Arduino boards keep working. Check llvmlite's LLVM version against
+     the ESP toolchain's.
+3. **Every hardware family and component, six levels:** (1) compile and flash for STM32, RP2040, AVR/SAMD,
+   Teensy, nRF52/53, MSP430, PIC, Raspberry Pi, BeagleBone, x86, ARM64 (Apple M-series, Snapdragon, MediaTek),
+   RISC-V; (2) FPGAs and CPLDs (Xilinx/AMD, Intel/Altera, Lattice), through Alankar to Verilog with Yosys and
+   nextpnr, or the vendors' free tools run separately with consent; (3) a tested parts library, one description
+   file per part generating plain-English sentences, tested in Wokwi, Renode or QEMU and on real hardware where
+   possible, open to contributions checked before acceptance; (4) circuit design for passive and discrete parts
+   (values, ngspice, heat/power/safety margins, BOM, open schematic and PCB files); (5) appliances (washing
+   machines, TVs, smart-home devices, drones) only through official routes, never bypassing locks; (6) research
+   and lab hardware: SCPI, VISA and LXI, data recording, simulation on the science pillar, digital twins. The
+   first wave covers the most common parts; more are added continuously.
+4. **README and learning docs:** 10 lessons, the generated reference, the cookbook, every example tested; the
+   install section after step 1.
+5. **AI tools and the connector:** `alankar new`, `alankar rulebook`, and `alankar mcp` (one MCP server, official
+   Python SDK; stdio for Claude Code, Claude Desktop, Codex and VS Code; Streamable HTTP for claude.ai and
+   ChatGPT). Tools: read the reference, write, check, build, run in a sandbox, test, package for Windows, Linux,
+   web, phones and boards. Local use with permission prompts; a remote version in isolated sandboxes only after
+   asking the owner (hosting costs).
+6. **WebAssembly engine and docs website,** with "try it": a direct WebAssembly back end (no LLVM), the Python
+   front end in Pyodide, LLVM kept for native builds, the front end separate from all back ends.
+7. **ChatGPT/Codex plugin and offline AI providers:** custom GPTs retire on 11 December 2026, so a skills-only
+   plugin first ($0); a remote MCP plugin later, after asking the owner. Offline: Ollama, LM Studio, any
+   OpenAI-compatible server.
+8. **Every kind of database:** SQL, NoSQL, vector, time-series, in-memory, embedded, cloud, NewSQL, multi-model,
+   columnar, object storage, spatial (the named databases are in the roadmap's step 8). One sentence family;
+   native wire-protocol clients (no GPL); values always sent separately from queries; transactions, pooling,
+   streaming; migrations that show their plan first; secrets in the keychain; `alankar db`; local test servers
+   only with consent; storage-engine building blocks (pages, B-tree, LSM, WAL, indexes, query planner) and a
+   cookbook project that builds a small database.
+9. **Big-software foundations:** modules and packages; multithreading and a task scheduler; SIMD and memory
+   control; a debugger and a profiler; hot reload; an undo/redo engine; project files with autosave and crash
+   recovery; a plugin system; scripting and expressions.
+10. **Large-scale and distributed apps:** million-line codebases, async networking, gRPC/HTTP, message queues
+    (Kafka, NATS, RabbitMQ), OAuth/OpenID Connect, OpenTelemetry, containers and Kubernetes (costs shown first),
+    load and chaos tests.
+11. **Supercomputers and new computers:** MPI and GPU clusters; quantum circuits as OpenQASM 3 (free simulators
+    by default, cloud quantum computers only with the owner's account and the cost shown first); annealing and
+    photonic SDKs; Lava for neuromorphic chips; edge AI accelerators (Coral, Jetson, NPUs).
+12. **AI builder:** networks in plain English; AI inside apps; self-training with tests that reject worse models;
+    LLMs (tokenizers, training, LoRA/QLoRA, quantization, inference, multi-GPU); chat-assistant apps; evaluation,
+    red-teaming and model cards; licence tracking for all data and weights.
+13. **Pro media pillars:**
+    - GPU compute and shaders: Vulkan, DirectX 12, and CUDA through SPIR-V and PTX;
+    - 2D canvas and vector drawing, and a 3D scene;
+    - OpenImageIO and OpenEXR, and OpenColorIO;
+    - hardware video encoding and decoding (NVIDIA through its MIT headers and the installed driver);
+    - HarfBuzz and FreeType text, including Hindi;
+    - an animation engine (keyframes, easing, Bézier);
+    - OpenCV tracking and stabilising, and AI for video;
+    - an audio timeline and a frame cache;
+    - OpenFX plugins.
+14. **Big games on Windows and Linux:** a Vulkan/DirectX 12 renderer, ECS, permissive physics (for example Jolt, MIT),
+    3D audio, gamepads, glTF, multiplayer, an editor in Alankar Studio, Steam-ready builds. Proof: a complete 3D
+    multiplayer game.
+15. **Alankar Studio:** the IDE, with an AI panel and online and offline agents.
+16. **Alankar Mobile:** [plans/alankar-mobile.md](plans/alankar-mobile.md) (iPhone and Android, on-device
+    WebAssembly, the phone as a screen for the PC, optional cloud build off by default with its cost shown first,
+    offline AI with Apache-2.0 models only; check the App Store's and Play's rules for apps that run code).
+17. **Templates** for every kind of software.
+18. **An After Effects-class app,** with its own name and design.
+19. **A self-improving AI assistant built in Alankar,** with an evaluation gate (worse on any safety test means
+    rejected), automatic rollback, and locks it can never change itself: budgets for compute, money and time; no
+    new permissions, resources, network access, or changes to its own tests and gate without the owner's approval;
+    automatic releases only within the owner's limits; full logs, an off switch, rollback to any version.
+20. **Operating systems:** the desktop, as in the existing OS plan ([bare-metal.md](bare-metal.md)): boot on a VM,
+    memory and processes, files, drivers, windowing, Alankar apps; then mobile in stages (ARM64, QEMU ARM64,
+    Raspberry Pi, an open phone such as a PinePhone, a full phone experience with touch UI, launcher,
+    notifications, power saving, permissions and an app store), with a faster first route: an Alankar interface
+    on the Linux kernel (like Ubuntu Touch). Open devices only, since ordinary phones lock their bootloaders.
 
 ## Standing rules (the owner's)
 

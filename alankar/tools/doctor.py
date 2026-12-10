@@ -36,8 +36,9 @@ from importlib import metadata
 from pathlib import Path
 
 from ..errors import BuildError
+from ..own_folder import OWN_FOLDER
 
-SOURCE = Path(__file__).parents[2]                    # Alankar's own folder, when it is installed from source
+SOURCE = OWN_FOLDER                                   # Alankar's own folder: its source, or a release's (own_folder.py)
 PACKAGE = Path(__file__).parents[1]                   # where the alankar package is (installed or not)
 
 # Every file that isn't Python which Alankar reads while it runs, by where it is in the package. pyproject.toml
@@ -47,10 +48,12 @@ OWN_FILES = [
     "bridges/bare_metal/memory.c", "bridges/bare_metal/tasks.c", "bridges/bare_metal/libc.c", "bridges/bare_metal/maths.c",
     "bridges/linux/windows_api.c", "bridges/linux/msvc_names.h", "bridges/linux/windows_threads.h",
     "bridges/internet/https.c", "bridges/internet/http_answer.c", "bridges/internet/http_answer.h",
-    "bridges/internet/net.h", "bridges/internet/alankar_mbedtls.h", "toolchain/internet.toml",
+    "bridges/internet/net.h", "bridges/internet/alankar_mbedtls.h", "toolchain/internet.toml", "toolchain/python.toml",
     "bridges/cloud/cloud_tool.c",
     "patterns/core.patterns", "boards/uno.toml", "boards/esp32.toml", "boards/pico.toml", "toolchain/ai.toml",
-    "toolchain/games.toml", "toolchain/media.toml", "toolchain/design.toml", "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
+    "toolchain/games.toml", "toolchain/media.toml", "toolchain/design.toml", "toolchain/build_tools.toml",
+    "toolchain/signing.toml", "toolchain/alankar-signing.pub", "bridges/signatures/signatures.c",
+    "bridges/python_bridge.c", "bridges/torch/torch_bridge.cpp",
     "bridges/torch/gpu_check.cpp", "bridges/torch/card.h", "bridges/games/games_bridge.c",
     "bridges/games/games_web.js", "bridges/media/media_bridge.c", "bridges/page/page_web.js",
     "bridges/web/web_bridge.c", "bridges/database/database_bridge.c", "bridges/science/science_bridge.c",
@@ -89,6 +92,7 @@ OWN_FILES = [
     "bridges/music/music.c", "bridges/json_reading/json.c", "bridges/maps/maps.c", "toolchain/maps.toml", "bridges/cloud/cloud.c", "bridges/cloud/function_runner.mjs",
     # (Linux's, step 4 and 5)
     "bridges/linux/gtk_ui.c", "bridges/linux/outline_names.h", "bridges/linux/windows_files.h",
+    "bridges/linux/lazy_libraries.c", "bridges/linux/system_libraries.toml",
     "bridges/automation/automation_files_posix.c", "bridges/automation/automation_ui_atspi.c",
     "bridges/database/postgres_helper.c", "bridges/documents/documents_fonts_linux.c", "bridges/games/raylib_linux.c",
     "bridges/speech/speech_sound_linux.c", "bridges/speech/speech_voice_linux.c", "bridges/torch/torch_pictures.c",
@@ -277,6 +281,9 @@ def check_lock() -> list[Finding]:
     if not LOCK.is_file():
         return []
     pins = lock_pins(LOCK.read_text(encoding="utf-8"))
+    if not (SOURCE / "pyproject.toml").is_file():   # (a self-contained Alankar: only what it runs with is in it)
+        from .release import RUNTIME
+        pins = {name: version for name, version in pins.items() if name.lower() in RUNTIME}
     different = []
     for name, version in sorted(pins.items()):
         have = installed_version(name)
@@ -521,20 +528,18 @@ def check_games_linux() -> list[Finding]:
     """On Linux: raylib built by Zig (games, the robot simulator in 3D, heart signals' and scans' pictures), X11's
     headers to build it, a desktop to draw on, and FFmpeg's Linux libraries (the LGPL build) for video."""
     from .install import ffmpeg_folder, ffmpeg_installed, games_pinned, media_pinned, raylib_installed
-    from ..bridges.games import RAYLIB_X11, raylib_linux_folder
+    from ..bridges.games import RAYLIB_X11, raylib_linux_folder, raylib_prebuilt_name
+    from ..bridges.linux import PREBUILT
     version = games_pinned()["raylib"]["version"]
     source = raylib_installed()
-    built = (raylib_linux_folder() / "lib" / "libraylib.a").exists()
+    prebuilt = (PREBUILT / raylib_prebuilt_name()).exists()
+    built = prebuilt or (raylib_linux_folder() / "lib" / "libraylib.a").exists()
     found = [Finding(f"raylib {version}, built for Linux", source and built,
                      f"for game windows, the robot simulator in 3D and heart signals' pictures; "
-                     + (f"in {raylib_linux_folder()}" if built else "its source is there, and it is built by the "
-                        "first program that draws" if source else "not yet installed"), "alankar install games")]
-    missing = [m for m in RAYLIB_X11 if shutil.which("pkg-config") is None
-               or subprocess.run(["pkg-config", "--exists", m]).returncode != 0]
-    from ..bridges.linux import SYSTEM
-    found.append(Finding("X11's headers", not missing, "to build raylib's windows" + (
-        f"; missing: {', '.join(missing)}" if missing else ""),
-        "sudo apt install " + " ".join(dict.fromkeys(SYSTEM.get(m, m) for m in missing))))
+                     + ("prebuilt with this release" if prebuilt else f"in {raylib_linux_folder()}" if built else
+                        "its source is there, and it is built by the first program that draws" if source else
+                        "not yet installed"), "alankar install games")]
+    found.append(linux_libraries_finding("X11", RAYLIB_X11, ["x11"], "game windows (raylib's, on X11)"))
     desktop = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     found.append(Finding("A desktop to draw on", True, (
         f"games, views and pictures are drawn on it (DISPLAY={os.environ.get('DISPLAY', '')!r}, "
@@ -570,6 +575,11 @@ def check_ai_linux() -> list[Finding]:
              Finding("The handwritten digits (MNIST)", mnist_installed(),
                      f"for 'the handwritten digits'; {'in' if mnist_installed() else 'not yet in'} {mnist_folder()}",
                      "alankar install ai")]
+    from ..bridges.linux import in_a_release
+    if in_a_release():   # (its bridge to LibTorch comes prebuilt, for each LibTorch build: no headers needed)
+        found.append(Finding("The bridge to LibTorch", True, "prebuilt with this release; it uses the system's own "
+                             "C++ library (libstdc++6, which every Ubuntu has) at run time"))
+        return found
     try:
         headers = libstdcxx_headers()[0]
         found.append(Finding("GCC's C++ library's headers (libstdc++)", True,
@@ -582,29 +592,29 @@ def check_ai_linux() -> list[Finding]:
 
 
 def check_design_linux() -> list[Finding]:
-    """On Linux: OpenCASCADE built by Zig, and CMake and Ninja to build it."""
-    from .install import design_pinned, InstallError
-    from ..bridges.design.linux import cmake_and_ninja, occt_linux_folder, occt_linux_installed
+    """On Linux: OpenCASCADE built by Zig. (The CMake and Ninja its build needs, 'alankar install design' downloads
+    itself where they aren't here, saying so first.)"""
+    from .install import design_pinned
+    from ..bridges.design.linux import occt_linux_folder, occt_linux_installed
     version = design_pinned()["occt"]["version"]
     installed = occt_linux_installed()
-    found = [Finding(f"OpenCASCADE {version} for Linux", installed,
-                     f"for shapes; {'built, in' if installed else 'not yet built into'} {occt_linux_folder()}",
-                     "alankar install design")]
-    if not installed:
-        try:
-            cmake_and_ninja()
-            found.append(Finding("CMake and Ninja", True, "to build OpenCASCADE (from Alankar's Python)"))
-        except InstallError as problem:
-            found.append(Finding("CMake and Ninja", False, str(problem),
-                                 "uv pip install --python ~/.venvs/alankar --require-hashes -r "
-                                 "requirements-linux-build.lock"))
-    return found
+    return [Finding(f"OpenCASCADE {version} for Linux", installed,
+                    f"for shapes; {'built, in' if installed else 'not yet built into'} {occt_linux_folder()}",
+                    "alankar install design")]
 
 
 def check_design() -> list[Finding]:
-    from ..bridges.design import runtime_folder
+    from ..bridges.design import prebuilt_folder, runtime_folder, shipped
     from .install import build_tools, design_pinned, occt_folder, occt_installed, InstallError
     version = design_pinned()["occt"]["version"]
+    if shipped():   # (a Windows release: OCCT, the bridge and Microsoft's C++ runtime came with it, built)
+        runtime = runtime_folder()
+        return [Finding(f"OpenCASCADE {version}", True, f"for shapes; came with Alankar, built, in "
+                        f"{prebuilt_folder()}"),
+                Finding("Microsoft's C++ runtime, to copy", runtime is not None,
+                        "put next to a design program, so it runs anywhere; "
+                        + (f"in {runtime}" if runtime else "it should have come with Alankar, and isn't there"),
+                        reinstall_fix())]
     installed = occt_installed()
     found = [Finding(f"OpenCASCADE {version}", installed,
                      f"for shapes; {'built, in' if installed else 'not yet built into'} {occt_folder()}",
@@ -648,6 +658,55 @@ def _pkg_config_has(module: str) -> bool:
     return shutil.which("pkg-config") is not None and subprocess.run(["pkg-config", "--exists", module]).returncode == 0
 
 
+def _loadable(key: str) -> bool:
+    """Can a program load this of Linux's own libraries (system_libraries.toml's key), as it would when it first
+    uses it?"""
+    import ctypes
+    from ..bridges.linux.lazy import libraries
+    library = next(each for each in libraries() if each["key"] == key)
+    for name in library["names"]:
+        for each in ([name % v for v in range(99, 49, -1)] if library.get("versioned") else [name]):
+            try:
+                ctypes.CDLL(each)
+                return True
+            except OSError:
+                pass
+    return False
+
+
+def apt_package(packages: list[str]) -> str:
+    """The first of a library's packages (newest naming first) this system's apt knows."""
+    if shutil.which("apt-cache"):
+        for package in packages:
+            if subprocess.run(["apt-cache", "show", "--no-all-versions", package], capture_output=True,
+                              stdin=subprocess.DEVNULL, timeout=60).returncode == 0:
+                return package
+    return packages[0]
+
+
+def linux_libraries_finding(what: str, modules: list[str], keys: list[str], used_for: str) -> Finding:
+    """Some of Linux's own libraries a pillar uses. In a release, its bridges come prebuilt, and a program loads
+    the libraries when it first uses them: are they there (on a desktop, they are)? From Alankar's source, building
+    the bridges needs their headers (-dev packages, found by pkg-config)."""
+    from ..bridges.linux import SYSTEM, in_a_release
+    if in_a_release():
+        from ..bridges.linux.lazy import libraries
+        missing = [each for each in libraries() if each["key"] in keys and not _loadable(each["key"])]
+        packages = list(dict.fromkeys(apt_package(each["packages"]) for each in missing))
+        return Finding(what, not missing,
+                       f"there, for {used_for} (a program loads them when it first uses them)" if not missing else
+                       f"{', '.join(each['names'][0].replace('%d', 'N') for each in missing)} "
+                       f"{'is' if len(missing) == 1 else 'are'} not on this computer: "
+                       f"a program that uses {used_for} says so, and offers to install it",
+                       f"sudo apt install {' '.join(packages)}" if missing else "")
+    absent = [m for m in modules if not _pkg_config_has(m)
+              and not (m == "cups" and Path("/usr/include/cups/cups.h").exists())]
+    return Finding(what, not absent,
+                   f"headers for building {used_for} (Alankar's source; a release has these bridges prebuilt)"
+                   if not absent else f"{', '.join(absent)} isn't installed for building (from Alankar's source)",
+                   f"sudo apt install {' '.join(dict.fromkeys(SYSTEM[m] for m in absent))}" if absent else "")
+
+
 def linux_printers() -> tuple[list[str], str]:
     """The printers CUPS knows of, and the default one ("" if there is none): empty if CUPS's own commands (lpstat)
     aren't installed or CUPS isn't running."""
@@ -663,15 +722,13 @@ def linux_printers() -> tuple[list[str], str]:
 def check_documents_linux() -> list[Finding]:
     """On Linux: making PDFs (Alankar's own C, with fontconfig, FreeType and HarfBuzz for fonts, and gdk-pixbuf for
     pictures), the fonts it may put in them, reading and printing them (PDFium for Linux), and CUPS."""
-    from ..bridges.linux import SYSTEM
     findings = []
-    for module, what in (("fontconfig", "finding fonts (fontconfig)"), ("freetype2", "reading fonts (FreeType)"),
-                         ("harfbuzz", "shaping words, such as Hindi's joined letters (HarfBuzz)"),
-                         ("gdk-pixbuf-2.0", "pictures in documents (gdk-pixbuf)"),
-                         ("cups", "printing (CUPS)")):
-        ok = _pkg_config_has(module) or (module == "cups" and Path("/usr/include/cups/cups.h").exists())
-        findings.append(Finding(f"PDFs: {what}", ok, "" if ok else f"{module} isn't installed for building",
-                                "" if ok else f"sudo apt install {SYSTEM[module]}"))
+    for module, key, what in (("fontconfig", "fontconfig", "finding fonts (fontconfig)"),
+                              ("freetype2", "freetype", "reading fonts (FreeType)"),
+                              ("harfbuzz", "harfbuzz", "shaping words, such as Hindi's joined letters (HarfBuzz)"),
+                              ("gdk-pixbuf-2.0", "gdk_pixbuf", "pictures in documents (gdk-pixbuf)"),
+                              ("cups", "cups", "printing (CUPS)")):
+        findings.append(linux_libraries_finding(f"PDFs: {what}", [module], [key], what))
     if shutil.which("fc-list"):
         for what, language, package in (("English text", "en", "fonts-dejavu-core"),
                                         ("Hindi text", "hi", "fonts-noto-core")):
@@ -698,12 +755,8 @@ def check_documents_linux() -> list[Finding]:
 
 def check_maps_linux() -> list[Finding]:
     """On Linux: maps drawn as pictures (cairo) and shown in windows (GTK 4), and the map data."""
-    findings = []
-    from ..bridges.linux import SYSTEM
-    for module, what in (("cairo", "Maps saved as pictures (cairo)"), ("gtk4", "Maps shown in a window (GTK 4)")):
-        ok = _pkg_config_has(module)
-        findings.append(Finding(what, ok, "" if ok else f"{module} isn't installed for building",
-                                "" if ok else f"sudo apt install {SYSTEM[module]}"))
+    findings = [linux_libraries_finding("Maps saved as pictures (cairo)", ["cairo"], ["cairo"], "maps as pictures"),
+                linux_libraries_finding("Maps shown in a window (GTK 4)", ["gtk4"], ["gtk4"], "maps in windows")]
     from .install import maps_folder, maps_installed
     findings.append(Finding("Map data (towns, major roads, outlines)", maps_installed(),
                             f"Natural Earth, public domain, in {maps_folder()}" if maps_installed() else
@@ -753,13 +806,9 @@ def check_scheduling_linux() -> list[Finding]:
                                     "alankar schedules remove " + gone[0].program, note=True))
     except Exception:  # noqa: BLE001 (only a note: the timers themselves are checked above)
         pass
-    for modules, what, package in ((["dbus-1"], "notifications (D-Bus, libdbus-1)", "libdbus-1-dev"),
-                                   (["icu-i18n", "icu-uc"], "calendars' time zones (ICU)", "libicu-dev")):
-        there = shutil.which("pkg-config") is not None and subprocess.run(
-            ["pkg-config", "--exists", *modules], stdin=subprocess.DEVNULL).returncode == 0
-        findings.append(Finding(f"Building programs with {what}", there,
-                                "found (pkg-config)" if there else "not here: programs that use them can't be built",
-                                f"sudo apt install {package}"))
+    for modules, keys, what in ((["dbus-1"], ["dbus"], "notifications (D-Bus, libdbus-1)"),
+                                (["icu-i18n", "icu-uc"], ["icuuc", "icui18n"], "calendars' time zones (ICU)")):
+        findings.append(linux_libraries_finding(f"Programs with {what}", modules, keys, what))
     if shutil.which("busctl"):
         try:
             names = subprocess.run(["busctl", "--user", "list", "--acquired"], capture_output=True, text=True,
@@ -1016,14 +1065,10 @@ def check_automation() -> list[Finding]:
 def check_automation_linux() -> list[Finding]:
     """On Linux: planned file changes (Alankar's own C, nothing needed), and other programs through AT-SPI (its
     development files, for building; the bus itself, at run time) with X11's XTest for keys."""
-    from ..bridges.linux import SYSTEM
-    findings = [Finding("Planned file changes", True, "Alankar's own C, with the desktop's Trash: nothing needed")]
-    there = shutil.which("pkg-config") is not None and subprocess.run(
-        ["pkg-config", "--exists", "atspi-2", "gobject-2.0"]).returncode == 0
-    findings.append(Finding("AT-SPI, for working other programs", there,
-                            "libatspi, Linux desktops' accessibility bus" if there else "its files for building "
-                            "programs that use other programs aren't installed",
-                            f"sudo apt install {SYSTEM['atspi-2']}"))
+    findings = [Finding("Planned file changes", True, "Alankar's own C, with the desktop's Trash: nothing needed"),
+                linux_libraries_finding("AT-SPI, for working other programs", ["atspi-2", "gobject-2.0"],
+                                        ["atspi", "gobject"], "working other programs (libatspi, Linux desktops' "
+                                        "accessibility bus)")]
     bus = bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS"))
     x11 = bool(os.environ.get("DISPLAY")) and any(
         Path(folder, "libXtst.so.6").exists() for folder in ("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu",
@@ -1084,8 +1129,9 @@ def check_cloud() -> list[Finding]:
     aws = shutil.which("aws") or next((str(p) for p in [Path(os.environ.get("ProgramFiles", ""), "Amazon", "AWSCLIV2",
                                                                  "aws.exe")] if p.exists()), None)
     if aws is None:
-        found.append(Finding("The AWS CLI", False, "needed only by programs that use the cloud",
-                             "install it from https://aws.amazon.com/cli/, then follow docs/cloud.md"))
+        # (someone else's tool, needed only by programs that use the cloud: worth knowing, not a problem)
+        found.append(Finding("The AWS CLI", True, "not here; only programs that use the cloud need it (see "
+                             "docs/cloud.md)", note=True))
         return found
     found.append(Finding("The AWS CLI", True, f"at {aws}"))
     profile = os.environ.get("ALANKAR_CLOUD_PROFILE") or "alankar"
@@ -1182,12 +1228,14 @@ def check_speech() -> list[Finding]:
                         f"{', '.join(hindi)}" if hindi else
                         "Windows has no Hindi voice yet. To add one: Settings, 'Time & language', 'Speech', "
                         "'Add voices', tick 'Hindi (India)', 'Add'", note=not hindi)]
-    sdk = vulkan_sdk()
-    findings.append(Finding("The Vulkan SDK (to build speech for the graphics card)", True,
-                            f"{sdk.name}, in {sdk}" if sdk else
-                            "not installed: speech is heard on the processor, more slowly. The LunarG Vulkan SDK "
-                            "(vulkan.lunarg.com; it needs an administrator), then 'alankar install speech' again",
-                            note=sdk is None))
+    from .install import whisper_prebuilt
+    sdk = None if whisper_prebuilt() else vulkan_sdk()   # (a release's whisper.cpp came built for Vulkan)
+    if not whisper_prebuilt():
+        findings.append(Finding("The Vulkan SDK (to build speech for the graphics card)", True,
+                                f"{sdk.name}, in {sdk}" if sdk else
+                                "not installed: speech is heard on the processor, more slowly. The LunarG Vulkan "
+                                "SDK (vulkan.lunarg.com; it needs an administrator), then 'alankar install speech' "
+                                "again", note=sdk is None))
     ready = speech_installed()
     where = "the graphics card (Vulkan) or the processor" if ready and speech_has_vulkan() else "the processor"
     findings.append(Finding("Hearing and translating speech", ready,
@@ -1214,7 +1262,7 @@ def check_robotics() -> list[Finding]:
                                 f"{', '.join(robots)}; simulated in {', '.join(worlds)}"))
     except RobotFileError as problem:
         findings.append(Finding("The robots' and worlds' files", False, str(problem),
-                                "reinstall Alankar (pip install -e .)"))
+                                reinstall_fix() if in_a_release() else "reinstall Alankar (pip install -e .)"))
     from ..bridges.games import RaylibMissing, raylib_source
     try:
         raylib_source()
@@ -1411,27 +1459,11 @@ def check_speech_linux() -> list[Finding]:
                             "it has no voices of its own, so 'read ... aloud' reads with eSpeak NG directly. So that "
                             "it speaks too (screen readers use it): sudo apt install speech-dispatcher-espeak-ng",
                             note=not modules))
-    server, details = "", {}
-    try:
-        done = subprocess.run(["pactl", "info"], capture_output=True, text=True, timeout=30,
-                              stdin=subprocess.DEVNULL)
-        details = dict(line.split(": ", 1) for line in done.stdout.splitlines() if ": " in line)
-        server = details.get("Server Name", "")
-    except (OSError, subprocess.SubprocessError):
-        pass
-    findings.append(Finding("Playing sounds and the microphone", bool(server),
-                            f"the sound server is {server}: speakers {details.get('Default Sink', 'none')}, "
-                            f"microphone {details.get('Default Source', 'none')}" if server else
-                            "no sound server answered (or pactl isn't installed)",
-                            "" if server else "start PipeWire or PulseAudio (they come with Linux desktops); pactl "
-                            "comes with pulseaudio-utils"))
-    missing = [package for module, package in (("speech-dispatcher", "libspeechd-dev"),
-                                               ("libpulse-simple", "libpulse-dev"))
-               if subprocess.run(["pkg-config", "--exists", module], capture_output=True).returncode != 0]
-    findings.append(Finding("Building programs that speak, play or record", not missing,
-                            "libspeechd's and libpulse's headers are installed" if not missing else
-                            f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} missing",
-                            "" if not missing else f"sudo apt install {' '.join(missing)}"))
+    findings.append(sound_server_finding())
+    findings.append(linux_libraries_finding("Programs that speak, play or record",
+                                            ["speech-dispatcher", "libpulse-simple", "libpulse"],
+                                            ["speechd", "pulse_simple", "pulse"],
+                                            "speaking, playing and recording (libspeechd, libpulse)"))
     ready = speech_installed() and onnxruntime_linux_installed()
     findings.append(Finding("Hearing and translating speech", ready,
                             f"whisper.cpp (built for Linux, for the processor) with Whisper "
@@ -1440,6 +1472,40 @@ def check_speech_linux() -> list[Finding]:
                             "whisper.cpp, Whisper and Opus-MT aren't installed for Linux",
                             "" if ready else "alankar install speech"))
     return findings
+
+
+def pulse_socket() -> Path | None:
+    """The sound server's socket, where programs reach it (PulseAudio's, or PipeWire's that speaks the same):
+    PULSE_SERVER's unix: path, or $XDG_RUNTIME_DIR/pulse/native."""
+    server = os.environ.get("PULSE_SERVER", "")
+    if server.startswith("unix:"):
+        path = Path(server[5:])
+    else:
+        runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        path = Path(runtime) / "pulse" / "native"
+    return path if path.exists() else None
+
+
+def sound_server_finding() -> Finding:
+    """Playing and recording go through the desktop's sound server. With pactl here it says which; without it,
+    its socket is enough to know one is running. A desktop starts one itself: nothing to install."""
+    details = {}
+    try:
+        done = subprocess.run(["pactl", "info"], capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL)
+        details = dict(line.split(": ", 1) for line in done.stdout.splitlines() if ": " in line)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    server, socket = details.get("Server Name", ""), pulse_socket()
+    if server:
+        return Finding("Playing sounds and the microphone", True,
+                       f"the sound server is {server}: speakers {details.get('Default Sink', 'none')}, "
+                       f"microphone {details.get('Default Source', 'none')}")
+    if socket:
+        return Finding("Playing sounds and the microphone", True, f"a sound server is running (its socket: {socket})")
+    return Finding("Playing sounds and the microphone", False,
+                   "no sound server is running here, so programs can't play sounds or record; a desktop session "
+                   "starts one itself (PipeWire or PulseAudio), so this is usual only on a server or over SSH")
 
 
 def windows_only_notes() -> list[Finding]:
@@ -1498,29 +1564,162 @@ LINUX_SECTIONS = [
 ]
 
 
+# --- a release: only what it needs, and only Alankar's own fixes ----------------------------------------------------
+
+def in_a_release() -> bool:
+    """Is this Alankar a release (its own Python, its bridges prebuilt), not its source?"""
+    from ..bridges.linux import in_a_release as release
+    return release()
+
+
+def reinstall_fix() -> str:
+    """The fix for a part of a release itself (its Python, its packages, its files, its Zig): the release again."""
+    if ON_LINUX:
+        from ..own_folder import OWN_FOLDER
+        return f"unpack Alankar's release again into {OWN_FOLDER} (your programs and ~/.alankar are kept)"
+    return "run Alankar's installer again (your programs and what 'alankar install' added are kept)"
+
+
+def _reinstalled(findings: list[Finding]) -> list[Finding]:
+    """A release's own parts: anything wrong with them is fixed by the release, never by pip, uv or winget."""
+    return [f if f.ok else Finding(f.what, False, f.detail, reinstall_fix(), f.note) for f in findings]
+
+
+def _present_only(findings: list[Finding]) -> list[Finding]:
+    """Other people's tools (arduino-cli, wokwi-cli, QEMU, VS Code): a release says how it uses them when they are
+    here, and never tells anyone to install them."""
+    return [f for f in findings if f.ok]
+
+
+def _other_tools() -> list[Finding]:
+    return _present_only([*check_arduino(), *check_wokwi(), *check_qemu()])
+
+
+# (The sections a release checks differently. "Linux programs" on Windows is WSL, which only Alankar's own tests use,
+# and "Windows programs" is Microsoft's Build Tools, which a Windows release doesn't need: Zig makes its programs, and
+# what Microsoft's compiler must build comes prebuilt. A release leaves both out.)
+_NOT_AS_THEY_ARE = {"Python", "Alankar's files", "Windows programs", "Linux programs", "Building for other computers",
+                    "The editor"}
+
+RELEASE_SECTIONS = [
+    ("Python (Alankar's own)", lambda: _reinstalled(check_python())),
+    ("Alankar's files", lambda: _reinstalled(check_own_files())),
+    *(section for section in SECTIONS if section[0] not in _NOT_AS_THEY_ARE),
+    ("Building for other computers", lambda: [*_reinstalled(check_zig()), *_other_tools()]),
+    ("The editor", lambda: _present_only(check_editor())),
+]
+
+RELEASE_LINUX_SECTIONS = [
+    ("Python (Alankar's own)", lambda: _reinstalled(check_python())),
+    ("Alankar's files", lambda: _reinstalled(check_own_files())),
+    ("Linux programs", lambda: _reinstalled(check_linux_programs())),
+    *(section for section in LINUX_SECTIONS if section[0] not in _NOT_AS_THEY_ARE),
+    ("Building for other computers", lambda: [*_reinstalled(check_zig()), *_other_tools()]),
+    ("The editor", lambda: _present_only(check_editor())),
+]
+
+
+def check_builds() -> list[Finding]:
+    """Build and run a one-line program: the whole of Alankar's core working together on this computer."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as scratch:
+        program = Path(scratch) / "doctor_hello.alk"
+        program.write_text('show "Alankar works"\n', encoding="utf-8")
+        try:
+            ran = subprocess.run([sys.executable, "-I", "-m", "alankar", "run", str(program), "--no-input"],
+                                 capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                 stdin=subprocess.DEVNULL, timeout=900, cwd=scratch)
+        except (OSError, subprocess.TimeoutExpired) as problem:
+            return [Finding("Building and running a program", False, f"it didn't finish: {problem}")]
+    if ran.returncode == 0 and "Alankar works" in ran.stdout:
+        return [Finding("Building and running a program", True, "a one-line program was built and ran")]
+    said = (ran.stdout + ran.stderr).strip().splitlines()
+    return [Finding("Building and running a program", False, " / ".join(said[-4:]) or f"exit code {ran.returncode}")]
+
+
+def check_packs() -> list[Finding]:
+    """Each installed pack: its signature and files as installed, and its tests passing."""
+    from .. import packs
+    from .pack import run_tests
+    findings = []
+    for name, version, folder in packs.installed():
+        problem = packs.problem_with(folder)
+        if problem:
+            findings.append(Finding(f"The {name} pack {version}", False, f"it can't be used: {problem}",
+                                    f"alankar pack add (its .alkpack) again, or alankar pack remove {name}"))
+            continue
+        said: list[str] = []
+        passed = run_tests(name, version, folder, say=said.append)
+        findings.append(Finding(f"The {name} pack {version}", passed,
+                                "signed and as installed; its tests pass" if passed else
+                                "its tests fail: " + " / ".join(s.strip() for s in said[:4]),
+                                "" if passed else f"alankar pack check {name}   (to see why)"))
+    return findings
+
+
+def core_sections() -> list:
+    """'alankar doctor --core': only Alankar's own core, as 'alankar upgrade' checks a new version before using it."""
+    if in_a_release():
+        return [("Python (Alankar's own)", lambda: _reinstalled(check_python())),
+                ("Alankar's files", lambda: _reinstalled(check_own_files())),
+                ("Building programs", lambda: [*_reinstalled(check_zig()), *check_builds()])]
+    return [("Python", check_python), ("Alankar's files", check_own_files),
+            ("Building programs", lambda: [*check_zig(), *check_builds()])]
+
+
+def sections_here() -> list:
+    from ..packs import installed
+    if in_a_release():
+        sections = RELEASE_LINUX_SECTIONS if ON_LINUX else RELEASE_SECTIONS
+    else:
+        sections = LINUX_SECTIONS if ON_LINUX else SECTIONS
+    return sections + [("Packs", check_packs)] if installed() else sections
+
+
+INSTALL_LATER = "alankar install"
+
+
+def on_demand(f: Finding) -> bool:
+    """A pillar (or a part of one) that simply isn't installed yet: the first program that needs it offers to download
+    it (saying its size and licence, and asking first), so it isn't a problem. Every such check gives 'alankar install
+    ...' as its fix; anything else that fails (Alankar's own files, a wrong answer from the graphics card, a pack whose
+    tests fail) is a real problem."""
+    return not f.ok and not f.note and f.fix.startswith(INSTALL_LATER)
+
+
 def report(findings: list[Finding], say=print) -> None:
     for f in findings:
-        mark = "note" if f.note else "ok" if f.ok else "MISSING"
+        mark = "note" if f.note else "ok" if f.ok else "not yet" if on_demand(f) else "MISSING"
         say(f"  {mark:<8} {f.what}" + (f": {f.detail}" if f.detail else ""))
-        if not f.ok and f.fix:
+        if on_demand(f):
+            say(f"           Not installed yet: downloads on first use (it asks first), or now: {f.fix}")
+        elif not f.ok and f.fix:
             say(f"           Fix: {f.fix}")
 
 
 def main(say=print, sections=None) -> int:
+    """0 when everything Alankar needs is here (pillars not installed yet don't count: they download on first use);
+    1 when something is really missing or broken."""
     say("Alankar doctor: checking what Alankar needs on this computer.")
-    missing = 0
-    for title, check in sections or (LINUX_SECTIONS if ON_LINUX else SECTIONS):
-        say("")
-        say(title)
+    missing = later = 0
+    for title, check in sections or sections_here():
         try:
             findings = check()
         except Exception as problem:  # (a check that breaks must not hide the others)
             findings = [Finding(title, False, f"I couldn't check this: {type(problem).__name__}: {problem}")]
+        if not findings:   # (a section with nothing to say here, such as the editor in a release without VS Code)
+            continue
+        say("")
+        say(title)
         report(findings, say)
-        missing += sum(not f.ok for f in findings)
+        later += sum(on_demand(f) for f in findings)
+        missing += sum(not f.ok and not on_demand(f) for f in findings)
     say("")
     if not missing:
         say("Everything Alankar needs is here.")
+        if later:
+            say(f"{later} {'part of a pillar is' if later == 1 else 'parts of pillars are'} not installed yet: each "
+                f"downloads the first time a program needs it, and asks first.")
         return 0
     say(f"{missing} {'thing is' if missing == 1 else 'things are'} missing or not working. Each one says the "
         f"command that fixes it; run 'alankar doctor' again afterwards.")

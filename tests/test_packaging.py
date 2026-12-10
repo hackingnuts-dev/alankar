@@ -30,8 +30,12 @@ def test_every_file_alankar_reads_is_shipped():
 
 
 def test_every_file_that_isnt_python_is_known_to_the_doctor():
-    tracked = subprocess.run(["git", "ls-files", "alankar"], capture_output=True, text=True, cwd=ROOT,
-                             check=True).stdout.splitlines()
+    if (ROOT / ".git").exists():
+        tracked = subprocess.run(["git", "ls-files", "alankar"], capture_output=True, text=True, cwd=ROOT,
+                                 check=True).stdout.splitlines()
+    else:   # (a copy made by git archive, as on a clean computer: exactly the tracked files)
+        tracked = [path.relative_to(ROOT).as_posix() for path in (ROOT / "alankar").rglob("*")
+                   if path.is_file() and "__pycache__" not in path.parts]
     others = {name.removeprefix("alankar/") for name in tracked if not name.endswith(".py")}
     unknown = others - set(doctor.OWN_FILES) - DOCUMENTS_ONLY - {"bridges/science/sgp4/README.md"}
     assert not unknown, f"add these to doctor.OWN_FILES (and pyproject.toml), or to DOCUMENTS_ONLY: {unknown}"

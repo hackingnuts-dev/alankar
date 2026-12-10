@@ -1,0 +1,24 @@
+name: An idea
+description: A sentence you wish Alankar understood, a pillar, a board, or anything that would make it better.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you'd like Alankar to do. If it's a sentence, write it as you'd like to write it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What it's for
+      description: The program you want to write with it, or the problem it solves.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: An example
+      description: A short program using it, as you imagine it.
+      render: alankar

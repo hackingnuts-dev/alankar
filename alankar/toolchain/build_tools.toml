@@ -1,0 +1,35 @@
+# CMake and Ninja for Linux, which 'alankar install design' (OpenCASCADE) and 'alankar install speech'
+# (whisper.cpp) build with, on this computer, with Zig's compilers. A person never installs them: where neither is
+# beside Alankar's Python or on the PATH, the install downloads these two files (it says their size and asks first,
+# with the rest of what it downloads), refuses either unless its size and SHA-256 match exactly, and unpacks the
+# programs into ~/.alankar/build-tools.
+#
+# They are the wheels PyPI publishes for x86-64 Linux (manylinux2014: glibc 2.17 or newer), the same files, by the
+# same SHA-256, that requirements-linux-build.lock pins for Alankar's source. A wheel is a zip file; only the
+# programs and CMake's own modules are taken from it (cmake/data/; ninja-1.13.2.data/scripts/), and Python is
+# never involved.
+#
+# Licences: CMake, BSD-3-Clause (the cmake package: Apache-2.0 AND BSD-3-Clause); Ninja, Apache-2.0. Both run as
+# separate programs; nothing of theirs is put into a person's program.
+
+[cmake]
+version = "4.5.1"
+url = "https://files.pythonhosted.org/packages/5c/ca/22ec0453672516eea31f2fc245505b7aef435e5b4b9d76a08b846fafc0c9/cmake-4.5.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+file = "cmake-4.5.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+size = 31224463
+sha256 = "05f9049726eea26e73392069898c454035e0e27b81a0b17bbaab92250e38fe08"
+inside = "cmake/data/"
+program = "bin/cmake"
+licence = "BSD-3-Clause"   # (CMake's own; the wheel's packaging is Apache-2.0)
+what = "CMake 4.5.1 for Linux, which sets up the builds of OpenCASCADE and whisper.cpp"
+
+[ninja]
+version = "1.13.2"
+url = "https://files.pythonhosted.org/packages/6e/53/ebfed7b689c338dd8ebeec9c0730c8d56821292f14e2536e5f3ef1a05744/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+file = "ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+size = 183365
+sha256 = "65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c"
+inside = "ninja-1.13.2.data/scripts/"   # (the wheel's scripts: the program itself, made runnable)
+program = "ninja"
+licence = "Apache-2.0"
+what = "Ninja 1.13.2 for Linux, which runs those builds"

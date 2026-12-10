@@ -22,7 +22,8 @@ Nothing licensed under the AGPL, the GPL, or for non-commercial or research use 
 **whisper.cpp** ([github.com/ggml-org/whisper.cpp](https://github.com/ggml-org/whisper.cpp)), tag `v1.9.6` (tag
 object `00c1630c14fc8fc187aa4c5ae3975d81ac2e6517`), downloaded as GitHub's source archive
 `whisper.cpp-1.9.6.zip` (11,215,956 bytes, SHA-256 `b30a7eb5...64745011`). MIT licence, "Copyright (c) 2023-2026
-The ggml authors" (its `LICENSE`, SHA-256 `94f29bbe...0f1d010d`). `alankar install speech` builds it on this
+The ggml authors" (its `LICENSE`, SHA-256 `94f29bbe...0f1d010d`). The Windows release comes with it built (with
+Vulkan), so `alankar install speech` downloads only the models; from Alankar's source, it builds it on this
 computer with Microsoft's compiler, CMake and Ninja (from Visual Studio's Build Tools): as DLLs, with a backend for
 each generation of x86 processor (the best one is chosen when a program starts) and, when the Vulkan SDK is
 installed, one for graphics cards. A program that hears speech carries `whisper.dll`, ggml's DLLs and Microsoft's C++

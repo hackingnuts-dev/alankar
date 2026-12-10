@@ -1,0 +1,48 @@
+# The Python inside a self-contained Alankar (docs/plan-self-contained.md, part 1): it runs the compiler, so the
+# person installs no Python. It lives in Alankar's own folder: not on PATH, not in the registry, no file
+# associations.
+#
+# The release builder (alankar/tools/release.py) downloads each file and refuses it unless its size and SHA-256
+# match the values here exactly. Nothing is unpacked until they do.
+#
+# Where the values come from: the SHA-256 is the one python.org publishes on the release's page
+# (https://www.python.org/downloads/release/python-31411/), read on 2026-12-08. The file was then downloaded over
+# HTTPS from python.org and matched it; the size is that file's.
+#
+# To move to a newer Python 3.14, change [windows] (all of it, after the same check). The lock file's packages are
+# for Python 3.14.
+
+[windows]
+version = "3.14.11"
+url = "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip"
+file = "python-3.14.11-embed-amd64.zip"
+size = 12663205
+sha256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+licence = "PSF-2.0 (Python Software Foundation License; its LICENSE.txt is in the zip and ships with it)"
+what = "Python's official embeddable package for Windows (64-bit): made for shipping inside applications"
+
+# Linux has no official embeddable Python, so this is python-build-standalone's, the build uv uses. Its newest
+# build was 3.14.10 when this was pinned: 3.14.11 came out the same day. When it publishes 3.14.11, move this to
+# it, so both systems match (the owner's request, 2026-12-08).
+#
+# The size and SHA-256 are the ones GitHub publishes for the release asset (read with the GitHub API on
+# 2026-12-08), and the downloaded file matched them.
+#
+# Checked on 2026-12-08, before it was used:
+# - readline is editline (libedit, BSD), not GNU's: readline.backend is "editline", and the library holds no GNU
+#   Readline text.
+# - There is no _gdbm (GNU's dbm, GPL).
+# - _dbm is a module of its own with Berkeley DB 6.0.19 linked into it, which is AGPL-3.0. The release leaves
+#   that one file out (drop below). Nothing in Alankar uses it, Windows' official Python never has it, and
+#   Python's dbm falls back to its SQLite and plain-file formats.
+# - Everything else links only glibc, needing at most GLIBC_2.17 (llvmlite needs 2.28).
+[linux]
+version = "3.14.10"
+build = "20261201"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.14.10%2B20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+file = "cpython-3.14.10+20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+size = 36872459
+sha256 = "5fb0ad8fb10728de5e0edc7d70b816263cbeed6760cea9d0bcd9846fd2039589"
+licence = "PSF-2.0 for Python; its bundled libraries are permissive (OpenSSL Apache-2.0, libffi MIT, SQLite public domain, editline BSD, Tcl/Tk BSD, ...), apart from _dbm (dropped)"
+what = "python-build-standalone's CPython for Linux (x86-64, glibc), stripped: made to be unpacked and moved anywhere"
+drop = ["lib/python3.14/lib-dynload/_dbm.cpython-314-x86_64-linux-gnu.so"]

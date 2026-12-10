@@ -104,9 +104,39 @@ built for glibc (ONNX Runtime, LibTorch, OpenCASCADE, FFmpeg, PDFium), can't be 
 `x86_64-linux-gnu` at this computer's glibc version, linked dynamically, and finds the libraries Alankar puts beside
 it (`$ORIGIN`), as a Windows program finds its DLLs. Such a program is built on Linux (or in WSL), where those
 libraries are; from Windows it says so. Every other program is still one static file that runs on any x86-64 Linux,
-and can still be built from Windows. `alankar doctor` on Linux names each library a pillar needs, and the `apt`
-command that installs it. The tools that build OpenCASCADE (CMake and Ninja) are pinned in
-`requirements-linux-build.lock`.
+and can still be built from Windows. The tools that build OpenCASCADE and whisper.cpp (CMake and Ninja) are pinned
+in `alankar/toolchain/build_tools.toml`: where they aren't here, `alankar install design` and `install speech`
+download them (31.4 MB, BSD-3-Clause and Apache-2.0; they say so and ask first) into `~/.alankar/build-tools`.
+From Alankar's source, `requirements-linux-build.lock` installs the same files into the .venv.
+
+`alankar doctor` in a release checks only what the release needs. Its own parts (Python, packages, files, Zig) are
+fixed by unpacking the release again, never by pip or uv. Other people's tools (arduino-cli, wokwi-cli, QEMU,
+VS Code) are listed when they are there, and never asked for. A missing library of Linux's own is named with its
+Ubuntu package, as a program names it.
+
+Building such a program needs none of those libraries, nor their development packages (`-dev`), nor `pkg-config`:
+
+- A release has every bridge that is compiled against their headers prebuilt (made when the release is, on a
+  computer that has the headers: `alankar/tools/release.py`, `prebuild_linux_bridges`), for glibc 2.28, so they serve
+  any computer with that glibc or newer. raylib for Linux comes prebuilt too, and so does the bridge to LibTorch
+  (with the tools built against it), for each LibTorch build, so `alankar install ai` needs no libstdc++ headers;
+  it is built for glibc 2.32, as libstdc++'s headers ask (LibTorch itself asks for 2.28). Nothing prebuilt names the
+  folders it was made in: making a release stops if one does. From Alankar's source, they are built
+  on first use, and that needs the headers (`alankar doctor` names the `-dev` packages).
+- A program isn't linked with Linux's libraries. Each of their functions it calls is a small trampoline
+  ([lazy.py](../alankar/bridges/linux/lazy.py), [lazy_libraries.c](../alankar/bridges/linux/lazy_libraries.c)).
+  The first call loads the library (`dlopen`), finds the function (`dlsym`), and from then on goes straight to it. So
+  a program starts on any glibc Linux, and only needs a library when it first uses it: one that never prints never
+  loads CUPS. ICU puts its version in its functions' names (`ucal_open_74`); the newest ICU there is is used.
+- If a library isn't there (a minimal server, say), the program says what it was going to do, which library is
+  missing, which Ubuntu package brings it, and the `sudo apt install` command. At a terminal it asks whether to
+  install it now (sudo asks for the password), and carries on if that works; otherwise, or if the answer isn't yes,
+  it installs nothing and stops. It never installs anything without asking.
+- [system_libraries.toml](../alankar/bridges/linux/system_libraries.toml) lists the libraries, their packages and
+  every function the bridges call in them. `python -m alankar.tools.linux_libraries` writes it from the prebuilt
+  bridges, and making a release stops if it is out of date.
+- `alankar doctor` on Linux says, in a release, whether each library is there (and the runtime package if not);
+  `alankar outline` lists the libraries a program loads when first used.
 
 - **Windows, buttons, text boxes, lists and menus**: GTK 4 ([gtk_ui.c](../alankar/bridges/linux/gtk_ui.c)). Each
   menu is a menu button with a popover. The tests drive the windows through AT-SPI, as screen readers do.
@@ -211,16 +241,16 @@ Linux's desktop last):
    scan's download use it too.
 4. **Pillars that use Linux's own libraries**: done. These libraries come with the system and use glibc, which
    a static musl program can't load, so programs that use them are linked dynamically with glibc (Zig targets
-   `x86_64-linux-gnu` too), and the rest stay static. See above.
+   `x86_64-linux-gnu` too), and load those libraries when they first use them; the rest stay static. See above.
 5. **Reading Linux programs**: done. `alankar outline`, `alankar functions` and `alankar instructions` read
    Linux programs (ELF) as well as Windows ones (PE), on either system: the file's sections, the libraries it is
    linked with, its functions (from its `.eh_frame` unwind table, Linux's `.pdata`), and a small table every
    Alankar program for Linux carries in a section of its own, `.alankar`
    ([outline_names.h](../alankar/bridges/linux/outline_names.h)): which Alankar made it, where its own steps
    start, and the names of the runtime's functions it calls (`WriteFile`, `fgets`, `alkgtk_window`, ...), since
-   a Linux program has no imports or symbols to say so. The instructions come from GNU objdump (binutils, which
-   Linux has); on Windows, reading a Linux program's header works, and its instructions are read in Linux (or
-   WSL). Its outline says the same things as the Windows one: what it asks and shows, the window and its parts,
+   a Linux program has no imports or symbols to say so. The instructions are read by Capstone (BSD 3-clause; a
+   Python package in requirements.lock), so nothing such as binutils is needed, and a Linux program is read on
+   Windows as well. Its outline says the same things as the Windows one: what it asks and shows, the window and its parts,
    the files it uses, and the lines it keeps to say which one stopped it.
 
 Each step moved its pillar's row out of [alankar/platforms.py](../alankar/platforms.py), so the refusal, the

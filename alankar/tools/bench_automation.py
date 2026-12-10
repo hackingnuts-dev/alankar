@@ -16,13 +16,14 @@ import sys
 from pathlib import Path
 
 from ..errors import BuildError
+from ..own_folder import OWN_FOLDER
 from .bench import microsofts_objects, BENCH_DIR, TARGET, bench_folder, build_alankar, machine
 
 KINDS = ("plan", "tidy", "read", "fill")
 NAMES = {"plan": "plan 1,000 moves, show, no", "tidy": "tidy 1,000 files and undo",
          "read": "read a box in a window", "fill": "fill in two boxes"}
 TYPED = b"no\n" * 5 + b"yes\n" * 10
-FORM = Path(__file__).resolve().parents[2] / "tests" / "automation_form.c"
+FORM = OWN_FOLDER / "tests" / "automation_form.c"
 
 
 @microsofts_objects

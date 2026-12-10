@@ -1,0 +1,28 @@
+# minisign: the tool the owner signs Alankar's packs and its list of versions with (with an Ed25519 key, 'minisign
+# -G -E': Alankar checks Ed25519 signatures with libsodium, alankar/bridges/signatures). It is used on the owner's
+# computer only: no release carries it.
+#
+# Each file was checked on 2026-12-08:
+#   1. its size and SHA-256, below;
+#   2. its minisign signature (file.minisig, "hashed", trusted comment "timestamp:1796762692 file:<name>") against
+#      the key minisign's author publishes in its README (the same key libsodium's releases are signed with), by
+#      Alankar's own check: both verified, and the Windows zip with one byte changed was refused.
+# Licence: ISC (https://github.com/jedisct1/minisign/blob/master/LICENSE).
+
+[minisign]
+version = "2.0.1"
+what = "minisign 2.0.1, by Frank Denis (ISC licence)"
+minisign_key = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+
+[minisign.windows]
+file = "minisign-2.0.1-win64.zip"
+url = "https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-win64.zip"
+size = 393349
+sha256 = "c96dba875b7b8ad9c0e5f1341182ee1854f03f8b0315dfd7faa39a9770297bf9"
+program = "minisign-win64/x86_64/minisign.exe"
+
+[minisign.linux]
+file = "minisign-2.0.1-linux.tar.gz"
+url = "https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz"
+size = 366010
+sha256 = "a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d"

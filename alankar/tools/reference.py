@@ -18,9 +18,10 @@ import sys
 from pathlib import Path
 
 from ..reader.patterns import PatternTable, Slot, load_table
+from ..own_folder import OWN_FOLDER
 from ..reader.values import OPERATORS
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = OWN_FOLDER
 FOLDER = ROOT / "docs" / "reference"
 
 # (file name, title, what it is about, the table's sentence names in the order shown)

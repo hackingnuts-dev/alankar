@@ -9,7 +9,6 @@ run). The runs alternate between the two, and the fastest of each counts. The ta
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 import time
@@ -39,7 +38,7 @@ def _run(command: list[str], env: dict) -> tuple[float, float, float]:
 
 
 def run(runs: int, progress=lambda message: None) -> tuple[Side, Side, str]:
-    from ..bridges.torch import build_tool, libtorch, run_tool
+    from ..bridges.torch import build_tool, run_tool, tool_environment
     from ..compiler import build, read_source
     from .install import mnist_folder
 
@@ -53,8 +52,7 @@ def run(runs: int, progress=lambda message: None) -> tuple[Side, Side, str]:
         source = BENCH_DIR / "train_digits.alk"
         alk_exe = build(read_source(source), Path(work) / "train_digits.exe", optimise=3,
                         about=speed_test_about(), path=source).exe
-        env = dict(os.environ)
-        env["PATH"] = os.pathsep.join([str(libtorch() / "lib"), env.get("PATH", "")])  # (for the C++ one)
+        env = tool_environment()  # (for the C++ one: LibTorch's libraries)
         for i in range(runs):
             for side, command in ((alankar, [str(alk_exe)]), (cpp, [str(cpp_exe), str(mnist_folder())])):
                 training, whole, accuracy = _run(command, env)

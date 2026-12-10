@@ -6,7 +6,8 @@
 # Microsoft compiler, CMake and Ninja that come with the Build Tools (a few minutes; about 3.5 on 24 cores), into
 # shared libraries (DLLs) holding only the toolkits listed below. A program that makes shapes is linked to
 # Alankar's bridge (alankar_design.dll), and the bridge, the OCCT DLLs it needs and Microsoft's C++ runtime are put
-# next to the program, so it runs on a computer with nothing installed.
+# next to the program, so it runs on a computer with nothing installed. A Windows release is made with all of this
+# already built (alankar/tools/release.py), so there 'alankar install design' downloads and builds nothing.
 #
 # Why built from source, not OCCT's own Windows release: that release is built with TBB and jemalloc (TKernel needs
 # both) and with the viewer's FreeType, FreeImage, an old FFmpeg (3.x) and OpenVR, which writing a STEP file pulls

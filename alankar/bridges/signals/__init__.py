@@ -33,7 +33,7 @@ MICROPHONE_LINUX = ["libpulse-simple", "libpulse"]  # (pkg-config's names: the m
 
 
 class SoundModelMissing(BuildError):
-    pass
+    pillar = "signals"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def bridge_object() -> Path:
@@ -83,10 +83,10 @@ def linux_inputs(classifies: bool = False, records: bool = False) -> list:
     built for glibc) only for a program that records (records); and signals_classify.c for a program that names
     what it hears (built for glibc, as such a program is linked with ONNX Runtime's libonnxruntime.so.1: see
     linux_libraries)."""
-    from ..linux import compile_bridge, system_flags
+    from ..linux import compile_bridge
     if records:
-        cflags, _ = system_flags(MICROPHONE_LINUX, "the microphone (PulseAudio or PipeWire)")
-        found = [compile_bridge(BRIDGE, flags=["-DALANKAR_PULSE", *cflags, "-idirafter", "/usr/include"])]
+        found = [compile_bridge(BRIDGE, flags=["-DALANKAR_PULSE", "-idirafter", "/usr/include"],
+                                modules=MICROPHONE_LINUX, what="the microphone (PulseAudio or PipeWire)")]
         #                                                (libpulse's headers, in /usr/include: after Zig's glibc's)
     else:
         found = [compile_bridge(BRIDGE)]

@@ -37,7 +37,7 @@ from pathlib import Path
 import pytest
 
 from alankar.compiler import build, to_instructions
-from alankar.errors import AlankarError
+from alankar.errors import AlankarError, BuildError
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = [ROOT / "README.md", *sorted((ROOT / "docs" / "learn").glob("*.md")),
@@ -149,7 +149,12 @@ def test_the_example_does_what_the_page_says(example: Example, tmp_path: Path):
             assert str(mistake).strip() == example.error.strip()
             return
     source = "".join(line + "\n" for line in example.pretend) + example.source
-    built = build(source, tmp_path / "example.exe", path=tmp_path / "example.alk", testing=bool(example.pretend))
+    try:
+        built = build(source, tmp_path / "example.exe", path=tmp_path / "example.alk", testing=bool(example.pretend))
+    except BuildError as missing:  # (a pillar this computer hasn't installed yet: the page's example is about it)
+        if "Run 'alankar install" not in str(missing):
+            raise
+        pytest.skip(str(missing))
     if example.kind == "build-only":
         assert built.exe.exists()
         return

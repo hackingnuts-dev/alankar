@@ -33,7 +33,7 @@ MODEL_FILES = ("faces.onnx", "things.onnx", "text.onnx", "reading.onnx", "charac
 
 
 class VisionModelsMissing(BuildError):
-    pass
+    pillar = "vision"   # (what 'alankar install' gets it with: offered when a program needs it)
 
 
 def _stb() -> Path:

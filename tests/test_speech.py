@@ -23,6 +23,24 @@ LINUX = sys.platform.startswith("linux")
 on_linux_only = pytest.mark.skipif(not LINUX, reason="Linux's own voices and sound server")
 
 
+def needs_a_voice():
+    """On Linux the English voice is eSpeak NG's, which a desktop has and a minimal server doesn't."""
+    if LINUX and shutil.which("espeak-ng") is None:
+        pytest.skip("eSpeak NG isn't installed here (a desktop has it; sudo apt install espeak-ng)")
+
+
+def sound_library_here() -> bool:
+    """Is the sound server's library (libpulse, which a desktop has) here for programs to load?"""
+    from alankar.tools.doctor import _loadable
+    return not LINUX or (_loadable("pulse") and _loadable("pulse_simple"))
+
+
+def needs_the_sound_library():
+    if not sound_library_here():
+        pytest.skip("the sound server's library (libpulse0) isn't here: a desktop has it, a minimal server doesn't "
+                    "(test_a_missing_sound_library_is_named checks what a program says then)")
+
+
 def needs_speech():
     from alankar.tools.install import speech_installed
     if not speech_installed():
@@ -97,7 +115,7 @@ def run(source, tmp_path, name="program", ok=True, testing=False, env=None) -> l
     program = tmp_path / f"{name}.alk"
     program.write_text(source, encoding="utf-8")
     exe = build(source, tmp_path / f"{name}.exe", path=program, testing=testing).exe
-    done = subprocess.run([str(exe)], capture_output=True, timeout=600, cwd=tmp_path,
+    done = subprocess.run([str(exe)], capture_output=True, timeout=600, cwd=tmp_path, stdin=subprocess.DEVNULL,
                           env={**os.environ, **(env or {})})
     output = done.stdout.decode("utf-8").replace("\r\n", "\n")
     if ok:
@@ -133,6 +151,7 @@ def test_translating_text_needs_text():
 
 def test_reading_aloud_needs_nothing_installed(tmp_path):
     """A program that only reads aloud (or matches commands) is built without whisper.cpp or the translators."""
+    needs_a_voice()
     source = 'clip is the speech of "Hello there."\nshow the command in "lights on please" out of a list of ' \
              '"lights on", "lights off"\nshow clip\'s length is more than 0.5\n'
     assert run(source, tmp_path) == ["lights on", "yes"]
@@ -153,6 +172,7 @@ for each heard in a list of "Turn the lights on, please.", "lights of", "Please 
 
 
 def test_the_voices_on_this_computer(tmp_path):
+    needs_a_voice()
     lines = run("for each voice in the voices on this computer:\n    show voice\n", tmp_path)
     assert any("English" in line for line in lines), lines
 
@@ -174,6 +194,7 @@ def test_hindi_aloud_without_a_hindi_voice_says_how_to_add_one(tmp_path, request
 
 
 def test_speech_is_a_sound_that_can_be_saved(tmp_path):
+    needs_a_voice()
     source = '''save the speech of "This is a test of the speech pillar." to "spoken.wav"
 clip is a sound from "spoken.wav"
 show clip's rate
@@ -185,6 +206,7 @@ show clip's length is more than 1
 
 def test_playing_a_sound(tmp_path):
     """'play clip' with a sound is this pillar's (a quiet tenth of a second), not the games pillar's video."""
+    needs_the_sound_library()
     assert run('clip is a silence for 0.1 seconds\nplay clip\nshow "played"\n', tmp_path) == ["played"]
     assert not (tmp_path / "raylib.dll").exists()
 
@@ -250,6 +272,8 @@ def test_the_microphone_on_linux(tmp_path, quiet_sound_server):
 def test_without_a_sound_server_it_says_so(tmp_path):
     """No sound server: the microphone's name is "", and recording and playing stop the program with a plain
     message."""
+    if not sound_library_here():
+        pytest.skip("the sound server's library isn't here: test_a_missing_sound_library_is_named")
     env = {"PULSE_SERVER": f"unix:{tmp_path / 'no-server-here'}"}
     assert run('show "[" joined with the name of the microphone joined with "]"\n', tmp_path, env=env) == ["[]"]
     said = "\n".join(run("clip is a recording of 1 second from the microphone\n", tmp_path, name="record", ok=False,
@@ -402,22 +426,37 @@ def test_the_small_models_say_their_hindi_is_weaker(monkeypatch, tmp_path):
 
 
 @on_linux_only
+@on_linux_only
+def test_a_missing_sound_library_is_named(tmp_path):
+    """Without the sound server's library (a minimal server), playing a sound says which library is missing, the
+    package that brings it and the command; not at a terminal, nothing is asked and nothing installed."""
+    if sound_library_here():
+        pytest.skip("the sound server's library is here")
+    said = "\n".join(run("clip is a tone of 440 hertz for 0.2 seconds\nplay clip\n", tmp_path, name="play", ok=False))
+    assert "needs a library this computer doesn't have: libpulse" in said, said
+    assert "libpulse0" in said and "Install it now?" not in said, said
+
+
+@on_linux_only
 def test_doctor_checks_the_voices_and_the_sound_server_on_linux():
+    needs_a_voice()
     from alankar.tools.doctor import LINUX_SECTIONS, check_speech_linux
     assert check_speech_linux in [check for _, check in LINUX_SECTIONS]
     found = {finding.what: finding for finding in check_speech_linux()}
     assert found["Reading English aloud"].ok and "eSpeak NG" in found["Reading English aloud"].detail
     assert "Reading Hindi aloud" in found and "The desktop's speech service (speech-dispatcher)" in found
     assert "Playing sounds and the microphone" in found and "Hearing and translating speech" in found
-    assert found["Building programs that speak, play or record"].ok
+    assert found["Programs that speak, play or record"].ok
 
 
 @pytest.mark.windows_only("Windows' voices and the Vulkan SDK (on Linux: the test above)")
 def test_doctor_checks_the_voices_and_the_vulkan_sdk():
     from alankar.tools.doctor import check_speech
+    from alankar.tools.install import whisper_prebuilt
     found = {finding.what: finding for finding in check_speech()}
     assert "Reading English aloud" in found and "Reading Hindi aloud" in found
-    assert "The Vulkan SDK (to build speech for the graphics card)" in found
+    # (a release's whisper.cpp came built for graphics cards: then the SDK, only for building it, isn't mentioned)
+    assert ("The Vulkan SDK (to build speech for the graphics card)" in found) == (whisper_prebuilt() is None)
     if not hindi_voice():
         assert found["Reading Hindi aloud"].note and "Add voices" in found["Reading Hindi aloud"].detail
 
