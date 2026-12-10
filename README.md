@@ -1,3 +1,5 @@
+![Alankar: write it in plain English, run it at machine speed](installer/branding/alankar-banner-1280x640.png)
+
 # Alankar
 
 **Alankar is a programming language you write in plain English sentences**, one sentence a line, with no symbols

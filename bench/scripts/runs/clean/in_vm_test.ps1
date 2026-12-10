@@ -72,6 +72,12 @@ if ($Phase -eq 'install') {
     "installed size: $([math]::Round((Get-ChildItem -Recurse -Force -File $app | Measure-Object Length -Sum).Sum / 1MB)) MB"
     "versions: $((Get-ChildItem "$app\versions").Name -join ', '); current: $(Get-Content "$app\current")"
     "uninstall entry: $((Get-ItemProperty $uninstallKey).DisplayName), $((Get-ItemProperty $uninstallKey).DisplayVersion)"
+    $icon = (Get-ItemProperty $uninstallKey).DisplayIcon
+    "uninstall entry's icon (Add/Remove Programs): $icon; the file is there: $(if ($icon) { Test-Path ($icon -replace ',\d+$', '') } else { $false })"
+    foreach ($lnk in Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu" -Filter '*Alankar*.lnk' -ErrorAction SilentlyContinue) {
+        $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk.FullName)
+        "Start-menu shortcut: $($lnk.Name) -> $($s.TargetPath) $($s.Arguments); icon $($s.IconLocation); the icon file is there: $(Test-Path ($s.IconLocation -replace ',\d+$', ''))"
+    }
 
     Show-Section 'A new terminal finds alankar on the PATH'
     Use-FreshPath
