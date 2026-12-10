@@ -39,28 +39,46 @@ Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits fo
   - a "Save the changes?" question when Studio opened with no program (a test now catches it);
   - the window ran under the taskbar on a 1280 × 800 screen.
 
+**Done on 2026-12-10, the clean-VM test of the fixed Studio:**
+- **The installer**, rebuilt at 94d8c56 (0 changed files; `build/release-studio/build.txt`, 08:45:51 to
+  09:01:47): both steps exited 0, Studio is 484 KB, and the installer's SHA-256 starts 0852afea.
+- **The installer's own pages:** the "Put Alankar Studio on the desktop" box is there, unticked by default. It was
+  ticked, and the desktop shortcut appeared.
+- **`build/clean-machine/test-install.txt`** (09:12:12, 94d8c56; the 1 uncommitted file was this VM-test script,
+  committed next):
+  - the installer exited 0 in 82 s, and the install is 641 MB;
+  - the desktop shortcut is there;
+  - `.alk` → `Alankar.Program`, which opens with `alankar-studio.exe "%1"`;
+  - both Start-menu shortcuts have the logo;
+  - doctor, a build and a run all exited 0;
+  - the demos: 4 ran, 1 skipped (AI), 0 failed.
+- **Opening a program from File Explorer:** greeting.alk shows the logo and the type "Alankar program". Enter
+  (the same open command as a double-click) opened it in Studio, with no question and the window above the
+  taskbar. F5 showed "Hello, Asha!" and Counting 1 to 3, finished in 1.8 s.
+- **Examples:** the speed demo printed 148933, finished in 14.5 s. That was the first build on a fresh system,
+  which is likely slower; yesterday's run was 1.6 s; not measured further. A mistake showed "Line 20:" in red,
+  with the line marked.
+- **`build/clean-machine/test-uninstall.txt`** (09:14:51): the uninstaller exited 0. The folder, the PATH entry,
+  the uninstall entry, the Start-menu entries, the desktop shortcut and the `.alk` type are all gone. The user's
+  `.alankar` (1.8 MB) is kept, as before. The VM was then shut down cleanly.
+- **The screenshots** are in `build/clean-machine/shots/studio/`, numbered 1 to 9:
+  - 1-desktop-box-unticked
+  - 2-desktop-box-ticked
+  - 3-installed-desktop-shortcut
+  - 4-alk-file-in-explorer
+  - 5-alk-opened-in-studio
+  - 6-run-output
+  - 7-demo-run
+  - 8-mistake
+  - 9-after-uninstall
+
+  The owner approves them before 0.1.1 is merged.
+
 **Not finished: the next steps, in order**
-1. **Rebuild the installer at the latest commit.** This build was stopped at shutdown; `build/release-studio` is
-   half-built, and the build remakes it. Run `bash build/release-studio/build.sh > build/release-studio/build.txt`
-   in `build/studio-wt`; it takes about 15 minutes. Then copy `dist/alankar-0.1.0-windows-x64.exe` into
-   `build/clean-machine/share/`.
-2. **The clean VM:**
-   1. Restore the `clean-windows` snapshot and start the VM headless.
-   2. If `screenshotpng` fails, send a Shift key (`2a aa`) to wake the display.
-   3. Install through the installer's own pages (Win+R with the share path), and take a screenshot of the
-      "Put Alankar Studio on the desktop" box. Tick it.
-   4. Run `ALANKAR_INSTALLER=build/studio-wt/build/release-studio/dist/alankar-0.1.0-windows-x64.exe bash
-      bench/scripts/runs/clean/run_in_vm.sh install` (from the worktree).
-   5. Take the final screenshots:
-      - Studio opened from the Start menu, with no question;
-      - a demo from Examples run with F5;
-      - a mistake shown;
-      - a `.alk` file opened by Win+R with its path, which goes through the file type just as a double-click does;
-      - the desktop shortcut.
-   6. Uninstall, and check that the `.alk` type and the shortcuts are gone.
-   7. Shut the VM down with `guestcontrol run shutdown.exe /s /t 0`; the power button is ignored.
-3. **Write the proof into this handoff and the CHANGELOG:** the time, the commit and pass/fail.
-4. **Run both full suites on self-contained**, then push it. Don't release anything.
+1. Done above.
+2. Done above.
+3. Done above (the CHANGELOG entry was written with the feature).
+4. **Run both full suites on self-contained**, then push it. Don't release anything. Don't merge into master.
 5. **Ask AI in Studio** ([plan-studio.md](plan-studio.md#ask-ai-planned-for-011-the-owners-request-of-2026-12-10-not-built-yet)):
    planned only. The owner said not to build it on 2026-12-10.
 6. **Studio for Linux** (the GTK 4 plan in plan-studio.md), then LibTorch's CPU build for 0.1.1.

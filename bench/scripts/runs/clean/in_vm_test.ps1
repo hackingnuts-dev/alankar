@@ -19,6 +19,13 @@ function Show-Leftovers {
     if (Test-Path $app) { Get-ChildItem -Force $app | ForEach-Object { "  $($_.Name)" } }
     "uninstall entry there: $(Test-Path $uninstallKey)"
     "Start menu entries named Alankar: $(@(Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu" -Filter '*Alankar*' -ErrorAction SilentlyContinue).Count)"
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    "desktop shortcut 'Alankar Studio' there: $(Test-Path "$desktop\Alankar Studio.lnk")"
+    $alk = (Get-ItemProperty 'HKCU:\Software\Classes\.alk' -ErrorAction SilentlyContinue).'(default)'
+    ".alk file type (HKCU): $(if ($alk) { $alk } else { 'none' }); Alankar.Program there: $(Test-Path 'HKCU:\Software\Classes\Alankar.Program')"
+    if (Test-Path 'HKCU:\Software\Classes\Alankar.Program\shell\open\command') {
+        ".alk opens with: $((Get-ItemProperty 'HKCU:\Software\Classes\Alankar.Program\shell\open\command').'(default)')"
+    }
     foreach ($f in "$env:USERPROFILE\.alankar", "$env:LOCALAPPDATA\alankar", "$env:APPDATA\alankar") {
         if (Test-Path $f) {
             $size = (Get-ChildItem -Recurse -Force -File $f -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
