@@ -17,6 +17,16 @@ and anything being replaced gives a deprecation warning for at least one release
   demos). The installer adds an "Alankar Studio" Start-menu shortcut, a desktop shortcut if you tick the box, and
   makes double-clicking an .alk file open it in Studio. `alankar studio [file]` opens it too. It is a small Windows
   program (about 0.5 MB) built with Alankar's own Zig: it works offline and needs no downloads. Linux comes next.
+  After a run it says how long building and running took ("Built in 0.40 s · Ran in 0.13 s"), its output wraps
+  to the panel's width, and the installer's last page has a ticked "Launch Alankar Studio" box.
+- **`alankar run` builds for speed and starts at once the second time.** It builds the program as `alankar demos`
+  does (fully optimised, for this computer), and keeps what it built in ~/.alankar/cache/runs: the same program
+  runs again without being built again. It is used only if everything is exactly as it was: the program's text
+  and place, Alankar's version and files, the build settings, this computer's processor, and every file the
+  program uses; anything different is built again, and a saved program that is missing or damaged is quietly
+  built again. At most 200 MB is kept (`ALANKAR_RUN_CACHE_MB` changes it; 0 keeps none), the least recently run
+  going first. `alankar clear-runs` deletes them. A program that needs files beside it (a game's DLLs, say) is
+  built each time, as before.
 - Still to come in 0.1.1: on Windows without an NVIDIA card, AI gets LibTorch's processor build, and `alankar
   doctor` names it.
 

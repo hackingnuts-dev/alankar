@@ -19,6 +19,9 @@ def pytest_configure(config):
     if config.option.basetemp is None:  # (unless the run says where, with --basetemp)
         config.option.basetemp = str(OUTPUT)
     os.environ["ALANKAR_WORK_FOLDER"] = str(Path(config.option.basetemp).resolve() / "builds")
+    # (no programs saved by 'alankar run' in ~/.alankar/cache/runs: each test's run is built, as it was written;
+    # tests/test_saved_runs.py turns saving on, in a folder of its own)
+    os.environ["ALANKAR_RUN_CACHE_MB"] = "0"
 
 
 class WindowsOnlyFile(pytest.File):

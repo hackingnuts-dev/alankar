@@ -295,6 +295,9 @@ def make_parser() -> argparse.ArgumentParser:
                                            "(Windows)")
     p.add_argument("file", nargs="?", type=Path, default=None, help="the .alk program to open")
 
+    commands.add_parser("clear-runs", help="delete the programs 'alankar run' saved so they start at once (each is "
+                                           "built again the next time it runs)")
+
     p = commands.add_parser("upgrade", help="update Alankar itself to its newest version (it shows what changed "
                                             "and asks first)")
     p.add_argument("--preview", action="store_true", help="the preview channel: versions not yet stable")
@@ -472,6 +475,12 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "demos":
         from .demos import main as demos
         return demos(args.only, args.out, say=lambda *words, **how: print(*words, **how, flush=True))
+    if args.command == "clear-runs":
+        from ..saved_runs import clear, folder
+        count, size = clear()
+        print(f"Deleted {count} saved program{'' if count == 1 else 's'} ({size / 1024 / 1024:.1f} MB) from "
+              f"{folder()}. Each is built again the next time it runs.")
+        return 0
     if args.command == "studio":
         from .studio import main as studio
         return studio(args.file)
@@ -647,8 +656,12 @@ def program_file(program: Path, target: str | None = None) -> Path:
 
 def _warn(warnings) -> None:
     """Likely mistakes that don't stop the build, such as steps that can never run."""
-    for warning in warnings:
-        print(f"{'Note' if getattr(warning, 'note', False) else 'Warning'}: {warning}", file=sys.stderr, flush=True)
+    for line in _warning_lines(warnings):
+        print(line, file=sys.stderr, flush=True)
+
+
+def _warning_lines(warnings) -> list[str]:
+    return [f"{'Note' if getattr(warning, 'note', False) else 'Warning'}: {warning}" for warning in warnings]
 
 
 def _every_sentence(sentences):
@@ -662,18 +675,28 @@ def _run(source: str, program: Path, testing: bool = False, words: list[str] | N
          times_file: Path | None = None) -> int:
     """Build into a work folder (see workfolders.py) and run it here, so the person can answer its questions. It is
     built as fast as it can be for this computer (as 'alankar demos' compares it with C++): it runs only here.
-    times_file: where Alankar Studio reads how long building and running took ('built=S' and 'ran=S' lines)."""
+    times_file: where Alankar Studio reads how long building and running took ('built=S' and 'ran=S' lines).
+    A program built before, with nothing it depends on changed, isn't built again (saved_runs.py)."""
     import time
+    from .. import saved_runs
     from ..workfolders import work_folder
+    settings = dict(optimise=3, testing=testing, for_this_computer=True)
+    name = program_file(program).name
     with work_folder("alankar-run-") as work:
         started = time.perf_counter()
-        result = build(source, work / program_file(program).name, optimise=3, testing=testing, path=program,
-                       for_this_computer=True)
+        this_key = saved_runs.key(source, program, {**settings, "target": this_system(), "program": name})
+
+        def build_into(where: Path) -> tuple[Path, list[str]]:
+            result = build(source, where / name, path=program, **settings)
+            return Path(result.exe), _warning_lines(result.warnings)
+
+        exe, warnings = saved_runs.find(this_key, name) or saved_runs.build_and_save(this_key, build_into, work)
         built = time.perf_counter() - started
-        _warn(result.warnings)
+        for line in warnings:
+            print(line, file=sys.stderr, flush=True)
         sys.stdout.flush()
         started = time.perf_counter()
-        code = subprocess.run([str(result.exe), *(words or [])]).returncode
+        code = subprocess.run([str(exe), *(words or [])]).returncode
         ran = time.perf_counter() - started
         if times_file:
             Path(times_file).write_text(f"built={built:.3f}\nran={ran:.3f}\n", encoding="ascii")

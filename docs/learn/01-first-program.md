@@ -95,7 +95,9 @@ Hello
 
 ## Building a program to keep
 
-`alankar run` builds the program and runs it straight away. `alankar build hello.alk` builds it and keeps it: on
+`alankar run` builds the program and runs it straight away. It remembers what it built, so running the same
+program again, unchanged, starts at once; change anything (the program, a file it uses, or Alankar itself) and it
+is built again. `alankar clear-runs` makes it forget them. `alankar build hello.alk` builds it and keeps it: on
 Windows you get `hello.exe`, and on Linux a program called `hello`. You can give it to someone else, and it runs
 on their computer without Alankar.
 
