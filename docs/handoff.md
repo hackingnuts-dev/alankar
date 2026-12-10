@@ -57,8 +57,22 @@ Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits fo
      rebuilt from it, and the demos ran 5/0 with the release's launcher (19:39:25).
    - The re-test from the snapshot passed: installed in 83 s, on the PATH, doctor 0, a program built and run, the
      demos 4 ran and 1 skipped (AI), and uninstalled. Only `.alankar` (1.8 MB of cache) is left, now in known-limits.
-   - Not done: LibTorch's line in doctor says CUDA on a computer without NVIDIA (unchanged).
-   - **Waiting for the owner:** the release page's OK, then the signatures, the tag at d630eca and publishing.
+   - Not done: LibTorch's line in doctor says CUDA on a computer without NVIDIA (unchanged; in known-limits, for
+     0.1.1).
+6. **Alankar 0.1.0 is published (2026-12-09, 20:28 local; 2026-12-10 01:28:55 UTC):**
+   https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.0
+   - The 3% check against master (`release_vs_master.sh`, mains power, fastest of 10): the six core tasks were
+     within -0.4% and +1.5%, with the same output. Then self-contained was merged into master (7f0602c).
+   - The tag v0.1.0 is on the docs commit 89316ea. The files were built from d630eca; only the README and
+     docs/release differ.
+   - The owner signed the four files and SHA256SUMS with minisign 2.0.1 (key 3158CAE1E2DD2F8B). Alankar's own
+     check (`verify_release_signatures.py`) verified all 5 and refused a changed copy. The secret-key scan was clean.
+   - Downloaded back from GitHub: 10 files, `sha256sum -c SHA256SUMS` OK, and all 5 signatures verified.
+   - Pushed: master, self-contained, and mcp (unmerged: it starts from 1c6ac16, and merges after its suites).
+   - Next, per the priority change: step 5's local part (the mcp branch), then 0.1.1 (LibTorch's processor build
+     on Windows without NVIDIA). `alankar upgrade`'s signed list of versions (the `versions` release) isn't
+     published yet. Until it is, `alankar upgrade` in 0.1.0 says "The list of versions couldn't be read ...: HTTP
+     Error 404" (checked with the release's launcher). Publishing a list naming 0.1.0 needs the owner's signature.
 
 The run scripts are kept in `bench/scripts/runs` (and `runs/linux`). They used to live in the session scratchpad;
 their outputs (`*.txt`) are ignored by git. Paths now point there, with no home folder in them. The demo kit is

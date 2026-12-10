@@ -3,7 +3,7 @@
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
 
-## 0.1.0 (date: when published)
+## 0.1.0 (2026-12-09)
 
 The first public release.
 
