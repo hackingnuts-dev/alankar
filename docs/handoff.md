@@ -16,7 +16,8 @@ Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits fo
   | Windows | bench/scripts/out/full-windows.txt | 2026-12-09 23:40:51 | 2445 passed, 0 failed, 58 skipped, 2 deselected |
   | Linux | bench/scripts/runs/linux/clone_suite.txt | 2026-12-09 23:50:58 | 2388 passed, 0 failed, 115 skipped, 2 deselected |
 
-  **Merging mcp waits for the owner's OK**, then a push, as planned.
+  **Don't merge mcp yet** (the owner, 2026-12-10). Merge only when 0.1.1 is ready to release, after the full
+  suites pass and the owner has approved the Studio screenshots.
 - **The owner's Claude Desktop config** has the `alankar` entry, pointing at `build/mcp-preview` (never delete that
   folder). Its backup is `claude_desktop_config.before-alankar-20261209-231958.json`, beside it. Switch the path to
   the installed `alankar.cmd` after 0.1.1.
