@@ -75,6 +75,47 @@ language file. Alankar's language file (`alankar.lang`) is made from the pattern
 - **Checks before it ships:** start time under 2 s and memory measured on the WSL machine. A screenshot of a demo
   running and of a mistake shown. The licences of GTK and GtkSourceView added to THIRD_PARTY_NOTICES.md.
 
+## Ask AI (planned for 0.1.1, the owner's request of 2026-12-10; not built yet)
+
+An "Ask AI" panel: you describe what you want in plain English, and an AI writes the Alankar program into the
+editor.
+
+**Providers:**
+- Anthropic (Claude) and OpenRouter, with your own API key;
+- local models through Ollama and LM Studio, as the free option. They run on your own computer, with no key and
+  nothing sent out.
+
+**The owner's rules (all must hold):**
+1. **Off by default.** The panel does nothing until you turn it on in Settings and choose a provider.
+2. **Your own keys, entered in Settings.** Keys are stored only in Windows Credential Manager (`CredWriteW`,
+   generic credentials, `Alankar Studio/<provider>`). They are never stored in files, settings, logs, output, test
+   records or git, and never shown again in full: the field shows `sk-...last4`. On Linux the plan is libsecret,
+   the Secret Service. If that is missing, AI with a key is off; local models still work.
+3. **Before anything is sent, Studio shows** the provider, the exact model, and a rough cost: the tokens in, from
+   the prompt and the language guide, and a cap on the tokens out, times the model's listed price. Prices are kept
+   in a small dated table in the release, and Studio says they're from that date. Local models show "free, on this
+   computer". The person presses Send.
+4. **AI-written code is never run by itself.** It goes into the editor, replacing the selection or as a new
+   program (Ctrl+Z undoes it). Nothing runs until the person presses Run. A checker pass (`alankar check`) may show
+   mistakes in red; that only checks the program and runs none of it.
+5. **Studio works fully offline without it.** No network call happens unless Ask AI is on and Send is pressed.
+   With no connection, Ask AI says so; everything else carries on.
+
+**How:**
+- HTTPS through WinHTTP on Windows; no new libraries, no GPL. Local models are reached at `http://localhost`:
+  Ollama's `/api/chat`, and LM Studio's OpenAI-compatible `/v1/chat/completions`.
+- The prompt carries a short guide to Alankar's sentences, made from the pattern table (as keywords.h is), and
+  asks for a program only.
+- Requests time out after 60 s, and Stop cancels one.
+- Errors are named plainly: a bad key, no credit, a model not found, Ollama not running.
+
+**Tests:**
+- against a local fake server, with no real keys anywhere in tests;
+- nothing is sent while Ask AI is off;
+- the key never appears in any file Studio writes;
+- AI code is never run without Run;
+- the cost is shown before Send.
+
 ## What is tested
 
 `tests/test_studio.py`:
