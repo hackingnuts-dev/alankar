@@ -12,7 +12,7 @@ exec > "$OUT" 2>&1
 echo "distribution: $NAME; user: $(id -un); $(cat "$FROM/COMMIT")"
 echo "pkg-config: $(command -v pkg-config || echo none); system python3: $(command -v python3 || echo none)"
 echo "-dev packages: $(dpkg -l | awk '$1=="ii" && $2 ~ /-dev(:|$)/ {print $2}' | tr '\n' ' ')"
-rm -rf "$W"; mkdir -p "$W/source/test-output"
+rm -rf "${W:?}"; mkdir -p "${W:?}/source/test-output"
 tar xJf "$FROM/alankar-0.1.0-linux-x64.tar.xz" -C "$W"
 tar xf "$FROM/test-tools.tar" -C "$W"
 tar xf "$FROM/source.tar" -C "$W/source"

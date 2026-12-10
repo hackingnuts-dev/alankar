@@ -3,7 +3,7 @@
 # the answer to "Download it?" is no, so nothing is downloaded and the build stops with the command.
 set -u
 W="$HOME/on-demand"
-rm -rf "$W"; mkdir -p "$W"
+rm -rf "${W:?}"; mkdir -p "${W:?}"
 cp /mnt/c/dev/alankar/examples/bracket/bracket.alk "$W/"
 cd "$W" || exit 2
 echo "--- with a terminal, answering no:"

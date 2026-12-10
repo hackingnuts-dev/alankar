@@ -5,7 +5,7 @@ cd /c/dev/alankar || exit 2
 OUT=build/release-0.1/windows
 DIST=build/release-0.1/dist
 echo "$(git log -1 --oneline); changed tracked files: $(git status --short --untracked-files=no | wc -l)"
-rm -rf "$OUT" "$DIST"
+rm -rf "${OUT:?}" "${DIST:?}"
 mkdir -p build/release-0.1
 timeout 5400 .venv/Scripts/python -m alankar.tools.release windows "$OUT" < /dev/null
 echo "release exit $?"

@@ -14,4 +14,4 @@ set +e
 "$root/A/bin/alankar" build "my file.alk"; echo "exit $?"
 printf '0.2.0' > "$root/A/current"
 "$root/links/alankar" run x.alk; echo "exit $?"
-rm -rf "$root"
+rm -rf "${root:?}"

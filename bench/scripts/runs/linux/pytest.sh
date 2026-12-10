@@ -4,6 +4,6 @@ OUT=/mnt/c/dev/alankar/bench/scripts/runs/linux/$1.txt
 shift
 cd /mnt/c/dev/alankar || exit 2
 export PYTHONPYCACHEPREFIX="$HOME/.cache/alankar-pyc"
-rm -rf "$HOME/alk-tmp-some"
+rm -rf "${HOME:?}/alk-tmp-some"
 "$HOME/.venvs/alankar/bin/python" -m pytest -q -p no:cacheprovider --basetemp="$HOME/alk-tmp-some" -rs "$@" > "$OUT" 2>&1
 echo "exit $?" >> "$OUT"

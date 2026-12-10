@@ -3,7 +3,7 @@
 set -u
 FROM=/mnt/c/dev/alankar/build/clean-linux
 W="$HOME/work"
-rm -rf "$W"; mkdir -p "$W/source/test-output"
+rm -rf "${W:?}"; mkdir -p "${W:?}/source/test-output"
 tar xJf "$FROM/alankar-0.1.0-linux-x64.tar.xz" -C "$W"
 tar xf "$FROM/test-tools.tar" -C "$W"
 tar xf "$FROM/source.tar" -C "$W/source"

@@ -4,7 +4,7 @@
 set -u
 PACKAGE="$HOME/alankar-release/alankar-0.1.0-linux-x64.tar.xz"
 TOP="$HOME/package-check"
-rm -rf "$TOP" && mkdir -p "$TOP"
+rm -rf "${TOP:?}" && mkdir -p "${TOP:?}"
 sha256sum "$PACKAGE"
 tar -xf "$PACKAGE" -C "$TOP" || exit 2
 ls "$TOP/alankar" "$TOP/alankar/versions"

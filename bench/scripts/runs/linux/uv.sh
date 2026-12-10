@@ -11,5 +11,5 @@ echo "got  $got"; echo "want $want"; echo "file $(cut -d' ' -f1 uv.sha256)"
 tar -xzf uv.tar.gz
 mkdir -p ~/.local/bin
 install -m 755 uv-x86_64-unknown-linux-gnu/uv uv-x86_64-unknown-linux-gnu/uvx ~/.local/bin/
-cd ~; rm -rf "$work"
+cd ~; rm -rf "${work:?}"
 ~/.local/bin/uv --version

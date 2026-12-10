@@ -3,7 +3,7 @@
 # folders (test-output in the clone), nothing shared with Windows.
 OUT=/mnt/c/dev/alankar/bench/scripts/runs/linux/clone_suite.txt
 CLONE="$HOME/alankar-clone"
-rm -rf "$CLONE"
+rm -rf "${CLONE:?}"
 # (the branch the Windows checkout is on, so both suites test the same commit)
 BRANCH=$(git -C /mnt/c/dev/alankar rev-parse --abbrev-ref HEAD)
 git clone -q -b "$BRANCH" /mnt/c/dev/alankar "$CLONE" > "$OUT" 2>&1 || { echo "clone failed" >> "$OUT"; exit 2; }

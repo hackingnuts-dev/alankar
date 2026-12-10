@@ -2,7 +2,7 @@
 # Unpack the Linux release afresh and build a program with nothing else: no system Python on PATH, a new home.
 set -u
 WORK="$HOME/alankar-smoke"
-rm -rf "$WORK"; mkdir -p "$WORK/home"
+rm -rf "${WORK:?}"; mkdir -p "${WORK:?}/home"
 tar xJf "$HOME/alankar-release/alankar-0.1.0-linux-x64.tar.xz" -C "$WORK"
 cp /mnt/c/dev/alankar/build/smoke/hello.alk "$WORK/"
 cd "$WORK"

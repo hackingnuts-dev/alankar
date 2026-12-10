@@ -7,5 +7,5 @@ for flags in "-target x86_64-linux-musl -static -march=native" "-target x86_64-l
     $PY -m ziglang c++ -O3 -std=c++17 $flags -o "$OUT/primes" find_primes.cpp 2>&1 | tail -3
     file "$OUT/primes" 2>/dev/null | cut -c1-150
     "$OUT/primes" | head -2
-    rm -f "$OUT/primes"
+    rm -f "${OUT:?}/primes"
 done

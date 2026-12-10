@@ -3,7 +3,7 @@
 # a fresh folder and check its launcher: the version, 'doctor --core', and a program built and run.
 cd /c/dev/alankar || exit 2
 TOP=build/release-0.1/package-check
-rm -rf "$TOP" && mkdir -p "$TOP"
+rm -rf "${TOP:?}" && mkdir -p "${TOP:?}"
 tar -xf build/release-0.1/dist/alankar-0.1.0-windows-x64.tar.xz -C "$TOP" || exit 2
 ls "$TOP/alankar" "$TOP/alankar/versions"
 echo "current: $(cat "$TOP/alankar/current")"
