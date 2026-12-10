@@ -4,7 +4,9 @@
 OUT=/mnt/c/dev/alankar/bench/scripts/runs/linux/clone_suite.txt
 CLONE="$HOME/alankar-clone"
 rm -rf "$CLONE"
-git clone -q -b self-contained /mnt/c/dev/alankar "$CLONE" > "$OUT" 2>&1 || { echo "clone failed" >> "$OUT"; exit 2; }
+# (the branch the Windows checkout is on, so both suites test the same commit)
+BRANCH=$(git -C /mnt/c/dev/alankar rev-parse --abbrev-ref HEAD)
+git clone -q -b "$BRANCH" /mnt/c/dev/alankar "$CLONE" > "$OUT" 2>&1 || { echo "clone failed" >> "$OUT"; exit 2; }
 cd "$CLONE" || exit 2
 git log -1 --oneline >> "$OUT"
 "$HOME/.local/bin/uv" pip install -q --python "$HOME/.venvs/alankar" --no-deps -e . >> "$OUT" 2>&1
