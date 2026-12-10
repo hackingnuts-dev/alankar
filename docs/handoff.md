@@ -1,6 +1,68 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits for the owner's OK). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-10 (self-contained pushed up to d642899: Studio's fixes and runs that start at once the second time). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+
+## Where we stopped (2026-12-10, afternoon): self-contained pushed up to d642899
+
+**The branch:** self-contained, in the main checkout `C:\dev\alankar`, is pushed with:
+- fb6a360: Studio shows build and run times apart ("Built in 0.40 s · Ran in 1.03 s"); its output wraps; the
+  installer's Finish page has a ticked "Launch Alankar Studio" box; `alankar run` builds as `alankar demos` does
+  (optimise=3, for this computer).
+- 53c8bea: Studio repaints the code and the output when the window is resized (the leftover pieces at the right
+  edge when it was snapped to half the screen).
+- 9f2e8e4: every `rm` through a variable in bench/scripts uses `"${NAME:?}"`, so an empty variable stops the
+  script instead of deleting from the wrong place (the owner's rule, 2026-12-10).
+- d642899: `alankar run` (and so Studio's Run) keeps what it built in `~/.alankar/cache/runs`
+  (alankar/saved_runs.py). It is reused only when the program's text and place, Alankar's version and files, the
+  build settings, this computer's processor and every file the program uses are exactly as they were; anything
+  different is built again; a missing or damaged one is quietly built again. At most 200 MB
+  (`ALANKAR_RUN_CACHE_MB`), least recently run first out; `alankar clear-runs` deletes them. A program that needs
+  DLLs beside it is built each time. tests/test_saved_runs.py: 17 tests.
+
+Nothing is merged into master or released. mcp (f09d6bc) is still unpushed and unmerged: merge only when 0.1.1 is
+ready to release, after the full suites pass and the owner approves the Studio screenshots. Keep `build/studio-wt`
+until 0.1.1 is released (the owner, 2026-12-10), and `build/mcp-preview` always.
+
+**Both full suites, each commit on its own:**
+
+| Commit | Windows (bench/scripts/out/full-windows-COMMIT.txt) | Linux (bench/scripts/runs/linux/clone_suite-COMMIT.txt) |
+|---|---|---|
+| fb6a360 | 11:47:28: 2432 passed, 0 failed, 58 skipped, exit 0 | 11:47:28: 2368 passed, 0 failed, 122 skipped, exit 0 |
+| 53c8bea | 12:17:38: 2432 passed, 0 failed, 58 skipped, exit 0 | 12:17:38: 2368 passed, 0 failed, 122 skipped, exit 0 |
+| d642899 | 13:41:52: 2449 passed, 0 failed, 58 skipped, exit 0 | 13:54:40: 2384 passed, 0 failed, 123 skipped, exit 0 |
+
+Each file's first line names its commit; the Windows runs had 0 changed files at the start and the end. The
+d642899 Windows run took 36.6 min (the others about 19); the same 85 tests timed back to back on 53c8bea and
+d642899 took 23.5/21.9 s and 20.5/20.8 s, so the change isn't the cause (the PC was busier; it was on mains power).
+
+**Clean VM, installer from 53c8bea** (SHA-256 974fe32c; every key pressed only once its window was showing):
+- `test-install.txt` (11:12:51): installer exit 0 in 84 s; desktop shortcut and `.alk` type there; 641 MB; the
+  demos: 4 ran, 1 skipped, 0 failed. `test-uninstall.txt` (11:16:01): exit 0, nothing left but `.alankar`.
+- Screenshots in `build/clean-machine/shots/studio-3/`: 1-finish-page-launch-box, 2-studio-launched-by-finish,
+  3-speed-demo-run-1 and 4-speed-demo-run-2 (build and run times apart), 5-long-mistake-full-width and
+  6-long-mistake-snapped-half (the output wraps; no leftover pieces).
+
+**Clean VM, installer from d642899** (SHA-256 49856270; built 12:18:06 to 12:47:19, both steps exit 0):
+- `test-install.txt` (12:59:06): installer exit 0; `.alk` type there; 634 MB; the demos: 4 ran, 1 skipped, 0
+  failed. (No desktop shortcut: this install was silent, and the box is unticked by default.)
+- `speed-check-saved.txt` (13:00:14), `alankar run speed.alk` from the command line: the first run built in
+  24.4 s (just after the VM started) and ran in 1.0 s; the next four were ready in 0.03 to 0.06 s and ran in 0.17
+  to 0.20 s. `alankar clear-runs` deleted 2 saved programs; the next run was built again and showed 148933.
+- **Studio's Run, the speed demo** (`build/clean-machine/shots/studio-4/`):
+
+  | Run | Built | Ran | Together |
+  |---|---|---|---|
+  | 1st (built and saved) | 0.72 s | 1.49 s | 2.21 s |
+  | 2nd (the saved program) | 0.04 s | 0.18 s | 0.22 s |
+  | 3rd | 0.03 s | 0.15 s | 0.18 s |
+  | after an edit (built again) | 0.70 s | 1.09 s | 1.79 s |
+  | the edited one again | 0.04 s | 0.19 s | 0.23 s |
+  | before d642899 (53c8bea, a 2nd run) | 0.43 s | 0.47 s | 0.90 s |
+
+  From the second run on, about 10 times faster than the first, and 4 to 5 times faster than a second run was.
+- `test-uninstall.txt` (13:04:51): exit 0, nothing left but `.alankar`. The VM was shut down (13:05:03).
+
+**Next:** Ask AI in Studio (planned only, not to be built yet); Studio for Linux; LibTorch's CPU build for 0.1.1.
 
 ## Where we stopped (2026-12-10, 00:06): the PC was shut down
 
@@ -82,7 +144,7 @@ Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits fo
 5. **Ask AI in Studio** ([plan-studio.md](plan-studio.md#ask-ai-planned-for-011-the-owners-request-of-2026-12-10-not-built-yet)):
    planned only. The owner said not to build it on 2026-12-10.
 6. **Studio for Linux** (the GTK 4 plan in plan-studio.md), then LibTorch's CPU build for 0.1.1.
-7. Remove the worktree `build/studio-wt` once self-contained is pushed. Keep `build/mcp-preview`.
+7. Keep the worktree `build/studio-wt` until 0.1.1 is released (the owner, 2026-12-10). Keep `build/mcp-preview`.
 
 **Rules broken this session, and owned up to:** two code edits went through bash heredocs (alankar.iss; the result
 was checked character by character and was correct). One command gave Python both a heredoc and `< /dev/null`;
