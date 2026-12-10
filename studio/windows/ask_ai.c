@@ -214,8 +214,10 @@ static wchar_t *ask_alankar(const wchar_t *words, DWORD *code)
     SetCursor(was);
     wchar_t *text = utf8_to_wide(bytes, (int)have);
     free(bytes);
+    wchar_t *to = text;   /* (Windows line ends: the \r taken out, so no line ends in a space) */
     for (wchar_t *c = text; *c; c++)
-        if (*c == L'\r') *c = L' ';
+        if (*c != L'\r') *to++ = *c;
+    *to = 0;
     return text;
 }
 
@@ -547,7 +549,7 @@ static void show_key_state(void)
 {
     int i = chosen_provider();
     BOOL needs = i >= 0 && AI_PROVIDERS[i].needs_key;
-    wchar_t text[96] = L"No key needed: it runs on this computer, and nothing is sent out.";
+    wchar_t text[96] = L"No key needed: it runs on this computer.";
     if (needs) key_shown(AI_PROVIDERS[i].id, text, 96);
     SetWindowTextW(set_key_shown, text);
     EnableWindow(set_key, needs);
@@ -584,6 +586,10 @@ static LRESULT CALLBACK settings_messages(HWND hwnd, UINT message, WPARAM w, LPA
         ai_on = SendMessageW(set_on, BM_GETCHECK, 0, 0) == BST_CHECKED;
         wcscpy_s(ai_provider, 32, i >= 0 ? AI_PROVIDERS[i].id : L"");
         GetWindowTextW(set_model, ai_model, 256);
+        for (size_t n = wcslen(ai_model); n && iswspace(ai_model[n - 1]); n--) ai_model[n - 1] = 0;
+        wchar_t *start = ai_model;
+        while (iswspace(*start)) start++;
+        memmove(ai_model, start, (wcslen(start) + 1) * sizeof(wchar_t));
         save_ai_settings();
         popup_result = 1;
         DestroyWindow(hwnd);

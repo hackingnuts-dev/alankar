@@ -107,6 +107,15 @@ def test_the_cost_names_the_model_and_the_price_list_s_date():
         providers.estimate("claude", "claude-made-up-9", "x", 1)
 
 
+def test_a_model_with_spaces_around_it_is_still_known(tmp_path):
+    # (found by the screenshots: Windows line ends once left 'claude-sonnet-5-5 ' in AI settings)
+    request = tmp_path / "request.txt"
+    request.write_text("a times table for 7", encoding="utf-8")
+    said = []
+    assert ask_ai.main(["estimate", "claude", " claude-sonnet-5-5 \r", str(request)], say=said.append) == 0
+    assert json.loads(said[0])["model"] == "claude-sonnet-5-5"
+
+
 def test_every_paid_model_has_a_price_and_each_provider_a_default():
     for name, chosen in providers.PROVIDERS.items():
         if chosen.needs_key:

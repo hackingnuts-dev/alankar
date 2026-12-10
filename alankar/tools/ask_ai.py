@@ -26,6 +26,7 @@ from ..ai.providers import ATTEMPTS, PROVIDERS, chat, estimate, local_models, pr
 
 def main(argv: list[str], say=print) -> int:
     try:
+        argv = [word.strip() for word in argv]   # (a model typed or pasted in AI settings may carry spaces)
         what = argv[0] if argv else ""
         if what == "models" and len(argv) == 2:
             chosen = provider(argv[1])
