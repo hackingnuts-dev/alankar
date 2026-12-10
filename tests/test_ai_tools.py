@@ -183,3 +183,14 @@ def test_output_is_kept_to_a_size_an_assistant_can_read(tmp_path):
     ran = sandbox.run(made.exe, tmp_path / "run", seconds=60)
     assert ran.code == 0
     assert len(ran.output) < sandbox.OUTPUT_LIMIT + 200 and "more bytes not kept]" in ran.output
+
+
+def test_a_sandboxed_run_shows_only_the_program_s_own_output(tmp_path):
+    """Nothing of the sandbox's own reaches the output an assistant reads: on Linux, Python 3.14 warned about the
+    Landlock structure (a packed ctypes structure that didn't name its layout) on every run."""
+    program = tmp_path / "hello.alk"
+    program.write_text('show "Hello"\n', encoding="utf-8")
+    made = build(read_source(program), tmp_path / "out" / ("hello.exe" if sys.platform == "win32" else "hello"),
+                 path=program)
+    ran = sandbox.run(made.exe, tmp_path / "run", seconds=60)
+    assert ran.code == 0 and ran.output.strip() == "Hello" and ran.errors.strip() == "", ran.errors

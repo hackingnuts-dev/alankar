@@ -34,6 +34,9 @@ class RulesetAttr(ctypes.Structure):
 
 
 class PathBeneath(ctypes.Structure):
+    # (the kernel's struct is packed: 12 bytes. Python 3.14 wants the layout named when _pack_ is set, or it warns
+    # on every sandboxed run; "ms" is the layout it used anyway, and the only one that allows _pack_)
+    _layout_ = "ms"
     _pack_ = 1
     _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
 
