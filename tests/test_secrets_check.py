@@ -32,6 +32,8 @@ def _minisign_secret(kdf: bytes, kind: bytes = b"Ed") -> bytes:
     ("slh.txt", _minisign_secret(b"Sc", b"SL")),
     ("slh-bare.txt", _minisign_secret(bytes(2), b"SL").split(b"\n", 1)[1]),
     ("id.txt", "-".join(["", "", "", "", "", "BEGIN OPENSSH PRIVATE KEY", "", "", "", "", "\nAAAA\n"]).encode()),
+    ("rsa.txt", "-".join(["", "", "", "", "", "BEGIN RSA PRIVATE KEY", "", "", "", "",   # (encrypted: its headers)
+                          "\r\nProc-Type: 4,ENCRYPTED\r\nDEK-Info: AES-128-CBC,00FF\r\n\r\nMIIEpAIBAAKC\r\n"]).encode()),
 ])
 def test_secret_keys_are_found(tmp_path, name, data):
     (tmp_path / "deep").mkdir()
@@ -39,6 +41,14 @@ def test_secret_keys_are_found(tmp_path, name, data):
     with pytest.raises(BuildError, match="looks like a secret key") as found:
         secrets_check.check_folder(tmp_path)
     assert name in str(found.value) and "only the public key goes in" in str(found.value)
+
+
+def test_code_that_only_names_a_private_key_s_marker_is_not_a_key(tmp_path):
+    """As cryptography's ssh.py, which the mcp SDK brings: the marker as a constant, with no key after it."""
+    marker = "-".join(["", "", "", "", "", "BEGIN OPENSSH PRIVATE KEY", "", "", "", "", ""])
+    end = marker.replace("BEGIN", "END")
+    (tmp_path / "ssh.py").write_text(f'_SK_START = b"{marker}"\n_SK_END = b"{end}"\n', encoding="utf-8")
+    secrets_check.check_folder(tmp_path)
 
 
 def test_public_keys_and_signatures_are_not_secret():
