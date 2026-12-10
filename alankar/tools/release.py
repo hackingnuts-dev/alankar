@@ -484,6 +484,9 @@ def windows(out: Path, say=print) -> Path:
     prebuild_bridges(site / "alankar", say)
     _copy_shipped(out)
     (out / "alankar.cmd").write_bytes(LAUNCHER.encode("ascii"))
+    say("Alankar Studio, the editor beginners write and run programs in (built here with Zig):")
+    from .studio import EXE, build as build_studio
+    build_studio(out / EXE, say=say)
     _no_secret_keys(out, say)
     say(f"Done: {out}")
     return out

@@ -46,6 +46,8 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 ChangesEnvironment=yes
+; (.alk files open in Alankar Studio: Explorer is told, so their icon changes at once)
+ChangesAssociations=yes
 UninstallDisplayName=Alankar {#Version}
 WizardStyle=modern
 ; (a welcome page, with the logo's side panel: Inno Setup leaves it out unless asked)
@@ -65,11 +67,29 @@ Source: "{#Release}\*"; DestDir: "{app}\versions\{#Version}"; Excludes: "__pycac
 Source: "{#Top}\alankar.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Top}\current"; DestDir: "{app}"; Flags: ignoreversion
 Source: "branding\alankar.ico"; DestDir: "{app}"; Flags: ignoreversion
+; (Alankar Studio's copy at the top, which the shortcuts and .alk files open: it starts the Studio of the version
+; in use, versions\<current>\, so an upgrade upgrades Studio too)
+Source: "{#Release}\alankar-studio.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+[Tasks]
+Name: "desktopicon"; Description: "Put Alankar Studio on the desktop"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Icons]
 ; (one shortcut in the Start menu: Alankar's interactive mode, in a console window, with the logo; removed on
 ; uninstall)
 Name: "{userprograms}\Alankar"; Filename: "{app}\alankar.cmd"; Parameters: "interactive"; WorkingDir: "{userdocs}"; IconFilename: "{app}\alankar.ico"; Comment: "Type one sentence at a time and see what it does"
+; Alankar Studio: write a program, press Run, see what it shows. In the Start menu always, on the desktop if asked
+Name: "{userprograms}\Alankar Studio"; Filename: "{app}\alankar-studio.exe"; WorkingDir: "{userdocs}"; IconFilename: "{app}\alankar.ico"; Comment: "Write and run Alankar programs"
+Name: "{userdesktop}\Alankar Studio"; Filename: "{app}\alankar-studio.exe"; WorkingDir: "{userdocs}"; IconFilename: "{app}\alankar.ico"; Comment: "Write and run Alankar programs"; Tasks: desktopicon
+
+[Registry]
+; Double-clicking a .alk file opens it in Alankar Studio: for this person alone (no administrator rights), and taken
+; away on uninstall. (uninsdeletevalue on .alk itself: another program's association there is left alone)
+Root: HKCU; Subkey: "Software\Classes\.alk"; ValueType: string; ValueName: ""; ValueData: "Alankar.Program"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\Alankar.Program"; ValueType: string; ValueName: ""; ValueData: "Alankar program"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Alankar.Program\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\alankar.ico"
+Root: HKCU; Subkey: "Software\Classes\Alankar.Program\shell\open"; ValueType: string; ValueName: ""; ValueData: "Open in Alankar Studio"
+Root: HKCU; Subkey: "Software\Classes\Alankar.Program\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\alankar-studio.exe"" ""%1"""
 
 [UninstallDelete]
 ; (what Alankar's Python writes while it runs, its compiled modules, and what 'alankar upgrade' added: other versions,

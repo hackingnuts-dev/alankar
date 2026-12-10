@@ -1,0 +1,118 @@
+"""Alankar Studio (alankar/tools/studio.py, studio/windows/studio.c): its words come from the language, it builds
+with the Zig that comes with Alankar into a small window program, it runs a program and shows its output, and a
+mistake's line in red, and the installer puts it in the Start menu and behind .alk files."""
+
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from alankar.reader.values import OPERATOR_JOINING_WORDS
+from alankar.tools import studio
+
+ROOT = Path(__file__).resolve().parents[1]
+ISS = (ROOT / "installer" / "alankar.iss").read_text(encoding="utf-8")
+
+
+def test_the_words_coloured_are_the_language_s_own():
+    words = studio.sentence_words()
+    for word in ("show", "set", "for", "if", "ask", "repeat", "make"):
+        assert word in words
+    assert all(w == w.lower() and w.isascii() for w in words)
+    assert not [w for w in studio.MATHS_WORDS if w not in OPERATOR_JOINING_WORDS]
+
+
+def test_the_header_is_c_with_the_version():
+    header = studio.keywords_header("0.1.1")
+    assert 'L"show"' in header and 'L"plus"' in header
+    assert header.count("NULL};") == 2
+    assert '#define STUDIO_VERSION L"0.1.1"' in header
+    assert "#define STUDIO_VERSION_NUMBERS 0,1,1,0" in header
+    assert "STUDIO_VERSION_NUMBERS 1,2,0,0" in studio.keywords_header("1.2")
+
+
+def test_studio_uses_nothing_but_windows_own_parts():
+    source = (ROOT / "studio" / "windows" / "studio.c").read_text(encoding="utf-8")
+    included = {line.split()[1].strip("<>\"") for line in source.splitlines() if line.startswith("#include")}
+    assert included <= {"windows.h", "commctrl.h", "commdlg.h", "richedit.h", "richole.h", "tom.h", "shellapi.h",
+                        "shlobj.h", "stdio.h", "stdlib.h", "string.h", "wchar.h", "wctype.h", "keywords.h"}
+
+
+def test_the_installer_puts_studio_in_the_start_menu_on_the_desktop_if_asked_and_behind_alk_files():
+    assert 'Source: "{#Release}\\alankar-studio.exe"; DestDir: "{app}"' in ISS
+    assert 'Name: "{userprograms}\\Alankar Studio"; Filename: "{app}\\alankar-studio.exe"' in ISS
+    assert 'IconFilename: "{app}\\alankar.ico"; Comment: "Write and run Alankar programs"' in ISS
+    assert 'Name: "desktopicon"; Description: "Put Alankar Studio on the desktop"' in ISS
+    assert "Flags: unchecked" in ISS
+    assert 'Name: "{userdesktop}\\Alankar Studio"' in ISS and "Tasks: desktopicon" in ISS
+    assert 'Subkey: "Software\\Classes\\.alk"; ValueType: string; ValueName: ""; ValueData: "Alankar.Program"' in ISS
+    assert 'ValueData: """{app}\\alankar-studio.exe"" ""%1"""' in ISS
+    assert "ChangesAssociations=yes" in ISS
+    assert "HKLM" not in ISS   # (for the person alone: no administrator rights)
+
+
+def test_a_windows_release_carries_studio():
+    release = (ROOT / "alankar" / "tools" / "release.py").read_text(encoding="utf-8")
+    assert "build_studio(out / EXE" in release
+
+
+def test_the_command_says_studio_is_for_windows_elsewhere(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    said = []
+    assert studio.main(say=said.append) == 1
+    assert "Linux comes next" in said[0]
+
+
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Alankar Studio is for Windows for now")
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    pytest.importorskip("ziglang")
+    return studio.build(tmp_path_factory.mktemp("studio") / studio.EXE, "0.1.1", say=lambda *a: None)
+
+
+@windows_only
+def test_it_builds_into_a_small_window_program(built):
+    data = built.read_bytes()
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    assert struct.unpack_from("<H", data, pe + 24 + 68)[0] == 2   # (a window program: no console window)
+    assert len(data) < 2 * 1024 * 1024
+
+
+def run_in_studio(built, tmp_path, name, program):
+    path = tmp_path / name
+    path.write_text(program, encoding="utf-8")
+    out = tmp_path / (name + ".out")
+    env = {**__import__("os").environ, "ALANKAR_STUDIO_PYTHON": sys.executable}
+    subprocess.run([str(built), "--test-run", str(path), str(out)], env=env, timeout=300, stdin=subprocess.DEVNULL)
+    return out.read_text(encoding="utf-8")
+
+
+@windows_only
+def test_run_shows_what_the_program_shows(built, tmp_path):
+    seen = run_in_studio(built, tmp_path, "good.alk", 'note: add up the numbers\nset total to 0\n'
+                         'for each number from 1 to 10:\n    set total to total plus number\n'
+                         'show "1 to 10 add up to " joined with total\n')
+    assert "Running good.alk" in seen
+    assert "1 to 10 add up to 55" in seen
+    assert "Finished in" in seen
+    assert "exit=0" in seen and "mistakes=0" in seen
+    assert "keywords_coloured=4" in seen   # set, for, set, show (and not 'note')
+
+
+@windows_only
+def test_a_mistake_is_shown_with_its_line(built, tmp_path):
+    seen = run_in_studio(built, tmp_path, "bad.alk", 'show "Hello"\nset total to 0\nshow total plus\n')
+    assert "Hello" not in seen   # (the program is checked before any of it runs)
+    assert "Line 3: 'show total plus'. Something is missing after 'plus'" in seen
+    assert "1 mistake to fix, the first on line 3" in seen
+    assert "exit=1" in seen and "error_line=3" in seen
+
+
+@windows_only
+def test_text_beyond_english_comes_through(built, tmp_path):
+    seen = run_in_studio(built, tmp_path, "namaste.alk", 'show "नमस्ते, Alankar ✓"\n')
+    assert "नमस्ते, Alankar ✓" in seen

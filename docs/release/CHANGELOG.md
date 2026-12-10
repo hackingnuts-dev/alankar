@@ -11,6 +11,12 @@ and anything being replaced gives a deprecation warning for at least one release
 - **The Alankar logo (Akshara)** is the installer's icon, Add/Remove Programs' icon and the wizard's pictures. The
   installer now has a welcome page, and adds an "Alankar" Start-menu shortcut that opens `alankar interactive`. The
   logo is © 2026 Alankar Sharma, all rights reserved; the Apache licence covers the code only (NOTICE).
+- **Alankar Studio** (Windows): write a program and press Run (F5), with no terminal. Line numbers, colours for
+  Alankar's words, what the program shows in a panel below, and a mistake's line in red (double-click it to go
+  there). It has an Answer box for programs that ask, File (New, Open, Save, Save As) and Examples (the five
+  demos). The installer adds an "Alankar Studio" Start-menu shortcut, a desktop shortcut if you tick the box, and
+  makes double-clicking an .alk file open it in Studio. `alankar studio [file]` opens it too. It is a small Windows
+  program (about 0.5 MB) built with Alankar's own Zig: it works offline and needs no downloads. Linux comes next.
 - Still to come in 0.1.1: on Windows without an NVIDIA card, AI gets LibTorch's processor build, and `alankar
   doctor` names it.
 

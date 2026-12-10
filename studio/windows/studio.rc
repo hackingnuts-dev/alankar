@@ -1,0 +1,29 @@
+// Alankar Studio's resources: its icon (the Alankar logo, installer/branding/alankar.ico, copied beside this file
+// when it is built) and its manifest (Windows' modern controls, and sharp text at every display scaling).
+#include <windows.h>
+#include "version.h"   // STUDIO_VERSION_NUMBERS, made by alankar/tools/studio.py
+
+1 ICON "alankar.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "studio.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION STUDIO_VERSION_NUMBERS
+PRODUCTVERSION STUDIO_VERSION_NUMBERS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Alankar Sharma"
+      VALUE "FileDescription", "Alankar Studio"
+      VALUE "ProductName", "Alankar"
+      VALUE "LegalCopyright", "Copyright 2026 Alankar Sharma (code: Apache-2.0)"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

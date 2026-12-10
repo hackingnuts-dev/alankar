@@ -58,6 +58,7 @@
     alankar instructions app.exe   its machine instructions (--function main, or an address), names and text shown
     alankar outline app.exe     a plain-English outline of what a program you built does, from the program alone
     alankar doctor             check everything Alankar needs on this computer, and say how to fix what's missing
+    alankar studio [app.alk]   open Alankar Studio: write, Run (F5), and see the output and mistakes (Windows)
     alankar bundle E:\\offline  every pillar's pinned files in a folder or on a USB drive (or only those named:
                                 'alankar bundle E:\\offline games ai'), for a computer with no internet
     alankar install --from E:\\offline   there: each file checked against its SHA-256, then installed, nothing
@@ -288,6 +289,10 @@ def make_parser() -> argparse.ArgumentParser:
                    help="just one of them")
     p.add_argument("--out", type=Path, default=None, help="the folder to work in (default: ~/.alankar/demos)")
 
+    p = commands.add_parser("studio", help="open Alankar Studio: write a program, press Run (F5), see what it shows "
+                                           "(Windows)")
+    p.add_argument("file", nargs="?", type=Path, default=None, help="the .alk program to open")
+
     p = commands.add_parser("upgrade", help="update Alankar itself to its newest version (it shows what changed "
                                             "and asks first)")
     p.add_argument("--preview", action="store_true", help="the preview channel: versions not yet stable")
@@ -465,6 +470,9 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "demos":
         from .demos import main as demos
         return demos(args.only, args.out, say=lambda *words, **how: print(*words, **how, flush=True))
+    if args.command == "studio":
+        from .studio import main as studio
+        return studio(args.file)
     if args.command == "upgrade":
         from .upgrade import main as upgrade
         return upgrade(preview=args.preview, check_only=args.check, back=args.back, yes=args.yes,
