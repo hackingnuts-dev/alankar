@@ -1,6 +1,6 @@
 # Known limits of Alankar 0.1
 
-(DRAFT: not published. Checked on 2026-12-09 against the releases built from 1c66771; shown to the owner with the
+(DRAFT: not published. Checked on 2026-12-09 against the releases built from d630eca; shown to the owner with the
 release page.)
 
 Alankar 0.1 is its first public release. This page lists what it can't do yet, and what to expect. Each limit
@@ -24,6 +24,8 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 - **The Windows installer isn't signed with a code-signing certificate yet,** so Windows SmartScreen may warn
   that it doesn't know the publisher. The installer's SHA-256 checksum and its minisign signature (with the
   project's public key) are given on the release page. Signing through SignPath is planned after this release.
+- **Uninstalling leaves `.alankar` in your user folder:** Alankar's cache and any pillars it downloaded. Delete it
+  by hand if you want the space back.
 - **`alankar upgrade` is new in 0.1.** It is first used for real when 0.2 comes out.
 - **Big pillars are downloaded when a program first needs them,** not with the installer. Alankar says each
   one's size and licence, and asks first. LibTorch for AI with an NVIDIA card is the largest, at about 2.5 GB.

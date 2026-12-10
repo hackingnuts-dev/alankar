@@ -10,7 +10,7 @@ The first public release.
 ### One download, nothing else installed
 
 - **Windows:** an installer for Windows 10 and 11 (x86-64). It installs for you alone, with no administrator
-  rights, and puts `alankar` on your PATH. Download 118.2 MB, installed about 660 MB.
+  rights, and puts `alankar` on your PATH. Download 118.2 MB, installed about 640 MB.
 - **Linux:** a `.tar.xz` for 64-bit Linux (glibc 2.28 or newer; the AI pillar's LibTorch needs 2.32 or newer).
   Unpack it and run `alankar/bin/alankar`. Download 122.8 MB, unpacked about 690 MB.
 - **What's inside:** Alankar's own Python (private to it), LLVM (llvmlite) and Zig, which build programs. On
@@ -31,6 +31,8 @@ The first public release.
   uses one as a package.
 - **`alankar demos`:** builds and runs the five demos in `examples/demos`.
 - **`alankar doctor --core`:** checks only Alankar's own core.
+- **`alankar doctor`** shows a pillar that isn't installed yet as "not yet" (it downloads the first time a program
+  needs it, and asks first), and answers 0 when everything else is fine. Real problems still fail.
 
 ### Security
 
@@ -50,8 +52,10 @@ The language and its pillars, as built since 30 November 2026: see the README, t
 
 ### Tests
 
-Both full suites at 1c66771, the release's commit, on 2026-12-09:
-- **Windows:** 2413 passed, 0 failed, 58 skipped.
-- **Linux** (a fresh clone, Ubuntu in WSL): 2356 passed, 0 failed, 115 skipped.
+Both full suites at d630eca, the release's commit, on 2026-12-09:
+- **Windows:** 2416 passed, 0 failed, 58 skipped.
+- **Linux** (a fresh clone, Ubuntu in WSL): 2359 passed, 0 failed, 115 skipped.
 
-The installer on a clean Windows computer has not been tested yet.
+The installer on a clean Windows 11 Home (VirtualBox, unactivated, local account): installed, on the PATH,
+version 0.1.0, `alankar doctor` answered 0 ("Everything Alankar needs is here"), a program built and run, the demos (4 ran, 0 failed, AI skipped without its pillar), and
+uninstalled with nothing left but the user's `.alankar` cache.

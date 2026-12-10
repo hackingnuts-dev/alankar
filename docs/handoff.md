@@ -46,7 +46,19 @@ Updated 2026-12-09 (0.1's releases rebuilt and tested; the release page waits fo
 4. **The drafts** are filled in: sizes, SHA-256s, the tests, and memory (`peak_memory.ps1 -Release`, and
    `-KeepHome` for a later build). Linux's minimum glibc was found with `linux/glibc_needed.sh`: 2.28, and 2.32
    for the AI pillar. The release page was shown to the owner.
-5. **Stopped before the VirtualBox administrator prompt.** The clean-machine test hasn't run.
+5. **Stopped before the VirtualBox administrator prompt.** The owner then approved it, and the clean-machine test
+   ran (scripts in `bench/scripts/runs/clean`, results in `build/clean-machine/test-*.txt`):
+   - VirtualBox 7.2.22 (core only, no network drivers), with Windows 11 Home from Microsoft's ordinary ISO, checked
+     against its published SHA-256. The VM `alankar-clean-win11` is kept in `build/clean-machine/vm`, with the
+     snapshot `clean-windows` (taken switched off: live snapshots crawl under Hyper-V). The ISO was deleted.
+   - The first run found `alankar doctor` answering 1 on a fresh install, listing the on-demand pillars as MISSING.
+     Fixed in d630eca: they show as "not yet", and real problems still fail.
+   - Both suites passed at d630eca (Windows 2416/0/58, 19:28:11; Linux 2359/0/115, 19:37:36). The releases were
+     rebuilt from it, and the demos ran 5/0 with the release's launcher (19:39:25).
+   - The re-test from the snapshot passed: installed in 83 s, on the PATH, doctor 0, a program built and run, the
+     demos 4 ran and 1 skipped (AI), and uninstalled. Only `.alankar` (1.8 MB of cache) is left, now in known-limits.
+   - Not done: LibTorch's line in doctor says CUDA on a computer without NVIDIA (unchanged).
+   - **Waiting for the owner:** the release page's OK, then the signatures, the tag at d630eca and publishing.
 
 The run scripts are kept in `bench/scripts/runs` (and `runs/linux`). They used to live in the session scratchpad;
 their outputs (`*.txt`) are ignored by git. Paths now point there, with no home folder in them. The demo kit is
