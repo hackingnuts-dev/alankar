@@ -46,8 +46,8 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
   own computer through Ollama or LM Studio. The cost Studio shows comes from a dated price list, so it is rough.
   A small model on your own computer is slow (one to several minutes a request on a laptop) and its programs may
   still have mistakes: Alankar's checker finds them, and nothing runs until you press Run.
-- **The AI connector (`alankar mcp`)** has been tried with Claude Code. Claude Desktop, VS Code and Codex follow
-  the same standard, but haven't been tried yet. An assistant that can't ask you before a run (MCP elicitation)
+- **The AI connector (`alankar mcp`)** has been tried with Claude Code and Claude Desktop. VS Code and Codex
+  follow the same standard, but haven't been tried yet. An assistant that can't ask you before a run (MCP elicitation)
   can't run programs, unless you allow runs in the sandbox for it (`--allow-run`). A program with a window hasn't been
   tried in the sandbox yet. On Linux, the sandbox needs Linux 5.13 or newer (6.7 or newer to also block the
   network).

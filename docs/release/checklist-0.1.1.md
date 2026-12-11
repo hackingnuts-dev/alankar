@@ -155,5 +155,6 @@ Windows: fixed in 234b26e (truststore).
 5. Make `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent` sturdy on Linux (docs/handoff.md, Fix
    later).
 6. Ask AI's benchmark (`bench/scripts/ask_ai_bench.py`) on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
-7. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
+7. Try the connector with VS Code and Codex, and a program with a window in the sandbox. (Claude Desktop: tried
+   by the owner on 2026-12-11 with the installed 0.1.1; it wrote and ran a program and asked before the run.)
 8. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).

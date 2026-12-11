@@ -75,9 +75,9 @@ The [changelog](https://github.com/hackingnuts-dev/alankar/blob/v0.1.1/docs/rele
 
 ### Known limits
 
-[Known limits of 0.1](https://github.com/hackingnuts-dev/alankar/blob/v0.1.1/docs/release/known-limits.md). In
+[Known limits of 0.1](https://github.com/hackingnuts-dev/alankar/blob/master/docs/release/known-limits.md). In
 short: x86-64 Windows and Linux only; Studio is for Windows only; the installer isn't code-signed yet; the
-connector has been tried with Claude Code (Claude Desktop, VS Code and Codex not yet); AI on the graphics card
+connector has been tried with Claude Code and Claude Desktop (VS Code and Codex not yet); AI on the graphics card
 needs NVIDIA.
 
 ### Tested

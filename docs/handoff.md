@@ -22,8 +22,13 @@ Updated 2026-12-11 (0.1.1 being prepared on the local branch release-0.1.1). Ear
   the owner chooses.
 - **Proof:** [release/checklist-0.1.1.md](release/checklist-0.1.1.md) (every step, with times and counts); the
   suites' copies in `bench/scripts/out/full-windows-*.txt` and `bench/scripts/runs/linux/clone_suite-*.txt`.
-- **After the release, each with the owner's OK:** point Claude Desktop's `alankar` entry at the installed copy
-  (it points at `build/mcp-preview`, which is never deleted); `build/studio-wt` may now be deleted.
+- **After the release (done, with the owner's OK):** the owner installed 0.1.1 on this PC; Claude Desktop's
+  `alankar` entry runs the installed copy (18:25; the old config is backed up beside it, as
+  `claude_desktop_config.before-0.1.1-20261211-182500.json`), and the connector check against it passed (11 passed,
+  0 failed). The owner then tried it in Claude Desktop: it wrote a program that adds 1 to 10, asked before running
+  it, and ran it. So the connector is now tried with Claude Code and Claude Desktop; VS Code and Codex are still
+  to try. `build/studio-wt` is deleted; `build/mcp-preview` is no longer used (ask before deleting it). The `mcp`
+  branch on GitHub stays for now.
 
 ## The 0.1.2 list (in order; the details are in [release/checklist-0.1.1.md](release/checklist-0.1.1.md#the-012-list-in-order))
 
@@ -39,7 +44,8 @@ Updated 2026-12-11 (0.1.1 being prepared on the local branch release-0.1.1). Ear
    first, with the owner's OK and a budget before any paid call.
 5. Make the flaky Linux form test sturdy (Fix later, below).
 6. Ask AI's benchmark on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
-7. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
+7. Try the connector with VS Code and Codex (Claude Desktop: tried 2026-12-11), and a program with a window in
+   the sandbox.
 8. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
 
 ## Fix later

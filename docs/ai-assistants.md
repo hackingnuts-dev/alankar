@@ -111,5 +111,8 @@ needs a yes that Claude Desktop can't give, so do those in a terminal.
   - From the rebuilt Windows release (2026-12-09), Claude Code 2.1.341 (headless, with only the Alankar tools and a
     config of its own, `--mcp-config ... --strict-mcp-config`) read the rulebook, wrote a greeting program that
     checked clean, and built it; the program ran and said "Hello, Asha!".
-  - Claude Desktop, VS Code and Codex: NOT RUN yet.
+  - On 2026-12-11, Claude Desktop (the Microsoft Store version, on Windows 11), with the installed Alankar 0.1.1
+    as its `alankar` server and no `--allow-run`, wrote a program that adds the numbers 1 to 10 and ran it; it
+    asked before the run.
+  - VS Code and Codex: NOT RUN yet.
   - A program with a window, run in the sandbox: NOT RUN yet.
