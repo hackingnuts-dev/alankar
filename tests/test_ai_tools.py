@@ -97,13 +97,15 @@ class _OnePage:
     def __init__(self):
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
-        self.server.settimeout(30)
+        # (no time limit on waiting: the page must still answer however long the tests before it take; on a slow
+        # computer, building the probe and the sandboxed run took over a minute. The thread ends with the tests.)
         threading.Thread(target=self._answer, daemon=True).start()
 
     def _answer(self):
         try:
             while True:
                 connection, _ = self.server.accept()
+                connection.settimeout(30)
                 with connection:
                     connection.recv(65536)
                     connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nreached")
