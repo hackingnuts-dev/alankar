@@ -2,6 +2,21 @@
 
 Updated 2026-12-10 (self-contained pushed up to d642899: Studio's fixes and runs that start at once the second time). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
+## Fix later
+
+- **A Linux test that failed once (flaky):** `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent`,
+  in the first Linux full suite on 59425d5 (2026-12-11, 10:00:14; 2426 passed, 1 failed, 130 skipped). "fill in
+  form" left the Name and City boxes empty, so the form sent `||Line one\nline two|1`:
+  ```
+  tests/test_automation.py:239: AssertionError
+  assert '||Line one\nline two|1' == 'Asha Rao|पुणे|Line one\nline two|1'
+  ```
+  The other checks in the test passed (the title, the controls, "42.50" and "पुणे" shown, typing into Notes,
+  the tick box). It passed 5 times out of 5 alone on the Linux clone (10:02:02 to 10:02:12) and in the full Linux
+  rerun (10:11:51: 2427 passed, 0 failed, 130 skipped). Probably "fill in form" runs before the test form's boxes
+  are ready to take text. To do: make "fill in form" wait until each box accepts text, or check what it wrote and
+  try again, then run the test many times in a row on Linux.
+
 ## Where we stopped (2026-12-10, afternoon): self-contained pushed up to d642899
 
 **The branch:** self-contained, in the main checkout `C:\dev\alankar`, is pushed with:
