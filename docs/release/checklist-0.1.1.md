@@ -22,45 +22,61 @@ Not in 0.1.1: LibTorch's processor build on Windows. It is first on the 0.1.2 li
 
 ## 1. Before building
 
-- [ ] The laptop is on mains power, and no model is loaded in LM Studio.
-- [ ] Focused tests on the release branch (mcp, ai tools, release, secrets, studio, Ask AI, doctor) pass.
-- [ ] **Both full suites, one after the other, on the release branch's commit:** Windows
+- [x] The laptop is on mains power, and no model is loaded in LM Studio (checked on 2026-12-11 before the suites and before the 3% check).
+- [x] Focused tests on the release branch (mcp, ai tools, release, secrets, studio, Ask AI, doctor) pass: 164, 255
+      and 112 passed.
+- [x] **Both full suites, one after the other, on the release branch's commit:** Windows
       (`bench/scripts/runs/two_suites.sh`: `bench/scripts/out/full-windows.txt`), then Linux (a fresh clone of the
       branch: `bench/scripts/runs/linux/clone_suite.txt`). 0 failed in each.
+      - 398d41e: Windows 11:56:28, 2537 passed, 0 failed, 58 skipped; Linux 12:06:30, 2465 passed, 0 failed, 130
+        skipped.
+      - 234b26e (after the HTTPS fix the clean VM found): Windows 12:52:43, 2539 passed, 0 failed, 58 skipped;
+        Linux 13:02:29, 2467 passed, 0 failed, 130 skipped. Copies: `full-windows-234b26e.txt`,
+        `clone_suite-234b26e.txt`.
 
 ## 2. Build (from the committed release branch, nothing changed)
 
-- [ ] Windows: `ALANKAR_RELEASE_DIR=build/release-0.1.1 bash bench/scripts/runs/win_release_build.sh` (the
+- [x] Windows: `ALANKAR_RELEASE_DIR=build/release-0.1.1 bash bench/scripts/runs/win_release_build.sh` (the
       release, the installer and the upgrade .tar.xz into `build/release-0.1.1/dist`). Its first line shows the
       commit and "changed tracked files: 0". The builder refuses to finish if any secret key is in the repository
-      or the release.
-- [ ] Linux: `bench/scripts/runs/linux/build_release.sh` with `ALANKAR_RELEASE_DIR` set to a new folder (never
-      over 0.1.0's), and `WSLENV=ALANKAR_WINDOWS_HOME/p`.
-- [ ] Each package, unpacked into a fresh folder (`win_check_package.sh`, `linux/check_package.sh`): `alankar
+      or the release. (234b26e, 13:53:46 to 14:11:16; "No secret keys in the repository or the release.")
+- [x] Linux: `bench/scripts/runs/linux/build_release.sh` with `ALANKAR_RELEASE_DIR` set to a new folder (never
+      over 0.1.0's), and `WSLENV=ALANKAR_WINDOWS_HOME/p`. (234b26e, 14:14:44 to 14:21:09; its "uncommitted
+      changes" are line endings only, as for 0.1.0.)
+- [x] Each package, unpacked into a fresh folder (`win_check_package.sh`, `linux/check_package.sh`): `alankar
       --version` says 0.1.1, `doctor --core` passes, a program is built and run.
-- [ ] The demos with the Windows release's launcher (`win_release_demos.sh`): 5 ran, 0 failed.
-- [ ] `alankar mcp` from each built release (`mcp_release_check.py LAUNCHER WORK`): every step PASS.
-- [ ] **The 3% check against master** (`ALANKAR_RELEASE_DIR=build/release-0.1.1 bash
+- [x] The demos with the Windows release's launcher (`win_release_demos.sh`): 5 ran, 0 failed (14:14:44).
+- [x] `alankar mcp` from each built release (`mcp_release_check.py LAUNCHER WORK`): every step PASS (Windows and
+      Linux: 11 passed, 0 failed; `check-windows.txt`, `check-linux.txt` 14:21:19).
+- [x] **The 3% check against master** (14:23:17: the slowest task +0.9%, all with the same output) (`ALANKAR_RELEASE_DIR=build/release-0.1.1 bash
       bench/scripts/runs/release_vs_master.sh`, fastest of 10, mains power): no core task more than 3% slower than
       master, with the same output.
 
 ## 3. The clean-VM pass (VM `alankar-clean-win11`, from the snapshot `clean-windows`)
 
-- [ ] The installer's SHA-256 matches; it installs with no administrator prompt; `alankar` is on the PATH.
-- [ ] `alankar --version` says 0.1.1; `alankar doctor` answers 0; its LibTorch line is the plain one (the VM has
+Run twice: on a test installer from 234b26e (with Studio's screenshots; `build/clean-machine/results-0.1.1-vm-build`),
+then on the release's own installer, SHA-256 7dd01678… (`results-0.1.1-release-installer`, 14:32:13 and 14:33:18).
+The first pass, on 398d41e, found `alankar upgrade --check` failing with CERTIFICATE_VERIFY_FAILED on a fresh
+Windows: fixed in 234b26e (truststore).
+
+- [x] The installer's SHA-256 matches; it installs with no administrator prompt (90 s); `alankar` is on the PATH.
+- [x] `alankar --version` says 0.1.1; `alankar doctor` answers 0; its LibTorch line is the plain one (the VM has
       no NVIDIA card).
-- [ ] The Start menu has "Alankar" and "Alankar Studio"; double-clicking an .alk file opens Studio.
-- [ ] Studio runs a program; Ask AI is off and offers to turn it on; nothing is sent without a key.
-- [ ] `alankar mcp` from the installed copy: `mcp_release_check.py` against the installed `alankar.cmd`.
-- [ ] `alankar upgrade --check` gives the friendly message.
-- [ ] The demos: 4 ran, 1 skipped (AI), 0 failed.
-- [ ] Uninstall: no uninstall entry, Start-menu entries, shortcuts, .alk type or `HKCU\Software\Alankar` left;
-      only `.alankar` (the cache) is kept, as documented.
-- [ ] **The owner approves the Studio screenshots** (`build/clean-machine/shots/`).
+- [x] The Start menu has "Alankar" and "Alankar Studio"; .alk files open with `alankar-studio.exe "%1"` (the
+      registry, as installed).
+- [x] Studio runs a program ("Total: 5050"; built in 0.46 s, ran in 0.78 s); Ask AI is off and offers to turn it
+      on; with Claude chosen and no key, it shows the model and cost and nothing is sent.
+- [x] `alankar mcp` from the installed copy: `mcp_release_check.py`, run by the installed Alankar's own Python,
+      against the installed `alankar.cmd`: 11 passed, 0 failed.
+- [x] `alankar upgrade --check` gives the friendly message ("You're on the latest version (0.1.1). ...").
+- [x] The demos: 4 ran, 1 skipped (AI), 0 failed.
+- [x] Uninstall: no uninstall entry, Start-menu entries, shortcuts, .alk type or `HKCU\Software\Alankar` left;
+      only `.alankar` (the cache, 1.9 MB) is kept, as documented.
+- [ ] **The owner approves the Studio screenshots** (`build/clean-machine/shots/release-0.1.1/`).
 
 ## 4. Sign (the owner, with the key on their USB drive)
 
-- [ ] `SHA256SUMS` for the files to publish, made in `build/release-0.1.1/publish`.
+- [x] `SHA256SUMS` for the files to publish, made in `build/release-0.1.1/publish` (`sha256sum -c`: 4 OK).
 - [ ] The owner signs each file and `SHA256SUMS` with minisign 2.0.1 (key 3158CAE1E2DD2F8B).
 - [ ] `python bench/scripts/runs/verify_release_signatures.py build/release-0.1.1/publish`: every signature
       verified by Alankar's own check, and a changed copy refused.
