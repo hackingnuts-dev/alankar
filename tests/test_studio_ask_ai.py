@@ -182,6 +182,9 @@ def test_local_models_are_listed_from_this_computer_and_paid_ones_from_the_table
     ("ollama", 404, "model 'llama9' not found", "ollama pull llama9"),
     ("claude", 529, "Overloaded", "busy right now"),
     ("lmstudio", 400, "The prompt is longer than the context length", "context length of at least"),
+    # (LM Studio's own words when it loaded a model by itself with a small context, as QwQ-32B was)
+    ("lmstudio", 400, "Engine protocol predict request returned 400: request (48553 tokens) exceeds the available "
+                      "context size (8192 tokens), try increasing it", "context length of at least"),
 ])
 def test_errors_are_named_plainly(fake_ai, name, status, error, words):
     fake_ai.status, fake_ai.error = status, error

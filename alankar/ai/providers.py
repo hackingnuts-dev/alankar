@@ -238,7 +238,8 @@ def _plainly(name: str, code: int, said: str, model: str) -> str:
         return f"{chosen.name} doesn't know the model '{model}'. Choose another in AI > AI settings."
     if code in (429, 529) or "overloaded" in lower or "rate limit" in lower:
         return f"{chosen.name} is busy right now. Wait a minute and try again."
-    if "context" in lower and ("length" in lower or "window" in lower or "too long" in lower or "overflow" in lower):
+    if "context" in lower and any(word in lower for word in ("length", "window", "too long", "overflow", "size",
+                                                                 "n_ctx", "exceed")):
         return (f"The model's memory (its context) is too small for Alankar's language guide: load it with a "
                 f"context length of at least {LOCAL_CONTEXT} and try again.")
     return f"{chosen.name} said no ({code}){': ' + said if said else ''}."
