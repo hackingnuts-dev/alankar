@@ -32,6 +32,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..https_trust import https_context
+
 VERSIONS_URL = "https://github.com/hackingnuts-dev/alankar/releases/download/versions/versions.toml"
 CURRENT, PREVIOUS, VERSIONS = "current", "previous", "versions"
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-preview\.(\d+))?\Z")
@@ -133,7 +135,7 @@ def read_list(text: str) -> list[Release]:
 def _read_url(url: str, limit: int = 4_000_000) -> bytes:
     from .install import _AGENT
     request = urllib.request.Request(url, headers={"User-Agent": _AGENT})
-    with urllib.request.urlopen(request, timeout=60) as answer:
+    with urllib.request.urlopen(request, timeout=60, context=https_context()) as answer:
         data = answer.read(limit + 1)
     if len(data) > limit:
         raise UpgradeProblem(f"{url} is larger than a list of versions can be.")

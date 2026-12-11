@@ -45,6 +45,10 @@ and anything being replaced gives a deprecation warning for at least one release
 - **`alankar doctor` is plain about AI on a computer without an NVIDIA card.** It no longer just says "CUDA"; it
   says: "AI training (LibTorch) is built for NVIDIA cards for now. Without one, networks run on the processor,
   more slowly, and everything else works. A version made for any computer is coming in 0.1.2."
+- **Fixed: HTTPS on a new Windows computer.** `alankar upgrade`, pillar downloads and Ask AI's Claude and
+  OpenRouter now check certificates the way Windows does, so Windows fetches a root certificate it doesn't have
+  yet. Before, on a fresh Windows, the first of them could fail with "CERTIFICATE_VERIFY_FAILED" until another
+  program had fetched that root. Certificates are always checked, as before.
 - **Coming in 0.1.2:** LibTorch's processor build on Windows, a much smaller download for a computer without an
   NVIDIA card.
 

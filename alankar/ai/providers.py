@@ -16,6 +16,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from ..https_trust import https_context
 from .openrouter import AIError
 
 PRICES_DATE = "2026-12-10"   # (Anthropic's price list and OpenRouter's public model list, read that day)
@@ -192,7 +193,7 @@ def _get(name: str, url: str) -> dict:
 def _send(name: str, request: urllib.request.Request, seconds: float, model: str) -> dict:
     chosen = provider(name)
     try:
-        with urllib.request.urlopen(request, timeout=seconds) as response:
+        with urllib.request.urlopen(request, timeout=seconds, context=https_context()) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as problem:
         raise AIError(_plainly(name, problem.code, _error_text(problem), model)) from None

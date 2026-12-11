@@ -13,6 +13,8 @@ import time
 import urllib.error
 import urllib.request
 
+from ..https_trust import https_context
+
 URL = "https://openrouter.ai/api/v1/chat/completions"
 # nvidia/nemotron-3-super-120b-a12b:free was withdrawn as a free model (Nov 2026);
 # this is its free successor. Override with ALANKAR_AI_MODEL or `--model`.
@@ -43,7 +45,7 @@ def chat(messages: list[dict], model: str = DEFAULT_MODEL, *, timeout: float = 1
     })
     for attempt in range(retries + 1):
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with urllib.request.urlopen(request, timeout=timeout, context=https_context()) as response:
                 reply = json.loads(response.read().decode("utf-8"))
             break
         except urllib.error.HTTPError as problem:

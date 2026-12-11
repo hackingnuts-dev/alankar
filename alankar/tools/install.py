@@ -37,6 +37,7 @@ from pathlib import Path
 
 from ..bridges.build import alankar_home
 from ..errors import BuildError
+from ..https_trust import https_context
 
 PINNED = Path(__file__).parents[1] / "toolchain" / "ai.toml"
 _AGENT = "alankar-installer"  # (no personal details in what is sent)
@@ -196,7 +197,7 @@ def _fetch(download: Download, say) -> None:
     request = urllib.request.Request(download.url, headers={"User-Agent": _AGENT})
     if have:
         request.add_header("Range", f"bytes={have}-")
-    with urllib.request.urlopen(request, timeout=60) as answer:
+    with urllib.request.urlopen(request, timeout=60, context=https_context()) as answer:
         if have and answer.status != 206:  # the server won't carry on where it stopped: start again
             have = 0
         with open(part, "ab" if have else "wb") as out:
