@@ -3,9 +3,11 @@
 # Phase 'install':   the real installer, silent, from the read-only share; then PATH, version, doctor, a program, demos.
 # Phase 'uninstall': the real uninstaller; then what is left (folder, PATH, uninstall entry, user files).
 # (-Expected: the installer's SHA-256 as the host computed it from the release's own file)
-param([Parameter(Mandatory)][ValidateSet('facts', 'install', 'uninstall')][string]$Phase, [string]$Expected = '')
+# (-Installer: the installer's file name in the share)
+param([Parameter(Mandatory)][ValidateSet('facts', 'install', 'uninstall')][string]$Phase, [string]$Expected = '',
+      [string]$Installer = 'alankar-0.1.0-windows-x64.exe')
 $ErrorActionPreference = 'Continue'
-$installer = 'alankar-0.1.0-windows-x64.exe'
+$installer = $Installer
 $expected = $Expected.ToLower()
 $app = "$env:LOCALAPPDATA\Programs\Alankar"
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{CF62D214-9F5B-45A4-AA59-FC9DE485D81C}_is1'

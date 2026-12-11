@@ -14,15 +14,16 @@ PASSWORD="$(cygpath -wa build/clean-machine/tester-password.txt)"
 SCRIPT='C:\Users\tester\in_vm_test.ps1'
 RELEASE=${ALANKAR_INSTALLER:-build/release-0.1/dist/alankar-0.1.0-windows-x64.exe}
 EXPECTED=$(sha256sum "$RELEASE" | cut -d' ' -f1)
+NAME=$(basename "$RELEASE")   # (the share holds a copy by the same name)
 { echo "$(git -C "$CHECKOUT" log -1 --oneline) (the commit the tests are at; uncommitted changed files:" \
        "$(git -C "$CHECKOUT" status --short | wc -l))"
   echo "installer tested: $RELEASE"; echo "host time: $(date '+%F %T %z')"
   echo "the release's installer: $EXPECTED"
-  cmp -s "$RELEASE" build/clean-machine/share/alankar-0.1.0-windows-x64.exe && echo "the share holds that same file" \
+  cmp -s "$RELEASE" "build/clean-machine/share/$NAME" && echo "the share holds that same file" \
       || echo "THE SHARE HOLDS A DIFFERENT FILE"; } > "$OUT"
 "$V" guestcontrol alankar-clean-win11 copyto --username tester --passwordfile "$PASSWORD" \
     "$(cygpath -wa "$CHECKOUT/bench/scripts/runs/clean/in_vm_test.ps1")" "$SCRIPT" >> "$OUT" 2>&1 || exit 2
 timeout 7200 "$V" guestcontrol alankar-clean-win11 run --username tester --passwordfile "$PASSWORD" --timeout 7000000 \
     --exe 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' -- -NoProfile -NonInteractive \
-    -ExecutionPolicy Bypass -File "$SCRIPT" -Phase "$PHASE" -Expected "$EXPECTED" < /dev/null >> "$OUT" 2>&1
+    -ExecutionPolicy Bypass -File "$SCRIPT" -Phase "$PHASE" -Expected "$EXPECTED" -Installer "$NAME" < /dev/null >> "$OUT" 2>&1
 echo "guest control exit $?" >> "$OUT"
