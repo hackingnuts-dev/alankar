@@ -474,7 +474,8 @@ static HWND make_popup(const wchar_t *title, int width, int height, WNDPROC hand
     int w = size.right - size.left, h = size.bottom - size.top;
     return CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"AlankarStudioPopup", title,
                            WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
-                           around.left + (around.right - around.left - w) / 2, around.top + (around.bottom - around.top - h) / 2, w, h, window, NULL, instance, NULL);
+                           around.left + (around.right - around.left - w) / 2,
+                           around.top + (around.bottom - around.top - h) / 2, w, h, window, NULL, instance, NULL);
 }
 
 /* Shown until it is closed; Studio's own window waits. popup_result: what closed it (1: OK or Send). */
@@ -582,7 +583,7 @@ static LRESULT CALLBACK settings_messages(HWND hwnd, UINT message, WPARAM w, LPA
     } else if (id == ID_SET_REMOVE_KEY && i >= 0) {
         delete_key(AI_PROVIDERS[i].id);
         show_key_state();
-    } else if (id == ID_POPUP_OK) {
+    } else if (id == ID_POPUP_OK || id == IDOK) {   /* (IDOK: Enter) */
         ai_on = SendMessageW(set_on, BM_GETCHECK, 0, 0) == BST_CHECKED;
         wcscpy_s(ai_provider, 32, i >= 0 ? AI_PROVIDERS[i].id : L"");
         GetWindowTextW(set_model, ai_model, 256);
@@ -650,8 +651,8 @@ static LRESULT CALLBACK ask_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l
     if (id == ID_ASK_TEXT && HIWORD(w) == EN_CHANGE && cost_shown) {
         cost_shown = FALSE;   /* (changed: the cost is shown again before Send) */
         SetWindowTextW(ask_send, L"See the cost");
-        SetWindowTextW(ask_cost, L"Press See the cost: Studio shows the model and a rough cost before anything is "
-                       L"sent.");
+        SetWindowTextW(ask_cost, L"Press See the cost (or Ctrl+Enter): Studio shows the model and a rough cost "
+                       L"before anything is sent.");
     } else if (id == ID_ASK_SEND || id == IDOK) {
         int n = GetWindowTextLengthW(ask_text);
         wchar_t *request = calloc((size_t)n + 1, sizeof(wchar_t));
@@ -679,6 +680,26 @@ static LRESULT CALLBACK ask_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l
         return -1;
     }
     return 0;
+}
+
+/* The description box keeps Enter for new lines, but Tab and Shift+Tab move on (to See the cost, Send, Cancel), and
+ * Ctrl+Enter presses See the cost, then Send: all of it works from the keyboard. (Found in the clean VM: a box of
+ * several lines otherwise keeps Tab for itself.) */
+static LRESULT CALLBACK ask_text_keys(HWND hwnd, UINT message, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR data)
+{
+    (void)id;
+    (void)data;
+    BOOL control = GetKeyState(VK_CONTROL) < 0;
+    if (message == WM_KEYDOWN && w == VK_TAB && !control) {
+        SetFocus(GetNextDlgTabItem(GetParent(hwnd), hwnd, GetKeyState(VK_SHIFT) < 0));
+        return 0;
+    }
+    if (message == WM_KEYDOWN && w == VK_RETURN && control) {
+        PostMessageW(GetParent(hwnd), WM_COMMAND, ID_ASK_SEND, 0);
+        return 0;
+    }
+    if (message == WM_CHAR && ((w == L'\t' && !control) || w == L'\n')) return 0;   /* (Tab's, and Ctrl+Enter's ^J) */
+    return DefSubclassProc(hwnd, message, w, l);
 }
 
 static void ask_ai(void)
@@ -712,8 +733,9 @@ static void ask_ai(void)
     ask_text = popup_control(popup, L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
                              | WS_TABSTOP, 16, 60, 588, 120, ID_ASK_TEXT);
     SendMessageW(ask_text, EM_SETLIMITTEXT, 4000, 0);
-    ask_cost = popup_control(popup, L"STATIC", L"Press See the cost: Studio shows the model and a rough cost before "
-                             L"anything is sent.", 0, 16, 190, 588, 84, ID_ASK_COST);
+    SetWindowSubclass(ask_text, ask_text_keys, 1, 0);
+    ask_cost = popup_control(popup, L"STATIC", L"Press See the cost (or Ctrl+Enter): Studio shows the model and a "
+                             L"rough cost before anything is sent.", 0, 16, 190, 588, 84, ID_ASK_COST);
     ask_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 286, 120, 30,
                              ID_ASK_SEND);
     popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 286, 100, 30, ID_POPUP_CANCEL);

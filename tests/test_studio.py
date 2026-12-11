@@ -57,6 +57,14 @@ def test_the_installer_puts_studio_in_the_start_menu_on_the_desktop_if_asked_and
     assert "HKLM" not in ISS   # (for the person alone: no administrator rights)
 
 
+def test_uninstalling_takes_studio_s_settings_away_parent_listed_first():
+    # (the uninstaller undoes registry lines from the bottom up: Alankar's key is asked "empty?" after Studio's goes)
+    lines = ISS.splitlines()
+    parent = lines.index('Root: HKCU; Subkey: "Software\\Alankar"; Flags: uninsdeletekeyifempty')
+    studio_key = lines.index('Root: HKCU; Subkey: "Software\\Alankar\\Studio"; Flags: uninsdeletekey')
+    assert parent < studio_key
+
+
 def test_the_finish_page_offers_to_launch_studio_ticked():
     line = next(line for line in ISS.splitlines() if line.startswith('Filename: "{app}\\alankar-studio.exe"'))
     assert 'Description: "Launch Alankar Studio"' in line
