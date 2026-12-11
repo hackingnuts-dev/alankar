@@ -78,15 +78,19 @@ Windows: fixed in 234b26e (truststore).
 ## 4. Sign (the owner, with the key on their USB drive)
 
 - [x] `SHA256SUMS` for the files to publish, made in `build/release-0.1.1/publish` (`sha256sum -c`: 4 OK).
-- [ ] The owner signs each file and `SHA256SUMS` with minisign 2.0.1 (key 3158CAE1E2DD2F8B).
-- [ ] `python bench/scripts/runs/verify_release_signatures.py build/release-0.1.1/publish`: every signature
-      verified by Alankar's own check, and a changed copy refused.
-- [ ] `python -m alankar.tools.release versions-add` adds 0.1.1 (stable) to a copy of the published
-      `versions.toml`; the owner signs it.
+- [x] The owner signs each file and `SHA256SUMS` with minisign 2.0.1 (key 3158CAE1E2DD2F8B): 2026-12-11 15:24:56.
+- [x] `python bench/scripts/runs/verify_release_signatures.py build/release-0.1.1/publish`: every signature
+      verified by Alankar's own check, and a changed copy refused (15:28:13: 5 files, 0 problems).
+- [x] `python -m alankar.tools.release versions-add` adds 0.1.1 (stable, 2026-12-11) to a copy of the published
+      `versions.toml`; the owner signs it (15:26:39; verified from `versions-signed`: 1 file, 0 problems, a
+      changed copy refused).
+- [x] The secret-key scan (`python -m alankar.tools.secrets_check`): the repository, `publish`, `versions-signed`
+      and both release folders: "No secret keys" (15:28:20).
 
 ## 5. Publish (only after the owner's final OK on the release page draft)
 
-- [ ] The owner approves `docs/release/release-page-0.1.1-draft.md`.
+- [x] The owner approves `docs/release/release-page-0.1.1-draft.md` (2026-12-11).
+- [ ] Both full suites on the final commit, on mains power with no model loaded, before merging.
 - [ ] With the owner's OK: merge release-0.1.1 into self-contained, then into master; tag v0.1.1; push.
 - [ ] With the owner's OK: publish the GitHub release v0.1.1 with the files, then replace `versions.toml` and its
       signature in the release tagged `versions`.
@@ -128,8 +132,16 @@ Windows: fixed in 234b26e (truststore).
    It reuses the runtime's debug mode (`alankar/runtime/debug.py`, with ALANKAR_DEBUG=protocol, as the VS Code
    adapter does), so a program debugged in Studio behaves as it does when run. A mistake found while debugging
    offers "Fix with AI" (item 2).
-4. Make `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent` sturdy on Linux (docs/handoff.md, Fix
+4. **The short guide for Claude and OpenRouter too** (the owner, 2026-12-11), to cut the cost per request. Today
+   only a model on this computer gets the short guide (about 6,000 to 8,000 tokens; `alankar/ai/compact.py`); Claude
+   and OpenRouter get the full one (about 45,000 tokens in, so "up to $0.17 for one try" with Claude Sonnet).
+   `ALANKAR_AI_GUIDE=short` already chooses it for any provider, so this is: measure it first, with the fixed
+   requests of `bench/scripts/ask_ai_bench.py` (which today takes only lmstudio and ollama) run on Claude and an OpenRouter model, short against full guide
+   (right answers, tries, mistakes, and the cost each), with the owner's OK and a budget before any paid call;
+   then make the short guide the default for them if it is as right, keeping the full one as a setting. The cost
+   Studio shows before Send follows the guide it will send.
+5. Make `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent` sturdy on Linux (docs/handoff.md, Fix
    later).
-5. Ask AI's benchmark (`bench/scripts/ask_ai_bench.py`) on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
-6. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
-7. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
+6. Ask AI's benchmark (`bench/scripts/ask_ai_bench.py`) on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
+7. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
+8. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
