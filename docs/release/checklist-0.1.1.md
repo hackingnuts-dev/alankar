@@ -103,8 +103,18 @@ Windows: fixed in 234b26e (truststore).
 1. **LibTorch's processor build on Windows**, for a computer without an NVIDIA card: a much smaller download, and
    `alankar install ai` chooses it. Before downloading anything for it, the owner is told its size, licence and
    SHA-256, and asked.
-2. Make `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent` sturdy on Linux (docs/handoff.md, Fix
+2. **"Fix with AI" in Studio** (the owner, 2026-12-11). Today Ask AI sends only the request typed in its box: not
+   the program in the editor, nor the checker's mistakes from the last Run, so a different AI (or the same one
+   later) can't fix a program it didn't just write. The button sends whichever AI is selected:
+   - the program in the editor, whoever wrote it (the person or any AI);
+   - the checker's mistakes, each with its line;
+   - optionally, what the person expected it to show (a box, empty by default).
+
+   It keeps Ask AI's rules: off until turned on, the model and a rough cost shown before Send, the same checker loop
+   (3 tries; 5 with the short guide for a model on this computer), the answer replacing the program with Ctrl+Z to
+   undo, and nothing run until Run is pressed.
+3. Make `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent` sturdy on Linux (docs/handoff.md, Fix
    later).
-3. Ask AI's benchmark (`bench/scripts/ask_ai_bench.py`) on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
-4. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
-5. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
+4. Ask AI's benchmark (`bench/scripts/ask_ai_bench.py`) on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
+5. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
+6. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
