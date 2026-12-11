@@ -248,9 +248,28 @@ def test_a_program_with_mistakes_left_is_written_with_them(fake_ai, tmp_path):
     said = []
     assert ask_ai.main(["write", "lmstudio", "deepseek-r1-0528-qwen3-8b", str(request), str(tmp_path / "a.alk")],
                        say=said.append) == 2
-    assert len(fake_ai.posts()) == providers.ATTEMPTS   # (asked to fix it, up to the limit)
-    assert "mistake is left after 3 tries" in "\n".join(said) and "Line 1:" in "\n".join(said)
+    posts = fake_ai.posts()
+    assert len(posts) == providers.LOCAL_ATTEMPTS   # (a model on this computer: asked to fix it, up to its limit)
+    assert "mistake is left after 5 tries" in "\n".join(said) and "Line 1:" in "\n".join(said)
     assert (tmp_path / "a.alk").read_text(encoding="utf-8") == "show total plus\n"
+    # The short guide, and each round of fixing sends only the latest program and its mistakes.
+    guide = posts[0][3]["messages"][0]["content"]
+    assert "Worked programs" in guide and len(guide) < 8200 * 4
+    assert [len(post[3]["messages"]) for post in posts] == [2, 4, 4, 4, 4]
+
+
+def test_claude_gets_the_full_guide_and_three_tries_and_the_setting_can_choose(fake_ai, tmp_path, monkeypatch):
+    assert not ask_ai._small("claude") and not ask_ai._small("openrouter")
+    assert ask_ai._small("lmstudio") and ask_ai._small("ollama")
+    monkeypatch.setenv(ask_ai.GUIDE_SETTING, "full")
+    assert not ask_ai._small("lmstudio")
+    monkeypatch.setenv(ask_ai.GUIDE_SETTING, "short")
+    assert ask_ai._small("claude")
+    request = tmp_path / "request.txt"
+    request.write_text("add things", encoding="utf-8")
+    said = []
+    assert ask_ai.main(["estimate", "lmstudio", "qwen/qwq-32b", str(request)], say=said.append) == 0
+    assert json.loads(said[0])["tokens_in"] < 8200
 
 
 # --- in Studio itself -----------------------------------------------------------------------------------------------

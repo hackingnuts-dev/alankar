@@ -83,8 +83,12 @@ the plan below:
 - Studio does the window work; the asking is `alankar ask-ai write`, which Studio runs in the background (Stop ends
   it). It uses Python's own `urllib`, not WinHTTP: no new library either way, and it reuses `alankar write`'s
   checker loop (the checker's mistakes go back to the AI, up to 3 tries).
-- The guide sent is `alankar write`'s full one (about 45,000 tokens), so a local model needs a context length of at
-  least 65,536.
+- Claude and OpenRouter get `alankar write`'s full guide (about 45,000 tokens). A model on this computer gets a short
+  one (`alankar/ai/compact.py`, at most about 8,000 tokens): the main rules, the everyday sentences and maths from
+  the pattern table, seven worked programs the tests check, then whatever the request's own words point at. It has
+  5 tries instead of 3, and each round of fixing sends only its latest program and its mistakes, with examples of
+  the sentence a line it got wrong seems to start. `ALANKAR_AI_GUIDE=short` or `full` chooses either guide for any
+  provider (for comparing them).
 - Time limits: 180 s for each answer from a cloud AI, 600 s from a model on this computer (60 s was too short for
   a local model reading the guide).
 - A thinking model's `<think>...</think>` is removed; only what follows it can reach the editor, and thinking that

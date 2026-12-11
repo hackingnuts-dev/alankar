@@ -21,7 +21,26 @@ from pathlib import Path
 
 from ..ai import keys
 from ..ai.openrouter import AIError
-from ..ai.providers import ATTEMPTS, PROVIDERS, chat, estimate, local_models, provider
+from ..ai.providers import ATTEMPTS, LOCAL_ATTEMPTS, PROVIDERS, chat, estimate, local_models, provider
+
+GUIDE_SETTING = "ALANKAR_AI_GUIDE"   # "short" or "full": which guide, whatever the provider (for comparing them)
+
+
+def _small(name: str) -> bool:
+    """The short guide for a model on this computer, the full one for Claude and OpenRouter, unless set."""
+    import os
+    chosen = os.environ.get(GUIDE_SETTING, "").strip().lower()
+    if chosen in ("short", "full"):
+        return chosen == "short"
+    return provider(name).local
+
+
+def _guide(name: str, description: str) -> str:
+    if _small(name):
+        from ..ai.compact import compact_guide
+        return compact_guide(description)
+    from ..ai.writer import system_prompt
+    return system_prompt()
 
 
 def main(argv: list[str], say=print) -> int:
@@ -37,9 +56,8 @@ def main(argv: list[str], say=print) -> int:
                 say(model)
             return 0
         if what == "estimate" and len(argv) == 4:
-            from ..ai.writer import system_prompt
             request = Path(argv[3]).read_text(encoding="utf-8")
-            say(json.dumps(estimate(argv[1], argv[2], request, len(system_prompt()))))
+            say(json.dumps(estimate(argv[1], argv[2], request, len(_guide(argv[1], request)))))
             return 0
         if what == "write" and len(argv) == 5:
             return _write(argv[1], argv[2], Path(argv[3]).read_text(encoding="utf-8").strip(), Path(argv[4]), say)
@@ -70,9 +88,11 @@ def _write(name: str, model: str, description: str, program: Path, say) -> int:
         raise AIError("Choose a model in AI > AI settings first.")
     if not description:
         raise AIError("Describe the program you want first, for example: a times table for 7.")
-    result = write_program(description, attempts=ATTEMPTS, model=model,
+    small = _small(name)
+    result = write_program(description, attempts=LOCAL_ATTEMPTS if chosen.local else ATTEMPTS, model=model,
                            ask=lambda messages: chat(name, model, messages, key),
-                           progress=lambda message: say(message.replace("the AI", chosen.name)))
+                           progress=lambda message: say(message.replace("the AI", chosen.name)),
+                           small_model=small)
     program.write_text(result.program, encoding="utf-8")
     lines = result.program.count("\n")
     if result.clean:

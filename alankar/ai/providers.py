@@ -23,10 +23,11 @@ ANTHROPIC_VERSION = "2026-10-21"
 CHARACTERS_PER_TOKEN = 4.0     # (a rough rule for English text: the estimate is rough, and says so)
 OUT_TOKENS = 8000              # the most the AI may write in one answer (its thinking counts too, where billed)
 ATTEMPTS = 3                   # the program, then up to two rounds of fixing what the checker found
+LOCAL_ATTEMPTS = 5             # on this computer (free, and the short guide): two more rounds of fixing
 CLOUD_SECONDS = 180            # how long to wait for an answer from Claude or OpenRouter (Stop ends it any time)
 LOCAL_OUT_TOKENS = 16000       # on this computer (free): room for a thinking model's thinking, then the program
 LOCAL_SECONDS = 600           # a model on this computer may think for a long time first
-LOCAL_CONTEXT = 65536          # Ollama: room for the language guide (about 45,000 tokens) and the answer
+LOCAL_CONTEXT = 65536          # Ollama: room for the guide (short: about 8,000 tokens; full: 45,000) and the answer
 TEST_URL = "ALANKAR_AI_TEST_URL"   # (tests: a fake server on this computer, in place of the provider's address)
 
 

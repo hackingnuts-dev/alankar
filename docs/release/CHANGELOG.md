@@ -24,7 +24,8 @@ and anything being replaced gives a deprecation warning for at least one release
   (kept only in Windows Credential Manager, and shown only as `sk-...abcd`), or a free model on your own computer
   through Ollama or LM Studio. Before anything is sent, Studio shows the model and a rough cost from a dated price
   list, and waits for Send. Alankar's checker looks at what the AI wrote and asks it to fix mistakes (up to 3
-  tries); a thinking model's thinking is left out. The program goes into the editor (Ctrl+Z puts back what was
+  tries; 5 for a model on your computer, which gets a short guide of the main rules, sentences and worked
+  programs, and is shown examples of each sentence it got wrong); a thinking model's thinking is left out. The program goes into the editor (Ctrl+Z puts back what was
   there), and nothing runs until you press Run. Without it, Studio works as before, offline.
 - **`alankar run` builds for speed and starts at once the second time.** It builds the program as `alankar demos`
   does (fully optimised, for this computer), and keeps what it built in ~/.alankar/cache/runs: the same program

@@ -629,18 +629,29 @@ def extract_program(reply: str) -> str:
 
 
 def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_MODEL,
-                  ask: Chat | None = None, progress: Callable[[str], None] | None = None) -> WriteResult:
-    """Ask the AI for a program, check it with the compiler, and have it fix any mistakes."""
+                  ask: Chat | None = None, progress: Callable[[str], None] | None = None,
+                  small_model: bool = False) -> WriteResult:
+    """Ask the AI for a program, check it with the compiler, and have it fix any mistakes.
+
+    small_model (a model on the person's own computer): the short guide (compact.py) instead of the full one, and
+    each round of fixing sends only the latest program and its mistakes, so the conversation never outgrows the
+    model's memory and every round costs about the same time."""
     description = description.strip()
     if not description:
         raise AIError("Describe the program you want, for example: alankar write \"say hello to the world\".")
     ask = ask or (lambda messages: chat(messages, model))
     say = progress or (lambda _message: None)
 
+    if small_model:
+        from .compact import compact_guide
+        guide = compact_guide(description)
+    else:
+        guide = system_prompt()
     messages = [
-        {"role": "system", "content": system_prompt()},
+        {"role": "system", "content": guide},
         {"role": "user", "content": f"Write an Alankar program that does this:\n{description}"},
     ]
+    opening = len(messages)
     program, problems = "", []
     labels_asked = warnings_sent = False
     for attempt in range(1, attempts + 1):
@@ -650,11 +661,14 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
         if reply.strip().upper().startswith(CANNOT):
             raise AIError("The AI says this can't be written in Alankar yet: " + reply.strip()[len(CANNOT):].strip())
         program = extract_program(reply)
+        hints: list[str] = []
         if not program.strip():
             problems = ["The reply had no program in it."]
         else:
             analysis = analyse(program)
             problems = [str(p) for p in analysis.problems]
+            hints = (feedback_hints(program, analysis.problems, fenced=bool(re.search(r"```", reply)))
+                     if analysis.problems else [])
             if not problems and attempt < attempts and not warnings_sent:
                 problems = [f"Warning: {w}" for w in analysis.warnings]  # likely mistakes, sent back once
                 warnings_sent = bool(problems)
@@ -664,6 +678,8 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
                 return WriteResult(program, attempt, True)
             labels_asked = True  # ask once: a clean program that shows bare numbers gets a chance to label them
             say("Asking the AI to label what the program shows...")
+            if small_model:
+                del messages[opening:]
             messages += [
                 {"role": "assistant", "content": reply},
                 {"role": "user", "content": "The program works, but these lines show a value without saying what it is:\n"
@@ -672,13 +688,37 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
                                               "Send the whole program, in one ```alankar code block."},
             ]
             continue
+        if small_model:
+            # Only the latest program (as code, without the reply's other words) and its mistakes: earlier rounds
+            # are already fixed, and a small model's memory is short.
+            del messages[opening:]
+            reply = f"```alankar\n{program}```" if program.strip() else reply
         messages += [
             {"role": "assistant", "content": reply},
             {"role": "user", "content": "The Alankar compiler found these mistakes:\n"
                                         + "\n".join(f"- {p}" for p in problems)
+                                        + "".join(f"\n{h}" for h in hints)
                                         + "\nFix them and send the whole corrected program, in one ```alankar code block."},
         ]
     return WriteResult(program, attempts, False, problems)
+
+
+def feedback_hints(program: str, problems, fenced: bool) -> list[str]:
+    """What helps a model fix its mistakes, beyond the checker's own words: examples of the sentence a line it
+    didn't get right seems to start, and, if the reply wasn't in a code block, that its explanation became code."""
+    from .compact import hints_for
+    lines = program.splitlines()
+    hints: list[str] = []
+    for problem in problems:
+        number = getattr(problem, "line", 0)
+        if isinstance(number, int) and 0 < number <= len(lines) and "recognise" in str(problem):
+            hint = hints_for(lines[number - 1])
+            if hint and hint not in hints:
+                hints.append(hint)
+    if not fenced:
+        hints.append("Your reply wasn't inside one ```alankar code block, so every line of it, explanations "
+                     "included, was read as Alankar. Send only the program, inside the block.")
+    return hints
 
 
 def unlabelled_shows(program: str) -> list[str]:
