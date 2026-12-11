@@ -2,23 +2,45 @@
 
 Updated 2026-12-11 (0.1.1 being prepared on the local branch release-0.1.1). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
-## Now (2026-12-11): 0.1.1 built, signed and checked; waiting for the owner's OK at each publishing step
+## Now (2026-12-11, evening): Alankar 0.1.1 is released
 
-- **The branch:** `release-0.1.1`, local only: self-contained at 594106b with mcp at f09d6bc merged in (eaa3e5b),
-  then the version set to 0.1.1, doctor's plain LibTorch line on a computer without an NVIDIA card, the HTTPS fix
-  the clean VM found (234b26e: truststore), and the release docs. self-contained on GitHub is at 59425d5; master
-  is 8fddb6e; neither is touched yet.
-- **The files** were built from 234b26e (later commits are docs only), are in `build/release-0.1.1/publish`
-  (with `SHA256SUMS`), and are signed by the owner (key 3158CAE1E2DD2F8B); the signed list of versions is in
-  `build/release-0.1.1/versions-signed`. All six signatures pass Alankar's own check. The owner approved the
-  Studio screenshots and the release page draft.
-- **Next, each only with the owner's OK:** merge release-0.1.1 into self-contained, then master; tag v0.1.1;
-  push; publish the release with the files; replace `versions.toml` and its signature in the release tagged
-  `versions`. Then download everything back and check it.
-- **The steps, what's in it and the 0.1.2 list:** [release/checklist-0.1.1.md](release/checklist-0.1.1.md).
-- **The owner's rules for it:** both full suites and the clean-VM pass (install, Studio, Ask AI off, `alankar mcp`
-  from the installed copy, uninstall) on the branch, on mains power with no model loaded in LM Studio, before the
-  files are built. Ask before merging into self-contained or master, before pushing, and before publishing.
+- **The release:** https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.1, published 2026-12-11 18:05
+  (Latest). Studio, Ask AI with the short guide for a model on this computer, the AI connector (`alankar mcp`),
+  the logo and Start-menu shortcuts, friendlier upgrade messages, the HTTPS fix for a new Windows computer, and
+  doctor's plain LibTorch line without an NVIDIA card.
+- **The files:** built from 234b26e; 10 assets (the installer, both .tar.xz, the 0.4.1 .vsix, `SHA256SUMS` and
+  five `.minisig`), signed by the owner with key 3158CAE1E2DD2F8B. Downloaded back: identical, `sha256sum -c` OK,
+  every signature verified by Alankar's own check and a changed copy refused.
+- **The list of versions:** the release tagged `versions` holds the owner-signed list with 0.1.1 (stable,
+  2026-12-11), uploaded 18:12; the 0.1.0 list and signature are kept in `build/release-0.1.1/versions-backup-0.1.0`.
+  A fresh 0.1.0 copy's `alankar upgrade --check` offers 0.1.1 (130.41 MB to download, 695.16 MB installed).
+- **The branches:** the tag v0.1.1 is f7d9d86. self-contained, master and release-0.1.1 are at e19c0d8, which adds
+  only a test fix: GitHub's Windows computer is slow enough that the sandbox test's page (in
+  `tests/test_ai_tools.py`) stopped waiting before the program visited it; the page now waits as long as the tests
+  take. GitHub's runs on e19c0d8 passed (Linux and Windows, for both branches); the tag's own run, on f7d9d86,
+  failed only on that test. The `mcp` branch on GitHub (f0315c1) is merged through master and can stay or go, as
+  the owner chooses.
+- **Proof:** [release/checklist-0.1.1.md](release/checklist-0.1.1.md) (every step, with times and counts); the
+  suites' copies in `bench/scripts/out/full-windows-*.txt` and `bench/scripts/runs/linux/clone_suite-*.txt`.
+- **After the release, each with the owner's OK:** point Claude Desktop's `alankar` entry at the installed copy
+  (it points at `build/mcp-preview`, which is never deleted); `build/studio-wt` may now be deleted.
+
+## The 0.1.2 list (in order; the details are in [release/checklist-0.1.1.md](release/checklist-0.1.1.md#the-012-list-in-order))
+
+1. **LibTorch's processor build on Windows**, for a computer without an NVIDIA card; `alankar install ai` chooses
+   it. Before downloading anything for it: tell the owner its size, licence and SHA-256, and ask.
+2. **"Fix with AI" in Studio:** send the program in the editor (whoever wrote it), the checker's mistakes and,
+   optionally, what was expected, to whichever AI is selected; with Ask AI's rules (off by default, model and cost
+   shown first, nothing run until Run).
+3. **A beginner-friendly debugger in Studio:** breakpoints by clicking a line number, Debug, Step, Continue and
+   Stop, every variable's value, and plain-English explanations at each step; reusing the runtime's debug mode;
+   a mistake found while debugging offers "Fix with AI".
+4. **The short guide for Claude and OpenRouter too**, to cut the cost per request: measured against the full guide
+   first, with the owner's OK and a budget before any paid call.
+5. Make the flaky Linux form test sturdy (Fix later, below).
+6. Ask AI's benchmark on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
+7. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
+8. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
 
 ## Fix later
 

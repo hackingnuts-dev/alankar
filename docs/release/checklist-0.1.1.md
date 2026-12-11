@@ -90,7 +90,19 @@ Windows: fixed in 234b26e (truststore).
 ## 5. Publish (only after the owner's final OK on the release page draft)
 
 - [x] The owner approves `docs/release/release-page-0.1.1-draft.md` (2026-12-11).
-- [ ] Both full suites on the final commit, on mains power with no model loaded, before merging.
+- [x] Both full suites on the final commit, with no model loaded, before merging: f7d9d86 (mains power): Windows
+      2539 passed, 0 failed, 58 skipped (15:48:48); Linux 2467 passed, 0 failed, 130 skipped (15:58:48).
+- [x] Merged (fast-forward) into self-contained and master, tagged v0.1.1 (f7d9d86), pushed (16:07).
+- [x] GitHub's runs on f7d9d86 failed one test only (the sandbox test's page stopped waiting after 30 s; the tests
+      before it took 68.7 s there). Fixed in e19c0d8 (that test only); both suites passed on it (Windows 2539
+      passed, 0 failed, 58 skipped, 16:53:53; Linux 2467 passed, 0 failed, 130 skipped, 17:03:42; the laptop was on
+      battery at the start, which the owner accepted); pushed to self-contained and master (17:38:57), the tag left
+      at f7d9d86; GitHub's runs on e19c0d8 passed (Linux and Windows, both branches, 18:03).
+- [x] The release published (18:05:37, Latest, 10 files); downloaded back: identical, `sha256sum -c` OK, 5
+      signatures verified and a changed copy refused.
+- [x] `versions.toml` and its signature replaced in the release tagged `versions` (18:12:14), the 0.1.0 ones backed
+      up first; downloaded back: identical to the signed copies, the signature verified; a fresh 0.1.0 copy's
+      `alankar upgrade --check` offers 0.1.1 (18:13:44).
 - [ ] With the owner's OK: merge release-0.1.1 into self-contained, then into master; tag v0.1.1; push.
 - [ ] With the owner's OK: publish the GitHub release v0.1.1 with the files, then replace `versions.toml` and its
       signature in the release tagged `versions`.
