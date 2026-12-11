@@ -2,11 +2,19 @@
 
 Updated 2026-12-11 (0.1.1 being prepared on the local branch release-0.1.1). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
-## Now (2026-12-11): preparing 0.1.1
+## Now (2026-12-11): 0.1.1 built, signed and checked; waiting for the owner's OK at each publishing step
 
 - **The branch:** `release-0.1.1`, local only: self-contained at 594106b with mcp at f09d6bc merged in (eaa3e5b),
-  then the version set to 0.1.1, doctor's plain LibTorch line on a computer without an NVIDIA card, and the
-  release docs. self-contained on GitHub is at 59425d5; master is 8fddb6e; neither is touched.
+  then the version set to 0.1.1, doctor's plain LibTorch line on a computer without an NVIDIA card, the HTTPS fix
+  the clean VM found (234b26e: truststore), and the release docs. self-contained on GitHub is at 59425d5; master
+  is 8fddb6e; neither is touched yet.
+- **The files** were built from 234b26e (later commits are docs only), are in `build/release-0.1.1/publish`
+  (with `SHA256SUMS`), and are signed by the owner (key 3158CAE1E2DD2F8B); the signed list of versions is in
+  `build/release-0.1.1/versions-signed`. All six signatures pass Alankar's own check. The owner approved the
+  Studio screenshots and the release page draft.
+- **Next, each only with the owner's OK:** merge release-0.1.1 into self-contained, then master; tag v0.1.1;
+  push; publish the release with the files; replace `versions.toml` and its signature in the release tagged
+  `versions`. Then download everything back and check it.
 - **The steps, what's in it and the 0.1.2 list:** [release/checklist-0.1.1.md](release/checklist-0.1.1.md).
 - **The owner's rules for it:** both full suites and the clean-VM pass (install, Studio, Ask AI off, `alankar mcp`
   from the installed copy, uninstall) on the branch, on mains power with no model loaded in LM Studio, before the

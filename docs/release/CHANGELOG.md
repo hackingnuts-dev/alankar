@@ -3,7 +3,7 @@
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
 
-## 0.1.1 (not released yet; the date is added when it is published)
+## 0.1.1 (2026-12-11)
 
 - **`alankar upgrade`** says "You're on the latest version (0.1.1). Alankar Sharma is working on the next one! 🚀"
   when there is nothing newer. When the list of versions can't be read, it says "Couldn't check for updates: no
