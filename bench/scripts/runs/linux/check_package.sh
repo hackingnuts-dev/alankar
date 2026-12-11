@@ -2,7 +2,8 @@
 # Unpack the Linux package into a fresh folder and check its installed layout (alankar/versions/X.Y.Z, current,
 # bin/alankar) and launcher: the version, 'doctor --core', and a program built and run, through a symlink too.
 set -u
-PACKAGE="$HOME/alankar-release/alankar-0.1.0-linux-x64.tar.xz"
+V=$(sed -n 's/^version = "\(.*\)"$/\1/p' /mnt/c/dev/alankar/pyproject.toml | head -1)   # the checkout's version
+PACKAGE="${ALANKAR_RELEASE_DIR:-$HOME/alankar-release}/alankar-$V-linux-x64.tar.xz"
 TOP="$HOME/package-check"
 rm -rf "${TOP:?}" && mkdir -p "${TOP:?}"
 sha256sum "$PACKAGE"

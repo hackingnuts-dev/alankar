@@ -26,7 +26,10 @@ _MINISIGN_COMMENT = re.compile(("^untrusted" + " comment: " + r"(minisign2? )?(e
 # the password's KDF ("Sc", scrypt, or nothing: unencrypted), and "B2" (its BLAKE2b checksum)
 _MINISIGN_STARTS = tuple(base64.b64encode(kind + kdf + b"B2")[:8] for kind in (b"Ed", b"SL")
                          for kdf in (b"Sc", b"\0\0"))
-_PEM = re.compile(("-----" + "BEGIN " + r"[A-Z0-9 ]*" + "PRIVATE" + " KEY-----").encode())
+# (a PEM or OpenSSH private key: the BEGIN line on a line of its own, any headers (an encrypted key's Proc-Type and
+# DEK-Info), then its base64. Not code that only names the marker, as cryptography's ssh.py does.)
+_PEM = re.compile(("^-----" + "BEGIN " + r"[A-Z0-9 ]*" + "PRIVATE" + r" KEY-----\r?\n"
+                   + r"(?:[A-Za-z-]+: [^\r\n]*\r?\n)*(?:\r?\n)?" + r"[A-Za-z0-9+/=]{4,}\r?$").encode(), re.MULTILINE)
 _NAMED = re.compile(r"(^|[._-])(minisign2?|secret|private|signing)[._-]?key$|\.(key|pfx|p12|sec|seckey)$",
                     re.IGNORECASE)
 _LOOKED_AT = 1 << 20   # (a key is small: bigger files are only checked by name)

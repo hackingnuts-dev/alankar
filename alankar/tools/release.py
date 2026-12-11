@@ -85,7 +85,12 @@ def _copy_shipped(out: Path) -> None:
 
 # What Alankar runs with (pyproject.toml's dependencies, Capstone among them, and its langserver and web extras), not
 # its tests' tools.
-RUNTIME = ["llvmlite", "capstone", "ziglang", "pygls", "lsprotocol", "cattrs", "attrs", "typing-extensions"]
+RUNTIME = ["llvmlite", "capstone", "ziglang", "pygls", "lsprotocol", "cattrs", "attrs", "typing-extensions",
+           # 'alankar mcp': the MCP Python SDK and what it needs (pywin32 on Windows only, by its marker)
+           "mcp", "mcp-types", "anyio", "pydantic", "pydantic-core", "annotated-types", "typing-inspection",
+           "starlette", "uvicorn", "sse-starlette", "click", "httpx2", "httpcore2", "h11", "idna", "truststore",
+           "jsonschema", "jsonschema-specifications", "referencing", "rpds-py", "pyjwt", "python-multipart",
+           "cryptography", "cffi", "pycparser", "opentelemetry-api", "pywin32"]
 
 LAUNCHER = ('@echo off\r\n'
             'rem Alankar, with its own Python (python\\): nothing else is needed.\r\n'
@@ -224,10 +229,14 @@ def _unpack(archive: Path, folder: Path) -> None:
 
 def _private_paths(python: Path) -> None:
     """The ._pth file: the only places the embeddable Python looks (its standard library, its own folder, and
-    Lib/site-packages), and no 'import site' (so no .pth files and no user site-packages)."""
+    Lib/site-packages), and no 'import site' (so no .pth files and no user site-packages).
+
+    Without 'import site', pywin32.pth isn't read, so its two folders are named here: the MCP SDK imports pywintypes
+    (in win32\\lib) on Windows, and pywintypes finds its own DLLs through pywin32_system32."""
     pth = next(python.glob("python3*._pth"))
     stdlib = next(python.glob("python3*.zip")).name
-    pth.write_text(f"{stdlib}\n.\nLib\\site-packages\n", encoding="utf-8")
+    pth.write_text(f"{stdlib}\n.\nLib\\site-packages\nLib\\site-packages\\win32\nLib\\site-packages\\win32\\lib\n",
+                   encoding="utf-8")
 
 
 # The bridges a Windows release ships made by Microsoft's compiler, as objects Zig's linker joins in, because Zig's

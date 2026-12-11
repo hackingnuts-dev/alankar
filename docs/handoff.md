@@ -241,6 +241,60 @@ The run scripts are kept in `bench/scripts/runs` (and `runs/linux`). They used t
 their outputs (`*.txt`) are ignored by git. Paths now point there, with no home folder in them. The demo kit is
 committed in `examples/demos`.
 
+## Step 5, local part (the `mcp` branch, 2026-12-09): built, waiting for 0.1
+
+Built in a worktree (`C:\dev\alankar-mcp`, branch `mcp`, from 1c6ac16) while the full suites ran on the
+checkout, so 0.1's commit is untouched. It merges after 0.1 is published.
+
+- **`alankar mcp`** (`alankar/tools/mcp_server.py`, `mcp_app.py`): one MCP server over stdio, on the official MCP
+  Python SDK (mcp 2.3.0).
+  - Its tools: `rulebook`, `reference`, `list_programs`, `read_program`, `write_program` (saves and checks),
+    `check`, `build`, `test`, `run` and `package`.
+  - It works in one folder (`--root`).
+  - `run` and `test` ask the person first, through MCP elicitation. That uses the SDK's `Resolve`/`Elicit`, so it
+    works on protocol 2026-07-28 (input required) and on older ones. A program with mistakes isn't run, and the
+    person isn't asked.
+  - An assistant that can't ask runs nothing, unless the person started the server with `--allow-run` (sandboxed
+    runs only). A run with the network always needs a yes.
+  - `--settings` prints each assistant's settings.
+- **The sandbox** (`alankar/tools/sandbox.py`, `sandbox_windows.py`, `sandbox_exec.py`):
+  - Windows: an AppContainer (no network, no files but its own) inside a job object (memory, processes, and
+    everything ended at the end).
+  - Linux: Landlock, plus resource limits.
+  - Both: the program's own folder (`.alankar/runs/NAME`) with a copy of the data files, a time limit, a clean
+    environment, and output cut at 200,000 characters.
+  - Found on the way: an AppContainer won't start without the real `USERPROFILE` and `LOCALAPPDATA`
+    (CreateProcess says ERROR_ENVVAR_NOT_FOUND), so those two are kept.
+- **`alankar rulebook`** (`alankar/ai/rulebook.py`): made from what `alankar write` teaches its AI, so it can't
+  drift. It comes as the basics (22 KB: how to work, the rules, the maths words, the topics), each topic's rules,
+  and a search over the sentences and maths. The whole rulebook is 180 KB.
+- **`alankar new NAME`:** a first program (with a test), `ALANKAR-RULES.md`, `AGENTS.md`, `CLAUDE.md`
+  (`@AGENTS.md`), `.mcp.json`, `.vscode/mcp.json`, `.codex/config.toml` and `.gitignore`. The server command is the
+  installed launcher (`cmd /c alankar.cmd mcp` on Windows, which follows `alankar upgrade`), or this Python, from
+  source.
+- **Release:**
+  - `mcp>=2.3,<3` added to the dependencies, and `requirements.lock` regenerated with uv's own command. Only
+    additions; every pinned version is unchanged.
+  - 27 packages added to `RUNTIME`, every one MIT, BSD-3-Clause, Apache-2.0, MIT-0 or PSF. They are listed in
+    THIRD_PARTY_NOTICES.md.
+  - Size: 44 MB more installed on Windows (pywin32 is most of it), and about 33 MB on Linux. Measure it again in
+    the rebuilt releases.
+- **Docs:** `docs/ai-assistants.md`, on connecting Claude Code, Claude Desktop, VS Code and Codex.
+- **Tests** (`tests/test_ai_tools.py`, `tests/test_mcp.py`): 24, which pass on Windows and in WSL (Landlock 7).
+  These were targeted runs, with the SDK on PYTHONPATH, not the full suites. The rest of the release and packaging
+  tests also pass on the branch.
+- **The real-app test:**
+  - Claude Code 2.1.340, headless, with only the Alankar tools allowed, wrote a tip splitter. It checked clean the
+    first time, and was packaged.
+  - Its runs were declined, since nobody could answer the question in headless mode.
+  - The same server then ran the app's 3 tests (all passed) and two runs, with a script answering yes: 1200, 10%
+    and 4 people gave 330.00 each.
+  - NOT RUN: Claude Desktop (not installed here), VS Code, Codex, and a window program in the sandbox.
+- **Before merging:**
+  - install the lock into `.venv` and the WSL venv;
+  - run both full suites;
+  - rebuild the releases and check `alankar mcp` from them, with nothing installed.
+
 ## Just done
 
 Commit a84bbd4, "Reading JSON, the Apache-2.0 licence, and four messages that say what to write":
@@ -535,6 +589,13 @@ engine, notifications, a distributed cache, a key-value store.
 account without asking (billing starts on creation). Licences: THIRD_PARTY_NOTICES.md; FreeType under the FTL;
 espflash under Apache-2.0; NVIDIA SDK files never in the repository; Microsoft's C++ runtime redistribution terms
 recorded; an SBOM at release time.
+
+**The owner's priority change (2026-12-09):** right after the 0.1 release, the local part of step 5 comes first,
+before ESP32 and hardware (steps 2 and 3). That is `alankar mcp` over stdio (Claude Code, Claude Desktop, Codex,
+VS Code), `alankar new` and `alankar rulebook`, so assistants can write, check, build, run (sandboxed, asking the
+person), test and package Alankar programs on the owner's PC. The remote version (Streamable HTTP, hosted
+sandboxes) stays for later, and only after asking. **Built on the `mcp` branch (see "Step 5, local part" below);
+it merges after 0.1 is published.**
 
 1. **Self-contained Alankar (current), then a demo kit.** [plan-self-contained.md](plan-self-contained.md): one
    download, with no Python, no Git, no Microsoft C++ Build Tools and no admin rights. Done: pillars on demand, the

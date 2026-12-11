@@ -16,6 +16,11 @@
                                 the compiler checks it, and it is saved as a .alk file
                                 (add --run to run it straight away)
     alankar test hello.alk      run the program's 'test that' sentences and say which pass
+    alankar new my-app          a new project ready for AI assistants: a first program, the rulebook, and the
+                                settings that connect Claude Code, VS Code and Codex to Alankar
+    alankar rulebook            the rules an AI follows to write correct Alankar (--part basics, -o FILE)
+    alankar mcp                 Alankar as an MCP server (stdio) for AI assistants: they write, check, build, run
+                                (asking you, in a sandbox), test and package programs in one folder (docs/ai-assistants.md)
     alankar parity              which Python, Java and Rust concepts Alankar can do yet
     alankar tidy hello.alk      lay the program out the standard way, and warn about likely mistakes
     alankar docs hello.alk      write hello.md: documentation made from the program's notes
@@ -302,6 +307,29 @@ def make_parser() -> argparse.ArgumentParser:
     commands.add_parser("clear-runs", help="delete the programs 'alankar run' saved so they start at once (each is "
                                            "built again the next time it runs)")
 
+    p = commands.add_parser("new", help="a new project, ready for AI assistants: a first program, the rulebook, "
+                                        "and settings that connect Claude Code, VS Code and Codex to 'alankar mcp'")
+    p.add_argument("folder", type=Path, help="the project's folder (made if it isn't there)")
+    p.add_argument("--force", action="store_true", help="add the project's files to a folder that already has "
+                                                        "files (none already there is replaced)")
+
+    p = commands.add_parser("rulebook", help="the rules an AI assistant follows to write correct Alankar (made "
+                                             "from the language itself)")
+    p.add_argument("--part", choices=["all", "basics", "rules", "sentences"], default="all",
+                   help="basics: what an assistant reads first; rules: every rule and the maths; sentences: every "
+                        "sentence (default: all)")
+    p.add_argument("-o", "--output", type=Path, default=None, help="write it to this file (default: show it)")
+
+    p = commands.add_parser("mcp", help="Alankar as an MCP server over stdio, for AI assistants (Claude Code, "
+                                        "Claude Desktop, Codex, VS Code): they write, check, build, run (asking "
+                                        "you, in a sandbox), test and package programs in one folder")
+    p.add_argument("--root", type=Path, default=None, help="the folder it works in (default: the current folder)")
+    p.add_argument("--allow-run", action="store_true",
+                   help="for assistants that can't ask you first (no MCP elicitation): let them run programs in "
+                        "the sandbox without asking (a run with the network still needs your yes)")
+    p.add_argument("--settings", action="store_true",
+                   help="don't start the server: show the settings that connect each assistant to it")
+
     p = commands.add_parser("upgrade", help="update Alankar itself to its newest version (it shows what changed "
                                             "and asks first)")
     p.add_argument("--preview", action="store_true", help="the preview channel: versions not yet stable")
@@ -491,6 +519,28 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "studio":
         from .studio import main as studio
         return studio(args.file)
+    if args.command == "new":
+        from .new import make
+        return make(args.folder, args.force)
+    if args.command == "rulebook":
+        from ..ai.rulebook import basics, rulebook
+        text = basics() if args.part == "basics" else rulebook(part=args.part)
+        if args.output:
+            args.output.write_text(text, encoding="utf-8", newline="\n")
+            print(f"Wrote {args.output} ({len(text):,} characters).")
+        else:
+            sys.stdout.reconfigure(errors="replace")
+            print(text, end="")
+        return 0
+    if args.command == "mcp":
+        if args.settings:
+            from .new import client_settings
+            root = str(args.root.resolve()) if args.root else None
+            for name, text in client_settings(root).items():
+                print(f"{name}:\n{text}")
+            return 0
+        from .mcp_server import main as mcp
+        return mcp(args.root, args.allow_run)
     if args.command == "upgrade":
         from .upgrade import main as upgrade
         return upgrade(preview=args.preview, check_only=args.check, back=args.back, yes=args.yes,

@@ -40,7 +40,8 @@ def test_the_private_python_looks_only_in_its_own_folder(tmp_path):
     (tmp_path / "python314.zip").write_bytes(b"")
     _private_paths(tmp_path)
     lines = (tmp_path / "python314._pth").read_text(encoding="utf-8").splitlines()
-    assert lines == ["python314.zip", ".", "Lib\\site-packages"]   # (and no 'import site')
+    assert lines == ["python314.zip", ".", "Lib\\site-packages", "Lib\\site-packages\\win32",   # (pywin32's, as
+                     "Lib\\site-packages\\win32\\lib"]                    # its .pth would add) (and no 'import site')
 
 
 def test_alankars_own_folder_is_its_source_or_the_releases(tmp_path):
