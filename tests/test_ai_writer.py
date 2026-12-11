@@ -130,9 +130,11 @@ def test_the_ai_is_taught_to_label_output_and_use_the_newer_sentences():
 def test_a_program_that_shows_bare_numbers_is_sent_back_once_to_be_labelled():
     ai = ScriptedAI("```\ntotal is 5\nshow total\nshow \"done\"\n```",
                     '```\ntotal is 5\nshow "Total: " joined with total\nshow "done"\n```')
-    result = write_program("add things", ask=ai)
+    said = []
+    result = write_program("add things", ask=ai, progress=said.append)
     assert result.clean and result.attempts == 2
     assert "- show total" in ai.asked[1][-1]["content"]
+    assert said == ["Asking the AI to write the program...", "Asking the AI to label what the program shows..."]
     assert result.program == 'total is 5\nshow "Total: " joined with total\nshow "done"\n'
 
 

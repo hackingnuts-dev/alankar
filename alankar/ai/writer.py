@@ -655,8 +655,11 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
     program, problems = "", []
     labels_asked = warnings_sent = False
     for attempt in range(1, attempts + 1):
-        say("Asking the AI to write the program..." if attempt == 1 else
-            f"Asking the AI to fix {len(problems)} mistake{'s' if len(problems) != 1 else ''} (try {attempt} of {attempts})...")
+        if attempt == 1:
+            say("Asking the AI to write the program...")
+        elif problems:   # (after a request for labels, that message has already been said)
+            say(f"Asking the AI to fix {len(problems)} mistake{'s' if len(problems) != 1 else ''} "
+                f"(try {attempt} of {attempts})...")
         reply = ask(messages)
         if reply.strip().upper().startswith(CANNOT):
             raise AIError("The AI says this can't be written in Alankar yet: " + reply.strip()[len(CANNOT):].strip())
