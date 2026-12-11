@@ -88,10 +88,11 @@ def _stamp_of(torch: dict) -> str:
 
 
 def nvidia_card_here() -> bool:
-    """Is there an NVIDIA graphics card the driver can use (on Linux: libcuda.so.1 there, and a device)?"""
+    """Is there an NVIDIA graphics card the driver can use (its driver library there, libcuda.so.1 on Linux and
+    nvcuda.dll on Windows, and a device)?"""
     import ctypes
     try:
-        driver = ctypes.CDLL("libcuda.so.1")
+        driver = ctypes.CDLL("nvcuda.dll" if os.name == "nt" else "libcuda.so.1")
         count = ctypes.c_int(0)
         return driver.cuInit(0) == 0 and driver.cuDeviceGetCount(ctypes.byref(count)) == 0 and count.value > 0
     except (OSError, AttributeError):

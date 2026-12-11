@@ -161,6 +161,20 @@ def test_a_real_problem_still_fails_beside_pillars_not_installed_yet():
     assert said[-1].startswith("3 things are missing")   # (not the pillar waiting to be installed)
 
 
+@pytest.mark.parametrize("card", [False, True])
+def test_libtorch_is_named_plainly_with_and_without_an_nvidia_card(monkeypatch, card):
+    """Without an NVIDIA card, doctor doesn't just say "CUDA": it says networks run on the processor for now and a
+    version for any computer comes in 0.1.2 (the owner's wording, 2026-12-11)."""
+    from alankar.tools import install
+    monkeypatch.setattr(install, "nvidia_card_here", lambda: card)
+    monkeypatch.setattr(install, "libtorch_installed", lambda: False)
+    libtorch = doctor.check_ai()[0]
+    assert libtorch.what.startswith("LibTorch ") and ("(CUDA " in libtorch.what) == card
+    assert ("coming in 0.1.2" in libtorch.detail) == (not card)
+    assert ("NVIDIA cards for now" in libtorch.detail) == (not card)
+    assert libtorch.fix == "alankar install ai"
+
+
 def test_a_missing_aws_cli_is_a_note_not_a_problem(monkeypatch):
     monkeypatch.setattr(doctor.shutil, "which", lambda name: None)
     monkeypatch.setenv("ProgramFiles", "C:\\nowhere-at-all")

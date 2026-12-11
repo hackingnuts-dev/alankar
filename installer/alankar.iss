@@ -17,7 +17,7 @@
   #error Give the folder with the launcher and 'current' (release.installed_layout): /DTop=...
 #endif
 #ifndef Version
-  #define Version "0.1.0"
+  #define Version "0.1.1"
 #endif
 
 [Setup]

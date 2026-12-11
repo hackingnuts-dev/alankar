@@ -475,13 +475,23 @@ def check_wokwi() -> list[Finding]:
 
 # --- the AI pillar ----------------------------------------------------------------------------------
 
+NO_NVIDIA_CARD = ("AI training (LibTorch) is built for NVIDIA cards for now. Without one, networks run on the "
+                  "processor, more slowly, and everything else works. A version made for any computer is coming in "
+                  "0.1.2.")
+
 def check_ai(check_card: bool = True) -> list[Finding]:
-    from .install import check_gpu, libtorch_folder, libtorch_installed, mnist_folder, mnist_installed, pinned
+    from .install import (check_gpu, libtorch_folder, libtorch_installed, mnist_folder, mnist_installed,
+                          nvidia_card_here, pinned)
     torch = pinned()["libtorch"]
+    where = f"{'in' if libtorch_installed() else 'not yet in'} {libtorch_folder()}"
+    if nvidia_card_here():
+        libtorch = Finding(f"LibTorch {torch['version']} (CUDA {torch['cuda']})", libtorch_installed(),
+                           f"for networks; {where}", "alankar install ai")
+    else:   # (Windows has only LibTorch's NVIDIA build until 0.1.2: say so plainly, not just "CUDA")
+        libtorch = Finding(f"LibTorch {torch['version']}", libtorch_installed(), f"{NO_NVIDIA_CARD} ({where})",
+                           "alankar install ai")
     findings = [
-        Finding(f"LibTorch {torch['version']} (CUDA {torch['cuda']})", libtorch_installed(),
-                f"for networks; {'in' if libtorch_installed() else 'not yet in'} {libtorch_folder()}",
-                "alankar install ai"),
+        libtorch,
         Finding("The handwritten digits (MNIST)", mnist_installed(),
                 f"for 'the handwritten digits'; {'in' if mnist_installed() else 'not yet in'} {mnist_folder()}",
                 "alankar install ai"),

@@ -30,16 +30,17 @@ Well done!
 Alankar comes as one download with everything it needs inside: no Python, Git or compiler of your own. The
 programs it builds don't need Alankar to run.
 
-**On Windows 10 or 11 (64-bit):** download `alankar-0.1.0-windows-x64.exe` from
-[the 0.1.0 release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.0) and run it. It installs for
-you alone, with no administrator rights, and puts `alankar` on your PATH. Windows SmartScreen may warn about an
-unknown publisher: the installer isn't code-signed yet.
+**On Windows 10 or 11 (64-bit):** download `alankar-0.1.1-windows-x64.exe` from
+[the 0.1.1 release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.1) and run it. It installs for
+you alone, with no administrator rights, and puts `alankar` on your PATH. It adds Alankar Studio and an "Alankar"
+shortcut to the Start menu. Windows SmartScreen may warn about an unknown publisher: the installer isn't
+code-signed yet. Already on 0.1.0? Run `alankar upgrade`.
 
-**On Linux (64-bit x86-64):** download `alankar-0.1.0-linux-x64.tar.xz` from
-[the same release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.0) and unpack it:
+**On Linux (64-bit x86-64):** download `alankar-0.1.1-linux-x64.tar.xz` from
+[the same release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.1) and unpack it:
 
 ```
-tar -xf alankar-0.1.0-linux-x64.tar.xz
+tar -xf alankar-0.1.1-linux-x64.tar.xz
 ./alankar/bin/alankar doctor
 ```
 
@@ -54,6 +55,19 @@ alankar demos
 It also lists the pillars (AI, games, speech and others) that aren't installed yet: each downloads the first time
 a program needs it, says its size and licence, and asks first. `alankar demos` builds and runs five small
 programs.
+
+**Alankar Studio (Windows):** open it from the Start menu, or double-click an `.alk` file. Write a program and
+press Run (F5): what it shows appears below, and a mistake's line is marked in red. Examples has the five demos.
+It works offline.
+
+**Ask AI (in Studio, off until you turn it on):** describe a program in plain English (Ctrl+K), and an AI writes
+it into the editor. Use your own Claude or OpenRouter key, kept only in Windows Credential Manager, or a free model
+on your own computer through Ollama or LM Studio. Studio shows the model and a rough cost before anything is
+sent, Alankar's checker asks the AI to fix its mistakes, and nothing runs until you press Run.
+
+**AI assistants (`alankar mcp`):** Claude Code, Claude Desktop, Codex and VS Code can write, check, build, run
+and package Alankar programs through Alankar's MCP server. `alankar new my-app` makes a project ready for them.
+Programs run only in a sandbox, and only after you say yes. See [AI assistants](docs/ai-assistants.md).
 
 **The editor:** any text editor works. VS Code with Alankar's extension (`alankar-0.4.1.vsix`, in the same
 release: Extensions, the `...` menu, Install from VSIX) colours your sentences, completes them as you type, and

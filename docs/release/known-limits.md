@@ -1,6 +1,6 @@
 # Known limits of Alankar 0.1
 
-Alankar 0.1 is its first public release. This page lists what it can't do yet, and what to expect. Each limit
+Alankar 0.1 is its first public release (0.1.0, then 0.1.1). This page lists what it can't do yet, and what to expect. Each limit
 that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 
 ## Computers
@@ -37,9 +37,20 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
   loops, taught sentences, waiting, and the pins. ESP32 programs are compiled through arduino-cli. Alankar
   compiled straight to the chip is step 2 of the roadmap.
 - **AI on the graphics card needs an NVIDIA card.** Without one, networks run on the processor, more slowly.
-- **`alankar doctor` may name LibTorch "with CUDA" on a computer without an NVIDIA card.** On Windows, Alankar 0.1
-  uses LibTorch's CUDA build on every computer, so `alankar install ai` downloads it (3.8 GB) there too, and
-  networks run on the processor. Fixed in 0.1.1.
+- **On Windows, AI uses LibTorch's NVIDIA (CUDA) build on every computer.** So `alankar install ai` downloads it
+  (3.8 GB) on a computer without an NVIDIA card too, and networks run on the processor. Since 0.1.1, `alankar
+  doctor` says so plainly. A version made for any computer, a much smaller download, is coming in 0.1.2.
+- **Alankar Studio is for Windows only** (0.1.1). On Linux, write programs in any editor and use `alankar run`.
+  Studio for Linux comes next.
+- **Ask AI in Studio** needs your own Claude or OpenRouter key (you pay the provider), or a model running on your
+  own computer through Ollama or LM Studio. The cost Studio shows comes from a dated price list, so it is rough.
+  A small model on your own computer is slow (one to several minutes a request on a laptop) and its programs may
+  still have mistakes: Alankar's checker finds them, and nothing runs until you press Run.
+- **The AI connector (`alankar mcp`)** has been tried with Claude Code. Claude Desktop, VS Code and Codex follow
+  the same standard, but haven't been tried yet. An assistant that can't ask you before a run (MCP elicitation)
+  can't run programs, unless you allow runs in the sandbox for it (`--allow-run`). A program with a window hasn't been
+  tried in the sandbox yet. On Linux, the sandbox needs Linux 5.13 or newer (6.7 or newer to also block the
+  network).
 - **Healthcare is for learning only.** It isn't a medical device, and mustn't be used to diagnose or treat
   anyone.
 - **Packs:** a pack teaches its sentences in Alankar, and may bring its own C libraries. Packs can't yet add new

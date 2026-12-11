@@ -3,7 +3,7 @@
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
 
-## 0.1.1 (not released yet)
+## 0.1.1 (not released yet; the date is added when it is published)
 
 - **`alankar upgrade`** says "You're on the latest version (0.1.1). Alankar Sharma is working on the next one! 🚀"
   when there is nothing newer. When the list of versions can't be read, it says "Couldn't check for updates: no
@@ -35,8 +35,18 @@ and anything being replaced gives a deprecation warning for at least one release
   built again. At most 200 MB is kept (`ALANKAR_RUN_CACHE_MB` changes it; 0 keeps none), the least recently run
   going first. `alankar clear-runs` deletes them. A program that needs files beside it (a game's DLLs, say) is
   built each time, as before.
-- Still to come in 0.1.1: on Windows without an NVIDIA card, AI gets LibTorch's processor build, and `alankar
-  doctor` names it.
+- **The AI connector, `alankar mcp`:** AI assistants (Claude Code, Claude Desktop, Codex, VS Code) can write,
+  check, build, run, test and package Alankar programs on your computer through it. It is an MCP server that
+  comes with Alankar, so there is nothing to install. They work in one folder; a program runs only in a sandbox,
+  and only after you say yes. `alankar new my-app` makes a project ready for them: a first program, the rulebook
+  and the settings that connect each assistant. `alankar rulebook` shows the rules an assistant follows to write
+  correct Alankar, made from the language itself, and `alankar mcp --settings` shows the settings for this
+  computer. How to connect each assistant: [docs/ai-assistants.md](../ai-assistants.md).
+- **`alankar doctor` is plain about AI on a computer without an NVIDIA card.** It no longer just says "CUDA"; it
+  says: "AI training (LibTorch) is built for NVIDIA cards for now. Without one, networks run on the processor,
+  more slowly, and everything else works. A version made for any computer is coming in 0.1.2."
+- **Coming in 0.1.2:** LibTorch's processor build on Windows, a much smaller download for a computer without an
+  NVIDIA card.
 
 ## 0.1.0 (2026-12-09)
 

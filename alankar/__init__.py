@@ -9,4 +9,4 @@ A program travels through these stages, each in its own folder:
     runtime/     small helpers built into the program, only the ones it uses
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

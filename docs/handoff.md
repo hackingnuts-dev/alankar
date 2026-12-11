@@ -1,6 +1,16 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-10 (self-contained pushed up to d642899: Studio's fixes and runs that start at once the second time). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-11 (0.1.1 being prepared on the local branch release-0.1.1). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+
+## Now (2026-12-11): preparing 0.1.1
+
+- **The branch:** `release-0.1.1`, local only: self-contained at 594106b with mcp at f09d6bc merged in (eaa3e5b),
+  then the version set to 0.1.1, doctor's plain LibTorch line on a computer without an NVIDIA card, and the
+  release docs. self-contained on GitHub is at 59425d5; master is 8fddb6e; neither is touched.
+- **The steps, what's in it and the 0.1.2 list:** [release/checklist-0.1.1.md](release/checklist-0.1.1.md).
+- **The owner's rules for it:** both full suites and the clean-VM pass (install, Studio, Ask AI off, `alankar mcp`
+  from the installed copy, uninstall) on the branch, on mains power with no model loaded in LM Studio, before the
+  files are built. Ask before merging into self-contained or master, before pushing, and before publishing.
 
 ## Fix later
 

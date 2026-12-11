@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alankar"
-version = "0.1.0"
+version = "0.1.1"
 description = "Alankar: a plain-English programming language compiled to machine code through LLVM."
 requires-python = ">=3.11"
 license = "Apache-2.0"
