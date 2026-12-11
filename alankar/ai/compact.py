@@ -51,7 +51,9 @@ The rules that matter most:
 - Counting: 'for each number from 1 to 10:' (both ends included). Going through a list: 'for each item in items:'.
 - Ask the person for anything they would type in (their name, the numbers to use): ask "How many?" and call it n.
   Never make up example values for things the person should type.
-- Label what you show: show "Average: " joined with average with 2 decimal places (not just: show average).
+- Label what you show: show "Total: " joined with total (not just: show total). Add 'with 2 decimal places'
+  only to money and other decimals (an average, a price), never to a whole number such as a count or a sum
+  of whole numbers.
 - A line starting with "note:" is a comment for people.
 - A taught sentence ('to double a number:') gives its answer with 'give back'; teach it at the left edge and
   add a 'test that double 21 is 42' line for it.
