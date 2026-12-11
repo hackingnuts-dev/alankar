@@ -72,7 +72,8 @@ Windows: fixed in 234b26e (truststore).
 - [x] The demos: 4 ran, 1 skipped (AI), 0 failed.
 - [x] Uninstall: no uninstall entry, Start-menu entries, shortcuts, .alk type or `HKCU\Software\Alankar` left;
       only `.alankar` (the cache, 1.9 MB) is kept, as documented.
-- [ ] **The owner approves the Studio screenshots** (`build/clean-machine/shots/release-0.1.1/`).
+- [x] **The owner approves the Studio screenshots** (`build/clean-machine/shots/release-0.1.1/`): approved
+      2026-12-11.
 
 ## 4. Sign (the owner, with the key on their USB drive)
 
@@ -108,13 +109,27 @@ Windows: fixed in 234b26e (truststore).
    later) can't fix a program it didn't just write. The button sends whichever AI is selected:
    - the program in the editor, whoever wrote it (the person or any AI);
    - the checker's mistakes, each with its line;
-   - optionally, what the person expected it to show (a box, empty by default).
+   - optionally, what the person expected it to show (a box, empty by default);
+   - when it comes from the debugger (item 3), the line it stopped at and the variables' values there.
 
    It keeps Ask AI's rules: off until turned on, the model and a rough cost shown before Send, the same checker loop
    (3 tries; 5 with the short guide for a model on this computer), the answer replacing the program with Ctrl+Z to
    undo, and nothing run until Run is pressed.
-3. Make `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent` sturdy on Linux (docs/handoff.md, Fix
+3. **A beginner-friendly debugger in Studio** (the owner, 2026-12-11). Today `alankar debug` (the command line) and
+   VS Code (the debug adapter, `alankar/debugger`) can pause, step and show values, but Studio has no debugger.
+   Studio gets:
+   - breakpoints: click a line number (a red dot), and `pause here` lines stop too;
+   - a Debug button, then Step (one line) and Continue buttons, and Stop; the line about to run highlighted;
+   - a panel with every variable's value, updated at each pause;
+   - plain-English explanations at each step, such as "Line 3 added number (4) to total: total went from 6 to
+     10.", and "This line runs 100 times" for a loop;
+   - answering the program's questions in the Answer box while debugging.
+
+   It reuses the runtime's debug mode (`alankar/runtime/debug.py`, with ALANKAR_DEBUG=protocol, as the VS Code
+   adapter does), so a program debugged in Studio behaves as it does when run. A mistake found while debugging
+   offers "Fix with AI" (item 2).
+4. Make `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent` sturdy on Linux (docs/handoff.md, Fix
    later).
-4. Ask AI's benchmark (`bench/scripts/ask_ai_bench.py`) on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
-5. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
-6. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
+5. Ask AI's benchmark (`bench/scripts/ask_ai_bench.py`) on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
+6. Try the connector with Claude Desktop, VS Code and Codex, and a program with a window in the sandbox.
+7. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
