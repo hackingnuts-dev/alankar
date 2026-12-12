@@ -58,7 +58,9 @@ programs.
 
 **Alankar Studio (Windows):** open it from the Start menu, or double-click an `.alk` file. Write a program and
 press Run (F5): what it shows appears below, and a mistake's line is marked in red. Examples has the five demos.
-It works offline.
+Each program opens in its own tab, with its own output and run, so one can run while you edit another: Ctrl+T
+for a new tab, Ctrl+W to close one, Ctrl+Tab to move between them. Studio reopens your tabs next time. It works
+offline.
 
 **Ask AI (in Studio, off until you turn it on):** describe a program in plain English (Ctrl+K), and an AI writes
 it into the editor. Use your own Claude or OpenRouter key, kept only in Windows Credential Manager, or a free model

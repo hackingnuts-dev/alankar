@@ -36,12 +36,12 @@ def test_the_header_is_c_with_the_version():
 
 def test_studio_uses_nothing_but_windows_own_parts():
     included = set()
-    for name in ("studio.c", "ask_ai.c"):
+    for name in ("studio.c", "ask_ai.c", "tabs.c"):
         source = (ROOT / "studio" / "windows" / name).read_text(encoding="utf-8")
         included |= {line.split()[1].strip("<>\"") for line in source.splitlines() if line.startswith("#include")}
     assert included <= {"windows.h", "commctrl.h", "commdlg.h", "richedit.h", "richole.h", "tom.h", "shellapi.h",
                         "shlobj.h", "stdio.h", "stdlib.h", "string.h", "wchar.h", "wctype.h", "keywords.h",
-                        "wincred.h", "ask_ai.c"}   # (wincred.h: Windows Credential Manager, for AI keys)
+                        "wincred.h", "ask_ai.c", "tabs.c"}   # (wincred.h: Windows Credential Manager, for AI keys)
 
 
 def test_the_installer_puts_studio_in_the_start_menu_on_the_desktop_if_asked_and_behind_alk_files():
@@ -157,6 +157,163 @@ def test_create_placeholders_makes_the_missing_sounds_and_pictures(built, tmp_pa
     assert (tmp_path / "boom.wav").read_bytes() == assets.data(assets.kind_for("boom.wav", "sound"), ".wav")
     assert (tmp_path / "zombie.png").read_bytes() == assets.data(assets.kind_for("zombie.png", "picture"), ".png")
     assert (tmp_path / "hero.png").read_bytes() == b"mine"
+
+
+def studio_script(built, tmp_path, script, env=None, name="script"):
+    """Runs Studio with a --test-script (tabs.c lists its lines); returns its reports, by their titles."""
+    lines, out = tmp_path / f"{name}.txt", tmp_path / f"{name}-report.txt"
+    lines.write_text(script, encoding="utf-8")
+    env = {**__import__("os").environ, "ALANKAR_STUDIO_PYTHON": sys.executable, **(env or {})}
+    env.pop("ALANKAR_ASK_SIGNAL", None)
+    subprocess.run([str(built), "--test-script", str(lines), str(out)], env=env, timeout=300,
+                   stdin=subprocess.DEVNULL)
+    reports = {}
+    for part in out.read_text(encoding="utf-8").split("=== ")[1:]:
+        title, _, body = part.partition("\n")
+        reports[title.strip()] = body
+    return reports
+
+
+def tab_lines(report):
+    """Each tab's line in a report: {1: {"label": ..., "changed": "0", ...}}."""
+    tabs = {}
+    for found in re.finditer(r"^tab (\d+): (.*)$", report, re.M):
+        tabs[int(found[1])] = dict(field.split("=", 1) for field in found[2].split(" | "))
+    return tabs
+
+
+def tab_output(report, number):
+    return report.split(f"--- output {number}\n", 1)[1].split(f"--- end {number}", 1)[0]
+
+
+@windows_only
+def test_each_tab_has_its_own_program_output_and_run(built, tmp_path):
+    slow, quick = tmp_path / "slow_count.alk", tmp_path / "quick_sum.alk"
+    slow.write_text('show "Slow count starting"\nwait 4 seconds\nshow "Slow count done"\n', encoding="utf-8")
+    quick.write_text('set total to 2 plus 3\nshow "Quick sum is " joined with total\n', encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {slow}
+open {quick}
+click 1
+key f5
+key ctrl+tab
+type note: changed while the other tab runs\r
+report edited
+key f5
+wait-done 2
+report quick ran
+wait-done 1
+report slow ran
+key ctrl+t
+plus
+drag 1 4
+middle 3
+report moved and closed
+key ctrl+tab
+type note: not saved\r
+save-answer no
+key ctrl+w
+report closed with a change
+key ctrl+shift+tab
+report back round
+quit
+""")
+    tabs = tab_lines(seen["edited"])
+    # (the slow one runs in tab 1 while tab 2 is edited: the triangle and the dot on their tabs)
+    assert tabs[1]["label"] == "▶ slow_count.alk" and tabs[1]["running"] == "1"
+    assert tabs[2]["label"] == "quick_sum.alk ●" and tabs[2]["changed"] == "1" and tabs[2]["visible"] == "1"
+
+    report = seen["quick ran"]
+    tabs = tab_lines(report)
+    assert tabs[1]["running"] == "1", report   # (still running: two runs at once)
+    assert "Quick sum is 5" in tab_output(report, 2) and "Quick sum" not in tab_output(report, 1)
+    assert tabs[2]["changed"] == "0" and "note: changed while the other tab runs" in quick.read_text()   # (saved)
+
+    report = seen["slow ran"]
+    assert "Slow count done" in tab_output(report, 1) and "Slow count" not in tab_output(report, 2)
+    assert re.search(r"Built in \d+\.\d+ s · Ran in \d+\.\d+ s", tab_output(report, 1))
+
+    # (Ctrl+T and + made tabs 3 and 4; tab 1 dragged to the end; a middle-click closed the new tab now 3rd)
+    tabs = tab_lines(seen["moved and closed"])
+    assert [tabs[i]["label"] for i in sorted(tabs)] == ["quick_sum.alk", "New program", "slow_count.alk"]
+
+    # (Ctrl+Tab from the last tab goes round to the first; Ctrl+W asks about its change, and "no" leaves the file)
+    report = seen["closed with a change"]
+    assert "[asked to save quick_sum.alk: no]" in report
+    assert [tab["label"] for tab in tab_lines(report).values()] == ["New program", "slow_count.alk"]
+    assert "not saved" not in quick.read_text()
+    assert re.search(r"^current=2$", seen["back round"], re.M)
+
+
+@windows_only
+def test_a_question_in_a_tab_that_is_not_shown_waits_for_its_answer(built, tmp_path):
+    asks, other = tmp_path / "river_quiz.alk", tmp_path / "plain.alk"
+    asks.write_text('ask "Which river?" and call it river\nshow "You chose " joined with river\n', encoding="utf-8")
+    other.write_text('show "plain"\n', encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {asks}
+open {other}
+click 1
+key f5
+click 2
+wait-asked 1
+report asked
+click 1
+answer Ganga
+wait-done 1
+report answered
+quit
+""")
+    tabs = tab_lines(seen["asked"])
+    # (its question waits, marked on its tab; the shown tab, and its Answer box, are the other one's)
+    assert tabs[1]["label"] == "? river_quiz.alk" and tabs[1]["waiting"] == "1" and tabs[2]["visible"] == "1"
+    assert "Which river?" in tab_output(seen["asked"], 1)
+    report = seen["answered"]
+    assert "You chose Ganga" in tab_output(report, 1) and tab_lines(report)[1]["waiting"] == "0"
+    assert "Which river?" not in tab_output(report, 2)
+
+
+@windows_only
+def test_studio_reopens_its_tabs_and_a_second_studio_hands_over_its_file(built, tmp_path):
+    import os
+    import time
+    import winreg
+    key = rf"Software\Alankar\StudioTabsTest-{os.getpid()}"
+    env = {"ALANKAR_STUDIO_SETTINGS_KEY": key, "ALANKAR_STUDIO_PYTHON": sys.executable}
+    first, second, handed = (tmp_path / n for n in ("jungle_run.alk", "river_count.alk", "handed.alk"))
+    for path in (first, second, handed):
+        path.write_text(f'show "{path.stem}"\n', encoding="utf-8")
+    try:
+        studio_script(built, tmp_path, f"open {first}\nopen {second}\nclick 1\nreport open\nquit\n", env, "first")
+        remembered = winreg.QueryValueEx(winreg.OpenKey(winreg.HKEY_CURRENT_USER, key), "OpenTabs")[0]
+        assert remembered == [str(first), str(second)]
+
+        # (opened again, with a script that waits for a second Studio to hand over a file)
+        out = tmp_path / "again-report.txt"
+        (tmp_path / "again.txt").write_text("wait-ms 500\nreport came back\nwait-tabs 3\nreport handed\nquit\n",
+                                            encoding="utf-8")
+        full_env = {**os.environ, **env}
+        studio = subprocess.Popen([str(built), "--test-script", str(tmp_path / "again.txt"), str(out)],
+                                  env=full_env, stdin=subprocess.DEVNULL)
+        try:
+            time.sleep(2)
+            started = time.perf_counter()
+            subprocess.run([str(built), str(handed)], env=full_env, timeout=60, stdin=subprocess.DEVNULL)
+            assert time.perf_counter() - started < 5   # (it handed the file over and ended: no second window)
+            studio.wait(timeout=120)
+        finally:
+            if studio.poll() is None:
+                studio.kill()
+        reports = {part.partition("\n")[0].strip(): part.partition("\n")[2]
+                   for part in out.read_text(encoding="utf-8").split("=== ")[1:]}
+        tabs = tab_lines(reports["came back"])
+        assert [tab["file"] for tab in tabs.values()] == [str(first), str(second)]
+        assert tabs[1]["visible"] == "1"   # (the tab that was shown)
+        tabs = tab_lines(reports["handed"])
+        assert tabs[3]["file"] == str(handed) and tabs[3]["visible"] == "1"
+    finally:
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+        except OSError:
+            pass
 
 
 @windows_only

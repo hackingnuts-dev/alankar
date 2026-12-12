@@ -66,7 +66,7 @@ def build(out: Path, version: str | None = None, say=print) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
-        for name in ("studio.c", "ask_ai.c", "studio.rc", "studio.manifest"):   # (studio.c includes ask_ai.c)
+        for name in ("studio.c", "ask_ai.c", "tabs.c", "studio.rc", "studio.manifest"):   # (studio.c includes the .c)
             shutil.copy2(STUDIO_SOURCE / name, work / name)
         shutil.copy2(ICON, work / "alankar.ico")
         header = keywords_header(version)

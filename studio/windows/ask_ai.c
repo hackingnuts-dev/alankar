@@ -250,8 +250,9 @@ static void ai_temp_paths(void)
 {
     wchar_t temp[MAX_PATH];
     GetTempPathW(MAX_PATH, temp);
-    swprintf(ai_request_path, MAX_PATH, L"%lsalankar-studio-ask-%lu.txt", temp, GetCurrentProcessId());
-    swprintf(ai_program_path, MAX_PATH, L"%lsalankar-studio-answer-%lu.alk", temp, GetCurrentProcessId());
+    swprintf(ai_request_path, MAX_PATH, L"%lsalankar-studio-ask-%lu-%d.txt", temp, GetCurrentProcessId(), tab_id);
+    swprintf(ai_program_path, MAX_PATH, L"%lsalankar-studio-answer-%lu-%d.alk", temp,
+             GetCurrentProcessId(), tab_id);
 }
 
 /* The rough cost line for what is typed ('alankar ask-ai estimate'): FALSE, with the reason in text, if none. */
@@ -291,18 +292,19 @@ static BOOL ai_estimate(const wchar_t *request, wchar_t *text, size_t size)
 
 static void set_asking(BOOL asking)
 {
+    if (in_background) return;   /* (the Run button is the current tab's) */
     SetWindowTextW(run_button, asking ? L"\x25A0  Stop AI" : L"\x25B6  Run   (F5)");
     InvalidateRect(run_button, NULL, TRUE);
 }
 
-static DWORD WINAPI read_ai_output(LPVOID unused)
+static DWORD WINAPI read_ai_output(LPVOID given)
 {
-    (void)unused;
+    Reading *r = given;
     char buffer[4096 + 4];
     int kept = 0;
     for (;;) {
         DWORD got = 0;
-        if (!ReadFile(ai_out, buffer + kept, 4096, &got, NULL) || got == 0) break;
+        if (!ReadFile(r->out, buffer + kept, 4096, &got, NULL) || got == 0) break;
         int n = kept + (int)got, whole = n, back = 0;
         while (back < 3 && back < n && ((unsigned char)buffer[n - 1 - back] & 0xC0) == 0x80) back++;
         if (back < n) {
@@ -310,14 +312,15 @@ static DWORD WINAPI read_ai_output(LPVOID unused)
             int needs = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
             if (needs > back + 1) whole = n - back - 1;
         }
-        PostMessageW(window, WM_APP_AI_OUTPUT, 0, (LPARAM)utf8_to_wide(buffer, whole));
+        PostMessageW(window, WM_APP_AI_OUTPUT, (WPARAM)r->id, (LPARAM)utf8_to_wide(buffer, whole));
         kept = n - whole;
         memmove(buffer, buffer + whole, (size_t)kept);
     }
-    WaitForSingleObject(ai_process, INFINITE);
+    WaitForSingleObject(r->process, INFINITE);
     DWORD code = 1;
-    GetExitCodeProcess(ai_process, &code);
-    PostMessageW(window, WM_APP_AI_DONE, code, 0);
+    GetExitCodeProcess(r->process, &code);
+    PostMessageW(window, WM_APP_AI_DONE, code, (LPARAM)r->id);
+    free(r);
     return 0;
 }
 
@@ -371,7 +374,7 @@ static void ai_send(const wchar_t *request)
     ai_out = out_read;
     ai_stopping = FALSE;
     append_output(L"Ask AI ...\n", COLOUR_STUDIO, CFE_BOLD);
-    ai_reader = CreateThread(NULL, 0, read_ai_output, NULL, 0, NULL);
+    ai_reader = CreateThread(NULL, 0, read_ai_output, reading(out_read, started.hProcess), 0, NULL);
     set_asking(TRUE);
 }
 
@@ -412,7 +415,7 @@ static void ai_done(DWORD code)
                                 : L"\nThe program is in the editor, with the mistakes above still in it. Nothing has "
                                   L"run. Fix them, or ask again. Ctrl+Z puts back what was there.\n",
                       code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
-        SetFocus(editor);
+        if (!in_background) SetFocus(editor);
     } else {
         append_output(L"\nNothing was put in the editor.\n", COLOUR_MISTAKE, CFE_BOLD);
     }

@@ -9,8 +9,9 @@
  *   - Run (F5) saves the program and runs it with this Alankar ('alankar run'), with no console window; what it
  *     shows appears in the output panel, a mistake's 'Line N:' in red (double-click it to go to the line), and an
  *     Answer box sends typed answers to a program that asks. Stop (Shift+F5) ends it and everything it started;
- *   - File: New, Open, Save, Save As; Examples: the five demos, copied to Documents\Alankar\Examples first, so the
- *     installed ones stay as they are;
+ *   - tabs: each program in its own tab, with its own output and run (tabs.c, included below);
+ *   - File: New tab, Open, Save, Save As, Close tab; Examples: the five demos, copied to Documents\Alankar\Examples
+ *     first, so the installed ones stay as they are;
  *   - AI: Ask AI (Ctrl+K) writes a program from a description, with an AI the person chooses; off until turned on in
  *     AI settings, and nothing it writes runs until Run is pressed (ask_ai.c, included below).
  *
@@ -20,6 +21,7 @@
  *
  * For tests: alankar-studio.exe --test-run FILE OUT opens FILE, runs it, writes the output panel and what Studio
  * saw to OUT (UTF-8), and closes; --test-placeholders FILE OUT does the same with Run > Create placeholders.
+ * --test-script SCRIPT OUT: see tabs.c.
  */
 
 #ifndef UNICODE
@@ -126,6 +128,32 @@ static int times_asked, times_answer_focused;   /* (for tests) questions asked, 
 static BOOL waiting_for_answer;                 /* the program waits for an answer: the Answer row is highlighted */
 static void show_waiting(BOOL waiting);
 static void program_asked(void);
+
+/* Tabs (tabs.c): the globals above are the current tab's. tab_id: the tab they belong to (a run's output comes back
+ * marked with it); in_background: they are another tab's for a moment, so nothing moves the focus or the title. */
+static int tab_id;
+static BOOL in_background;
+static HWND tab_bar;
+static wchar_t test_script_out[MAX_PATH];   /* --test-script: where its reports go */
+static int test_save_answer;                /* (a script's answer to "save the changes?") */
+static wchar_t script_log[4096];
+static void lay_out(void);
+static BOOL open_in_tab(const wchar_t *path);
+
+/* What a reader thread needs: the pipe to read, the process, and the tab it is for. */
+typedef struct {
+    HANDLE out, process;
+    int id;
+} Reading;
+
+static Reading *reading(HANDLE out, HANDLE process)
+{
+    Reading *r = malloc(sizeof(Reading));
+    r->out = out;
+    r->process = process;
+    r->id = tab_id;
+    return r;
+}
 
 static int scale(int points) { return MulDiv(points, (int)dpi, 96); }
 
@@ -290,6 +318,8 @@ static void colour_program(void)
 
 static void show_title(void)
 {
+    if (tab_bar) InvalidateRect(tab_bar, NULL, FALSE);   /* (the tab's dot: changes not saved) */
+    if (in_background) return;
     wchar_t title[MAX_PATH + 64];
     BOOL changed = (BOOL)SendMessageW(editor, EM_GETMODIFY, 0, 0);
     swprintf(title, MAX_PATH + 64, L"%ls%ls - Alankar Studio", changed ? L"*" : L"",
@@ -361,7 +391,15 @@ static BOOL may_leave(void)
     wchar_t question[MAX_PATH + 64];
     swprintf(question, MAX_PATH + 64, L"Save the changes to %ls?", file_path[0] ? file_name(file_path)
                                                                               : L"the new program");
-    int answer = MessageBoxW(window, question, L"Alankar Studio", MB_YESNOCANCEL | MB_ICONQUESTION);
+    int answer;
+    if (test_script_out[0]) {   /* (a test script answers as it was told to, and the report says it was asked) */
+        answer = test_save_answer ? test_save_answer : IDNO;
+        size_t at = wcslen(script_log);
+        swprintf(script_log + at, 4096 - at, L"[asked to save %ls: %ls] ", file_path[0] ? file_name(file_path)
+                 : L"the new program", answer == IDYES ? L"yes" : answer == IDNO ? L"no" : L"cancel");
+    } else {
+        answer = MessageBoxW(window, question, L"Alankar Studio", MB_YESNOCANCEL | MB_ICONQUESTION);
+    }
     if (answer == IDCANCEL) return FALSE;
     return answer == IDNO || save();
 }
@@ -416,9 +454,8 @@ static void new_program(BOOL ask)
     show_title();
 }
 
-static void open_dialog(void)
+static void open_dialog(void)   /* (in a tab of its own: see open_in_tab) */
 {
-    if (!may_leave()) return;
     wchar_t path[MAX_PATH] = L"", folder[MAX_PATH];
     documents_folder(folder, L"");
     OPENFILENAMEW how = {0};
@@ -429,7 +466,7 @@ static void open_dialog(void)
     how.nMaxFile = MAX_PATH;
     how.lpstrInitialDir = folder;
     how.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (GetOpenFileNameW(&how)) open_program(path);
+    if (GetOpenFileNameW(&how)) open_in_tab(path);
 }
 
 /* Copy a demo's files (and folders) to Documents\Alankar\Examples\<name>, if they aren't there yet. */
@@ -454,7 +491,6 @@ static void copy_folder(const wchar_t *from, const wchar_t *to)
 
 static void open_example(int which)
 {
-    if (!may_leave()) return;
     const Example *e = &EXAMPLES[which];
     wchar_t demos[MAX_PATH], from[MAX_PATH], to[MAX_PATH], name[64], program[MAX_PATH];
     swprintf(demos, MAX_PATH, L"%ls\\examples\\demos", own_folder);
@@ -480,8 +516,7 @@ static void open_example(int which)
         MessageBoxW(window, message, L"Alankar Studio", MB_ICONWARNING);
         return;
     }
-    SendMessageW(editor, EM_SETMODIFY, FALSE, 0);
-    open_program(program);
+    open_in_tab(program);   /* (a tab of its own, unless this one is an untouched new program) */
 }
 
 /* ---- the output panel -------------------------------------------------------------------------------------------- */
@@ -558,7 +593,7 @@ static void go_to_line(int line)
     CHARRANGE range = {(LONG)start, (LONG)(start + length)};
     SendMessageW(editor, EM_EXSETSEL, 0, (LPARAM)&range);
     SendMessageW(editor, EM_SCROLLCARET, 0, 0);
-    SetFocus(editor);
+    if (!in_background) SetFocus(editor);
     InvalidateRect(gutter, NULL, TRUE);
 }
 
@@ -566,19 +601,20 @@ static void go_to_line(int line)
 
 static void set_running(BOOL running)
 {
-    SetWindowTextW(run_button, running ? L"\x25A0  Stop" : L"\x25B6  Run   (F5)");
     EnableWindow(input, running);
+    if (in_background) return;   /* (the Run button is the current tab's) */
+    SetWindowTextW(run_button, running ? L"\x25A0  Stop" : L"\x25B6  Run   (F5)");
     InvalidateRect(run_button, NULL, TRUE);
 }
 
-static DWORD WINAPI read_output(LPVOID unused)
+static DWORD WINAPI read_output(LPVOID given)
 {
-    (void)unused;
+    Reading *r = given;   /* (its own copy of the pipe and process: the tab's globals change when tabs do) */
     char buffer[4096 + 4];
     int kept = 0;   /* bytes of a character cut in two, kept for the next read */
     for (;;) {
         DWORD got = 0;
-        if (!ReadFile(child_out, buffer + kept, 4096, &got, NULL) || got == 0) break;
+        if (!ReadFile(r->out, buffer + kept, 4096, &got, NULL) || got == 0) break;
         int n = kept + (int)got, whole = n;
         /* (don't cut a UTF-8 character: keep its first bytes until the rest comes) */
         int back = 0;
@@ -592,18 +628,19 @@ static DWORD WINAPI read_output(LPVOID unused)
         int from = 0;
         for (int i = 0; i < whole; i++) {
             if (buffer[i] != ASK_SIGNAL) continue;
-            if (i > from) PostMessageW(window, WM_APP_OUTPUT, 0, (LPARAM)utf8_to_wide(buffer + from, i - from));
-            PostMessageW(window, WM_APP_ASKED, 0, 0);
+            if (i > from) PostMessageW(window, WM_APP_OUTPUT, (WPARAM)r->id, (LPARAM)utf8_to_wide(buffer + from, i - from));
+            PostMessageW(window, WM_APP_ASKED, (WPARAM)r->id, 0);
             from = i + 1;
         }
-        if (whole > from) PostMessageW(window, WM_APP_OUTPUT, 0, (LPARAM)utf8_to_wide(buffer + from, whole - from));
+        if (whole > from) PostMessageW(window, WM_APP_OUTPUT, (WPARAM)r->id, (LPARAM)utf8_to_wide(buffer + from, whole - from));
         kept = n - whole;
         memmove(buffer, buffer + whole, (size_t)kept);
     }
-    WaitForSingleObject(process, INFINITE);
+    WaitForSingleObject(r->process, INFINITE);
     DWORD code = 1;
-    GetExitCodeProcess(process, &code);
-    PostMessageW(window, WM_APP_DONE, code, 0);
+    GetExitCodeProcess(r->process, &code);
+    PostMessageW(window, WM_APP_DONE, code, (LPARAM)r->id);
+    free(r);
     return 0;
 }
 
@@ -616,6 +653,7 @@ static BOOL alankar_python(wchar_t *python)
 }
 
 #include "ask_ai.c"   /* Ask AI: AI settings, and asking for a program (off until it is turned on) */
+#include "tabs.c"     /* tabs: several programs open, each with its own file, output and run */
 
 static void start_alankar(const wchar_t *doing, const wchar_t *words);
 
@@ -627,7 +665,7 @@ static void run_program(void)
     /* (Alankar writes how long building and running took to times_path: shown when the program finishes) */
     wchar_t temp[MAX_PATH], words[MAX_PATH + 64];
     GetTempPathW(MAX_PATH, temp);
-    swprintf(times_path, MAX_PATH, L"%lsalankar-studio-times-%lu.txt", temp, GetCurrentProcessId());
+    swprintf(times_path, MAX_PATH, L"%lsalankar-studio-times-%lu-%d.txt", temp, GetCurrentProcessId(), tab_id);
     DeleteFileW(times_path);
     swprintf(words, MAX_PATH + 64, L"run --times-file \"%ls\"", times_path);
     making_placeholders = FALSE;
@@ -701,7 +739,7 @@ static void start_alankar(const wchar_t *doing, const wchar_t *words)
     child_in = in_write;
     stopping = FALSE;
     run_started = GetTickCount64();
-    reader = CreateThread(NULL, 0, read_output, NULL, 0, NULL);
+    reader = CreateThread(NULL, 0, read_output, reading(out_read, started.hProcess), 0, NULL);
     set_running(TRUE);
 }
 
@@ -853,7 +891,7 @@ static void program_asked(void)
 {
     times_asked++;
     show_waiting(TRUE);
-    SetFocus(input);
+    if (!in_background) SetFocus(input);   /* (another tab's question: its "?" in the tab bar says so) */
     if (GetFocus() == input) times_answer_focused++;
     if (GetForegroundWindow() != window) {
         FLASHWINFO flash = {sizeof flash, window, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0};
@@ -988,6 +1026,7 @@ static void make_fonts(void)
                               CLEARTYPE_QUALITY, 0, L"Segoe UI");
     gutter_font = CreateFontW(-MulDiv(11, (int)dpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
                               CLEARTYPE_QUALITY, 0, L"Consolas");
+    for (int i = 0; i < tab_count; i++) SendMessageW(tabs[i]->input, WM_SETFONT, (WPARAM)ui_font, TRUE);
     if (input) SendMessageW(input, WM_SETFONT, (WPARAM)ui_font, TRUE);
 }
 
@@ -1000,11 +1039,12 @@ static void lay_out(void)
     RECT area;
     GetClientRect(window, &area);
     int w = area.right, h = area.bottom;
-    int top = bar_height(), answer = answer_height(), label = label_height();
+    int top = bar_height() + tabs_height(), answer = answer_height(), label = label_height();
     int out = h / 3 > scale(130) ? h / 3 : scale(130);
     int code_height = h - top - label - out - answer;
     if (code_height < scale(60)) code_height = scale(60);
     int g = scale(52);
+    MoveWindow(tab_bar, 0, bar_height(), w, tabs_height(), TRUE);
     MoveWindow(run_button, w - scale(170), scale(10), scale(156), scale(44), TRUE);
     MoveWindow(gutter, 0, top, g, code_height, TRUE);
     MoveWindow(editor, g, top, w - g, code_height, TRUE);
@@ -1103,10 +1143,11 @@ static HMENU make_menu(void)
 {
     HMENU bar = CreateMenu(), file = CreatePopupMenu(), run = CreatePopupMenu(), examples = CreatePopupMenu(),
           ai = CreatePopupMenu(), help = CreatePopupMenu();
-    AppendMenuW(file, MF_STRING, IDM_NEW, L"&New\tCtrl+N");
+    AppendMenuW(file, MF_STRING, IDM_NEW_TAB, L"&New tab\tCtrl+T");
     AppendMenuW(file, MF_STRING, IDM_OPEN, L"&Open...\tCtrl+O");
     AppendMenuW(file, MF_STRING, IDM_SAVE, L"&Save\tCtrl+S");
     AppendMenuW(file, MF_STRING, IDM_SAVE_AS, L"Save &As...\tCtrl+Shift+S");
+    AppendMenuW(file, MF_STRING, IDM_CLOSE_TAB, L"&Close tab\tCtrl+W");
     AppendMenuW(file, MF_SEPARATOR, 0, NULL);
     AppendMenuW(file, MF_STRING, IDM_EXIT, L"E&xit");
     AppendMenuW(run, MF_STRING, IDM_RUN, L"&Run\tF5");
@@ -1125,11 +1166,12 @@ static HMENU make_menu(void)
     return bar;
 }
 
-static void make_controls(HWND hwnd)
+/* A tab's own controls (tabs.c's add_tab): its editor, Output panel and Answer box, into the globals. */
+static void make_tab_controls(void)
 {
     editor = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE
                              | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_WANTRETURN | ES_NOHIDESEL | WS_TABSTOP,
-                             0, 0, 0, 0, hwnd, (HMENU)ID_EDITOR, instance, NULL);
+                             0, 0, 0, 0, window, (HMENU)ID_EDITOR, instance, NULL);
     SendMessageW(editor, EM_EXLIMITTEXT, 0, 16 * 1024 * 1024);
     SendMessageW(editor, EM_SETTEXTMODE, TM_RICHTEXT | TM_MULTILEVELUNDO | TM_MULTICODEPAGE, 0);
     set_font(editor, L"Consolas", 12);
@@ -1137,6 +1179,7 @@ static void make_controls(HWND hwnd)
     SendMessageW(editor, EM_SETRECT, 1, (LPARAM)&margins);
     SendMessageW(editor, EM_SETEVENTMASK, 0, ENM_CHANGE | ENM_SCROLL | ENM_UPDATE);
     IRichEditOle *ole = NULL;
+    tom = NULL;
     SendMessageW(editor, EM_GETOLEINTERFACE, 0, (LPARAM)&ole);
     if (ole) {
         static const GUID text_document = {0x8CC497C0, 0xA1DF, 0x11CE, {0x80, 0x98, 0x00, 0xAA, 0x00, 0x47, 0xBE,
@@ -1146,19 +1189,10 @@ static void make_controls(HWND hwnd)
     }
     editor_proc = (WNDPROC)SetWindowLongPtrW(editor, GWLP_WNDPROC, (LONG_PTR)editor_keys);
 
-    WNDCLASSW lines = {0};
-    lines.lpfnWndProc = gutter_paint;
-    lines.hInstance = instance;
-    lines.lpszClassName = L"AlankarStudioLineNumbers";
-    lines.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    RegisterClassW(&lines);
-    gutter = CreateWindowExW(0, L"AlankarStudioLineNumbers", L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, hwnd, NULL,
-                             instance, NULL);
-
     /* (long lines wrap at the panel's edge, whatever its size: margins, not a fixed rectangle, and the scroll bar is
        always there, so the width they wrap at doesn't change when one is needed) */
     output = CreateWindowExW(0, MSFTEDIT_CLASS, L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE
-                             | ES_AUTOVSCROLL | ES_DISABLENOSCROLL | ES_READONLY | ES_NOHIDESEL, 0, 0, 0, 0, hwnd,
+                             | ES_AUTOVSCROLL | ES_DISABLENOSCROLL | ES_READONLY | ES_NOHIDESEL, 0, 0, 0, 0, window,
                              (HMENU)ID_OUTPUT, instance, NULL);
     SendMessageW(output, EM_SETBKGNDCOLOR, 0, RGB(0xFA, 0xFA, 0xFC));
     set_font(output, L"Consolas", 11);
@@ -1167,15 +1201,29 @@ static void make_controls(HWND hwnd)
     output_proc = (WNDPROC)SetWindowLongPtrW(output, GWLP_WNDPROC, (LONG_PTR)output_clicks);
 
     input = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-                            0, 0, 0, 0, hwnd, (HMENU)ID_INPUT, instance, NULL);
+                            0, 0, 0, 0, window, (HMENU)ID_INPUT, instance, NULL);
     SendMessageW(input, EM_SETCUEBANNER, TRUE, (LPARAM)L"When the program asks, type the answer here and press Enter");
+    SendMessageW(input, WM_SETFONT, (WPARAM)ui_font, FALSE);
     input_proc = (WNDPROC)SetWindowLongPtrW(input, GWLP_WNDPROC, (LONG_PTR)input_keys);
     EnableWindow(input, FALSE);
+}
 
+/* What all the tabs share: the line numbers, the tab bar and the Run button. */
+static void make_controls(HWND hwnd)
+{
+    WNDCLASSW lines = {0};
+    lines.lpfnWndProc = gutter_paint;
+    lines.hInstance = instance;
+    lines.lpszClassName = L"AlankarStudioLineNumbers";
+    lines.hCursor = LoadCursorW(NULL, IDC_ARROW);
+    RegisterClassW(&lines);
+    gutter = CreateWindowExW(0, L"AlankarStudioLineNumbers", L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, hwnd, NULL,
+                             instance, NULL);
+    make_tab_bar(hwnd);
     run_button = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0,
                                  hwnd, (HMENU)ID_RUN_BUTTON, instance, NULL);
-    set_running(FALSE);
     make_fonts();
+    SetWindowTextW(run_button, L"\x25B6  Run   (F5)");
 }
 
 static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l)
@@ -1216,6 +1264,8 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         if (w == TIMER_COLOUR) {
             KillTimer(hwnd, TIMER_COLOUR);
             colour_program();
+        } else if (w == TIMER_SCRIPT) {
+            script_step();
         } else if (w == TIMER_GUTTER) {
             static LRESULT seen_line = -1, seen_count = -1;
             static POINT seen_scroll = {-1, -1};
@@ -1234,6 +1284,10 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
     case WM_COMMAND: {
         int id = LOWORD(w);
         if (id == ID_EDITOR && HIWORD(w) == EN_CHANGE) {
+            if ((HWND)l != editor) {   /* (another tab's code, changed without it in the globals: its dot) */
+                InvalidateRect(tab_bar, NULL, FALSE);
+                return 0;
+            }
             if (error_line) {
                 error_line = 0;
                 InvalidateRect(gutter, NULL, TRUE);
@@ -1254,7 +1308,11 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         switch (id) {
         case IDM_ASK_AI: ask_ai(); break;
         case IDM_AI_SETTINGS: ai_settings(); break;
-        case IDM_NEW: new_program(TRUE); break;
+        case IDM_NEW:
+        case IDM_NEW_TAB: new_tab(); break;
+        case IDM_CLOSE_TAB: close_tab(current); break;
+        case IDM_NEXT_TAB: show_tab((current + 1) % tab_count); break;
+        case IDM_PREVIOUS_TAB: show_tab((current + tab_count - 1) % tab_count); break;
         case IDM_OPEN: open_dialog(); break;
         case IDM_SAVE: save(); break;
         case IDM_SAVE_AS: save_as(); break;
@@ -1273,34 +1331,49 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         }
         return 0;
     }
-    case WM_APP_OUTPUT: {
-        wchar_t *text = (wchar_t *)l;
-        append_output(text, COLOUR_TEXT, 0);
-        free(text);
-        return 0;
-    }
-    case WM_APP_ASKED:
-        program_asked();
-        return 0;
-    case WM_APP_DONE:
-        program_done((DWORD)w);
-        return 0;
+    /* (from a run or an AI request, marked with its tab: handled in that tab, even when another is shown; one for a
+        tab closed since is dropped) */
+    case WM_APP_OUTPUT:
     case WM_APP_AI_OUTPUT: {
         wchar_t *text = (wchar_t *)l;
-        append_output(text, COLOUR_TEXT, 0);
+        Tab *t = tab_by_id((int)w);
+        if (t) {
+            Tab *was = enter_tab(t);
+            append_output(text, COLOUR_TEXT, 0);
+            leave_tab(was, t);
+        }
         free(text);
         return 0;
     }
-    case WM_APP_AI_DONE:
-        ai_done((DWORD)w);
+    case WM_APP_ASKED: {
+        Tab *t = tab_by_id((int)w);
+        if (t) {
+            Tab *was = enter_tab(t);
+            program_asked();
+            leave_tab(was, t);
+        }
         return 0;
+    }
+    case WM_APP_DONE:
+    case WM_APP_AI_DONE: {
+        Tab *t = tab_by_id((int)l);
+        if (t) {
+            Tab *was = enter_tab(t);
+            if (message == WM_APP_DONE) program_done((DWORD)w);
+            else ai_done((DWORD)w);
+            if (tab_by_id((int)l)) leave_tab(was, t);   /* (a --test-run closes Studio when it ends) */
+        }
+        return 0;
+    }
+    case WM_COPYDATA:   /* (a second Studio hands over its file) */
+        handed_a_file((const COPYDATASTRUCT *)l);
+        return TRUE;
     case WM_SETFOCUS:
-        SetFocus(editor);
+        SetFocus(waiting_for_answer ? input : editor);
         return 0;
     case WM_CLOSE:
-        if (process) stop_program();
-        if (ai_process) ai_stop();
-        if (!test_out[0] && !may_leave()) return 0;
+        if (!test_out[0] && !may_close_all()) return 0;   /* (each tab with changes is asked about) */
+        end_all_runs();
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
@@ -1360,6 +1433,7 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     int count;
     wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
     const wchar_t *open_first = NULL;
+    wchar_t script_path[MAX_PATH] = L"";
     for (int i = 1; i < count; i++) {
         if (!wcscmp(args[i], L"--test-answer") && i + 1 < count) {
             wcscpy_s(test_answer, 256, args[++i]);
@@ -1373,6 +1447,10 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
             wcscpy_s(test_ask_request, MAX_PATH, args[i + 2]);
             wcscpy_s(test_ask_out, MAX_PATH, args[i + 3]);
             i += 3;
+        } else if (!wcscmp(args[i], L"--test-script") && i + 2 < count) {
+            wcscpy_s(script_path, MAX_PATH, args[i + 1]);
+            wcscpy_s(test_script_out, MAX_PATH, args[i + 2]);
+            i += 2;
         } else if (!wcscmp(args[i], L"--test-save-key") && i + 3 < count) {
             int code = test_save_key(args[i + 1], args[i + 2], args[i + 3]);
             LocalFree(args);
@@ -1380,6 +1458,17 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
         } else if (!open_first) {
             open_first = args[i];
         }
+    }
+
+    /* One Studio, which keeps its tabs for next time: a second one started (a .alk double-clicked) hands its file
+     * to it and ends. Tests have neither, unless a script has settings of its own (ALANKAR_STUDIO_SETTINGS_KEY). */
+    wchar_t own_settings[8];
+    BOOL testing = test_out[0] || test_ask_out[0] || test_script_out[0];
+    remember_tabs = !testing || (test_script_out[0]
+                                 && GetEnvironmentVariableW(L"ALANKAR_STUDIO_SETTINGS_KEY", own_settings, 8));
+    if (remember_tabs && hand_to_open_studio(open_first)) {
+        LocalFree(args);
+        return 0;
     }
 
     /* (programs Studio runs inherit this, and say when a question waits for an answer: see ASK_SIGNAL) */
@@ -1416,7 +1505,11 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     ACCEL keys[] = {
         {FVIRTKEY, VK_F5, IDM_RUN},
         {FVIRTKEY | FSHIFT, VK_F5, IDM_STOP},
-        {FVIRTKEY | FCONTROL, 'N', IDM_NEW},
+        {FVIRTKEY | FCONTROL, 'N', IDM_NEW_TAB},
+        {FVIRTKEY | FCONTROL, 'T', IDM_NEW_TAB},
+        {FVIRTKEY | FCONTROL, 'W', IDM_CLOSE_TAB},
+        {FVIRTKEY | FCONTROL, VK_TAB, IDM_NEXT_TAB},
+        {FVIRTKEY | FCONTROL | FSHIFT, VK_TAB, IDM_PREVIOUS_TAB},
         {FVIRTKEY | FCONTROL, 'O', IDM_OPEN},
         {FVIRTKEY | FCONTROL, 'S', IDM_SAVE},
         {FVIRTKEY | FCONTROL | FSHIFT, 'S', IDM_SAVE_AS},
@@ -1424,11 +1517,14 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     };
     accelerators = CreateAcceleratorTableW(keys, sizeof keys / sizeof keys[0]);
 
-    if (open_first && exists(open_first)) open_program(open_first);
-    else new_program(FALSE);   /* (nothing to save yet: setting the code's font counts as a change) */
+    if (remember_tabs) SetPropW(hwnd, ONE_STUDIO, one_studio_mark());
+    BOOL reopened = open_remembered_tabs();
+    if (open_first && exists(open_first)) open_in_tab(open_first);
+    else if (!reopened) new_tab();   /* (nothing to save yet: setting the code's font counts as a change) */
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);
-    SetFocus(editor);
+    show_tab(current);
+    if (script_path[0]) start_script(script_path);
     if (test_out[0]) PostMessageW(hwnd, WM_COMMAND, test_placeholders ? IDM_PLACEHOLDERS : IDM_RUN, 0);
     if (test_ask_out[0]) PostMessageW(hwnd, WM_COMMAND, IDM_ASK_AI, 0);
 
@@ -1440,7 +1536,6 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
         }
     }
     LocalFree(args);
-    if (tom) ITextDocument_Release(tom);
     CoUninitialize();
     return 0;
 }
