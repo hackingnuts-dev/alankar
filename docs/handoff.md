@@ -30,23 +30,54 @@ Updated 2026-12-11 (0.1.1 being prepared on the local branch release-0.1.1). Ear
   to try. `build/studio-wt` is deleted; `build/mcp-preview` is no longer used (ask before deleting it). The `mcp`
   branch on GitHub stays for now.
 
-## The 0.1.2 list (in order; the details are in [release/checklist-0.1.1.md](release/checklist-0.1.1.md#the-012-list-in-order))
+## The 0.1.2 list (the owner's split, 2026-12-12; work on branch release-0.1.2, nothing pushed yet)
 
-1. **LibTorch's processor build on Windows**, for a computer without an NVIDIA card; `alankar install ai` chooses
-   it. Before downloading anything for it: tell the owner its size, licence and SHA-256, and ask.
-2. **"Fix with AI" in Studio:** send the program in the editor (whoever wrote it), the checker's mistakes and,
-   optionally, what was expected, to whichever AI is selected; with Ask AI's rules (off by default, model and cost
-   shown first, nothing run until Run).
-3. **A beginner-friendly debugger in Studio:** breakpoints by clicking a line number, Debug, Step, Continue and
+The main test is the owner's run-and-gun game (`.scratch/contra.alk`, gitignored: never edited, copies in `build/`;
+committed tests and examples use original names only). The producer-consumer program is `.scratch/add_1_to_10.alk`
+(an old name), used as it is. Show the owner the game running when 0.1.2's items are done.
+
+1. **Missing assets.** Done (6f26b7f, bf5861b): a missing sound or picture warns and the game goes on (magenta
+   square, silence); a built-in library of 6 sounds and 6 pictures made by code, each SHA-256 pinned;
+   `alankar assets` (list, make, missing) and Studio's Run > Create placeholders. Found on the way: the letter keys
+   (97 to 122, raylib's are 65 to 90) and a game's output lost by `alankar run`; both fixed.
+2. **Fix with AI** in Studio (AI > Fix this program with AI): the whole program, the checker's mistakes, a test
+   run's problems and Studio's last output, the files in its folder and what the person expected; repeated until
+   the checker passes and it runs 10 s without a problem (a game hidden), each try shown; Ctrl+Z undoes it. The
+   dialog says each try is test-run, with a box to untick (then nothing runs). Ask AI's other rules stand. Tests:
+   the fake AI server only, no paid call.
+3. **The smarter AI:** a games section in the full and short guides with working, tested examples (sprites,
+   movement, shooting, collisions, enemies, score, sounds, levels); the AI is told the project's files and the
+   built-in assets; the short guide for Claude and OpenRouter too, measured first (free: sizes and the local
+   benchmark), no paid call without the owner's OK.
+4. **The Answer box.** Done (c8bd7d3): a question puts the cursor in the Answer box, highlighted, and waits.
+   Still to check: a question asked inside "do these at the same time".
+5. **Tabs in Studio** (added 2026-12-12): a tab bar with "+", Ctrl+T or Ctrl+N; File > Open and a double-clicked
+   .alk open a tab in the open Studio (one window); each tab has its own file, Output panel and run (F5: the current
+   tab); Ctrl+W closes (asking to save), a dot shows unsaved changes, Ctrl+Tab and Ctrl+Shift+Tab switch, a
+   middle-click closes, a drag reorders; the open tabs come back when Studio is opened again; Ask AI and Fix with
+   AI work on the current tab. Studio still starts in under 2 s and stays light on memory (measured before and
+   after). Tested with the game and the producer-consumer program in two tabs, with screenshots. If it doesn't fit
+   in 0.1.2's time, tell the owner and put it first in 0.1.3.
+6. At the end: both full suites, the 3% speed check on mains power, the clean VM, a release-page draft; merge,
+   push and release only with the owner's OK, each asked separately.
+
+Not yet placed (ask the owner): "Package as a Windows game", and the AI benchmark's run-and-gun task (pass: it
+builds, runs 30 s, the player moves and shoots, enemies appear, the score changes).
+
+## The 0.1.3 list
+
+1. **A beginner-friendly debugger in Studio:** breakpoints by clicking a line number, Debug, Step, Continue and
    Stop, every variable's value, and plain-English explanations at each step; reusing the runtime's debug mode;
    a mistake found while debugging offers "Fix with AI".
-4. **The short guide for Claude and OpenRouter too**, to cut the cost per request: measured against the full guide
-   first, with the owner's OK and a budget before any paid call.
-5. Make the flaky Linux form test sturdy (Fix later, below).
-6. Ask AI's benchmark on DeepSeek-R1-8B and QwQ-32B, when the owner says so.
-7. Try the connector with VS Code and Codex (Claude Desktop: tried 2026-12-11), and a program with a window in
-   the sandbox.
-8. An Inno Setup AppMutex, so uninstalling while Studio is open can't leave files behind (a suggestion).
+2. **LibTorch's processor build on Windows**, for a computer without an NVIDIA card; `alankar install ai` chooses
+   it. The owner said yes to downloading `libtorch-win-shared-with-deps-2.12.1+cpu.zip` (201,827,583 bytes,
+   BSD-3-Clause) then; show its SHA-256 before pinning it (PyTorch publishes none).
+3. **The browser plan** for games.
+4. Ask before downloading the Kenney CC0 packs.
+
+Also waiting (from the 0.1.1 list): the flaky Linux form test (Fix later, below); Ask AI's benchmark on
+DeepSeek-R1-8B and QwQ-32B, when the owner says so; the connector with VS Code and Codex and a program with a
+window in the sandbox; an Inno Setup AppMutex (a suggestion).
 
 ## Fix later
 
