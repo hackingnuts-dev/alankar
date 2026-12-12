@@ -101,13 +101,39 @@ def test_it_builds_into_a_small_window_program(built):
     assert len(data) < 2 * 1024 * 1024
 
 
-def run_in_studio(built, tmp_path, name, program):
+def run_in_studio(built, tmp_path, name, program, answer=None):
     path = tmp_path / name
     path.write_text(program, encoding="utf-8")
     out = tmp_path / (name + ".out")
     env = {**__import__("os").environ, "ALANKAR_STUDIO_PYTHON": sys.executable}
-    subprocess.run([str(built), "--test-run", str(path), str(out)], env=env, timeout=300, stdin=subprocess.DEVNULL)
+    env.pop("ALANKAR_ASK_SIGNAL", None)   # (Studio sets it itself)
+    answering = ["--test-answer", answer] if answer is not None else []
+    subprocess.run([str(built), *answering, "--test-run", str(path), str(out)], env=env, timeout=300,
+                   stdin=subprocess.DEVNULL)
     return out.read_text(encoding="utf-8")
+
+
+def test_a_program_signals_a_waiting_question_only_when_studio_asks_it_to(tmp_path):
+    program = tmp_path / "asks.alk"
+    program.write_text('ask "Name?" and call it name\nshow "Hi " joined with name\n', encoding="utf-8")
+    plain = {k: v for k, v in __import__("os").environ.items() if k != "ALANKAR_ASK_SIGNAL"}
+    for env, expected in ((plain, b"Name? Hi Asha"), ({**plain, "ALANKAR_ASK_SIGNAL": "1"}, b"Name? \x05Hi Asha")):
+        ran = subprocess.run([sys.executable, "-m", "alankar.tools.cli", "run", str(program)], input=b"Asha\n",
+                             capture_output=True, env=env, cwd=tmp_path, timeout=300)
+        assert ran.returncode == 0, ran.stderr
+        assert ran.stdout.replace(b"\r\n", b"\n").strip() == expected
+
+
+@windows_only
+def test_a_question_puts_the_cursor_in_the_answer_box_and_waits(built, tmp_path):
+    # (before, Studio couldn't tell a program was waiting: nothing moved, and the program waited unseen)
+    seen = run_in_studio(built, tmp_path, "asks.alk", 'ask "What is your name?" and call it name\n'
+                         'ask "How old are you?" and call it age\n'
+                         'show "Hello, " joined with name joined with ", " joined with age\n', answer="Asha")
+    assert "asked=2" in seen and "answer_focused=2" in seen, seen
+    assert "What is your name?" in seen and "Hello, Asha, " in seen
+    assert "\x05" not in seen   # (the signal is taken out of what is shown)
+    assert "exit=0" in seen
 
 
 @windows_only

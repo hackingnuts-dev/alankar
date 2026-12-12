@@ -62,6 +62,10 @@
 #define TIMER_GUTTER 2
 #define WM_APP_OUTPUT (WM_APP + 1)
 #define WM_APP_DONE (WM_APP + 2)
+#define WM_APP_ASKED (WM_APP + 6)   /* the program asked a question and now waits for an answer */
+/* A program run by Studio writes this byte after a question, just before it waits (ALANKAR_ASK_SIGNAL, set below;
+ * alankar/runtime/helpers.py). Studio takes it out of what it shows. */
+#define ASK_SIGNAL '\x05'
 
 /* Colours: the logo's, darkened enough to read on white */
 #define COLOUR_TEXT RGB(0x1F, 0x23, 0x28)
@@ -73,6 +77,7 @@
 #define COLOUR_MISTAKE RGB(0xB9, 0x1C, 0x1C)
 #define COLOUR_STUDIO RGB(0x25, 0x63, 0xEB)
 #define COLOUR_ANSWER RGB(0x0E, 0x74, 0x90)
+#define COLOUR_WAITING RGB(0xCF, 0xFA, 0xFE)   /* the Answer row while the program waits for an answer */
 #define COLOUR_BAR RGB(0x16, 0x12, 0x3F)
 #define COLOUR_RUN RGB(0x2F, 0x6B, 0xFF)
 #define COLOUR_STOP RGB(0xE1, 0x1D, 0x48)
@@ -111,8 +116,12 @@ static ULONGLONG run_started;
 static wchar_t times_path[MAX_PATH];     /* where 'alankar run' writes how long building and running took */
 static BOOL stopping;
 
-/* --test-run */
-static wchar_t test_out[MAX_PATH];
+/* --test-run, and --test-answer TEXT (typed into the Answer box each time the program asks) */
+static wchar_t test_out[MAX_PATH], test_answer[256];
+static int times_asked, times_answer_focused;   /* (for tests) questions asked, and the Answer box focused for them */
+static BOOL waiting_for_answer;                 /* the program waits for an answer: the Answer row is highlighted */
+static void show_waiting(BOOL waiting);
+static void program_asked(void);
 
 static int scale(int points) { return MulDiv(points, (int)dpi, 96); }
 
@@ -575,7 +584,15 @@ static DWORD WINAPI read_output(LPVOID unused)
             int needs = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
             if (needs > back + 1) whole = n - back - 1;
         }
-        PostMessageW(window, WM_APP_OUTPUT, 0, (LPARAM)utf8_to_wide(buffer, whole));
+        /* (the ask signal: show what comes before it, then say the program waits; one byte, so never cut in two) */
+        int from = 0;
+        for (int i = 0; i < whole; i++) {
+            if (buffer[i] != ASK_SIGNAL) continue;
+            if (i > from) PostMessageW(window, WM_APP_OUTPUT, 0, (LPARAM)utf8_to_wide(buffer + from, i - from));
+            PostMessageW(window, WM_APP_ASKED, 0, 0);
+            from = i + 1;
+        }
+        if (whole > from) PostMessageW(window, WM_APP_OUTPUT, 0, (LPARAM)utf8_to_wide(buffer + from, whole - from));
         kept = n - whole;
         memmove(buffer, buffer + whole, (size_t)kept);
     }
@@ -723,6 +740,7 @@ static void program_done(DWORD code)
     CloseHandle(job);
     reader = process = child_out = child_in = job = NULL;
     set_running(FALSE);
+    show_waiting(FALSE);
 
     int first, mistakes = colour_mistakes(&first);
     wchar_t message[200], built_text[32], ran_text[32];
@@ -755,8 +773,9 @@ static void program_done(DWORD code)
         wchar_t *shown = get_text(output, FALSE);
         wchar_t *report = malloc((wcslen(shown) + 300) * sizeof(wchar_t));
         swprintf(report, wcslen(shown) + 300, L"%ls\nexit=%lu\nmistakes=%d\nerror_line=%d\nkeywords_coloured=%d\n"
-                 L"lines_shown=%d\nlines_cut_off=%d\n", shown, (unsigned long)code, mistakes, error_line,
-                 keywords_coloured, (int)SendMessageW(output, EM_GETLINECOUNT, 0, 0), lines_cut_off());
+                 L"lines_shown=%d\nlines_cut_off=%d\nasked=%d\nanswer_focused=%d\n", shown, (unsigned long)code,
+                 mistakes, error_line, keywords_coloured, (int)SendMessageW(output, EM_GETLINECOUNT, 0, 0),
+                 lines_cut_off(), times_asked, times_answer_focused);
         for (wchar_t *c = report; *c; c++)
             if (*c == L'\r') *c = L'\n';
         int n;
@@ -771,6 +790,14 @@ static void program_done(DWORD code)
         SendMessageW(editor, EM_SETMODIFY, FALSE, 0);
         DestroyWindow(window);
     }
+}
+
+/* Highlight the Answer row while the program waits for an answer (painted in paint_window), or stop. */
+static void show_waiting(BOOL waiting)
+{
+    if (waiting_for_answer == waiting) return;
+    waiting_for_answer = waiting;
+    InvalidateRect(window, NULL, FALSE);
 }
 
 static void send_answer(void)
@@ -788,6 +815,25 @@ static void send_answer(void)
     SetWindowTextW(input, L"");
     free(bytes);
     free(answer);
+    show_waiting(FALSE);
+}
+
+/* The program asked a question and waits: put the cursor in the Answer box, highlight its row, and flash Studio's
+ * taskbar button if another window is in front. */
+static void program_asked(void)
+{
+    times_asked++;
+    show_waiting(TRUE);
+    SetFocus(input);
+    if (GetFocus() == input) times_answer_focused++;
+    if (GetForegroundWindow() != window) {
+        FLASHWINFO flash = {sizeof flash, window, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0};
+        FlashWindowEx(&flash);
+    }
+    if (test_answer[0]) {   /* (for tests: answer as a person would) */
+        SetWindowTextW(input, test_answer);
+        send_answer();
+    }
 }
 
 /* ---- controls' own handling -------------------------------------------------------------------------------------- */
@@ -978,10 +1024,20 @@ static void paint_window(void)
     GetWindowRect(output, &out);
     MapWindowPoints(NULL, window, (POINT *)&out, 2);
     RECT answer_row = {0, out.bottom, area.right, area.bottom};
-    FillRect(dc, &answer_row, light);
+    if (waiting_for_answer) {   /* (the program waits: the row in the answer colour, so it can't be missed) */
+        HBRUSH waiting = CreateSolidBrush(COLOUR_WAITING);
+        FillRect(dc, &answer_row, waiting);
+        DeleteObject(waiting);
+        SetTextColor(dc, COLOUR_ANSWER);
+    } else {
+        FillRect(dc, &answer_row, light);
+    }
     DeleteObject(light);
     RECT ask = {scale(10), out.bottom, scale(84), area.bottom};
+    HFONT plain = NULL;
+    if (waiting_for_answer && button_font) plain = SelectObject(dc, button_font);
     DrawTextW(dc, L"Answer:", -1, &ask, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    if (plain) SelectObject(dc, plain);
     EndPaint(window, &paint);
 }
 
@@ -1191,6 +1247,9 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         free(text);
         return 0;
     }
+    case WM_APP_ASKED:
+        program_asked();
+        return 0;
     case WM_APP_DONE:
         program_done((DWORD)w);
         return 0;
@@ -1270,7 +1329,9 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     wchar_t **args = CommandLineToArgvW(GetCommandLineW(), &count);
     const wchar_t *open_first = NULL;
     for (int i = 1; i < count; i++) {
-        if (!wcscmp(args[i], L"--test-run") && i + 2 < count) {
+        if (!wcscmp(args[i], L"--test-answer") && i + 1 < count) {
+            wcscpy_s(test_answer, 256, args[++i]);
+        } else if (!wcscmp(args[i], L"--test-run") && i + 2 < count) {
             open_first = args[i + 1];
             wcscpy_s(test_out, MAX_PATH, args[i + 2]);
             i += 2;
@@ -1288,6 +1349,8 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
         }
     }
 
+    /* (programs Studio runs inherit this, and say when a question waits for an answer: see ASK_SIGNAL) */
+    SetEnvironmentVariableW(L"ALANKAR_ASK_SIGNAL", L"1");
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX common = {sizeof common, ICC_STANDARD_CLASSES};
     InitCommonControlsEx(&common);

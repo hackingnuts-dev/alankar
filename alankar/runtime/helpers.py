@@ -1366,6 +1366,12 @@ def _stop_if_failed(rt: Runtime, fn: ir.Function) -> None:
 
 LINE_SIZE = 4096  # the longest answer that can be typed, in bytes
 
+# Alankar Studio sets ALANKAR_ASK_SIGNAL when it runs a program. A program that then asks writes ASK_SIGNAL (one
+# control byte, ENQ) after its question, just before it waits; Studio takes the byte out of what it shows, and
+# focuses and highlights its Answer box. Anywhere else nothing changes.
+ASK_SIGNAL_SETTING = "ALANKAR_ASK_SIGNAL"
+ASK_SIGNAL = "\x05"
+
 
 @_helper("alk_read_line", PTR, PTR)
 def _read_line(rt: Runtime, fn: ir.Function) -> None:
@@ -1376,6 +1382,10 @@ def _read_line(rt: Runtime, fn: ir.Function) -> None:
     b = e.b
     printf = rt.outside_function("printf", I32, [PTR], var_arg=True)
     b.call(printf, [rt.text("%s"), fn.args[0]])
+    if rt.target != "web":   # (run by Alankar Studio: tell it the program now waits, so it can show the Answer box)
+        signal = b.call(rt.outside_function("getenv", PTR, [PTR]), [rt.text(ASK_SIGNAL_SETTING)])
+        with e.when(b.icmp_unsigned("!=", signal, NULL)):
+            b.call(printf, [rt.text(ASK_SIGNAL)])
     _flush_all(rt, b)
     size = e.var(I64, LINE_SIZE)
     buffer = e.var(PTR, _malloc(rt, b, ir.Constant(I64, LINE_SIZE)))
