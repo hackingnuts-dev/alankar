@@ -65,7 +65,10 @@ offline.
 **Ask AI (in Studio, off until you turn it on):** describe a program in plain English (Ctrl+K), and an AI writes
 it into the editor. Use your own Claude or OpenRouter key, kept only in Windows Credential Manager, or a free model
 on your own computer through Ollama or LM Studio. Studio shows the model and a rough cost before anything is
-sent, Alankar's checker asks the AI to fix its mistakes, and nothing runs until you press Run.
+sent, Alankar's checker asks the AI to fix its mistakes, and nothing runs until you press Run. **Fix with AI**
+(Ctrl+Shift+K) fixes the program in the editor: say what it should do, and the AI tries until the checker finds
+no mistakes and the program runs for 10 seconds without a problem (a game hidden). Those test runs are said
+before you press Send, with a box to untick; the fix isn't saved until you press Run, and Ctrl+Z undoes it.
 
 **AI assistants (`alankar mcp`):** Claude Code, Claude Desktop, Codex and VS Code can write, check, build, run
 and package Alankar programs through Alankar's MCP server. `alankar new my-app` makes a project ready for them.

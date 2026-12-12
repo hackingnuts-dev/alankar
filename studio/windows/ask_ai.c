@@ -9,6 +9,8 @@
  *   3. Before anything is sent, the AI, the exact model and a rough cost are shown ('alankar ask-ai estimate', from
  *      a dated price table); Send is pressed after that, never before. Local models say they're free.
  *   4. What the AI writes goes into the editor (Ctrl+Z puts back what was there). Nothing runs until Run is pressed.
+ *      The one exception is said before Send, with a box to untick: Fix with AI test-runs each try for 10 seconds
+ *      (a game hidden), to see whether it is fixed. Unticked, nothing runs.
  *   5. Studio works fully without it, offline: nothing is sent unless Ask AI is on and Send is pressed.
  *
  * The asking itself is 'alankar ask-ai write' (alankar/tools/ask_ai.py): it reads the key from Credential Manager,
@@ -16,6 +18,8 @@
  *
  * For tests: --test-ask FILE REQUEST OUT asks for the program described in REQUEST (UTF-8) as a person would (cost
  * first, then Send), and writes what Studio showed, the editor's text and whether anything ran to OUT;
+ * --test-fix FILE EXPECTED OUT does the same with Fix with AI, EXPECTED being what the person says it should do
+ * (--test-no-run before it unticks the test-run box);
  * --test-save-key PROVIDER KEYFILE OUT saves a key the way AI settings does and writes how it is shown.
  * ALANKAR_STUDIO_SETTINGS_KEY and ALANKAR_CREDENTIAL_PREFIX keep tests away from the person's own settings and keys.
  */
@@ -37,6 +41,8 @@
 #define ID_ASK_TEXT 4101
 #define ID_ASK_COST 4102
 #define ID_ASK_SEND 4103
+#define ID_FIX_RUN 4104
+#define IDM_FIX_AI 1303
 #define ID_POPUP_OK 4901
 #define ID_POPUP_CANCEL 4902
 
@@ -59,6 +65,9 @@ static wchar_t ai_provider[32], ai_model[256];
 static HANDLE ai_job, ai_process, ai_out, ai_reader;
 static BOOL ai_stopping;
 static wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH];
+static BOOL ai_fixing;                    /* (this request is Fix with AI's: the answer replaces the whole program) */
+static wchar_t ai_output_path[MAX_PATH];  /* (Fix with AI: what the output panel showed) */
+static BOOL test_fix, test_fix_no_run;
 static int programs_run;                  /* (for tests) how many times Run started a program */
 static wchar_t test_ask_out[MAX_PATH], test_ask_request[MAX_PATH], test_cost_shown[1024];
 static BOOL test_cost_before_send;
@@ -253,6 +262,27 @@ static void ai_temp_paths(void)
     swprintf(ai_request_path, MAX_PATH, L"%lsalankar-studio-ask-%lu-%d.txt", temp, GetCurrentProcessId(), tab_id);
     swprintf(ai_program_path, MAX_PATH, L"%lsalankar-studio-answer-%lu-%d.alk", temp,
              GetCurrentProcessId(), tab_id);
+    swprintf(ai_output_path, MAX_PATH, L"%lsalankar-studio-output-%lu-%d.txt", temp, GetCurrentProcessId(), tab_id);
+}
+
+/* What 'alankar ask-ai estimate' (or fix-estimate) said, as the sentence to show: FALSE, with the reason, if none. */
+static BOOL estimate_text(const wchar_t *said, DWORD code, wchar_t *text, size_t size)
+{
+    /* (one line of JSON; the "text" field is the sentence to show) */
+    const wchar_t *field = code == 0 ? wcsstr(said, L"\"text\": \"") : NULL;
+    if (field) {
+        field += 9;
+        size_t i = 0;
+        for (const wchar_t *c = field; *c && *c != L'"' && i + 1 < size; c++) {
+            if (*c == L'\\' && c[1]) c++;
+            text[i++] = *c;
+        }
+        text[i] = 0;
+    } else {
+        const wchar_t *reason = wcsstr(said, L"AI: ");
+        swprintf(text, size, L"%ls", reason ? reason + 4 : said);
+    }
+    return field != NULL;
 }
 
 /* The rough cost line for what is typed ('alankar ask-ai estimate'): FALSE, with the reason in text, if none. */
@@ -272,22 +302,9 @@ static BOOL ai_estimate(const wchar_t *request, wchar_t *text, size_t size)
         swprintf(text, size, L"Alankar couldn't be started, so Ask AI can't work.");
         return FALSE;
     }
-    /* (one line of JSON; the "text" field is the sentence to show) */
-    wchar_t *field = code == 0 ? wcsstr(said, L"\"text\": \"") : NULL;
-    if (field) {
-        field += 9;
-        size_t i = 0;
-        for (wchar_t *c = field; *c && *c != L'"' && i + 1 < size; c++) {
-            if (*c == L'\\' && c[1]) c++;
-            text[i++] = *c;
-        }
-        text[i] = 0;
-    } else {
-        wchar_t *reason = wcsstr(said, L"AI: ");
-        swprintf(text, size, L"%ls", reason ? reason + 4 : said);
-    }
+    BOOL found = estimate_text(said, code, text, size);
     free(said);
-    return field != NULL;
+    return found;
 }
 
 static void set_asking(BOOL asking)
@@ -324,24 +341,17 @@ static DWORD WINAPI read_ai_output(LPVOID given)
     return 0;
 }
 
-/* Send: 'alankar ask-ai write' in the background; what it says appears in the output panel. */
-static void ai_send(const wchar_t *request)
+/* 'alankar ask-ai WORDS' in the background (write, or fix); what it says appears in the output panel. */
+static void ai_start(const wchar_t *words, const wchar_t *heading)
 {
     wchar_t python[MAX_PATH];
-    clear_output();
     if (!alankar_python(python)) {
         append_output(L"Alankar isn't beside Studio, so Ask AI can't work.\n", COLOUR_MISTAKE, 0);
         return;
     }
-    ai_temp_paths();
-    DeleteFileW(ai_program_path);
-    if (!write_utf8_file(ai_request_path, request)) {
-        append_output(L"Studio couldn't write the request to its temporary folder.\n", COLOUR_MISTAKE, 0);
-        return;
-    }
-    wchar_t command[MAX_PATH * 4 + 600];
-    swprintf(command, MAX_PATH * 4 + 600, L"\"%ls\" -E -s -X utf8 -m alankar ask-ai write %ls \"%ls\" \"%ls\" \"%ls\"",
-             python, ai_provider, ai_model, ai_request_path, ai_program_path);
+    size_t size = wcslen(python) + wcslen(words) + 64;
+    wchar_t *command = malloc(size * sizeof(wchar_t));
+    swprintf(command, size, L"\"%ls\" -E -s -X utf8 -m alankar ask-ai %ls", python, words);
     SECURITY_ATTRIBUTES inherit = {sizeof inherit, NULL, TRUE};
     HANDLE out_read, out_write;
     CreatePipe(&out_read, &out_write, &inherit, 0);
@@ -359,11 +369,13 @@ static void ai_send(const wchar_t *request)
     BOOL ok = CreateProcessW(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, own_folder,
                              &start, &started);
     CloseHandle(out_write);
+    free(command);
     if (!ok) {
         CloseHandle(out_read);
         CloseHandle(ai_job);
         ai_job = NULL;
         DeleteFileW(ai_request_path);
+        DeleteFileW(ai_output_path);
         append_output(L"Alankar couldn't be started, so Ask AI can't work.\n", COLOUR_MISTAKE, 0);
         return;
     }
@@ -373,9 +385,26 @@ static void ai_send(const wchar_t *request)
     ai_process = started.hProcess;
     ai_out = out_read;
     ai_stopping = FALSE;
-    append_output(L"Ask AI ...\n", COLOUR_STUDIO, CFE_BOLD);
+    append_output(heading, COLOUR_STUDIO, CFE_BOLD);
     ai_reader = CreateThread(NULL, 0, read_ai_output, reading(out_read, started.hProcess), 0, NULL);
     set_asking(TRUE);
+}
+
+/* Send: 'alankar ask-ai write'. */
+static void ai_send(const wchar_t *request)
+{
+    clear_output();
+    ai_temp_paths();
+    DeleteFileW(ai_program_path);
+    if (!write_utf8_file(ai_request_path, request)) {
+        append_output(L"Studio couldn't write the request to its temporary folder.\n", COLOUR_MISTAKE, 0);
+        return;
+    }
+    wchar_t words[MAX_PATH * 3 + 400];
+    swprintf(words, MAX_PATH * 3 + 400, L"write %ls \"%ls\" \"%ls\" \"%ls\"", ai_provider, ai_model, ai_request_path,
+             ai_program_path);
+    ai_fixing = FALSE;
+    ai_start(words, L"Ask AI ...\n");
 }
 
 static void ai_stop(void)
@@ -398,27 +427,39 @@ static void ai_done(DWORD code)
     ai_reader = ai_process = ai_out = ai_job = NULL;
     set_asking(FALSE);
     DeleteFileW(ai_request_path);
+    DeleteFileW(ai_output_path);
     wchar_t *program = (code == 0 || code == 2) && !ai_stopping ? read_utf8_file(ai_program_path) : NULL;
     DeleteFileW(ai_program_path);
     if (ai_stopping) {
         append_output(L"\nStopped: nothing was put in the editor.\n", COLOUR_STUDIO, CFE_BOLD);
+    } else if (ai_fixing && code == 3) {   /* (nothing to fix: the AI wasn't asked, and the program is as it was) */
+        append_output(L"\nThe program is as it was.\n", COLOUR_STUDIO, CFE_BOLD);
     } else if (program && program[0]) {
         CHARRANGE chosen;
         SendMessageW(editor, EM_EXGETSEL, 0, (LPARAM)&chosen);
-        if (chosen.cpMin == chosen.cpMax) SendMessageW(editor, EM_SETSEL, 0, -1);   /* (no selection: all of it) */
+        if (ai_fixing || chosen.cpMin == chosen.cpMax) SendMessageW(editor, EM_SETSEL, 0, -1);   /* (all of it) */
         SendMessageW(editor, EM_REPLACESEL, TRUE, (LPARAM)program);                 /* (TRUE: Ctrl+Z undoes it) */
         colour_program();
         SendMessageW(editor, EM_SETSEL, 0, 0);
         SendMessageW(editor, EM_SCROLLCARET, 0, 0);
-        append_output(code == 0 ? L"\nThe program is in the editor. Nothing has run: read it, then press Run (F5) "
-                                  L"when you're ready. Ctrl+Z puts back what was there.\n"
-                                : L"\nThe program is in the editor, with the mistakes above still in it. Nothing has "
-                                  L"run. Fix them, or ask again. Ctrl+Z puts back what was there.\n",
-                      code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
+        if (ai_fixing)
+            append_output(code == 0 ? L"\nThe fixed program is in the editor, not saved yet: read it, then press Run "
+                                      L"(F5), which saves it. Ctrl+Z puts back what was there.\n"
+                                    : L"\nThe last try is in the editor, not saved, with the problems above still in "
+                                      L"it. Say more about what it should do and ask again, or fix it yourself. "
+                                      L"Ctrl+Z puts back what was there.\n",
+                          code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
+        else
+            append_output(code == 0 ? L"\nThe program is in the editor. Nothing has run: read it, then press Run (F5) "
+                                      L"when you're ready. Ctrl+Z puts back what was there.\n"
+                                    : L"\nThe program is in the editor, with the mistakes above still in it. Nothing "
+                                      L"has run. Fix them, or ask again. Ctrl+Z puts back what was there.\n",
+                          code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
         if (!in_background) SetFocus(editor);
     } else {
         append_output(L"\nNothing was put in the editor.\n", COLOUR_MISTAKE, CFE_BOLD);
     }
+    ai_fixing = FALSE;
     free(program);
     if (test_ask_out[0]) write_test_ask_report(code);
 }
@@ -705,27 +746,36 @@ static LRESULT CALLBACK ask_text_keys(HWND hwnd, UINT message, WPARAM w, LPARAM 
     return DefSubclassProc(hwnd, message, w, l);
 }
 
-static void ask_ai(void)
+/* TRUE if the AI can be asked now: it is turned on, one is chosen, and nothing runs in this tab. If not, says why
+ * (and, when it is off, offers AI settings). */
+static BOOL ai_ready(const wchar_t *title)
 {
     load_ai_settings();
     if (!ai_on || !find_provider(ai_provider)) {
         /* (off: nothing is started, nothing is sent) */
         if (test_ask_out[0]) {
             write_test_ask_report(0);
-            return;
+            return FALSE;
         }
         if (MessageBoxW(window, ai_on ? L"Choose an AI in AI settings first." :
-                        L"Ask AI is off. It writes a program from what you describe, using an AI you choose: Claude "
-                        L"or OpenRouter with your own key, or a free model on this computer (Ollama, LM Studio).\n\n"
-                        L"Open AI settings to turn it on?", L"Ask AI", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+                        L"Ask AI is off. It writes a program from what you describe, or fixes one, using an AI you "
+                        L"choose: Claude or OpenRouter with your own key, or a free model on this computer (Ollama, "
+                        L"LM Studio).\n\nOpen AI settings to turn it on?", title, MB_YESNO | MB_ICONINFORMATION)
+            == IDYES)
             ai_settings();
-        return;
+        return FALSE;
     }
     if (process || ai_process) {
-        MessageBoxW(window, L"Wait for the program (or the AI) to finish, or press Stop, first.", L"Ask AI",
+        MessageBoxW(window, L"Wait for the program (or the AI) to finish, or press Stop, first.", title,
                     MB_ICONINFORMATION);
-        return;
+        return FALSE;
     }
+    return TRUE;
+}
+
+static void ask_ai(void)
+{
+    if (!ai_ready(L"Ask AI")) return;
     const AiProvider *chosen = find_provider(ai_provider);
     wchar_t title[128];
     swprintf(title, 128, L"Ask AI: %ls", chosen->name);
@@ -751,6 +801,141 @@ static void ask_ai(void)
         PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
     }
     show_popup(popup, ask_text);
+    if (test_ask_out[0] && !ai_process) write_test_ask_report(1);   /* (the cost couldn't be shown: not sent) */
+}
+
+/* ---- Fix with AI ------------------------------------------------------------------------------------------------ */
+
+/* The program (saved first, as Run does), what it showed when it last ran, and what the person says it should do,
+ * go to 'alankar ask-ai fix' (alankar/ai/fixer.py), which asks the AI for the whole program fixed, checks each try,
+ * and (with the box ticked) test-runs it for 10 seconds, until one works or the tries run out. The answer replaces
+ * the whole program in the editor (Ctrl+Z puts it back); it isn't saved, and isn't run, until Run is pressed. */
+
+static HWND fix_text, fix_cost, fix_send, fix_run;
+
+/* The files 'fix' and 'fix-estimate' read: what the person typed, and what the output panel shows. */
+static BOOL fix_files(void)
+{
+    ai_temp_paths();
+    int n = GetWindowTextLengthW(fix_text);
+    wchar_t *expected = calloc((size_t)n + 1, sizeof(wchar_t)), *shown = get_text(output, FALSE);
+    GetWindowTextW(fix_text, expected, n + 1);
+    for (wchar_t *c = shown; *c; c++)
+        if (*c == L'\r') *c = L'\n';
+    BOOL ok = write_utf8_file(ai_request_path, expected) && write_utf8_file(ai_output_path, shown);
+    free(expected);
+    free(shown);
+    return ok;
+}
+
+static void fix_words(BOOL estimate, wchar_t *words, size_t size)
+{
+    BOOL run = SendMessageW(fix_run, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    if (estimate)
+        swprintf(words, size, L"fix-estimate %ls \"%ls\" \"%ls\" \"%ls\" \"%ls\"%ls", ai_provider, ai_model, file_path,
+                 ai_request_path, ai_output_path, run ? L"" : L" --no-run");
+    else
+        swprintf(words, size, L"fix %ls \"%ls\" \"%ls\" \"%ls\" \"%ls\" \"%ls\"%ls", ai_provider, ai_model, file_path,
+                 ai_request_path, ai_output_path, ai_program_path, run ? L"" : L" --no-run");
+}
+
+static void fix_cost_again(void)
+{
+    cost_shown = FALSE;   /* (changed: the cost is shown again before Send) */
+    SetWindowTextW(fix_send, L"See the cost");
+    SetWindowTextW(fix_cost, L"Press See the cost (or Ctrl+Enter): Studio shows the model and a rough cost before "
+                   L"anything is sent.");
+}
+
+static LRESULT CALLBACK fix_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l)
+{
+    (void)l;
+    if (message != WM_COMMAND) return -1;
+    int id = LOWORD(w);
+    if ((id == ID_ASK_TEXT && HIWORD(w) == EN_CHANGE) || (id == ID_FIX_RUN && HIWORD(w) == BN_CLICKED)) {
+        if (cost_shown) fix_cost_again();
+    } else if (id == ID_ASK_SEND || id == IDOK) {
+        wchar_t text[1024], words[MAX_PATH * 5 + 400];
+        size_t at = MAX_PATH * 5 + 400;
+        if (!fix_files()) {
+            SetWindowTextW(fix_cost, L"Studio couldn't write to its temporary folder.");
+        } else if (!cost_shown) {
+            fix_words(TRUE, words, at);
+            DWORD code;
+            wchar_t *said = ask_alankar(words, &code);
+            if (said) {
+                cost_shown = estimate_text(said, code, text, 1024);
+                free(said);
+            } else {
+                swprintf(text, 1024, L"Alankar couldn't be started, so Fix with AI can't work.");
+            }
+            DeleteFileW(ai_request_path);
+            DeleteFileW(ai_output_path);
+            SetWindowTextW(fix_cost, text);
+            if (cost_shown) {
+                SetWindowTextW(fix_send, L"Send");
+                wcscpy_s(test_cost_shown, 1024, text);
+            }
+        } else {
+            test_cost_before_send = test_cost_shown[0] != 0;
+            fix_words(FALSE, words, at);
+            clear_output();
+            DeleteFileW(ai_program_path);
+            ai_fixing = TRUE;
+            wchar_t heading[MAX_PATH + 64];
+            swprintf(heading, MAX_PATH + 64, L"Fix %ls with AI ...\n", file_name(file_path));
+            ai_start(words, heading);
+            if (!ai_process) ai_fixing = FALSE;
+            popup_result = 1;
+            DestroyWindow(hwnd);
+        }
+    } else if (id == ID_POPUP_CANCEL || id == IDCANCEL) {
+        DestroyWindow(hwnd);
+    } else {
+        return -1;
+    }
+    return 0;
+}
+
+static void fix_ai(void)
+{
+    if (!ai_ready(L"Fix with AI")) return;
+    /* (saved first, as Run does: the AI is told about the files in the program's folder, and each try is
+       test-run there) */
+    if (!save()) {
+        if (test_ask_out[0]) write_test_ask_report(1);
+        return;
+    }
+    const AiProvider *chosen = find_provider(ai_provider);
+    wchar_t title[128], about[MAX_PATH + 400];
+    swprintf(title, 128, L"Fix with AI: %ls", chosen->name);
+    HWND popup = make_popup(title, 620, 380, fix_messages);
+    swprintf(about, MAX_PATH + 400, L"The AI reads %ls, what it showed when it last ran, and what you say below, "
+             L"then fixes the whole program. The fixed program replaces it in the editor, not saved: Ctrl+Z puts "
+             L"back what was there.", file_name(file_path));
+    popup_control(popup, L"STATIC", about, 0, 16, 12, 588, 44, 0);
+    popup_control(popup, L"STATIC", L"What should it do, or what is wrong? (You can leave this empty.)", 0, 16, 62,
+                  588, 20, 0);
+    fix_text = popup_control(popup, L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
+                             | WS_TABSTOP, 16, 84, 588, 100, ID_ASK_TEXT);
+    SendMessageW(fix_text, EM_SETLIMITTEXT, 4000, 0);
+    SetWindowSubclass(fix_text, ask_text_keys, 1, 0);
+    fix_run = popup_control(popup, L"BUTTON", L"Test-run each try for 10 seconds (a game runs hidden), to see that "
+                            L"it works", BS_AUTOCHECKBOX | WS_TABSTOP, 16, 192, 588, 24, ID_FIX_RUN);
+    SendMessageW(fix_run, BM_SETCHECK, test_fix_no_run ? BST_UNCHECKED : BST_CHECKED, 0);
+    fix_cost = popup_control(popup, L"STATIC", L"", 0, 16, 224, 588, 104, ID_ASK_COST);
+    fix_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 336, 120, 30,
+                             ID_ASK_SEND);
+    popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 336, 100, 30, ID_POPUP_CANCEL);
+    fix_cost_again();
+    if (test_ask_out[0]) {   /* --test-fix: type what it should do, See the cost, then Send, as a person would */
+        wchar_t *expected = read_utf8_file(test_ask_request);
+        SetWindowTextW(fix_text, expected ? expected : L"");
+        free(expected);
+        PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
+        PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
+    }
+    show_popup(popup, fix_text);
     if (test_ask_out[0] && !ai_process) write_test_ask_report(1);   /* (the cost couldn't be shown: not sent) */
 }
 

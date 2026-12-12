@@ -43,8 +43,8 @@ typedef struct {
     wchar_t times_path[MAX_PATH];
     BOOL stopping, making_placeholders, waiting_for_answer;
     HANDLE ai_job, ai_process, ai_out, ai_reader;
-    BOOL ai_stopping;
-    wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH];
+    BOOL ai_stopping, ai_fixing;
+    wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH], ai_output_path[MAX_PATH];
 } Tab;
 
 static Tab *tabs[MAX_TABS];
@@ -81,6 +81,8 @@ static void save_context(Tab *t)
     t->ai_out = ai_out;
     t->ai_reader = ai_reader;
     t->ai_stopping = ai_stopping;
+    t->ai_fixing = ai_fixing;
+    wcscpy_s(t->ai_output_path, MAX_PATH, ai_output_path);
     wcscpy_s(t->ai_request_path, MAX_PATH, ai_request_path);
     wcscpy_s(t->ai_program_path, MAX_PATH, ai_program_path);
 }
@@ -109,6 +111,8 @@ static void load_context(Tab *t)
     ai_out = t->ai_out;
     ai_reader = t->ai_reader;
     ai_stopping = t->ai_stopping;
+    ai_fixing = t->ai_fixing;
+    wcscpy_s(ai_output_path, MAX_PATH, t->ai_output_path);
     wcscpy_s(ai_request_path, MAX_PATH, t->ai_request_path);
     wcscpy_s(ai_program_path, MAX_PATH, t->ai_program_path);
     live = t;
@@ -188,8 +192,8 @@ static Tab *add_tab(void)
     stopping = making_placeholders = waiting_for_answer = FALSE;
     times_path[0] = 0;
     ai_job = ai_process = ai_out = ai_reader = NULL;
-    ai_stopping = FALSE;
-    ai_request_path[0] = ai_program_path[0] = 0;
+    ai_stopping = ai_fixing = FALSE;
+    ai_request_path[0] = ai_program_path[0] = ai_output_path[0] = 0;
     tom = NULL;
     make_tab_controls();
     live = t;
@@ -288,6 +292,7 @@ static void end_runs(void)
         ai_reader = ai_process = ai_out = ai_job = NULL;
         DeleteFileW(ai_request_path);
         DeleteFileW(ai_program_path);
+        DeleteFileW(ai_output_path);
     }
 }
 

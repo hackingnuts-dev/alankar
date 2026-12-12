@@ -4,7 +4,7 @@ is turned on and the person asks; nothing here runs, or sends anything, otherwis
     alankar ask-ai models PROVIDER                          the models to choose from (one per line, the default first)
     alankar ask-ai estimate PROVIDER MODEL REQUEST          the rough cost, before anything is sent (one line of JSON)
     alankar ask-ai write PROVIDER MODEL REQUEST PROGRAM     ask, check, fix; the program written to PROGRAM
-    alankar ask-ai fix-estimate PROVIDER MODEL PROGRAM EXPECTED OUTPUT    the rough cost of fixing PROGRAM
+    alankar ask-ai fix-estimate PROVIDER MODEL PROGRAM EXPECTED OUTPUT [--no-run]   the rough cost of fixing PROGRAM
     alankar ask-ai fix PROVIDER MODEL PROGRAM EXPECTED OUTPUT ANSWER [--no-run]
                                                             Fix with AI (alankar/ai/fixer.py); the program to ANSWER
 
@@ -68,12 +68,12 @@ def main(argv: list[str], say=print) -> int:
             return 0
         if what == "write" and len(argv) == 5:
             return _write(argv[1], argv[2], Path(argv[3]).read_text(encoding="utf-8").strip(), Path(argv[4]), say)
-        if what == "fix-estimate" and len(argv) == 6:
-            return _fix_estimate(*argv[1:6], say)
+        if what == "fix-estimate" and len(argv) in (6, 7) and argv[6:] in ([], ["--no-run"]):
+            return _fix_estimate(*argv[1:6], not argv[6:], say)
         if what == "fix" and len(argv) in (7, 8) and argv[7:] in ([], ["--no-run"]):
             return _fix(*argv[1:7], not argv[7:], say)
         say("Usage: alankar ask-ai models PROVIDER | estimate PROVIDER MODEL REQUEST | "
-            "write PROVIDER MODEL REQUEST PROGRAM | fix-estimate PROVIDER MODEL PROGRAM EXPECTED OUTPUT | "
+            "write PROVIDER MODEL REQUEST PROGRAM | fix-estimate PROVIDER MODEL PROGRAM EXPECTED OUTPUT [--no-run] | "
             "fix PROVIDER MODEL PROGRAM EXPECTED OUTPUT ANSWER [--no-run]   (providers: " + ", ".join(PROVIDERS)
             + ")")
         return 1
@@ -135,13 +135,15 @@ def _fix_parts(program_path: str, expected_path: str, output_path: str) -> tuple
     return program, read_source(program), expected, output
 
 
-def _fix_estimate(name: str, model: str, program_path: str, expected_path: str, output_path: str, say) -> int:
+def _fix_estimate(name: str, model: str, program_path: str, expected_path: str, output_path: str, test_run: bool,
+                  say) -> int:
     from ..ai.fixer import fix_request, project_files
     program, source, expected, output = _fix_parts(program_path, expected_path, output_path)
     request = fix_request(source, program.name, expected, [], output, project_files(program.parent))
     found = estimate(name, model, request, len(_guide(name, expected + "\n" + source)))
-    found["text"] += (" Each try is checked, then test-run for 10 seconds (a game hidden) before the next; nothing "
-                      "is saved, and Ctrl+Z puts back what was there.")
+    found["text"] += (" Each try is checked, then test-run for 10 seconds (a game hidden) before the next;"
+                      if test_run else " Each try is checked, and not run;") + (
+        " nothing is saved, and Ctrl+Z puts back what was there.")
     say(json.dumps(found))
     return 0
 

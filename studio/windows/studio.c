@@ -12,8 +12,9 @@
  *   - tabs: each program in its own tab, with its own output and run (tabs.c, included below);
  *   - File: New tab, Open, Save, Save As, Close tab; Examples: the five demos, copied to Documents\Alankar\Examples
  *     first, so the installed ones stay as they are;
- *   - AI: Ask AI (Ctrl+K) writes a program from a description, with an AI the person chooses; off until turned on in
- *     AI settings, and nothing it writes runs until Run is pressed (ask_ai.c, included below).
+ *   - AI: Ask AI (Ctrl+K) writes a program from a description, and Fix with AI (Ctrl+Shift+K) fixes the one in the
+ *     editor, with an AI the person chooses; off until turned on in AI settings, and nothing it writes runs until
+ *     Run is pressed, but for Fix with AI's test runs, said before Send (ask_ai.c, included below).
  *
  * Where it is: in a release's folder, beside python\ and examples\. An installed Alankar has a copy at its top
  * (beside 'current'), which the Start menu, the desktop and .alk files open: that copy starts the one in
@@ -1159,6 +1160,7 @@ static HMENU make_menu(void)
     AppendMenuW(run, MF_STRING, IDM_PLACEHOLDERS, L"Create &placeholders for missing sounds and pictures");
     for (int i = 0; i < (int)EXAMPLE_COUNT; i++) AppendMenuW(examples, MF_STRING, IDM_EXAMPLE + i, EXAMPLES[i].title);
     AppendMenuW(ai, MF_STRING, IDM_ASK_AI, L"&Ask AI to write a program...\tCtrl+K");
+    AppendMenuW(ai, MF_STRING, IDM_FIX_AI, L"&Fix this program with AI...\tCtrl+Shift+K");
     AppendMenuW(ai, MF_STRING, IDM_AI_SETTINGS, L"AI &settings...");
     AppendMenuW(help, MF_STRING, IDM_ABOUT, L"&About Alankar Studio");
     AppendMenuW(bar, MF_POPUP, (UINT_PTR)file, L"&File");
@@ -1310,6 +1312,7 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         if (id == ID_RUN_BUTTON) id = process ? IDM_STOP : IDM_RUN;
         switch (id) {
         case IDM_ASK_AI: ask_ai(); break;
+        case IDM_FIX_AI: fix_ai(); break;
         case IDM_AI_SETTINGS: ai_settings(); break;
         case IDM_NEW:
         case IDM_NEW_TAB: new_tab(); break;
@@ -1445,7 +1448,10 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
             open_first = args[i + 1];
             wcscpy_s(test_out, MAX_PATH, args[i + 2]);
             i += 2;
-        } else if (!wcscmp(args[i], L"--test-ask") && i + 3 < count) {
+        } else if (!wcscmp(args[i], L"--test-no-run")) {
+            test_fix_no_run = TRUE;
+        } else if ((!wcscmp(args[i], L"--test-ask") || !wcscmp(args[i], L"--test-fix")) && i + 3 < count) {
+            test_fix = !wcscmp(args[i], L"--test-fix");
             open_first = args[i + 1];
             wcscpy_s(test_ask_request, MAX_PATH, args[i + 2]);
             wcscpy_s(test_ask_out, MAX_PATH, args[i + 3]);
@@ -1517,6 +1523,7 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
         {FVIRTKEY | FCONTROL, 'S', IDM_SAVE},
         {FVIRTKEY | FCONTROL | FSHIFT, 'S', IDM_SAVE_AS},
         {FVIRTKEY | FCONTROL, 'K', IDM_ASK_AI},
+        {FVIRTKEY | FCONTROL | FSHIFT, 'K', IDM_FIX_AI},
     };
     accelerators = CreateAcceleratorTableW(keys, sizeof keys / sizeof keys[0]);
 
@@ -1529,7 +1536,7 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     show_tab(current);
     if (script_path[0]) start_script(script_path);
     if (test_out[0]) PostMessageW(hwnd, WM_COMMAND, test_placeholders ? IDM_PLACEHOLDERS : IDM_RUN, 0);
-    if (test_ask_out[0]) PostMessageW(hwnd, WM_COMMAND, IDM_ASK_AI, 0);
+    if (test_ask_out[0]) PostMessageW(hwnd, WM_COMMAND, test_fix ? IDM_FIX_AI : IDM_ASK_AI, 0);
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {

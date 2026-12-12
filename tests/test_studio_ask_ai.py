@@ -382,3 +382,64 @@ def test_a_bad_key_is_named_and_the_editor_is_left_as_it_was(built, tmp_path, fa
     output, editor = seen.split("--- output")[1].split("--- editor")
     assert "didn't accept the key" in output and "Nothing was put in the editor." in output
     assert editor.strip() == 'show "what was there"' and report["programs_run"] == "0"
+
+
+# --- Fix with AI ----------------------------------------------------------------------------------------------------
+
+FIXED = 'show "Hello from the fixed program"\n'
+
+
+def fix_in_studio(built, tmp_path, expected, program, run=True):
+    path, said, out = tmp_path / "broken.alk", tmp_path / "expected.txt", tmp_path / "studio.out"
+    path.write_text(program, encoding="utf-8")
+    said.write_text(expected, encoding="utf-8")
+    env = {**os.environ, "ALANKAR_STUDIO_PYTHON": sys.executable}
+    subprocess.run([str(built), *([] if run else ["--test-no-run"]), "--test-fix", str(path), str(said), str(out)],
+                   env=env, timeout=300, stdin=subprocess.DEVNULL)
+    seen = out.read_text(encoding="utf-8")
+    report = dict(line.split("=", 1) for line in seen.split("\n--- output")[0].splitlines() if "=" in line)
+    output, editor = seen.split("--- output")[1].split("--- editor")
+    return report, output, editor, path
+
+
+@windows_only
+def test_fix_with_ai_says_each_try_is_test_run_then_fixes_the_whole_program(built, tmp_path, fake_ai, settings):
+    fake_ai.answer = f"Fixed:\n```alankar\n{FIXED}```"
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    report, output, editor, path = fix_in_studio(built, tmp_path, "It should greet me.", 'shwo "Hello"\n')
+    # (before Send: the model, the cost, and that each try is test-run)
+    assert report["cost_shown"].startswith("LM Studio (free, on this computer): deepseek-r1-0528-qwen3-8b. Free")
+    assert "test-run for 10 seconds" in report["cost_shown"] and report["cost_before_send"] == "1"
+    assert report["exit"] == "0", output
+    assert "Fix broken.alk with AI" in output and "runs for 10 seconds without a problem" in output
+    assert "The fixed program is in the editor, not saved yet" in output
+    assert editor.strip() == FIXED.strip()
+    assert path.read_text(encoding="utf-8") == 'shwo "Hello"\n'   # (not saved: Run saves it)
+    assert report["programs_run"] == "0"   # (Studio's Run wasn't pressed)
+    question = json.dumps(fake_ai.posts()[0][3])
+    assert "It should greet me." in question and "shwo" in question
+
+
+@windows_only
+def test_fix_with_ai_with_the_box_unticked_runs_nothing(built, tmp_path, fake_ai, settings):
+    fake_ai.answer = f"```alankar\n{FIXED}```"
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    report, output, editor, _ = fix_in_studio(built, tmp_path, "", 'shwo "Hello"\n', run=False)
+    assert "Each try is checked, and not run" in report["cost_shown"] and "test-run" not in report["cost_shown"]
+    assert report["exit"] == "0", output
+    assert "fixed it in 1 try: no mistakes." in output and "runs for 10 seconds" not in output
+    assert editor.strip() == FIXED.strip()
+
+
+@windows_only
+def test_fix_with_ai_asks_nothing_when_there_is_nothing_to_fix(built, tmp_path, fake_ai, settings):
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    report, output, editor, _ = fix_in_studio(built, tmp_path, "", 'show "All good"\n')
+    assert report["exit"] == "3" and "Nothing to fix" in output and "The program is as it was." in output
+    assert editor.strip() == 'show "All good"' and not fake_ai.posts()
+
+
+@windows_only
+def test_fix_with_ai_is_off_until_it_is_turned_on(built, tmp_path, fake_ai, settings):
+    report, _, editor, _ = fix_in_studio(built, tmp_path, "", 'shwo "Hello"\n')
+    assert report["ai_on"] == "0" and not fake_ai.seen and editor.strip() == 'shwo "Hello"'
