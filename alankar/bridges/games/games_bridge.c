@@ -717,7 +717,7 @@ static void missing_file(const char *what, const char *name) {
     }
     fprintf(stderr, "Warning: I can't find the %s \"%s\" (not in the folder the game runs in, next to the game, or in "
             "%s), so the game carries on without it. Put the file there, or make a placeholder: alankar assets "
-            "make \"%s\" (in Studio: Create placeholders).\n", what, name,
+            "make \"%s\" (in Alankar Studio: Run > Create placeholders).\n", what, name,
             program_folder[0] ? program_folder : "the folder it was built in", name);
     fflush(stderr);
     heard("missing", name);

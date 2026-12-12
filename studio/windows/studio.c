@@ -19,7 +19,7 @@
  * versions\<current>\, so 'alankar upgrade' upgrades Studio too.
  *
  * For tests: alankar-studio.exe --test-run FILE OUT opens FILE, runs it, writes the output panel and what Studio
- * saw to OUT (UTF-8), and closes.
+ * saw to OUT (UTF-8), and closes; --test-placeholders FILE OUT does the same with Run > Create placeholders.
  */
 
 #ifndef UNICODE
@@ -52,6 +52,7 @@
 #define IDM_EXIT 1005
 #define IDM_RUN 1101
 #define IDM_STOP 1102
+#define IDM_PLACEHOLDERS 1103
 #define IDM_ABOUT 1201
 #define IDM_EXAMPLE 2001          /* 2001..2005: the demos */
 #define ID_EDITOR 3001
@@ -115,9 +116,12 @@ static HANDLE job, process, child_out, child_in, reader;
 static ULONGLONG run_started;
 static wchar_t times_path[MAX_PATH];     /* where 'alankar run' writes how long building and running took */
 static BOOL stopping;
+static BOOL making_placeholders;         /* what runs is 'alankar assets missing', not the program */
 
-/* --test-run, and --test-answer TEXT (typed into the Answer box each time the program asks) */
+/* --test-run (or --test-placeholders: Run > Create placeholders), and --test-answer TEXT (typed into the Answer box
+ * each time the program asks) */
 static wchar_t test_out[MAX_PATH], test_answer[256];
+static BOOL test_placeholders;
 static int times_asked, times_answer_focused;   /* (for tests) questions asked, and the Answer box focused for them */
 static BOOL waiting_for_answer;                 /* the program waits for an answer: the Answer row is highlighted */
 static void show_waiting(BOOL waiting);
@@ -613,11 +617,37 @@ static BOOL alankar_python(wchar_t *python)
 
 #include "ask_ai.c"   /* Ask AI: AI settings, and asking for a program (off until it is turned on) */
 
+static void start_alankar(const wchar_t *doing, const wchar_t *words);
+
 static void run_program(void)
 {
     if (process || ai_process) return;   /* (never while the AI is writing: Run is pressed afterwards) */
     if (!save()) return;
     programs_run++;
+    /* (Alankar writes how long building and running took to times_path: shown when the program finishes) */
+    wchar_t temp[MAX_PATH], words[MAX_PATH + 64];
+    GetTempPathW(MAX_PATH, temp);
+    swprintf(times_path, MAX_PATH, L"%lsalankar-studio-times-%lu.txt", temp, GetCurrentProcessId());
+    DeleteFileW(times_path);
+    swprintf(words, MAX_PATH + 64, L"run --times-file \"%ls\"", times_path);
+    making_placeholders = FALSE;
+    start_alankar(L"Running", words);
+}
+
+/* Run > Create placeholders: 'alankar assets missing' makes a placeholder for each sound and picture the program
+ * uses that isn't there (each one new: a file that is there is never changed), and says what it made. */
+static void make_placeholders(void)
+{
+    if (process || ai_process) return;
+    if (!save()) return;
+    times_path[0] = 0;
+    making_placeholders = TRUE;
+    start_alankar(L"Making placeholders for the files used by", L"assets missing");
+}
+
+/* Run this Alankar ('python -m alankar WORDS FILE') in the program's folder, its output in the output panel. */
+static void start_alankar(const wchar_t *doing, const wchar_t *words)
+{
     wchar_t python[MAX_PATH];
     clear_output();
     error_line = 0;
@@ -627,18 +657,12 @@ static void run_program(void)
                       L"Install Alankar again to put it back.\n", COLOUR_MISTAKE, 0);
         return;
     }
-    wchar_t message[MAX_PATH + 32], folder[MAX_PATH], command[MAX_PATH * 4];
-    swprintf(message, MAX_PATH + 32, L"Running %ls ...\n", file_name(file_path));
+    wchar_t message[MAX_PATH + 80], folder[MAX_PATH], command[MAX_PATH * 4];
+    swprintf(message, MAX_PATH + 80, L"%ls %ls ...\n", doing, file_name(file_path));
     append_output(message, COLOUR_STUDIO, CFE_BOLD);
     wcscpy_s(folder, MAX_PATH, file_path);
     *wcsrchr(folder, L'\\') = 0;
-    /* (Alankar writes how long building and running took to times_path: shown when the program finishes) */
-    wchar_t temp[MAX_PATH];
-    GetTempPathW(MAX_PATH, temp);
-    swprintf(times_path, MAX_PATH, L"%lsalankar-studio-times-%lu.txt", temp, GetCurrentProcessId());
-    DeleteFileW(times_path);
-    swprintf(command, MAX_PATH * 4, L"\"%ls\" -E -s -X utf8 -m alankar run --times-file \"%ls\" \"%ls\"", python,
-             times_path, file_path);
+    swprintf(command, MAX_PATH * 4, L"\"%ls\" -E -s -X utf8 -m alankar %ls \"%ls\"", python, words, file_path);
 
     SECURITY_ATTRIBUTES inherit = {sizeof inherit, NULL, TRUE};
     HANDLE out_read, out_write, in_read, in_write;
@@ -748,6 +772,11 @@ static void program_done(DWORD code)
     BOOL timed = read_times(&built, &ran);
     if (stopping) {
         append_output(L"\nStopped.\n", COLOUR_STUDIO, CFE_BOLD);
+    } else if (making_placeholders) {
+        append_output(code == 0 ? L"\nDone. Press Run to try the game with them; replace each with your own file "
+                                  L"when you have it.\n"
+                                : L"\nThe placeholders couldn't all be made: see above.\n",
+                      code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
     } else if (code == 0 && timed) {
         /* building and running apart: a program's own speed is the second ("Built in 0.22 s · Ran in 0.14 s") */
         seconds_text(built_text, 32, built);
@@ -1082,6 +1111,8 @@ static HMENU make_menu(void)
     AppendMenuW(file, MF_STRING, IDM_EXIT, L"E&xit");
     AppendMenuW(run, MF_STRING, IDM_RUN, L"&Run\tF5");
     AppendMenuW(run, MF_STRING, IDM_STOP, L"&Stop\tShift+F5");
+    AppendMenuW(run, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(run, MF_STRING, IDM_PLACEHOLDERS, L"Create &placeholders for missing sounds and pictures");
     for (int i = 0; i < (int)EXAMPLE_COUNT; i++) AppendMenuW(examples, MF_STRING, IDM_EXAMPLE + i, EXAMPLES[i].title);
     AppendMenuW(ai, MF_STRING, IDM_ASK_AI, L"&Ask AI to write a program...\tCtrl+K");
     AppendMenuW(ai, MF_STRING, IDM_AI_SETTINGS, L"AI &settings...");
@@ -1229,6 +1260,7 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         case IDM_SAVE_AS: save_as(); break;
         case IDM_EXIT: SendMessageW(hwnd, WM_CLOSE, 0, 0); break;
         case IDM_RUN: run_program(); break;
+        case IDM_PLACEHOLDERS: make_placeholders(); break;
         case IDM_STOP: stop_program(); break;
         case IDM_ABOUT:
             MessageBoxW(hwnd, L"Alankar Studio " STUDIO_VERSION L"\n\nWrite a program in plain English, then press "
@@ -1331,7 +1363,8 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     for (int i = 1; i < count; i++) {
         if (!wcscmp(args[i], L"--test-answer") && i + 1 < count) {
             wcscpy_s(test_answer, 256, args[++i]);
-        } else if (!wcscmp(args[i], L"--test-run") && i + 2 < count) {
+        } else if ((!wcscmp(args[i], L"--test-run") || !wcscmp(args[i], L"--test-placeholders")) && i + 2 < count) {
+            test_placeholders = !wcscmp(args[i], L"--test-placeholders");
             open_first = args[i + 1];
             wcscpy_s(test_out, MAX_PATH, args[i + 2]);
             i += 2;
@@ -1396,7 +1429,7 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);
     SetFocus(editor);
-    if (test_out[0]) PostMessageW(hwnd, WM_COMMAND, IDM_RUN, 0);
+    if (test_out[0]) PostMessageW(hwnd, WM_COMMAND, test_placeholders ? IDM_PLACEHOLDERS : IDM_RUN, 0);
     if (test_ask_out[0]) PostMessageW(hwnd, WM_COMMAND, IDM_ASK_AI, 0);
 
     MSG msg;

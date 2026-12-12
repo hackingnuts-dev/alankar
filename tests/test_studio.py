@@ -101,14 +101,14 @@ def test_it_builds_into_a_small_window_program(built):
     assert len(data) < 2 * 1024 * 1024
 
 
-def run_in_studio(built, tmp_path, name, program, answer=None):
+def run_in_studio(built, tmp_path, name, program, answer=None, how="--test-run"):
     path = tmp_path / name
     path.write_text(program, encoding="utf-8")
     out = tmp_path / (name + ".out")
     env = {**__import__("os").environ, "ALANKAR_STUDIO_PYTHON": sys.executable}
     env.pop("ALANKAR_ASK_SIGNAL", None)   # (Studio sets it itself)
     answering = ["--test-answer", answer] if answer is not None else []
-    subprocess.run([str(built), *answering, "--test-run", str(path), str(out)], env=env, timeout=300,
+    subprocess.run([str(built), *answering, how, str(path), str(out)], env=env, timeout=300,
                    stdin=subprocess.DEVNULL)
     return out.read_text(encoding="utf-8")
 
@@ -141,6 +141,22 @@ def test_a_game_s_output_and_warnings_reach_studio(built, tmp_path, monkeypatch)
     assert 'I can\'t find the sound "boom.wav"' in seen   # (the checker's warning, and the game's own, once)
     assert "carries on without it" in seen
     assert "exit=0" in seen
+
+
+@windows_only
+def test_create_placeholders_makes_the_missing_sounds_and_pictures(built, tmp_path):
+    from alankar import assets
+    (tmp_path / "hero.png").write_bytes(b"mine")   # (one that is there is never changed)
+    seen = run_in_studio(built, tmp_path, "run.alk", 'create a game window showing "Run", 320 by 200\n'
+                         'hero is a sprite from "hero.png" at 10, 10\nevery frame:\n    draw hero\n'
+                         '    play the sound "boom.wav"\n    draw the picture "zombie.png" at 0, 0\n',
+                         how="--test-placeholders")
+    assert "Making placeholders for the files used by run.alk" in seen
+    assert "boom.wav" in seen and "zombie.png" in seen
+    assert "Done. Press Run to try the game with them" in seen and "exit=0" in seen
+    assert (tmp_path / "boom.wav").read_bytes() == assets.data(assets.kind_for("boom.wav", "sound"), ".wav")
+    assert (tmp_path / "zombie.png").read_bytes() == assets.data(assets.kind_for("zombie.png", "picture"), ".png")
+    assert (tmp_path / "hero.png").read_bytes() == b"mine"
 
 
 @windows_only
@@ -188,7 +204,7 @@ def test_a_program_s_speed_is_the_same_as_from_the_command_line(built, tmp_path)
     assert "optimise=3" in run and "for_this_computer=True" in run
     assert hasattr(cli, "_run")
     studio_c = (ROOT / "studio" / "windows" / "studio.c").read_text(encoding="utf-8")
-    assert "-m alankar run --times-file" in studio_c
+    assert "-m alankar %ls" in studio_c and "L\"run --times-file" in studio_c   # (start_alankar, given run's words)
 
 
 @windows_only

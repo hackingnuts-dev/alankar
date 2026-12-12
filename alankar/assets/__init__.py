@@ -63,7 +63,7 @@ PICTURES = (
 
 def placeholder_note(name: str) -> str:
     """How to make a placeholder for a missing file, for a warning's fix."""
-    return f"make a placeholder: alankar assets make \"{name}\" (in Studio: Create placeholders)."
+    return f"make a placeholder: alankar assets make \"{name}\" (in Alankar Studio: Run > Create placeholders)."
 
 
 def kind_for(name: str, what: str) -> Asset:
