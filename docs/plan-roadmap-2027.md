@@ -5,9 +5,13 @@ then on a release goes out whenever a step is finished and every test passes (se
 
 **Status:** the owner's sequence, set on 2026-12-07 and replaced by this complete order on 2026-12-08. It replaces
 the old queue in [handoff.md](handoff.md). The owner's approved master roadmap of 2026-12-08 is kept as it was
-written in [plans/master-roadmap-2026-12-08.md](plans/master-roadmap-2026-12-08.md), and is merged in here. Step 1 is under way. Nothing in steps 2 to 20 is built yet, and none is
-started until the step before it is finished (or the owner says otherwise). Every size, time and cost here is an
-estimate, to check again before the step starts.
+written in [plans/master-roadmap-2026-12-08.md](plans/master-roadmap-2026-12-08.md), and is merged in here. A step
+isn't started until the step before it is finished, unless the owner says otherwise. Every size, time and cost here
+is an estimate, to check again before the step starts.
+
+**Where each step stands (2026-12-11):** each step, and the concept catalogue, has a status line: Done, Partly
+done (with what's left) or Not started. Alankar 0.1.0 was released on 2026-12-10 and 0.1.1 on 2026-12-11; the
+0.1.2 list is in [handoff.md](handoff.md).
 
 ## The hard rules, for every step
 
@@ -56,15 +60,49 @@ owner says OK.**
 - **Signing:** the owner's minisign key (Ed25519; its public key is `alankar/toolchain/alankar-signing.pub`, key
   number 3158CAE1E2DD2F8B). Alankar checks signatures with the libsodium it already ships (Ed25519, and BLAKE2b
   for pre-hashed signatures), and a release is refused if any secret key is in the repository or the release.
-  Apply to SignPath after the first public release. Never create a Microsoft Artifact Signing account without
-  asking the owner (its billing starts when the account is created).
+  The installer is code-signed separately (see [Code-signing the installer](#code-signing-the-installer)).
 - **Notices:**
   - THIRD_PARTY_NOTICES.md (written in step 1: what each release carries, with Microsoft's redistribution terms);
   - FreeType under the FTL, and espflash under Apache-2.0;
   - no NVIDIA SDK files in the repository;
   - an SBOM at each release.
 
+## Code-signing the installer
+
+**Status: Not started.** Today the installer isn't code-signed, so Windows SmartScreen may warn about an unknown
+publisher (the known limits say so).
+- Apply to SignPath, which is free for open-source projects.
+- Never create a Microsoft Artifact Signing account without asking the owner: its billing starts when the account
+  is created.
+
+## Alankar Pro (paid features)
+
+**Status: Not started; planning only.** Nothing is built, and nothing is sold, until the owner decides the open
+questions below.
+
+- **Open core.** Everything already released stays under Apache 2.0, free forever, and is never taken back.
+- **The paid features are a separate, private add-on:**
+  - not in the public repository;
+  - under a proprietary licence owned by Alankar Sharma.
+- **Licence keys work offline:**
+  - each key is signed with a separate Pro key, never the release key;
+  - Alankar checks the signature on the computer, with no phoning home.
+- **A locked feature shows a screen:** "🔒 Alankar Pro feature: contact Alankar Sharma to unlock".
+- **Payments:** the owner handles them outside Alankar, for now.
+- **Beginner features stay free:** the core language, Studio, Ask AI and the connector.
+- **Pro never slows or breaks a free feature.** The hard rules apply, and the free suites and benchmarks run
+  without the add-on.
+- **No GPL**, in the add-on as everywhere else.
+- **Open questions for the owner:**
+  - which features are Pro;
+  - which contact email the locked screen shows.
+- **Before selling:** a short legal check of the licence agreement and of taxes.
+
 ## The concept catalogue: every system design and embedded design concept
+
+**Status: Partly done.** The catalogue itself is built: 265 concepts in 33 areas, its page, and the test that keeps
+the page up to date. Left: every concept's five parts. None is complete yet, and 10 have some parts (in peripherals
+and buses, low power, protocols, and debugging and testing). They are built with steps 2, 3, 9 and 10.
 
 A living catalogue of every well-known system design and embedded design concept, each made part of Alankar. Its
 page, [concept-catalogue.md](concept-catalogue.md), shows which are complete. It is made from
@@ -127,7 +165,7 @@ power, medical, vehicle or space uses.
 
 | # | Step | In short |
 |---|---|---|
-| 1 | Self-contained Alankar, then a demo kit | One download, nothing else installed (current); five demos; then 0.1 |
+| 1 | Self-contained Alankar, then a demo kit | One download, nothing else installed; five demos; then 0.1 |
 | 2 | ESP32 and microcontrollers | Alankar compiled straight to the chips, with Wi-Fi, Bluetooth and sensors |
 | 3 | Every hardware family and component | Six levels: chips, FPGAs, a parts library, circuits, appliances, lab instruments |
 | 4 | README and learning docs | 10 lessons, the generated reference, the cookbook, every example tested |
@@ -148,7 +186,9 @@ power, medical, vehicle or space uses.
 | 19 | A self-improving AI assistant | Built in Alankar, with locks it can never change itself |
 | 20 | Operating systems | Desktop, then mobile in stages, on open devices only |
 
-## 1. Self-contained Alankar (current), then a demo kit
+## 1. Self-contained Alankar, then a demo kit
+
+**Status: Done.** Released as Alankar 0.1.0 on 2026-12-10. The rest of this section is how it was planned.
 
 The plan and the owner's decisions: [plan-self-contained.md](plan-self-contained.md). The user installs one
 thing: no Python, no Git, no Microsoft C++ Build Tools, no administrator rights.
@@ -180,6 +220,8 @@ distributions). It merges to master only when both full suites, the benchmarks a
 Honest claims only: every number and promise in them is measured or tested, with how.
 
 ## 2. ESP32 and microcontrollers, full depth
+
+**Status: Not started.** Today's path through arduino-cli and Wokwi, below, came before this plan.
 
 **Today:** `alankar build for esp32` (and uno, pico, arduino) turns the program into an Arduino sketch that
 arduino-cli compiles, and `alankar simulate --board esp32` runs it in Wokwi. Only part of Alankar works on a
@@ -222,6 +264,8 @@ Wi-Fi, Bluetooth, pins, sensors, deep sleep and over-the-air updates.
 
 ## 3. Every hardware family and component
 
+**Status: Not started.**
+
 Six levels, each with plain sentences, pinned toolchains and tests:
 
 1. **Compile and flash** for STM32, RP2040, AVR and SAMD, Teensy, nRF52 and nRF53, MSP430, PIC, Raspberry Pi,
@@ -249,6 +293,10 @@ safety-standard checks and the product lifecycle are built here.
 
 ## 4. README and learning docs
 
+**Status: Partly done.** The README (with its install section for 0.1.1), the generated reference, the cookbook
+and the tested examples are done. Left: the 10 lessons, and lessons for boards (steps 2 and 3) and the AI tools
+(step 5).
+
 The README, lessons, cookbook and generated reference are written and tested: `tests/test_learning_docs.py`
 builds and runs every example. To do:
 - 10 lessons;
@@ -261,6 +309,10 @@ builds and runs every example. To do:
 The rules for writing them: [writing-docs.md](writing-docs.md).
 
 ## 5. AI tools and the connector
+
+**Status: Partly done.** The local part (`alankar new`, `alankar rulebook`, and `alankar mcp` over stdio, with runs
+sandboxed after a yes) is done and released in 0.1.1. It has been tried with Claude Code and Claude Desktop. Left:
+the remote connector for claude.ai and ChatGPT (Streamable HTTP). It needs hosting, so ask the owner first.
 
 - **`alankar new`:** a new project with everything an AI assistant needs to write correct Alankar.
 - **`alankar rulebook`:** the rules an AI follows to write correct Alankar, made from `alankar/ai/writer.py`, so it
@@ -276,12 +328,14 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
 - **Order (the owner, 2026-12-09):** the local part (stdio, `alankar new`, `alankar rulebook`, runs sandboxed with
   permission prompts) comes right after the 0.1 release, before steps 2 and 3. The remote version (Streamable HTTP)
   stays for later.
-- **Status (2026-12-09):** the local part is built on the `mcp` branch, and merges after 0.1. See
-  [docs/ai-assistants.md](ai-assistants.md) and the handoff.
+- **The local part:** released in 0.1.1 (it was built on the `mcp` branch). See
+  [docs/ai-assistants.md](ai-assistants.md).
   - Phones aren't a target yet (step 16): `package` says so, and offers the web.
   - The sandbox is a Windows AppContainer with a job object, and Landlock on Linux.
 
 ## 6. WebAssembly engine and docs website
+
+**Status: Not started.**
 
 - **One WebAssembly engine:** built once. The website's "try it" boxes, Studio (step 15) and Mobile (step 16) all
   use it.
@@ -295,6 +349,12 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
 - **Hosting:** a free static host. Any cost is brought to the owner first.
 
 ## 7. ChatGPT/Codex plugin and offline AI providers
+
+**Status: Partly done.** Offline AI is done in Studio: Ask AI works with a model on the person's own computer,
+through Ollama or LM Studio (released in 0.1.1). Left:
+- the ChatGPT/Codex plugin;
+- offline AI for programs that use AI;
+- offline AI on the phone (with step 16).
 
 - **The ChatGPT/Codex plugin,** built on the rulebook (step 5), to write, explain and fix Alankar. Custom GPTs
   retire on 11 December 2026, so it is not a custom GPT.
@@ -310,6 +370,8 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
 
 ## 8. Every kind of database
 
+**Status: Not started.**
+
 - **Every kind:**
   - SQL: PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite;
   - NoSQL document, key-value, wide-column and graph: MongoDB, Redis/Valkey, Cassandra, Neo4j;
@@ -324,7 +386,7 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
   - object storage of Alankar records;
   - spatial and GIS: PostGIS, SpatiaLite, GEOS/PROJ/GDAL.
 - **One sentence family** for all of them.
-- **Native wire-protocol clients,** with no GPL client libraries.
+- **Native wire-protocol clients, written in Alankar,** with no GPL client libraries.
 - **Values always sent separately from queries** (never pasted into the query text).
 - Transactions, connection pooling and streaming of large results.
 - **Migrations** that show their plan first, before changing anything.
@@ -335,6 +397,8 @@ The rules for writing them: [writing-docs.md](writing-docs.md).
   a cookbook project that builds a small database.
 
 ## 9. Big-software foundations
+
+**Status: Not started.** A debugger for the command line (`alankar debug`) and for VS Code came before this plan.
 
 What large programs need, so the later steps can be written in Alankar itself:
 
@@ -358,6 +422,8 @@ starts here: the data structures at scale, storage, APIs and resilience patterns
 
 ## 10. Large-scale and distributed apps
 
+**Status: Not started.**
+
 - Codebases of a million lines.
 - Async networking; gRPC and HTTP.
 - Message queues: Kafka, NATS and RabbitMQ.
@@ -370,6 +436,8 @@ starts here: the data structures at scale, storage, APIs and resilience patterns
 
 ## 11. Supercomputers and new computers
 
+**Status: Not started.**
+
 - **MPI and GPU clusters.**
 - **Quantum circuits,** written out as OpenQASM 3. Free simulators by default; a cloud quantum computer only with
   the owner's account, and its cost shown first.
@@ -378,6 +446,8 @@ starts here: the data structures at scale, storage, APIs and resilience patterns
 - **Edge AI accelerators** (Coral, Jetson, NPUs).
 
 ## 12. AI builder
+
+**Status: Not started.**
 
 - **Neural networks in plain English:** dense, convolutional, recurrent, transformer and graph networks.
 - **AI inside apps:** desktop, web, mobile and embedded.
@@ -391,6 +461,8 @@ starts here: the data structures at scale, storage, APIs and resilience patterns
 - **Licence tracking** for every dataset and every set of weights.
 
 ## 13. Pro media pillars
+
+**Status: Not started.**
 
 - **GPU compute and shaders:** Vulkan and DirectX 12, and CUDA, with Alankar compiled to SPIR-V (for Vulkan) and
   PTX (for NVIDIA) through LLVM.
@@ -413,6 +485,8 @@ Each pillar is like today's: pinned downloads on first use, plain sentences, tes
 
 ## 14. Big games on Windows and Linux
 
+**Status: Not started.**
+
 - A Vulkan and DirectX 12 renderer.
 - An entity-component system (ECS).
 - Physics under a permissive licence (for example Jolt, MIT).
@@ -426,10 +500,20 @@ Each pillar is like today's: pinned downloads on first use, plain sentences, tes
 
 ## 15. Alankar Studio
 
-The IDE for writing, running and debugging Alankar, built on steps 6 and 9: the WebAssembly engine, the debugger,
-the profiler and hot reload. It has an AI panel, with online and offline agents (step 7).
+**Status: Partly done.** Alankar Studio for Windows was released in 0.1.1: write a program and press Run, the
+checker's mistakes in plain English, the demos, and Ask AI with online and offline models. Left, for the full IDE:
+- the debugger (the 0.1.2 list starts one for beginners);
+- the profiler;
+- hot reload;
+- Studio for Linux.
+
+The IDE for writing, running and debugging Alankar, built on steps 6, 9 and 13: the WebAssembly engine, the
+debugger, the profiler and hot reload, and the media pillars, so it is also their first big test. It has an AI
+panel, with online and offline agents (step 7).
 
 ## 16. Alankar Mobile
+
+**Status: Not started.** The plan is written.
 
 Writing full Alankar programs on an iPhone or an Android phone, with AI help. The plan is written:
 [plans/alankar-mobile.md](plans/alankar-mobile.md).
@@ -442,10 +526,14 @@ Writing full Alankar programs on an iPhone or an Android phone, with AI help. Th
 
 ## 17. Templates
 
+**Status: Not started.**
+
 Ready-made starting projects for `alankar new`, for every kind of software: a window app, a website, a game, a
 board program, a data tool, a media app and others. Each one is built and tested by the test suite.
 
 ## 18. An After Effects-class app
+
+**Status: Not started.**
 
 An app on the level of After Effects, written in Alankar, to prove that Alankar can build big professional
 software. It has:
@@ -459,6 +547,8 @@ product.
 
 ## 19. A self-improving AI assistant, built in Alankar
 
+**Status: Not started.**
+
 **What it does:** it finds its own weaknesses, and proposes changes: to its data, by fine-tuning, to its prompts,
 to its tools, or to its own code. It trains and tests each change in an isolated sandbox. A change must pass an
 evaluation gate: worse on any safety test means it is rejected. Then it is released, with automatic rollback.
@@ -471,6 +561,8 @@ evaluation gate: worse on any safety test means it is rejected. Then it is relea
 - full logs, an off switch, and rollback to any version.
 
 ## 20. Operating systems
+
+**Status: Not started.** The existing operating-system plan and `examples/alankar_os` came before this plan.
 
 - **Desktop,** as in the existing operating-system plan ([bare-metal.md](bare-metal.md) and
   `examples/alankar_os`): booting on a virtual machine, memory and processes, files, drivers, windowing, and
