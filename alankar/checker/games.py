@@ -90,8 +90,10 @@ class GameChecks:
                                    f"'{line.text_at(value.span)}' is {a(given)}.", at=line, why=why,
                                    fix="Give it a value of that kind.", span=value.span)
         if op in ("picture", "sprite picture"):
-            self._game_file(values[0], "picture", line)
-        if op in ("sound", "music", "media sound", "media music"):
+            self._game_file(values[0], "picture", line, goes_on=True)
+        if op in ("sound", "music"):
+            self._game_file(values[0], op, line, goes_on=True)
+        if op in ("media sound", "media music"):   # (the media pillar still stops at a missing file)
             self._game_file(values[0], op.removeprefix("media "), line)
         if op in ("video", "play video file"):
             self._game_file(values[0], "video", line)
@@ -102,17 +104,33 @@ class GameChecks:
         from ..bridges.media.pillar import VIDEO
         return {"sprite": (SPRITE, 0), "video": (VIDEO, 0)} if getattr(self, "makes_game", False) else {}
 
-    def _game_file(self, value, what: str, line) -> None:
-        """A picture or sound written in the program is found next to it before it is built, not when it runs."""
+    def _game_file(self, value, what: str, line, goes_on: bool = False) -> None:
+        """A picture or sound written in the program is looked for next to it before it is built. In a game
+        (goes_on), one that isn't there is a warning, not a mistake: the program is built, and when it runs it says
+        so once and carries on without it (a picture shows as a magenta and black check). A placeholder can be made
+        for it (alankar assets make NAME, or Create placeholders in Studio). Elsewhere (videos, the media pillar's
+        sounds) it is still a mistake."""
         from pathlib import Path
         from ..reader.tree import TextLiteral
         folder = getattr(self, "program_folder", "")
         if not folder or not isinstance(value, TextLiteral):
             return
         if not (Path(folder) / value.value).exists() and not Path(value.value).is_absolute():
-            raise AlankarError(f"I can't find the {what} \"{value.value}\" next to the program.", at=line,
-                               why=f"A game's {what}s are files kept with the program, in {folder}.",
-                               fix=f"Put the file there, or check its name.", span=value.span)
+            if not goes_on:
+                raise AlankarError(f"I can't find the {what} \"{value.value}\" next to the program.", at=line,
+                                   why=f"A program's {what}s are files kept with it, in {folder}.",
+                                   fix="Put the file there, or check its name.", span=value.span)
+            from ..assets import placeholder_note
+            warning = AlankarError(
+                f"I can't find the {what} \"{value.value}\" next to the program, so it will run without it.",
+                at=line, why=f"A program's {what}s are files kept with it, in {folder}. When it runs, it says once "
+                f"that the file is missing, and carries on" + (" (the picture shows as a magenta and black check)."
+                                                              if what == "picture" else " (playing nothing for it)."),
+                fix=f"Put the file there, check its name, or {placeholder_note(value.value)}",
+                span=value.span, warning=True)
+            warning.missing_file = value.value   # (for 'alankar assets missing' and Studio's Create placeholders)
+            if hasattr(self, "missing_files"):
+                self.missing_files.setdefault((str(line), value.value), warning)
 
     def _game_sentence(self, sentence) -> bool:
         """Check a game sentence; False if it isn't one."""

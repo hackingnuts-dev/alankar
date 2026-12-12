@@ -293,12 +293,15 @@ def test_sizes_and_places_are_numbers():
     assert "needs a number here" in problem(WINDOW + 'every frame:\n    draw a circle of radius "big" in red at 1, 1\n')
 
 
-def test_a_picture_is_found_before_building(tmp_path):
+def test_a_picture_is_looked_for_before_building_and_a_missing_one_is_a_warning(tmp_path):
     program = tmp_path / "game.alk"
     source = WINDOW + 'every frame:\n    draw the picture "missing.png" at 0, 0\n'
     program.write_text(source, encoding="utf-8")
     analysis = analyse(source, path=program)
-    assert "I can't find the picture \"missing.png\" next to the program" in str(analysis.problems[0])
+    assert not analysis.problems   # (0.1.2: the game runs without it; before, it couldn't be built)
+    said = str(analysis.warnings[0])
+    assert "I can't find the picture \"missing.png\" next to the program, so it will run without it" in said
+    assert "alankar assets make \"missing.png\"" in said
 
 
 @needs_raylib
@@ -439,7 +442,9 @@ def test_a_sprites_picture_is_found_before_building(tmp_path):
     program = tmp_path / "game.alk"
     source = WINDOW + 'hero is a sprite from "nobody.png" at 0, 0\n'
     program.write_text(source, encoding="utf-8")
-    assert "I can't find the picture \"nobody.png\"" in str(analyse(source, path=program).problems[0])
+    analysis = analyse(source, path=program)
+    assert not analysis.problems
+    assert "I can't find the picture \"nobody.png\"" in str(analysis.warnings[0])
 
 
 def test_x_speed_is_one_field():
@@ -621,7 +626,43 @@ def test_a_sound_is_found_before_building(tmp_path):
     program = tmp_path / "game.alk"
     source = WINDOW + 'play the sound "boing.wav"\n'
     program.write_text(source, encoding="utf-8")
-    assert "I can't find the sound \"boing.wav\" next to the program" in str(analyse(source, path=program).problems[0])
+    analysis = analyse(source, path=program)
+    assert not analysis.problems
+    assert "I can't find the sound \"boing.wav\" next to the program" in str(analysis.warnings[0])
+
+
+def test_in_strict_mode_a_missing_sound_is_a_mistake(tmp_path):
+    program = tmp_path / "game.alk"
+    source = "use strict mode\n" + WINDOW + 'play the sound "boing.wav"\n'
+    program.write_text(source, encoding="utf-8")
+    assert "I can't find the sound \"boing.wav\"" in str(analyse(source, path=program).problems[0])
+
+
+@needs_raylib
+def test_a_missing_sound_picture_or_music_is_said_once_and_the_game_carries_on(tmp_path):
+    source = (WINDOW + 'play the music "theme.ogg"\nhero is a sprite from "hero.png" at 10, 10\n'
+              'every frame:\n    play the sound "boom.wav"\n    draw hero\n    draw the picture "sky.png" at 0, 0\n'
+              '    show "frame"\n')
+    result = play(source, tmp_path, frames=5, env={"ALANKAR_GAME_SOUNDS": "1",
+                                                   "ALANKAR_GAME_SCREENSHOT": str(tmp_path / "shot.png")})
+    said = result.stderr.decode()
+    assert result.returncode == 0, said
+    assert out(result) == "frame\n" * 5   # (every frame ran)
+    for what, name in (("music", "theme.ogg"), ("picture", "hero.png"), ("sound", "boom.wav"),
+                       ("picture", "sky.png")):
+        assert said.count(f'Warning: I can\'t find the {what} "{name}"') == 1, said   # (once, not every frame)
+        assert said.count(f"ALANKAR_GAME_SOUND missing {name}") == 1
+    assert "carries on without it" in said and 'alankar assets make "boom.wav"' in said
+
+
+@needs_raylib
+def test_letter_keys_are_raylib_s_numbers(tmp_path):
+    # (they were 97 to 122, which raylib never reports: 'when the x key is pressed:' never ran on a real keyboard)
+    from alankar.bridges.games.pillar import KEYS
+    assert KEYS["a"] == 65 and KEYS["x"] == 88 and KEYS["z"] == 90
+    result = play(WINDOW + 'when the x key is pressed:\n    show "fire"\n', tmp_path, frames=5,
+                  env={"ALANKAR_GAME_INPUT": "2:key 88 down; 4:key 88 up"})
+    assert out(result) == "fire\n"
 
 
 def test_the_volume_is_a_number():

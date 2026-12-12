@@ -43,6 +43,12 @@ def _guarded(work):
     return run
 
 
+def likely_mistakes(program: Program) -> list[AlankarError]:
+    """The warnings: likely mistakes that don't stop the build (strict mode makes them mistakes): steps that can
+    never run, weak security, and pictures and sounds a game names that aren't there."""
+    return unreachable_steps(program.sentences) + security_warnings(program.sentences) + list(program.missing_files)
+
+
 def read_source(path: Path) -> str:
     return Path(path).read_text(encoding="utf-8-sig")  # -sig: ignore the marker Notepad may add
 
@@ -52,7 +58,7 @@ def check_source(source: str, path: Path | None = None) -> Program:
     """Reader + Checker. Stops at the first mistake. path: where the program is (for the files it uses)."""
     program = check(read_program(source, path=path))
     if "strict" in program.modes:  # strict mode: warnings are mistakes
-        for warning in unreachable_steps(program.sentences) + security_warnings(program.sentences):
+        for warning in likely_mistakes(program):
             warning.warning = False
             raise warning
     return program
@@ -88,7 +94,7 @@ def _analyse(source: str, path: Path | None = None) -> Analysis:
     program = read_program(source, problems=problems, path=path)
     checker = Checker()
     checker.check_program(program, problems=problems)
-    warnings = unreachable_steps(program.sentences) + security_warnings(program.sentences)
+    warnings = likely_mistakes(program)
     warnings.sort(key=lambda w: w.line or 0)
     if "strict" in program.modes:  # strict mode: warnings are mistakes
         for warning in warnings:
@@ -190,7 +196,7 @@ def build(source: str, exe: Path, optimise: int = 2, testing: bool = False, path
     if uses_design(program.sentences):
         from .bridges.design import place_libraries as place_occt
         place_occt(exe)  # alankar_design.dll, the OpenCASCADE DLLs it needs and the C++ runtime, next to the program
-    return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)
+    return BuildResult(exe, optimised_ir, likely_mistakes(program)
                        + bridge_notes(program))
 
 
@@ -231,7 +237,7 @@ def _build_for_linux(source: str, exe: Path, optimise: int, testing: bool, path:
             link_for_linux(obj, exe, [*inputs, *lazy_objects([*inputs, *libraries])], libraries)
         place_linux_files(program, exe, path)
     from .bridges.linux.c_objects import notes as c_notes
-    return BuildResult(exe, optimised_ir, unreachable_steps(program.sentences) + security_warnings(program.sentences)
+    return BuildResult(exe, optimised_ir, likely_mistakes(program)
                        + bridge_notes(program) + c_notes(program))
 
 

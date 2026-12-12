@@ -420,17 +420,26 @@ typedef struct { char *name; Texture2D texture; } Picture;
 static Picture *pictures;
 static int64_t picture_count, picture_room;
 
+static void missing_file(const char *what, const char *name);
+
 static Texture2D picture(const char *name) {
     if (!name) name = "";
     for (int64_t i = 0; i < picture_count; i++)
         if (strcmp(pictures[i].name, name) == 0) return pictures[i].texture;
     char found[1200];
-    if (!find_file(name, found, sizeof found))
-        stopf("I can't find the picture \"%s\": it isn't in the folder the game runs in, next to the game, or in "
-              "%s.", name, program_folder[0] ? program_folder : "the folder it was built in");
-    Texture2D texture = LoadTexture(found);
-    if (texture.id == 0)
-        stopf("\"%s\" couldn't be read as a picture: a game's pictures are PNG, JPEG, BMP or GIF files.", name);
+    Texture2D texture;
+    if (!find_file(name, found, sizeof found)) {
+        /* (a missing picture doesn't stop the game: it is said once, and drawn as a magenta and black check, the
+           usual sign of a missing picture, until the file is there) */
+        missing_file("picture", name);
+        Image check = GenImageChecked(32, 32, 8, 8, MAGENTA, BLACK);
+        texture = LoadTextureFromImage(check);
+        UnloadImage(check);
+    } else {
+        texture = LoadTexture(found);
+        if (texture.id == 0)
+            stopf("\"%s\" couldn't be read as a picture: a game's pictures are PNG, JPEG, BMP or GIF files.", name);
+    }
     SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
     if (picture_count == picture_room) {
         picture_room = picture_room ? picture_room * 2 : 16;
@@ -693,10 +702,33 @@ static void heard(const char *what, const char *name) {
     if (sound_log) fprintf(stderr, "ALANKAR_GAME_SOUND %s %s\n", what, name);
 }
 
+/* A file the program names isn't there: say so once (on stderr, so the game's own output is unchanged), and the
+   game carries on without it. With ALANKAR_GAME_SOUNDS=1 it is also logged, for tests. */
+static char **missing_names;
+static int64_t missing_count;
+
+static void missing_file(const char *what, const char *name) {
+    for (int64_t i = 0; i < missing_count; i++)
+        if (strcmp(missing_names[i], name) == 0) return;
+    char **more = realloc(missing_names, (size_t)(missing_count + 1) * sizeof *missing_names);
+    if (more) {
+        missing_names = more;
+        missing_names[missing_count++] = _strdup(name);
+    }
+    fprintf(stderr, "Warning: I can't find the %s \"%s\" (not in the folder the game runs in, next to the game, or in "
+            "%s), so the game carries on without it. Put the file there, or make a placeholder: alankar assets "
+            "make \"%s\" (in Studio: Create placeholders).\n", what, name,
+            program_folder[0] ? program_folder : "the folder it was built in", name);
+    fflush(stderr);
+    heard("missing", name);
+}
+
+/* The sound or music file, or NULL when it isn't there (said once; the game plays nothing for it). */
 static const char *sound_file(const char *name, char *found, size_t size, const char *what) {
-    if (!find_file(name ? name : "", found, size))
-        stopf("I can't find the %s \"%s\": it isn't in the folder the game runs in, next to the game, or in %s.",
-              what, name ? name : "", program_folder[0] ? program_folder : "the folder it was built in");
+    if (!find_file(name ? name : "", found, size)) {
+        missing_file(what, name ? name : "");
+        return NULL;
+    }
     return found;
 }
 
@@ -707,7 +739,7 @@ static int64_t effect_count, effect_room;
 void alkg_sound(const char *name) {
     if (!opened) stop("'play the sound' needs the game window first.");
     char found[1200];
-    sound_file(name, found, sizeof found, "sound");
+    if (!sound_file(name, found, sizeof found, "sound")) return;
     heard("sound", name);
     audio();
     Sound *sound = NULL;
@@ -739,7 +771,7 @@ static char music_name[1024];
 void alkg_music(const char *name) {
     if (!opened) stop("'play the music' needs the game window first.");
     char found[1200];
-    sound_file(name, found, sizeof found, "music");
+    if (!sound_file(name, found, sizeof found, "music")) return;
     heard("music", name);
     audio();
     if (music_on && strcmp(music_name, name) == 0) return;  /* (already playing: it carries on) */

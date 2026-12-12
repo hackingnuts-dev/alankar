@@ -19,6 +19,8 @@
     alankar new my-app          a new project ready for AI assistants: a first program, the rulebook, and the
                                 settings that connect Claude Code, VS Code and Codex to Alankar
     alankar rulebook            the rules an AI follows to write correct Alankar (--part basics, -o FILE)
+    alankar assets              the built-in sounds and pictures; 'make hit.wav' makes one, 'missing game.alk'
+                                makes a placeholder for each sound and picture a game names that isn't there
     alankar mcp                 Alankar as an MCP server (stdio) for AI assistants: they write, check, build, run
                                 (asking you, in a sandbox), test and package programs in one folder (docs/ai-assistants.md)
     alankar parity              which Python, Java and Rust concepts Alankar can do yet
@@ -313,6 +315,17 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="add the project's files to a folder that already has "
                                                         "files (none already there is replaced)")
 
+    p = commands.add_parser("assets", help="Alankar's built-in sounds and pictures, and placeholders for the ones a "
+                                           "game names but doesn't have")
+    p.add_argument("action", nargs="?", choices=["list", "make", "missing"], default="list",
+                   help="list: the built-in sounds and pictures (the default); make NAME [KIND]: make one; "
+                        "missing PROGRAM: a placeholder for each picture and sound PROGRAM names that isn't there")
+    p.add_argument("name", nargs="?", default=None, help="make: the file to make (hit.wav, hero.png); missing: "
+                                                         "the program")
+    p.add_argument("kind", nargs="?", default=None, help="make: which built-in one (explosion, player...); left "
+                                                         "out, chosen from the file's name")
+    p.add_argument("--folder", type=Path, default=None, help="make: where to put it (default: this folder)")
+
     p = commands.add_parser("rulebook", help="the rules an AI assistant follows to write correct Alankar (made "
                                              "from the language itself)")
     p.add_argument("--part", choices=["all", "basics", "rules", "sentences"], default="all",
@@ -522,6 +535,9 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "new":
         from .new import make
         return make(args.folder, args.force)
+    if args.command == "assets":
+        from .assets import main as assets
+        return assets(args.action, args.name, args.kind, args.folder)
     if args.command == "rulebook":
         from ..ai.rulebook import basics, rulebook
         text = basics() if args.part == "basics" else rulebook(part=args.part)
@@ -717,6 +733,22 @@ def _warn(warnings) -> None:
         print(line, file=sys.stderr, flush=True)
 
 
+def own_handles() -> dict:
+    """This process's own input, output and error streams, handed to a program it starts by name. A console program
+    gets them anyway, but a window program (a game) gets them only when they are handed over, so without this,
+    whatever a game showed, its warnings and why it stopped were lost whenever the output went to a file or a pipe
+    (Alankar Studio's output panel). A stream that isn't there (pythonw) is left out."""
+    import os
+    handles = {}
+    for name, number in (("stdin", 0), ("stdout", 1), ("stderr", 2)):
+        try:
+            os.fstat(number)
+        except OSError:
+            continue
+        handles[name] = number
+    return handles
+
+
 def _warning_lines(warnings) -> list[str]:
     return [f"{'Note' if getattr(warning, 'note', False) else 'Warning'}: {warning}" for warning in warnings]
 
@@ -753,7 +785,7 @@ def _run(source: str, program: Path, testing: bool = False, words: list[str] | N
             print(line, file=sys.stderr, flush=True)
         sys.stdout.flush()
         started = time.perf_counter()
-        code = subprocess.run([str(exe), *(words or [])]).returncode
+        code = subprocess.run([str(exe), *(words or [])], **own_handles()).returncode
         ran = time.perf_counter() - started
         if times_file:
             Path(times_file).write_text(f"built={built:.3f}\nran={ran:.3f}\n", encoding="ascii")
@@ -815,7 +847,7 @@ def _debug(source: str, program: Path, stop_at: list[int], step: bool) -> int:
         env = dict(os.environ, ALANKAR_DEBUG="terminal", ALANKAR_BREAKPOINTS=",".join(map(str, stop_at)))
         if step:
             env["ALANKAR_DEBUG_STEP"] = "1"
-        return subprocess.run([str(result.exe)], env=env).returncode
+        return subprocess.run([str(result.exe)], env=env, **own_handles()).returncode
 
 
 def run_command(program: Path) -> str:

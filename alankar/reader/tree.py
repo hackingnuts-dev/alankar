@@ -1601,6 +1601,7 @@ class Program:
     c_files: list = field(default_factory=list)  # .obj and .lib files with C functions it uses, to link in
     packages: object = None  # the package versions it uses (alankar/packages.py Resolver), for alankar.lock
     controls: list = field(default_factory=list)  # every window and control, in order (from the Checker)
+    missing_files: list = field(default_factory=list)  # warnings: pictures and sounds it names that aren't there
     window_handlers: list = field(default_factory=list)  # the 'when ... is clicked:' sentences
     board_handlers: list = field(default_factory=list)  # every 2 seconds:, when pin 4 goes high: (from the Checker)
     schedules: list = field(default_factory=list)  # every day at 9am:, in 10 minutes: (from the Checker)

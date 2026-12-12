@@ -147,6 +147,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
         self.program_sentences = program.sentences
         self.allows_hardware = bool(program.sentences) and isinstance(program.sentences[0], AllowHardware)
         self.program_folder = program.folder
+        self.missing_files = {}   # (line, name) -> a warning: a picture or sound the program names isn't there
         from .robotics import prepare as prepare_robot
         try:
             prepare_robot(self, program)  # (the robot it drives, and the world it is simulated in)
@@ -253,6 +254,7 @@ class Checker(WindowsChecks, BoardChecks, GameChecks, WebChecks, LiveChecks):
             program.constants = dict(self.constant_values)
             program.remembered = dict(self.remembered)
             program.controls = list(self.all_controls)
+            program.missing_files = list(self.missing_files.values())
             program.window_handlers = list(self.handlers)
             program.board_handlers = list(self.board_handlers)
             program.schedules = list(self.schedules)

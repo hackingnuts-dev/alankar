@@ -131,8 +131,8 @@ CHANGES_FIRST = {"animate", "hide", "face", "move", "gravity", "bounce edges", "
                  "keep out"}
 # Keys, by the words that name them ('the space key'), as raylib numbers them. Shift, Control and Alt are either
 # one (games_bridge.c: key_is).
-KEYS = {
-    **{chr(c): c for c in range(ord("a"), ord("z") + 1)}, **{str(d): 48 + d for d in range(10)},
+KEYS = {   # (letters: raylib's KEY_A is 65, the capital's code; 'a' as 97 was never pressed on a real keyboard)
+    **{chr(c): ord(chr(c).upper()) for c in range(ord("a"), ord("z") + 1)}, **{str(d): 48 + d for d in range(10)},
     "space": 32, "escape": 256, "enter": 257, "return": 257, "tab": 258, "backspace": 259, "insert": 260,
     "delete": 261, "right": 262, "left": 263, "down": 264, "up": 265, "page up": 266, "page down": 267,
     "home": 268, "end": 269, **{f"f{n}": 289 + n for n in range(1, 13)}, "shift": 340, "control": 341,

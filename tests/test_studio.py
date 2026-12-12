@@ -125,6 +125,25 @@ def test_a_program_signals_a_waiting_question_only_when_studio_asks_it_to(tmp_pa
 
 
 @windows_only
+def test_a_game_s_output_and_warnings_reach_studio(built, tmp_path, monkeypatch):
+    # (a game is a window program: run by 'alankar run' without its output handles, all it showed was lost, in
+    # Studio too, and so were its warnings and the reason it stopped)
+    from alankar.tools.install import raylib_installed
+    if not raylib_installed():
+        pytest.skip("raylib isn't installed (alankar install games)")
+    for name, value in (("ALANKAR_GAME_HIDDEN", "1"), ("ALANKAR_GAME_FRAMES", "8"), ("ALANKAR_GAME_STEP", "0.1"),
+                        ("ALANKAR_GAME_INPUT", "2:key 88 down; 4:key 88 up")):
+        monkeypatch.setenv(name, value)
+    seen = run_in_studio(built, tmp_path, "keys.alk", 'create a game window showing "Keys", 200 by 100\n'
+                         'when the x key is pressed:\n    show "fire"\n    play the sound "boom.wav"\n'
+                         'every frame:\n    fill the screen with black\n')
+    assert "fire" in seen, seen
+    assert 'I can\'t find the sound "boom.wav"' in seen   # (the checker's warning, and the game's own, once)
+    assert "carries on without it" in seen
+    assert "exit=0" in seen
+
+
+@windows_only
 def test_a_question_puts_the_cursor_in_the_answer_box_and_waits(built, tmp_path):
     # (before, Studio couldn't tell a program was waiting: nothing moved, and the program waited unseen)
     seen = run_in_studio(built, tmp_path, "asks.alk", 'ask "What is your name?" and call it name\n'

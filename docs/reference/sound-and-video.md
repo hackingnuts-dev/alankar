@@ -15,7 +15,7 @@ Sentences on this page: [play](#play), [sound](#sound), [pausing](#pausing), [go
 
 ## play
 
-Plays a sound effect once ("play the sound"), from the start even if it is still playing, or music ("play the music"), over and over until "stop the music" or other music. Sounds are WAV, OGG, MP3 or FLAC files, played by raylib; any other kind (M4A, AAC, Opus, WMA, the sound of a video) is played through FFmpeg ("alankar install media"). "play clip" plays a video made with "a video from" (from where it is; from the start once it has ended), shown with "draw clip" under "every frame:"; "play the video" with a file plays all of it, in the game window or a window of its own, before the program goes on (Space pauses, the arrow keys go back or forward 5 seconds, Escape ends it).
+Plays a sound effect once ("play the sound"), from the start even if it is still playing, or music ("play the music"), over and over until "stop the music" or other music. Sounds are WAV, OGG, MP3 or FLAC files, played by raylib; any other kind (M4A, AAC, Opus, WMA, the sound of a video) is played through FFmpeg ("alankar install media"). A sound or music file that isn't there is a warning, not a mistake: the game says so once and goes on without it ("alankar assets" lists the built-in sounds and pictures, and "alankar assets missing game.alk" makes placeholders for the missing ones). "play clip" plays a video made with "a video from" (from where it is; from the start once it has ended), shown with "draw clip" under "every frame:"; "play the video" with a file plays all of it, in the game window or a window of its own, before the program goes on (Space pauses, the arrow keys go back or forward 5 seconds, Escape ends it).
 
 Examples:
 
