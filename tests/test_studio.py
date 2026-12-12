@@ -272,6 +272,40 @@ quit
 
 
 @windows_only
+def test_a_question_waits_in_the_answer_box_and_a_wrong_answer_is_asked_again(built, tmp_path):
+    # (a producer and a consumer at the same time, after a question; "abc" for a whole number is asked again)
+    program = tmp_path / "river_boats.alk"
+    program.write_text('ask "How many boats should the builder make?" and call it count as a whole number\n'
+                       'make sure count is more than 0\nboats is a channel\n\ndo these at the same time:\n'
+                       '    for each n from 1 to count:\n        send n to boats\n'
+                       '    for each k from 1 to count:\n        boat is the next message from boats\n'
+                       '        show "Boat " joined with boat joined with " sailed"\n', encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {program}
+key f5
+wait-asked 1
+wait-ms 1500
+report asked
+answer abc
+wait-asked 1
+report wrong
+answer 2
+wait-done 1
+report done
+quit
+""")
+    report = seen["asked"]
+    tabs = tab_lines(report)
+    assert re.search(r"^focus=answer$", report, re.M)
+    assert tabs[1]["waiting"] == "1" and tabs[1]["running"] == "1"   # (waits, without stopping)
+    report = seen["wrong"]
+    assert "Please type a whole number, for example 42." in tab_output(report, 1)
+    assert tab_lines(report)[1]["running"] == "1" and re.search(r"^focus=answer$", report, re.M)
+    report = seen["done"]
+    assert "Boat 1 sailed" in tab_output(report, 1) and "Boat 2 sailed" in tab_output(report, 1)
+    assert re.search(r"^focus=code$", report, re.M)   # (the Answer box is off: back to the code)
+
+
+@windows_only
 def test_studio_reopens_its_tabs_and_a_second_studio_hands_over_its_file(built, tmp_path):
     import os
     import time

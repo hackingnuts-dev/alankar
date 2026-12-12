@@ -625,7 +625,9 @@ static void script_report(const wchar_t *heading)
     for (int i = 0; i < tab_count; i++) size += 2048 + (size_t)text_length(tabs[i]->output);
     wchar_t *report = calloc(size, sizeof(wchar_t));
     size_t at = 0;
-    at += swprintf(report + at, size - at, L"=== %ls\ntabs=%d\ncurrent=%d\n", heading, tab_count, current + 1);
+    HWND focus = GetFocus();
+    at += swprintf(report + at, size - at, L"=== %ls\ntabs=%d\ncurrent=%d\nfocus=%ls\n", heading, tab_count,
+                   current + 1, focus == input ? L"answer" : focus == editor ? L"code" : L"other");
     for (int i = 0; i < tab_count; i++) {
         Tab *t = tabs[i];
         wchar_t label[MAX_PATH + 16];

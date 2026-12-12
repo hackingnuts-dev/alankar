@@ -801,8 +801,11 @@ static void program_done(DWORD code)
     CloseHandle(child_in);
     CloseHandle(job);
     reader = process = child_out = child_in = job = NULL;
+    HWND had_focus = GetFocus();
     set_running(FALSE);
     show_waiting(FALSE);
+    /* (the Answer box is turned off now: the cursor goes back to the code, or the keyboard would do nothing) */
+    if (!in_background && (had_focus == input || !GetFocus())) SetFocus(editor);
 
     int first, mistakes = colour_mistakes(&first);
     wchar_t message[200], built_text[32], ran_text[32];
