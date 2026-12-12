@@ -227,8 +227,9 @@ def _kinds(f: Function) -> set[str]:
 
 
 def _wording(text: str) -> bool:
-    """Text worth quoting in an outline: not a format ('%s'), a file mode ('wb'), or a message to stop with."""
-    return "%" not in text and text not in _MODES and not text.startswith("Line ")
+    """Text worth quoting in an outline: not a format ('%s'), a file mode ('wb'), a message to stop with, or the name
+    of one of Alankar's settings that its helpers read (ALANKAR_ASK_SIGNAL, in the one that asks)."""
+    return "%" not in text and text not in _MODES and not text.startswith(("Line ", "ALANKAR_"))
 
 
 # How Alankar's own messages start (the ones a program stops with, from the helpers Alankar adds to it)
