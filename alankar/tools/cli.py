@@ -21,6 +21,7 @@
     alankar rulebook            the rules an AI follows to write correct Alankar (--part basics, -o FILE)
     alankar assets              the built-in sounds and pictures; 'make hit.wav' makes one, 'missing game.alk'
                                 makes a placeholder for each sound and picture a game names that isn't there
+    alankar probe game.alk      build it and run it for 10 seconds (a game hidden): does it run without a problem?
     alankar mcp                 Alankar as an MCP server (stdio) for AI assistants: they write, check, build, run
                                 (asking you, in a sandbox), test and package programs in one folder (docs/ai-assistants.md)
     alankar parity              which Python, Java and Rust concepts Alankar can do yet
@@ -326,6 +327,11 @@ def make_parser() -> argparse.ArgumentParser:
                                                          "out, chosen from the file's name")
     p.add_argument("--folder", type=Path, default=None, help="make: where to put it (default: this folder)")
 
+    p = commands.add_parser("probe", help="build a program and run it for a few seconds (a game hidden), to see that "
+                                          "it runs without a problem")
+    p.add_argument("program", type=Path)
+    p.add_argument("--seconds", type=float, default=10.0, help="how long (of game time, for a game; default 10)")
+
     p = commands.add_parser("rulebook", help="the rules an AI assistant follows to write correct Alankar (made "
                                              "from the language itself)")
     p.add_argument("--part", choices=["all", "basics", "rules", "sentences"], default="all",
@@ -538,6 +544,9 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "assets":
         from .assets import main as assets
         return assets(args.action, args.name, args.kind, args.folder)
+    if args.command == "probe":
+        from .probe import main as probe
+        return probe(args.program, args.seconds)
     if args.command == "rulebook":
         from ..ai.rulebook import basics, rulebook
         text = basics() if args.part == "basics" else rulebook(part=args.part)

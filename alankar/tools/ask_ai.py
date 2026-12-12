@@ -4,10 +4,17 @@ is turned on and the person asks; nothing here runs, or sends anything, otherwis
     alankar ask-ai models PROVIDER                          the models to choose from (one per line, the default first)
     alankar ask-ai estimate PROVIDER MODEL REQUEST          the rough cost, before anything is sent (one line of JSON)
     alankar ask-ai write PROVIDER MODEL REQUEST PROGRAM     ask, check, fix; the program written to PROGRAM
+    alankar ask-ai fix-estimate PROVIDER MODEL PROGRAM EXPECTED OUTPUT    the rough cost of fixing PROGRAM
+    alankar ask-ai fix PROVIDER MODEL PROGRAM EXPECTED OUTPUT ANSWER [--no-run]
+                                                            Fix with AI (alankar/ai/fixer.py); the program to ANSWER
 
-REQUEST is a UTF-8 file with what the person typed. The key, for a provider that needs one, is read from Windows
+REQUEST and EXPECTED are UTF-8 files with what the person typed (EXPECTED: what the program should do; it may be
+empty); OUTPUT is what Studio's output panel showed when the program last ran. Fix test-runs each try for 10 seconds
+(a game hidden: alankar/tools/probe.py), unless --no-run, as Studio's Fix with AI says before Send; exit codes as
+write's, and 3: nothing to fix (the AI wasn't asked). The key, for a provider that needs one, is read from Windows
 Credential Manager (alankar/ai/keys.py): it is never a parameter, never printed and never written anywhere. The
-program written is only text in the editor: it never runs here, and Studio runs it only when Run is pressed.
+program written is only text in the editor: write never runs it, and Studio runs it only when Run is pressed (fix's
+test runs are said in Studio before Send, with a box to untick).
 
 Exit codes for write: 0 a program with no mistakes; 2 a program that still has mistakes (they are listed); 1 no
 program (the reason, in plain words, on the last line, after "AI: ").
@@ -61,8 +68,14 @@ def main(argv: list[str], say=print) -> int:
             return 0
         if what == "write" and len(argv) == 5:
             return _write(argv[1], argv[2], Path(argv[3]).read_text(encoding="utf-8").strip(), Path(argv[4]), say)
+        if what == "fix-estimate" and len(argv) == 6:
+            return _fix_estimate(*argv[1:6], say)
+        if what == "fix" and len(argv) in (7, 8) and argv[7:] in ([], ["--no-run"]):
+            return _fix(*argv[1:7], not argv[7:], say)
         say("Usage: alankar ask-ai models PROVIDER | estimate PROVIDER MODEL REQUEST | "
-            "write PROVIDER MODEL REQUEST PROGRAM   (providers: " + ", ".join(PROVIDERS) + ")")
+            "write PROVIDER MODEL REQUEST PROGRAM | fix-estimate PROVIDER MODEL PROGRAM EXPECTED OUTPUT | "
+            "fix PROVIDER MODEL PROGRAM EXPECTED OUTPUT ANSWER [--no-run]   (providers: " + ", ".join(PROVIDERS)
+            + ")")
         return 1
     except AIError as problem:
         say(f"AI: {problem}")
@@ -72,18 +85,24 @@ def main(argv: list[str], say=print) -> int:
         return 1
 
 
+def _key(chosen, name: str) -> str | None:
+    """The person's key from Credential Manager, for a provider that needs one (never printed or written)."""
+    if not chosen.needs_key:
+        return None
+    if not keys.available():
+        raise AIError(f"{chosen.name} needs your key, and there is no key store on this system yet. Choose a "
+                      "local model (Ollama or LM Studio).")
+    key = keys.read(name)
+    if not key:
+        raise AIError(f"No key is saved for {chosen.name}. Open AI > AI settings, paste your key and press "
+                      "Save key.")
+    return key
+
+
 def _write(name: str, model: str, description: str, program: Path, say) -> int:
     from ..ai.writer import write_program
     chosen = provider(name)
-    key = None
-    if chosen.needs_key:
-        if not keys.available():
-            raise AIError(f"{chosen.name} needs your key, and there is no key store on this system yet. Choose a "
-                          "local model (Ollama or LM Studio).")
-        key = keys.read(name)
-        if not key:
-            raise AIError(f"No key is saved for {chosen.name}. Open AI > AI settings, paste your key and press "
-                          "Save key.")
+    key = _key(chosen, name)
     if not model:
         raise AIError("Choose a model in AI > AI settings first.")
     if not description:
@@ -100,6 +119,59 @@ def _write(name: str, model: str, description: str, program: Path, say) -> int:
         return 0
     say(f"{chosen.name} wrote {lines} line{'s' if lines != 1 else ''}, but {len(result.problems)} mistake"
         f"{'s are' if len(result.problems) != 1 else ' is'} left after {result.attempts} tries:")
+    for problem in result.problems:
+        say(problem)
+    return 2
+
+
+def _fix_parts(program_path: str, expected_path: str, output_path: str) -> tuple[Path, str, str, str]:
+    """The program (its saved file), what the person expects, and what Studio showed when it last ran."""
+    from ..compiler import read_source
+    program = Path(program_path).resolve()
+    if not program.is_file():
+        raise AIError("Save the program first: Fix with AI needs to know its folder, for the files it uses.")
+    expected = Path(expected_path).read_text(encoding="utf-8").strip() if expected_path else ""
+    output = Path(output_path).read_text(encoding="utf-8") if output_path and Path(output_path).is_file() else ""
+    return program, read_source(program), expected, output
+
+
+def _fix_estimate(name: str, model: str, program_path: str, expected_path: str, output_path: str, say) -> int:
+    from ..ai.fixer import fix_request, project_files
+    program, source, expected, output = _fix_parts(program_path, expected_path, output_path)
+    request = fix_request(source, program.name, expected, [], output, project_files(program.parent))
+    found = estimate(name, model, request, len(_guide(name, expected + "\n" + source)))
+    found["text"] += (" Each try is checked, then test-run for 10 seconds (a game hidden) before the next; nothing "
+                      "is saved, and Ctrl+Z puts back what was there.")
+    say(json.dumps(found))
+    return 0
+
+
+def _fix(name: str, model: str, program_path: str, expected_path: str, output_path: str, result_path: str,
+         test_run: bool, say) -> int:
+    from ..ai.fixer import fix_program
+    chosen = provider(name)
+    key = _key(chosen, name)
+    if not model:
+        raise AIError("Choose a model in AI > AI settings first.")
+    program, source, expected, output = _fix_parts(program_path, expected_path, output_path)
+    small = _small(name)
+    result = fix_program(program, source, expected, output, attempts=LOCAL_ATTEMPTS if chosen.local else ATTEMPTS,
+                         ask=lambda messages: chat(name, model, messages, key),
+                         progress=lambda message: say(message.replace("the AI", chosen.name)),
+                         small_model=small, test_run=test_run,
+                         guide=None if small else _guide(name, expected + "\n" + source))
+    if not result.asked:
+        say("Nothing to fix: the checker finds no mistakes" + (" and it runs for 10 seconds without a problem"
+                                                                if test_run else "")
+            + ". Say what it should do differently, and ask again.")
+        return 3
+    Path(result_path).write_text(result.program, encoding="utf-8")
+    tries = len(result.tries)
+    if result.clean and result.ran:
+        say(f"{chosen.name} fixed it in {tries} tr{'ies' if tries != 1 else 'y'}: no mistakes"
+            + (", and it runs for 10 seconds without a problem." if test_run else "."))
+        return 0
+    say(f"After {tries} tries, this is still wrong:")
     for problem in result.problems:
         say(problem)
     return 2

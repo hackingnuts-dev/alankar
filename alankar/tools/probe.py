@@ -1,0 +1,135 @@
+"""Does a program run? Build it and run it for a few seconds, to see that it starts and doesn't stop with a problem
+(Fix with AI tries each program it gets this way; see alankar/ai/fixer.py).
+
+    alankar probe game.alk                 build it, run it for 10 seconds, say how it went
+    alankar probe game.alk --seconds 30
+
+A game runs hidden, for that many seconds of game time at 60 frames a second, as fast as the computer can draw
+them (ALANKAR_GAME_HIDDEN, _FRAMES and _STEP: see games_bridge.c), so 10 seconds of a game takes about a second.
+Any other program runs for real: one still running when the time is up is stopped, and that counts as running
+well. A program that asks a question gets no answer (it would wait for one for ever): it stops there, and that is
+said, not called a crash. It runs in its own folder, so it finds its files as it does when it is run.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+FPS = 60
+NO_ANSWER = "The program asked a question, but there was no answer to read."
+OUTPUT_KEPT = 4000   # (characters of what it showed and said, from the end: enough to see what went wrong)
+
+
+@dataclass
+class Probe:
+    ok: bool            # it built, and ran for the whole time (or finished) without a problem
+    built: bool         # False: it has mistakes (in problems), and didn't run
+    seconds: float      # how long it ran (of game time, for a game)
+    code: int | None    # its exit code; None if it was still running when the time was up
+    output: str         # the end of what it showed
+    errors: str         # the end of what it said on stderr (a problem that stopped it, its warnings)
+    asked: bool = False  # it stopped at a question (no answer can be given here)
+    problems: list[str] | None = None   # the checker's mistakes, when it didn't build
+    game: bool = False   # it opened a game window (seconds: game time)
+    wanted: float = 0.0  # how long it was to run
+
+    def summary(self) -> str:
+        """One line, for a person (and for the AI that is fixing it)."""
+        if not self.built:
+            n = len(self.problems or [])
+            return f"It didn't build: the checker found {n} mistake{'s' if n != 1 else ''}."
+        if self.asked:
+            return (f"It ran for {self.seconds:.1f} s and stopped at a question (nothing can answer it in a test "
+                    "run), with no other problem.")
+        if self.ok:
+            if self.code is None or (self.game and self.seconds >= self.wanted - 1.5 / FPS):   # (the last frame ends it)
+                return f"It ran for {self.wanted:g} s{' of game time' if self.game else ''} without a problem."
+            return f"It ran and finished without a problem after {self.seconds:.1f} s."
+        last = _last_problem(self.errors) or _last_problem(self.output)
+        return (f"It stopped after {self.seconds:.1f} s with exit code {self.code}"
+                + (f": {last}" if last else "."))
+
+
+def _last_problem(text: str) -> str:
+    lines = [line.strip() for line in text.replace("\r\n", "\n").split("\n") if line.strip()
+             and not line.startswith(("ALANKAR_GAME_", "Warning:", "Note:"))]
+    return lines[-1] if lines else ""
+
+
+def _frames_drawn(errors: str) -> int | None:
+    import json
+    for line in errors.split("\n"):
+        if line.startswith("ALANKAR_GAME_STATS "):
+            try:
+                return int(json.loads(line.removeprefix("ALANKAR_GAME_STATS "))["frames"])
+            except (ValueError, KeyError, TypeError):
+                return None
+    return None
+
+
+def _tail(data: bytes) -> str:
+    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    return text[-OUTPUT_KEPT:]
+
+
+def probe(program: Path, seconds: float = 10.0, source: str | None = None, input_script: str | None = None) -> Probe:
+    """Build PROGRAM (its text from source, if given, as if it were saved there) and run it for up to SECONDS."""
+    from ..compiler import analyse, build, read_source
+    from ..errors import AlankarError
+    from ..workfolders import work_folder
+    program = Path(program).resolve()
+    source = read_source(program) if source is None else source
+    analysis = analyse(source, path=program)
+    if analysis.problems:
+        return Probe(False, False, 0.0, None, "", "", problems=[str(p) for p in analysis.problems])
+    with work_folder("alankar-probe-") as work:
+        try:
+            exe = build(source, work / program.with_suffix(".exe" if sys.platform == "win32" else "").name,
+                        path=program).exe
+        except AlankarError as problem:
+            return Probe(False, False, 0.0, None, "", "", problems=[str(problem)])
+        frames = max(1, round(seconds * FPS))
+        env = {**os.environ, "ALANKAR_GAME_HIDDEN": "1", "ALANKAR_GAME_FRAMES": str(frames),
+               "ALANKAR_GAME_STEP": f"{1 / FPS:.7f}", "ALANKAR_GAME_STATS": "1"}
+        env.pop("ALANKAR_ASK_SIGNAL", None)
+        if input_script:
+            env["ALANKAR_GAME_INPUT"] = input_script
+        started = time.perf_counter()
+        running = subprocess.Popen([str(exe)], cwd=program.parent, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            out, err = running.communicate(timeout=seconds)
+            code = running.returncode
+        except subprocess.TimeoutExpired:
+            running.kill()
+            out, err = running.communicate()
+            code = None
+        ran = time.perf_counter() - started
+    output, errors = _tail(out), _tail(err)
+    frames = _frames_drawn(errors)
+    if frames is not None:   # (a game: how long it ran is its game time)
+        ran = frames / FPS
+        errors = "\n".join(line for line in errors.split("\n") if not line.startswith("ALANKAR_GAME_STATS "))
+    asked = code not in (0, None) and NO_ANSWER in output + errors
+    return Probe(code in (0, None) or asked, True, seconds if code is None else ran, code, output, errors, asked,
+                 game=frames is not None, wanted=seconds)
+
+
+def main(program: Path, seconds: float) -> int:
+    if not program.exists():
+        print(f"I can't find the file '{program}'.", file=sys.stderr)
+        return 1
+    result = probe(program, seconds)
+    for problem in result.problems or []:
+        print(problem, file=sys.stderr)
+    if result.built and not result.ok:
+        shown = (result.errors.strip() or result.output.strip())
+        if shown:
+            print(shown, file=sys.stderr)
+    print(result.summary())
+    return 0 if result.ok else 1
