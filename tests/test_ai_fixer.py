@@ -79,7 +79,8 @@ def test_the_ai_is_told_everything_a_person_would_look_at(tmp_path):
     for part in ("Fix this Alankar program (list.alk).", "What it should do: show the last number",
                  f"```alankar\n{CRASHES.rstrip()}\n```", "- Line 3: a mistake", "A test run: It stopped after",
                  "Line 3: boom\n```", "Files in its folder: hit.wav (sound, 2.0 KB); sprites/hero.png",
-                 "built-in placeholder sounds (beep, shot, hit, explosion, jump, coin)", "Send the whole corrected"):
+                 "built-in placeholder sounds (beep, shot, hit, explosion, jump, coin, powerup)",
+                 "Send the whole corrected"):
         assert part in said, part
 
 

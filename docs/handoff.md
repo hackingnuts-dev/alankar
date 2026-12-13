@@ -40,6 +40,11 @@ committed tests and examples use original names only). The producer-consumer pro
    square, silence); a built-in library of 6 sounds and 6 pictures made by code, each SHA-256 pinned;
    `alankar assets` (list, make, missing) and Studio's Run > Create placeholders. Found on the way: the letter keys
    (97 to 122, raylib's are 65 to 90) and a game's output lost by `alankar run`; both fixed.
+   Then (the owner, 2026-12-12) redrawn and remade to look and sound better, still by code, same sizes: 7 sounds
+   (powerup added) and 9 pictures (background 960 by 540, explosion, powerup added), with outlines and shading.
+   PNGs use Alankar's own small deflate (fixed codes; the same bytes with any zlib): the background is 24.7 KB.
+   The pins match on Windows and Linux. The owner's Contra-style game, on a copy with them, is in
+   `build/contra-art` (recording.mp4). The Kenney CC0 packs: later, and ask first.
 2. **Fix with AI** in Studio (AI > Fix this program with AI): the whole program, the checker's mistakes, a test
    run's problems and Studio's last output, the files in its folder and what the person expected; repeated until
    the checker passes and it runs 10 s without a problem (a game hidden), each try shown; Ctrl+Z undoes it. The

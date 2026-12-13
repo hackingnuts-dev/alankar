@@ -16,25 +16,32 @@ import pytest
 from alankar import assets
 from alankar.tools.assets import make_missing, missing_files
 
-PINNED = {   # (Windows and Linux give the same bytes: checked on both, 2026-12-12)
-    ("beep", ".wav"): ("2491f3210dc2e33e117bc01a7f9864d9aafb03107155ac7669df4ab021dbeac7", 5336),
-    ("shot", ".wav"): ("6d45334c8a6e6b0e98be21fc2b5a9ee17b1fd18220276b5a6a1b5e375778d17c", 7982),
-    ("hit", ".wav"): ("91f2b7ee57a470771c6104e25a850f1c167aeefc3e8138d3c6037464a61ea576", 6658),
-    ("explosion", ".wav"): ("a39fe142ae5b7423d478a6551166d02ad4d2d566057c59e25ea4690cd43a78e5", 30912),
-    ("jump", ".wav"): ("7a9272ebb301d57dd76ac39daf0bfe523f97c57eaa6827b719c7a8efaaa1d2bb", 9746),
-    ("coin", ".wav"): ("ff8659578b677676bee5042b19b9086752ac9e82216985b40e235fa8d56b79d5", 11950),
-    ("player", ".png"): ("65b293d056ec1f1cb1a0f7367b78b06103cff04b48fcf53b5ab949a303813323", 6260),
-    ("player", ".bmp"): ("e6caa946bfaab9f32161856c1adff20319e5bfff69882f6d227665a0c7ca4f32", 6198),
-    ("enemy", ".png"): ("3d2cba8c082e31a902c94f41fd4be19dec589b92c6975b20c8be4cbfa3c9c88b", 6260),
-    ("enemy", ".bmp"): ("287306b7f566dda2a6b8883925ed819270816f8aaeb625ccd6ae146ba0414b5d", 6198),
-    ("bullet", ".png"): ("65db5697e8b53642877349cf24e1214b5a0524d8039ff8cf323d2a511608fb5e", 458),
-    ("bullet", ".bmp"): ("ea86a0de4ef3774a6c77117a58500a052da3a07a91db2ce095e94af4ad40a3c6", 438),
-    ("tile", ".png"): ("badfd2e754a37c702e2be8dac7c375bf81396a20feb9b4ee51eb83567102693c", 4196),
-    ("tile", ".bmp"): ("e6d03a703a942c1e5d8f94392247f364f77ab3d94b4c39884ff7b14df6a033c8", 4150),
-    ("coin", ".png"): ("67a2d785c990736b4038fbffbcafca0b9f9063a80417bfa2a5015e10a1989919", 2396),
-    ("coin", ".bmp"): ("df2b09fb5b55f5835130cc380fb2f42dd2601b965e49b24d5f4b8d321c4c412e", 2358),
-    ("heart", ".png"): ("8e997c6023e180687980c6f48bf6c58837f2fc85cd92c8fe284301df6aee972b", 2202),
-    ("heart", ".bmp"): ("ad4b14f449539c4cde71cbbe82e9eff6c5d23c1044c2caa64638a758d3e154ef", 2166),
+PINNED = {   # (Windows and Linux give the same bytes: checked on both)
+    ("beep", ".wav"): ("951a85f4e5a9627b18932ec60b763a1dfcead979b55d20fd40bb74ea6688d11e", 5336),
+    ("shot", ".wav"): ("4f3cca49ddebdb69415f0b38c81189d94f26b273129f086b6e56be6be5a67a81", 8864),
+    ("hit", ".wav"): ("e60f795823c1a91066c1225566d6bf60b666acf6fdc47a82b7e14268cf241270", 7982),
+    ("explosion", ".wav"): ("20b7cc0088bbb91da33f893b69c95e9262b2bd35007fcdcd1b6718033ac66982", 39734),
+    ("jump", ".wav"): ("a68757e87210f992148eca6b9bdf2242a27c2fc37f5f9bbb9b0de9978545001c", 10628),
+    ("coin", ".wav"): ("8cfa234b213f39314a1746141eee1e942f525dd925ecade91501b5e793521246", 15478),
+    ("powerup", ".wav"): ("6e2ad2fcaf5be866c0f23ee3d754d310127b3ba34bb8a52dae873073f123b907", 18560),
+    ("player", ".png"): ("4aa162d64214a6e9f66008a001a51b10f4738c91479d4fce7e4fb61e5bc5a411", 473),
+    ("player", ".bmp"): ("0508bd474596025d543227361a0138b38c7ec07141c56c5b1e1ddda23249ee0a", 6198),
+    ("enemy", ".png"): ("b465a57a60a588ff16a30941c989d04ae54d48394be70d3e9cf96f4f5e2db259", 653),
+    ("enemy", ".bmp"): ("794e9d59218419545deefa3cd8acc9e5a4e14555f78e1cd8966eb14a85db46a3", 6198),
+    ("bullet", ".png"): ("a683c1013b592d4a3b4d5c5141ec50f04349977a3f852e86c8f3dad50c92a391", 104),
+    ("bullet", ".bmp"): ("c0de607ad1a8f0f086454f254369df8f0a677f4bacfd495fd00a3152fed6d6e0", 438),
+    ("tile", ".png"): ("c468ed025dc60eb7c1c26927f2e1fa6653eb3d461722e77aa27b75c13026858d", 522),
+    ("tile", ".bmp"): ("d1f9aaa17c054a75509924f8849ccfda0110799f2fb67094c14fefe05a7eddfd", 4150),
+    ("coin", ".png"): ("a4a84c849e97e2794c6956557df2084c0689df589e63b74064059f4423780667", 447),
+    ("coin", ".bmp"): ("ec64fc011bd2c1d17597eeffe8313e16376e6098f92143f762e9d927e4fa5a45", 2358),
+    ("heart", ".png"): ("7c457b12cbab9b08c672beacff31dca85641e2dd7129cdcadda315f844b59817", 394),
+    ("heart", ".bmp"): ("a28abbe5d6c3c99c8601b759ab3de6e95e9b2b4f3382d9142c34bea633030a4d", 2166),
+    ("background", ".png"): ("4713dc6681ca98d97aefa3f3c8a933f7677958f10eb54eed313fbac9b55ad482", 24659),
+    ("background", ".bmp"): ("a104e170992c7a2480079f6e07d9ffcb837793feddf547fc3811fc29705f9a68", 2073654),
+    ("explosion", ".png"): ("63b7b8c548f8381322a55ce24e3e3e61afc3e6dd25b76135cf97abb9b6a1c0e9", 1359),
+    ("explosion", ".bmp"): ("896e74d1273f7c82b4fbb8f90a785e696dccd1b8cea91af94b651f48e2db3ed7", 9270),
+    ("powerup", ".png"): ("0a0c1ef25ce53996b0814e8c0dda43f131f8a155233b44e2351efcf56678c73b", 537),
+    ("powerup", ".bmp"): ("7c5f889f95dcb90c57f9b0eb4b3d6e18579a7b9472a2f0a10d0c8310a6405190", 2358),
 }
 
 
@@ -73,16 +80,34 @@ def test_a_picture_is_a_real_png_with_see_through_corners(asset):
     rows = zlib.decompress(data[at + 4:at + 4 + size])
     assert len(rows) == height * (1 + width * 4)
     pixels = rows[1:1 + width * 4]
-    assert pixels[3] == 0 or asset.name == "tile"    # (the top-left corner is see-through, but a tile fills it)
+    assert pixels[3] == 0 or asset.name in ("tile", "background")   # (the top-left corner is see-through, but a
+    #                                                                  tile or a background fills it)
     assert any(rows[i] for i in range(1, len(rows)))    # (something is drawn)
 
 
 @pytest.mark.parametrize("name,kind", [("boom.wav", "explosion"), ("Laser_Shot.wav", "shot"), ("jump2.wav", "jump"),
                                        ("pickup.wav", "coin"), ("hit.wav", "hit"), ("whatever.wav", "beep"),
                                        ("hero.png", "player"), ("zombie.png", "enemy"), ("bullet.png", "bullet"),
-                                       ("grass.png", "tile"), ("lives.png", "heart"), ("thing.png", "player")])
+                                       ("grass.png", "tile"), ("lives.png", "heart"), ("thing.png", "player"),
+                                       ("power_up.wav", "powerup"), ("background.png", "background"),
+                                       ("level1_background.png", "background"), ("sky.png", "background"),
+                                       ("boom.png", "explosion"), ("star.png", "powerup")])
 def test_the_name_chooses_the_kind(name, kind):
+    # (the longest word wins: 'level1_background' has 'ground' in it too, but it is a background, not a tile)
     assert assets.kind_for(name, assets.what_file(name)).name == kind
+
+
+def test_a_png_is_small_and_reads_back_exactly():
+    # (Alankar's own deflate: repeats one pixel back or one row up; zlib reads it back to the same pixels)
+    for asset in assets.PICTURES:
+        pixels, width, height = assets._picture(asset.name)
+        data = assets.data(asset, ".png")
+        at = data.index(b"IDAT")
+        rows = zlib.decompress(data[at + 4:at + 4 + struct.unpack(">I", data[at - 4:at])[0]])
+        assert rows == b"".join(b"\x00" + b"".join(bytes(c) for c in row) for row in pixels), asset.name
+    assert len(assets.data(next(a for a in assets.PICTURES if a.name == "background"), ".png")) < 40_000
+    for sample in (b"", b"a", b"abcabcabcabc" * 100, bytes(range(256)) * 3, b"\x00" * 70000):
+        assert zlib.decompress(assets._zlib(sample, 7)) == sample
 
 
 def test_a_placeholder_is_made_where_asked(tmp_path):
@@ -98,7 +123,7 @@ def test_a_name_alankar_cant_write_is_made_as_wav_or_png(tmp_path):
 
 
 def test_a_wrong_kind_or_a_file_that_isn_t_one_is_said_plainly(tmp_path):
-    with pytest.raises(ValueError, match="the sounds are beep, shot, hit, explosion, jump, coin"):
+    with pytest.raises(ValueError, match="the sounds are beep, shot, hit, explosion, jump, coin, powerup"):
         assets.make("a.wav", tmp_path, kind="dragon")
     with pytest.raises(ValueError, match="isn't a sound or a picture"):
         assets.make("notes.txt", tmp_path)

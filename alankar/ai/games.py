@@ -34,10 +34,12 @@ RULES = """Games (a window drawn about 60 times a second; needs 'alankar install
 - Sounds: 'play the sound "hit.wav"' (once), 'play the music "theme.ogg"' (over and over), 'stop the music'.
 - Built-in sounds and pictures: a game may use any file name; a missing sound or picture doesn't stop it (it warns
   once and draws a magenta square), and 'alankar assets missing' (or Alankar Studio's Run > Create placeholders)
-  makes it. The built-in ones are made for these names, so prefer them: pictures player.png, enemy.png,
-  bullet.png, tile.png, coin.png, heart.png (player and enemy 32 by 48, bullet 16 by 6, tile 32 by 32, coin
-  24 by 24, heart 24 by 22); sounds shot.wav, hit.wav, jump.wav, coin.wav, explosion.wav, beep.wav. Never leave
-  out a sound or picture because its file isn't there.
+  makes it. The built-in ones are made for these names, so prefer them: pictures player.png (facing right),
+  enemy.png (facing left), bullet.png, tile.png, coin.png, heart.png, explosion.png, powerup.png and
+  background.png (player and enemy 32 by 48, bullet 16 by 6, tile 32 by 32, coin 24 by 24, heart 24 by 22,
+  explosion 48 by 48, powerup 24 by 24, background 960 by 540: draw it first each frame, with 'draw the picture
+  "background.png" at 0, 0'); sounds shot.wav, hit.wav, jump.wav, coin.wav, explosion.wav, powerup.wav,
+  beep.wav. Never leave out a sound or picture because its file isn't there.
 - Levels: a number 'level is 1'; when the score reaches 'level times 100', 'add 1 to level' and make the game
   faster. Game over: a yes/no 'playing is yes'; the frame's game steps go under 'if playing:', and when it is no,
   draw "Game over" (Escape closes a game)."""
