@@ -94,9 +94,27 @@ ran 00:31 to 00:43 on 2026-12-13 (3D on for OpenGL, set after the restore; the s
 - [x] Uninstall leaves only `.alankar`.
       - Uninstaller exit 0; the PATH entry and the uninstall entry gone; `C:\Users\tester\.alankar` (75 MB, with
         the raylib download) left.
-- [ ] **The owner approves the screenshots.**
+- [x] **The owner approves the screenshots.**
+      - 2026-12-13: "real game frames, the full Fix dialog text, no Sticky Keys pop-up". The built files checked
+        again the same morning: all four SHA-256s as above (the VS Code extension 0.4.1 unchanged since 0.1.1,
+        `c89b49fe…486be`).
 
-## 4. Sign, then 5. Publish
+## 4. Sign (the owner, with the key on their USB drive)
+
+- [x] The files to publish in `build/release-0.1.2/publish`, with `SHA256SUMS` (`sha256sum -c`: 4 OK): the three
+      0.1.2 files above and the unchanged `alankar-0.4.1.vsix`.
+- [x] `python -m alankar.tools.release versions-add` adds 0.1.2 (stable, 2026-12-13; 695,273,007 bytes installed
+      on Windows, 708,042,729 on Linux) to a copy of the published `versions.toml`
+      (`build/release-0.1.2/versions`, the published one kept beside it).
+- [x] The owner signs the five files and `versions.toml` with minisign (key 3158CAE1E2DD2F8B), 2026-12-13 13:14.
+- [x] `python bench/scripts/runs/verify_release_signatures.py`: `publish` (13:17:11: 5 files, 0 problems, a changed
+      `SHA256SUMS` refused); `versions-signed`, the signed list alone (13:27:17: 1 file, 0 problems, a changed
+      copy refused).
+- [x] The secret-key scan (`python -m alankar.tools.secrets_check`): the repository (13:27:29), `publish`,
+      `versions-signed` and the Windows release folder (13:27:36), the Linux release folder in WSL: "No secret
+      keys" in each.
+
+## 5. Publish
 
 As for 0.1.1 (docs/release/checklist-0.1.1.md): the owner signs with the key on their USB drive; the release page
 draft (`docs/release/release-page-0.1.2-draft.md`) approved; both suites on the final commit; merge, tag, push and
