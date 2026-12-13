@@ -1,6 +1,44 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-11 (0.1.1 being prepared on the local branch release-0.1.1). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-13 (0.1.2 built and tested on the local branch release-0.1.2, waiting for the owner). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+
+## Where we stopped (2026-12-13, about 01:00): the laptop was shut down; 0.1.2 is built, tested and waiting
+
+- **Nothing was running when it stopped:** the release chain (builds, checks, the 3% check, the clean-VM pass) had
+  finished at 00:43, every step passed; the VM `alankar-clean-win11` was powered off (its snapshot `clean-windows`
+  unchanged); no VirtualBox, Studio, test or game process was left; no model was loaded in LM Studio. Nothing is
+  half-finished.
+- **The branch:** release-0.1.2, local only, nothing pushed, merged or released. Its last commits: ced4eeb (the
+  checklist ticked, the release page draft, the clean-VM driver `bench/scripts/runs/clean/vm_studio_012.py`),
+  e71766a (the owner's three fixes, below), 37734dc (the version 0.1.2, the changelog). The working copy is clean
+  except `.claude/commands/` (never committed).
+- **The owner's three fixes (e71766a), asked after the first VM pass:** (1) hidden game frames came out black in
+  the VM: the capture read the window's own pixels and got every byte 0 (the game was drawing). Now a hidden
+  window's frames, and the new drawing check, are drawn on a picture first and read from it; `alankar probe`, and
+  so Fix with AI's test run, fails a game that draws nothing (one colour all over). (2) The Fix with AI and Ask AI
+  windows fit their text at 100 to 200% (a test measures them at five scalings). (3) The VM driver turns Windows'
+  Sticky Keys shortcut off in the VM.
+- **What is proved, at e71766a** (every number in [release/checklist-0.1.2.md](release/checklist-0.1.2.md)): both
+  full suites (Windows 2658 passed, Linux 2565 passed, 0 failed); the Windows installer and both .tar.xz built
+  (`build/release-0.1.2/dist`; Linux in WSL at `~/alankar-release-0.1.2b`); each package checked; demos 5 ran; the
+  MCP check 11 passed; the 3% check (the slowest +2.1%); the clean-VM pass, every step, screenshots in
+  `build/clean-machine/shots/release-0.1.2`, the dialog at each scaling in `build/dpi-shots`. The release page
+  draft ([release/release-page-0.1.2-draft.md](release/release-page-0.1.2-draft.md)) is approved by the owner.
+
+**Tomorrow, in order:**
+1. **Ask the owner to approve the screenshots** (the one open box in the checklist's step 3). Nothing needs to be
+   rerun first: the built files in `build/release-0.1.2/dist` and `~/alankar-release-0.1.2b` are the tested ones
+   (SHA-256s in the checklist). Check they are still there and still match: `sha256sum` on each.
+2. If the owner wants anything changed, change it, commit, and then rerun everything from step 1 of the checklist
+   on the new commit: both suites (`bench/scripts/runs/two_suites.sh`), then the builds, package checks, demos,
+   MCP check, 3% check and VM pass, one after another (each with a time limit; mains power; no model loaded).
+   The script used for that run was a scratch one (`release-chain.sh`); its steps are the checklist's step 2 and
+   `vm-pass-012.sh` (also scratch): rewrite them from the checklist if the scratch folder is gone.
+3. Then step 4 of the checklist (the owner signs with the key on their USB drive), and step 5 (merge, tag, push,
+   publish), **each only with the owner's OK, asked separately.**
+4. Watch for, in a VM pass: VirtualBox's guest control once hung during `doctor`, and its stuck `VBoxManage.exe`
+   (left when `timeout` stopped the shell, not the program) kept the next start from working; stop only those
+   leftover processes, by their ids, then run the pass again.
 
 ## Now (2026-12-11, evening): Alankar 0.1.1 is released
 
