@@ -432,7 +432,8 @@ static void ai_done(DWORD code)
     DeleteFileW(ai_program_path);
     if (ai_stopping) {
         append_output(L"\nStopped: nothing was put in the editor.\n", COLOUR_STUDIO, CFE_BOLD);
-    } else if (ai_fixing && code == 3) {   /* (nothing to fix: the AI wasn't asked, and the program is as it was) */
+    } else if (ai_fixing && (code == 3 || code == 4)) {
+        /* (3: nothing to fix, the AI wasn't asked; 4: no try was better. Either way the program is as it was) */
         append_output(L"\nThe program is as it was.\n", COLOUR_STUDIO, CFE_BOLD);
     } else if (program && program[0]) {
         CHARRANGE chosen;
@@ -445,9 +446,9 @@ static void ai_done(DWORD code)
         if (ai_fixing)
             append_output(code == 0 ? L"\nThe fixed program is in the editor, not saved yet: read it, then press Run "
                                       L"(F5), which saves it. Ctrl+Z puts back what was there.\n"
-                                    : L"\nThe last try is in the editor, not saved, with the problems above still in "
-                                      L"it. Say more about what it should do and ask again, or fix it yourself. "
-                                      L"Ctrl+Z puts back what was there.\n",
+                                    : L"\nThe best try, better than before, is in the editor, not saved, with the "
+                                      L"problems above still in it. Ask again, saying more about what it should do, "
+                                      L"or fix the rest yourself. Ctrl+Z puts back what was there.\n",
                           code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
         else
             append_output(code == 0 ? L"\nThe program is in the editor. Nothing has run: read it, then press Run (F5) "

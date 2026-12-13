@@ -19,6 +19,7 @@ from ..kinds import Kind
 from ..reader.tree import Show, TextLiteral
 from ..reader.patterns import PatternTable, load_table
 from ..reader.values import OPERATORS
+from .games import games_section
 from .openrouter import DEFAULT_MODEL, AIError, chat
 
 Chat = Callable[[list[dict]], str]
@@ -59,7 +60,8 @@ Rules:
   in one use ('combine x with extra a copy of x'), and a value fixed with 'is always' or frozen can't be given
   to a sentence that changes it.
 - Text values go in double quotes: "like this". Numbers are written plainly: 5, 3.75.
-- Maths is written in words, never with symbols: use plus, minus, times, divided by (not + - * /).
+- Maths is written in words, never with symbols: use plus, minus, times, divided by (not + - * /). Numbers
+  stay as digits: 'minus 600', never 'minus six hundred'.
 - A name is one word (letters, digits, underscores; starts with a letter). Give a name a value before using it.
 - A name keeps one kind of value (text or number) for its whole life.
 - A line starting with "note:" is a comment for people. Use a few to explain the program.
@@ -606,6 +608,8 @@ The sentences:
 Maths and joining, inside any value:
 
 {maths_guide()}
+
+{games_section()}
 
 Reply with the complete program only, inside one ```alankar code block, and nothing else.
 If the request truly cannot be done with these sentences, reply with one line starting with

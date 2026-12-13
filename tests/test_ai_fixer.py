@@ -92,7 +92,7 @@ def test_it_tries_until_the_checker_passes_and_it_runs(tmp_path):
         "1 line changed; no mistakes, but it stopped after 0.1 s with exit code 1: Line 3: 'show item position of "
         "numbers'. There is no item 5: the list has 2 items. Check the length first, with 'the length of'."
         .replace("0.1 s", result.tries[0].said.split("after ")[1].split(" s")[0] + " s"),
-        "2 lines changed; no mistakes, and it ran and finished without a problem after "
+        "1 line changed; no mistakes, and it ran and finished without a problem after "   # (from the best so far)
         + result.tries[1].said.split("after ")[1]]
     assert said[0] == "Checking the program and test-running it for 10 seconds..."
     assert said[1] == "As it is: the checker found 1 mistake."
@@ -125,6 +125,87 @@ def test_the_tries_run_out_with_what_is_still_wrong(tmp_path):
                          attempts=2)
     assert not result.ran and result.clean and result.program == CRASHES   # (the checker passes; the run doesn't)
     assert result.problems[0].startswith("When it ran: It stopped after")
+
+
+LONG = "".join(f'show "line {n}"\n' for n in range(1, 13)) + ("if 2 is more than 1:\n    show \"yes\" plus\n"
+                                                               "show \"the end\"\n")
+LONG_FIXED = LONG.replace('show "yes" plus', 'show "yes"')
+
+
+def test_mistakes_on_a_few_lines_of_a_longer_program_ask_for_just_those_lines(tmp_path):
+    # (found with a small model on a 90-line game: asked for the whole program, it rewrote all of it and broke it)
+    ai = ScriptedAI()
+    ai.replies = ["Here are the lines:\n```alankar\nLine 14: show \"yes\"\n```"]
+    result = fix_program(program_in(tmp_path, LONG, "long.alk"), LONG, "", "", ask=ai, test_run=False)
+    assert result.clean and result.program == LONG_FIXED   # (its indent kept, every other line as it was)
+    asked = ai.sent[0][1]["content"]
+    assert "  14|     show \"yes\" plus" in asked and "Send only the corrected lines" in asked
+    assert "The mistakes are on line 14;" in asked
+    assert result.tries[0].said == "1 line changed; the checker found no mistakes."
+
+
+def test_alankar_s_own_quick_fixes_come_first_and_may_be_enough(tmp_path):
+    from alankar.ai.fixer import apply_quick_fixes
+    symbols = 'speed is 0\nif 2 >= 1:\n    change speed to -600\nshow "a - b: " joined with speed\n'
+    fixed, count = apply_quick_fixes(symbols)
+    assert count == 2 and fixed == ('speed is 0\nif 2 is at least 1:\n    change speed to minus 600\n'
+                                    'show "a - b: " joined with speed\n')   # (text in quotes is left as it is)
+    ai, said = ScriptedAI(), []
+    result = fix_program(program_in(tmp_path, symbols), symbols, "", "", ask=ai, progress=said.append)
+    assert result.clean and result.ran and result.without_ai and result.program == fixed and not ai.sent
+    assert said[2].startswith("Alankar's own suggestions: 2 changes; no mistakes, and it ran")
+
+
+def test_what_the_quick_fixes_leave_goes_to_the_ai(tmp_path):
+    source = LONG.replace('show "line 3"', 'show 3 - 1')
+    ai = ScriptedAI()
+    ai.replies = ["```alankar\nLine 14: show \"yes\"\n```"]
+    result = fix_program(program_in(tmp_path, source, "long.alk"), source, "", "", ask=ai, test_run=False)
+    assert result.clean and not result.without_ai
+    assert result.program == LONG_FIXED.replace('show "line 3"', 'show 3 minus 1')
+    assert "The mistakes are on line 14;" in ai.sent[0][1]["content"]
+
+
+def test_right_lines_that_only_looked_wrong_are_put_back(tmp_path):
+    # (found with a small model on the game: a mistake on one line made two right lines below look wrong, and it
+    # 'fixed' those as well)
+    from alankar.ai.fixer import best_lines
+    before = 'size is 3\nif size is smaller then 2:\n    show "small"\nshow size\n'
+    after = 'size is 3\nif size is less than 2:\n    show "small"\nshow item 1 of size\n'
+    assert best_lines(before, after) == 'size is 3\nif size is less than 2:\n    show "small"\nshow size\n'
+
+
+def test_a_worse_try_is_dropped_and_the_next_starts_again_from_the_best(tmp_path):
+    two = MISTAKE + "show numbers plus\n"   # (2 mistakes)
+    worse = two + "show minus\nshow plus plus\n"
+    ai = ScriptedAI(MISTAKE, worse, CRASHES)
+    result = fix_program(program_in(tmp_path, two), two, "", "", ask=ai, attempts=3)
+    assert result.tries[1].said.endswith("Not better: the next try starts again from the best so far.")
+    assert "show numbers plus" not in ai.sent[2][1]["content"].split("```alankar")[1]   # (try 3 starts from try 1)
+    assert result.program == CRASHES and result.improved
+
+
+def test_when_no_try_is_better_the_program_is_left_as_it_was(tmp_path):
+    worse = MISTAKE + "show minus\n"
+    result = fix_program(program_in(tmp_path, MISTAKE), MISTAKE, "", "", ask=ScriptedAI(worse, worse), attempts=2,
+                         test_run=False)
+    assert result.program == MISTAKE and not result.improved and len(result.problems) == 1
+
+
+def test_the_command_writes_nothing_when_no_try_is_better(tmp_path, monkeypatch):
+    from alankar.ai import providers
+    from alankar.tools import ask_ai
+    path, expected, output, answer = (tmp_path / n for n in ("list.alk", "e.txt", "o.txt", "answer.alk"))
+    path.write_text(MISTAKE, encoding="utf-8")
+    expected.write_text("", encoding="utf-8")
+    output.write_text("", encoding="utf-8")
+    monkeypatch.setattr(providers, "chat", lambda *a, **k: f"```alankar\n{MISTAKE}show minus\n```")
+    monkeypatch.setattr(ask_ai, "chat", lambda *a, **k: f"```alankar\n{MISTAKE}show minus\n```")
+    said = []
+    code = ask_ai.main(["fix", "lmstudio", "a-model", str(path), str(expected), str(output), str(answer), "--no-run"],
+                       say=said.append)
+    assert code == 4 and not answer.exists()
+    assert any("None of the 5 tries was better than the program as it was" in line for line in said)
 
 
 def test_an_ai_that_says_it_can_t_is_named(tmp_path):

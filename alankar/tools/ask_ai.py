@@ -11,7 +11,8 @@ is turned on and the person asks; nothing here runs, or sends anything, otherwis
 REQUEST and EXPECTED are UTF-8 files with what the person typed (EXPECTED: what the program should do; it may be
 empty); OUTPUT is what Studio's output panel showed when the program last ran. Fix test-runs each try for 10 seconds
 (a game hidden: alankar/tools/probe.py), unless --no-run, as Studio's Fix with AI says before Send; exit codes as
-write's, and 3: nothing to fix (the AI wasn't asked). The key, for a provider that needs one, is read from Windows
+write's (2: the best try, which is better than the program but still has problems), 3: nothing to fix (the AI
+wasn't asked), and 4: no try was better than the program as it was (nothing is written). The key, for a provider that needs one, is read from Windows
 Credential Manager (alankar/ai/keys.py): it is never a parameter, never printed and never written anywhere. The
 program written is only text in the editor: write never runs it, and Studio runs it only when Run is pressed (fix's
 test runs are said in Studio before Send, with a box to untick).
@@ -167,13 +168,24 @@ def _fix(name: str, model: str, program_path: str, expected_path: str, output_pa
                                                                 if test_run else "")
             + ". Say what it should do differently, and ask again.")
         return 3
-    Path(result_path).write_text(result.program, encoding="utf-8")
     tries = len(result.tries)
+    if not result.improved:   # (no try was better: nothing is written, and the program stays as it was)
+        say(f"None of the {tries} tries was better than the program as it was, so it is left as it was. Still "
+            "wrong:")
+        for problem in result.problems:
+            say(problem)
+        return 4
+    Path(result_path).write_text(result.program, encoding="utf-8")
+    if result.without_ai:
+        say("Fixed with Alankar's own suggestions: no mistakes" + (", and it runs for 10 seconds without a problem"
+                                                                   if test_run else "")
+            + f". {chosen.name} wasn't needed.")
+        return 0
     if result.clean and result.ran:
         say(f"{chosen.name} fixed it in {tries} tr{'ies' if tries != 1 else 'y'}: no mistakes"
             + (", and it runs for 10 seconds without a problem." if test_run else "."))
         return 0
-    say(f"After {tries} tries, this is still wrong:")
+    say(f"After {tries} tries, the best one still has these problems:")
     for problem in result.problems:
         say(problem)
     return 2

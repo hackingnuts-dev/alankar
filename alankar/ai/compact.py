@@ -13,6 +13,7 @@ import re
 
 from ..reader.patterns import PatternTable, load_table
 from ..reader.values import OPERATORS
+from .games import games_section, is_game
 
 BUDGET_TOKENS = 8000
 CHARACTERS_PER_TOKEN = 4.0       # (the same rough rule as the cost estimate)
@@ -45,7 +46,8 @@ The rules that matter most:
 - Give a name a value with 'is': 'total is 0'. Change it with 'set total to total plus 1' or 'add 1 to total'.
   A name is one word (letters, digits, underscores) and keeps one kind of value (text or number) all its life.
 - Maths is in words: plus, minus, times, divided by. Comparisons too: 'is', 'is not', 'is more than',
-  'is less than', 'is at least', 'is at most'. Never + - * / = < >.
+  'is less than', 'is at least', 'is at most'. Never + - * / = < >. Numbers stay as digits: 'minus 600',
+  never 'minus six hundred'.
 - Text goes in double quotes: "like this". Join text and numbers with 'joined with':
   show "Total: " joined with total
 - Counting: 'for each number from 1 to 10:' (both ends included). Going through a list: 'for each item in items:'.
@@ -175,11 +177,14 @@ def compact_guide(description: str = "", table: PatternTable | None = None,
     by_written = {o.written: o for o in OPERATORS}
     core_maths = [by_written[w] for w in CORE_MATHS if w in by_written]
     worked = "\n\n".join(f"Request: {request}\n```alankar\n{program}```" for request, program in EXAMPLES)
+    # (a game, asked for or being fixed: the games section too, on top of the budget, so it crowds out nothing)
+    game = f"\n\n{games_section()}" if is_game(description) else ""
+    budget += len(game)
 
     def assemble(sentences, maths) -> str:
         return (f"{RULES}\n\nThe sentences:\n\n" + "\n\n".join(_sentence_text(s) for s in sentences)
                 + "\n\nMaths and joining, inside any value:\n\n" + "\n".join(_maths_text(o) for o in maths)
-                + f"\n\nWorked programs (requests and the programs that answer them):\n\n{worked}\n\n"
+                + f"\n\nWorked programs (requests and the programs that answer them):\n\n{worked}{game}\n\n"
                 + "Reply with the complete program only, inside one ```alankar code block.")
 
     sentences, maths = list(core_sentences), list(core_maths)
