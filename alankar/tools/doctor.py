@@ -477,7 +477,7 @@ def check_wokwi() -> list[Finding]:
 
 NO_NVIDIA_CARD = ("AI training (LibTorch) is built for NVIDIA cards for now. Without one, networks run on the "
                   "processor, more slowly, and everything else works. A version made for any computer is coming in "
-                  "0.1.2.")
+                  "0.1.3.")
 
 def check_ai(check_card: bool = True) -> list[Finding]:
     from .install import (check_gpu, libtorch_folder, libtorch_installed, mnist_folder, mnist_installed,

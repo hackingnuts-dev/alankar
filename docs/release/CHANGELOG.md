@@ -3,6 +3,39 @@
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
 
+## 0.1.2 (not released yet)
+
+- **Tabs in Alankar Studio.** Each program opens in its own tab, with its own output, Answer box and run, so one
+  program can run (or wait for an answer) while you edit another. Ctrl+T opens a new tab, Ctrl+W closes one,
+  Ctrl+Tab moves between them. Studio reopens your tabs next time, and opening an `.alk` file while Studio is open
+  adds a tab to it rather than starting a second Studio.
+- **Fix with AI in Studio** (AI > Fix this program with AI, Ctrl+Shift+K): the AI fixes the program in the
+  editor, whoever wrote it. It is sent the whole program, every mistake Alankar's checker finds, what went wrong
+  when it last ran, the files in its folder and, if you say, what it should do. Each try is checked, then
+  test-run for 10 seconds (a game hidden), until it works or the tries run out. The test runs are said before you
+  press Send, with a box to untick. Alankar's own sure fixes ('-' to 'minus', '<=' to 'is at most') come first,
+  without the AI. When the mistakes are on a few lines of a longer program, the AI is asked for just those lines,
+  so it can't rewrite the rest. A try that isn't better is dropped, and if none is better, the program is left as
+  it was. The fix isn't saved until you press Run, and Ctrl+Z undoes it. Ask AI's rules stand: off until you turn
+  it on, the model and a rough cost shown before Send.
+- **The AI writes better games.** Ask AI and Fix with AI are shown how Alankar games are written: the rules, the
+  built-in sounds and pictures, and two worked games (a run-and-gun and a catching game).
+- **A game with a missing sound or picture still runs.** It says once which file is missing and carries on: a
+  missing picture shows as a magenta and black check, a missing sound plays nothing. `alankar check` warns about
+  it, not as a mistake.
+- **Built-in sounds and pictures for games**, made by Alankar and free to use in any program (Apache 2.0): 7
+  sounds (beep, shot, hit, explosion, jump, coin, powerup) and 9 pictures (player, enemy, bullet, tile, coin,
+  heart, explosion, powerup, and a 960 by 540 background). `alankar assets` lists them, `alankar assets make
+  boom.wav` makes one (the name chooses which), and `alankar assets missing game.alk`, or Studio's Run > Create
+  placeholders, makes each one a game names but doesn't have.
+- **A question waits in Studio's Answer box.** When a program asks something, the cursor goes to the Answer box,
+  which is highlighted, and the program waits for you; a wrong answer ("abc" for a number) is asked again with a
+  friendly message. After the run, the cursor goes back to the code.
+- **Fixed:** the letter keys in games (`when the x key is pressed`) now work, and `alankar run` no longer loses
+  what a game shows in the terminal.
+- **Coming in 0.1.3:** a beginner-friendly debugger in Studio, LibTorch's processor build on Windows (a much
+  smaller download for a computer without an NVIDIA card), and the plan for games in a browser.
+
 ## 0.1.1 (2026-12-11)
 
 - **`alankar upgrade`** says "You're on the latest version (0.1.1). Alankar Sharma is working on the next one! 🚀"

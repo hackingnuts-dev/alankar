@@ -1,6 +1,6 @@
 # Known limits of Alankar 0.1
 
-Alankar 0.1 is its first public release (0.1.0, then 0.1.1). This page lists what it can't do yet, and what to expect. Each limit
+Alankar 0.1 is its first public release (0.1.0, then 0.1.1 and 0.1.2). This page lists what it can't do yet, and what to expect. Each limit
 that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 
 ## Computers
@@ -39,13 +39,17 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 - **AI on the graphics card needs an NVIDIA card.** Without one, networks run on the processor, more slowly.
 - **On Windows, AI uses LibTorch's NVIDIA (CUDA) build on every computer.** So `alankar install ai` downloads it
   (3.8 GB) on a computer without an NVIDIA card too, and networks run on the processor. Since 0.1.1, `alankar
-  doctor` says so plainly. A version made for any computer, a much smaller download, is coming in 0.1.2.
-- **Alankar Studio is for Windows only** (0.1.1). On Linux, write programs in any editor and use `alankar run`.
+  doctor` says so plainly. A version made for any computer, a much smaller download, is coming in 0.1.3.
+- **Alankar Studio is for Windows only** (0.1.2). On Linux, write programs in any editor and use `alankar run`.
   Studio for Linux comes next.
 - **Ask AI in Studio** needs your own Claude or OpenRouter key (you pay the provider), or a model running on your
   own computer through Ollama or LM Studio. The cost Studio shows comes from a dated price list, so it is rough.
   A small model on your own computer is slow (one to several minutes a request on a laptop) and its programs may
-  still have mistakes: Alankar's checker finds them, and nothing runs until you press Run.
+  still have mistakes: Alankar's checker finds them, and nothing runs until you press Run. **Fix with AI** with a
+  small model on your computer (tried with DeepSeek-R1-0528-Qwen3-8B in LM Studio) mends a few mistakes in a
+  longer program, but may need several tries, and may not manage a program with many: a try that isn't better is
+  dropped, and if none is, the program is left as it was. A game is test-run hidden for 10 seconds of game
+  time, so a problem that only shows up later isn't caught.
 - **The AI connector (`alankar mcp`)** has been tried with Claude Code and Claude Desktop. VS Code and Codex
   follow the same standard, but haven't been tried yet. An assistant that can't ask you before a run (MCP elicitation)
   can't run programs, unless you allow runs in the sandbox for it (`--allow-run`). A program with a window hasn't been

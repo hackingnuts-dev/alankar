@@ -43,7 +43,7 @@ committed tests and examples use original names only). The producer-consumer pro
    Then (the owner, 2026-12-12) redrawn and remade to look and sound better, still by code, same sizes: 7 sounds
    (powerup added) and 9 pictures (background 960 by 540, explosion, powerup added), with outlines and shading.
    PNGs use Alankar's own small deflate (fixed codes; the same bytes with any zlib): the background is 24.7 KB.
-   The pins match on Windows and Linux. The owner's Contra-style game, on a copy with them, is in
+   The pins match on Windows and Linux. The owner's run-and-gun game, on a copy with them, is in
    `build/contra-art` (recording.mp4). The Kenney CC0 packs: later, and ask first.
 2. **Fix with AI** in Studio (AI > Fix this program with AI): the whole program, the checker's mistakes, a test
    run's problems and Studio's last output, the files in its folder and what the person expected; repeated until
