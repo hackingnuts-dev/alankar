@@ -594,6 +594,13 @@ def test_the_asking_popups_fit_their_text_at_each_scaling(built, tmp_path, fake_
     import shutil
     import time
     ctypes, _, user32, _ = _ui()
+    aware = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))   # (the screen in real pixels)
+    screen = user32.GetSystemMetrics(0)   # SM_CXSCREEN
+    user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
+    frame = 2 * (user32.GetSystemMetricsForDpi(32, dpi) + user32.GetSystemMetricsForDpi(92, dpi))   # SM_CXFRAME, padded
+    wide = (16 + 588 + 16) * dpi // 96 + frame   # (the popups' width at this scaling, as ask_ai.c lays them out)
+    if wide > screen:   # (Windows squeezes a window to the screen; such a small screen isn't used at this scaling)
+        pytest.skip(f"this screen is {screen} pixels wide, and the popup at {dpi * 100 // 96}% needs {wide}")
     settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
     path = tmp_path / "a_program_with_a_longer_name_than_most.alk"
     path.write_text('shwo "Hello"\n', encoding="utf-8")

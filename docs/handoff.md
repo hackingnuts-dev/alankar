@@ -117,6 +117,10 @@ builds, runs 30 s, the player moves and shoots, enemies appear, the score change
    BSD-3-Clause) then; show its SHA-256 before pinning it (PyTorch publishes none).
 3. **The browser plan** for games.
 4. Ask before downloading the Kenney CC0 packs.
+5. **Fix: the QEMU serial-port race** (the owner, 2026-12-13; details in Fix later, below).
+6. **A friendly message when a computer has no OpenGL 3.3** (the owner, 2026-12-13): a game says what's missing
+   and what to do, instead of GLFW's "WGL: The driver does not appear to support OpenGL" (seen on GitHub's Windows
+   runner, 2026-12-13). Today `alankar probe` adds "this computer's graphics card needs OpenGL 3.3." after it.
 
 Also waiting (from the 0.1.1 list): the flaky Linux form test (Fix later, below); Ask AI's benchmark on
 DeepSeek-R1-8B and QwQ-32B, when the owner says so; the connector with VS Code and Codex and a program with a
@@ -124,6 +128,15 @@ window in the sandbox; an Inno Setup AppMutex (a suggestion).
 
 ## Fix later
 
+- **The QEMU serial-port race (in the 0.1.3 list):** `tests/test_bare_metal.py::
+  test_every_parity_program_that_builds_shows_what_it_shows_on_windows` failed once in the Windows full suite on
+  7a8b879 (2026-12-13, 14:03; 2657 passed, 1 failed, 58 skipped; kept in
+  `build/full-windows-7a8b879-run1-qemu-port.txt`): QEMU said "-serial tcp:127.0.0.1:50939,server=on,wait=on:
+  Failed to find an available port". `alankar/tools/qemu.py`'s `_free_port` binds port 0, reads the number and
+  lets it go; QEMU binds it later, and with the test's four QEMUs started at once (a thread pool of 4) something
+  else can take the port in between. The port wasn't in Windows' reserved ranges. It passed alone (14:05:17) and in
+  the full rerun (14:26:10: 2658 passed, 0 failed). To do: let QEMU choose (or retry with a new port when QEMU
+  stops with "Failed to find an available port"), then run the test many times in a row.
 - **A Linux test that failed once (flaky):** `tests/test_automation.py::test_a_form_is_read_filled_in_and_sent`,
   in the first Linux full suite on 59425d5 (2026-12-11, 10:00:14; 2426 passed, 1 failed, 130 skipped). "fill in
   form" left the Name and City boxes empty, so the form sent `||Line one\nline two|1`:

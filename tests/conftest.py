@@ -72,7 +72,7 @@ def pytest_runtest_makereport(item, call):
 # virtual machine. A test that failed there because of it is skipped, saying so. Each is checked by asking Windows
 # itself, so on a computer that has them, such a failure stays a failure.
 GAME_WINDOWS = ("test_games.py", "test_healthcare.py", "test_healthcare_scans.py", "test_robotics.py",
-                "test_system.py", "test_learning_docs.py")
+                "test_system.py", "test_learning_docs.py", "test_ai_fixer.py", "test_ai_games.py", "test_studio.py")
 
 
 def _what_this_computer_lacks(item, said: str) -> str | None:
