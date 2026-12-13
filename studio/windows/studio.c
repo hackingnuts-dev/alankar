@@ -1237,6 +1237,13 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
     case WM_CREATE:
         window = hwnd;
         dpi = GetDpiForWindow(hwnd);
+        {   /* (ALANKAR_STUDIO_TEST_DPI, for tests only: lay out as at that scaling, 96 = 100% to 288 = 300%) */
+            wchar_t test_dpi[8];
+            if (GetEnvironmentVariableW(L"ALANKAR_STUDIO_TEST_DPI", test_dpi, 8)) {
+                int asked = _wtoi(test_dpi);
+                if (asked >= 96 && asked <= 288) dpi = (UINT)asked;
+            }
+        }
         make_controls(hwnd);
         SetTimer(hwnd, TIMER_GUTTER, 150, NULL);
         return 0;

@@ -6,6 +6,8 @@
 
 A game runs hidden, for that many seconds of game time at 60 frames a second, as fast as the computer can draw
 them (ALANKAR_GAME_HIDDEN, _FRAMES and _STEP: see games_bridge.c), so 10 seconds of a game takes about a second.
+A frame each second is looked at (ALANKAR_GAME_CHECK_DRAWN): a game that runs but shows just one colour all over
+(nothing drawn) has a problem too, though it didn't crash.
 Any other program runs for real: one still running when the time is up is stopped, and that counts as running
 well. A program that asks a question gets no answer (it would wait for one for ever): it stops there, and that is
 said, not called a crash. It runs in its own folder, so it finds its files as it does when it is run.
@@ -37,12 +39,16 @@ class Probe:
     problems: list[str] | None = None   # the checker's mistakes, when it didn't build
     game: bool = False   # it opened a game window (seconds: game time)
     wanted: float = 0.0  # how long it was to run
+    blank: bool = False  # a game whose window showed one colour all over (nothing drawn), on every frame looked at
 
     def summary(self) -> str:
         """One line, for a person (and for the AI that is fixing it)."""
         if not self.built:
             n = len(self.problems or [])
             return f"It didn't build: the checker found {n} mistake{'s' if n != 1 else ''}."
+        if self.blank:
+            return (f"It ran for {self.seconds:.1f} s of game time, but its window showed just one colour all over: "
+                    "nothing was drawn on it (check the 'every frame:' steps draw something, inside the window).")
         if self.asked:
             return (f"It ran for {self.seconds:.1f} s and stopped at a question (nothing can answer it in a test "
                     "run), with no other problem.")
@@ -61,12 +67,15 @@ def _last_problem(text: str) -> str:
     return lines[-1] if lines else ""
 
 
-def _frames_drawn(errors: str) -> int | None:
+def _game_stats(errors: str) -> dict | None:
+    """A game's stats line (ALANKAR_GAME_STATS: frames, and with the drawing check looked_at and drawn)."""
     import json
     for line in errors.split("\n"):
         if line.startswith("ALANKAR_GAME_STATS "):
             try:
-                return int(json.loads(line.removeprefix("ALANKAR_GAME_STATS "))["frames"])
+                stats = json.loads(line.removeprefix("ALANKAR_GAME_STATS "))
+                int(stats["frames"])
+                return stats
             except (ValueError, KeyError, TypeError):
                 return None
     return None
@@ -95,7 +104,7 @@ def probe(program: Path, seconds: float = 10.0, source: str | None = None, input
             return Probe(False, False, 0.0, None, "", "", problems=[str(problem)])
         frames = max(1, round(seconds * FPS))
         env = {**os.environ, "ALANKAR_GAME_HIDDEN": "1", "ALANKAR_GAME_FRAMES": str(frames),
-               "ALANKAR_GAME_STEP": f"{1 / FPS:.7f}", "ALANKAR_GAME_STATS": "1"}
+               "ALANKAR_GAME_STEP": f"{1 / FPS:.7f}", "ALANKAR_GAME_STATS": "1", "ALANKAR_GAME_CHECK_DRAWN": "1"}
         env.pop("ALANKAR_ASK_SIGNAL", None)
         if input_script:
             env["ALANKAR_GAME_INPUT"] = input_script
@@ -111,13 +120,16 @@ def probe(program: Path, seconds: float = 10.0, source: str | None = None, input
             code = None
         ran = time.perf_counter() - started
     output, errors = _tail(out), _tail(err)
-    frames = _frames_drawn(errors)
-    if frames is not None:   # (a game: how long it ran is its game time)
-        ran = frames / FPS
+    stats = _game_stats(errors)
+    blank = False
+    if stats is not None:   # (a game: how long it ran is its game time)
+        ran = int(stats["frames"]) / FPS
         errors = "\n".join(line for line in errors.split("\n") if not line.startswith("ALANKAR_GAME_STATS "))
+        # (the frames looked at, one a second: one colour all over on each of them)
+        blank = int(stats.get("looked_at", 0)) > 0 and int(stats.get("drawn", 0)) == 0
     asked = code not in (0, None) and NO_ANSWER in output + errors
-    return Probe(code in (0, None) or asked, True, seconds if code is None else ran, code, output, errors, asked,
-                 game=frames is not None, wanted=seconds)
+    return Probe((code in (0, None) or asked) and not blank, True, seconds if code is None else ran, code, output,
+                 errors, asked, game=stats is not None, wanted=seconds, blank=blank)
 
 
 def main(program: Path, seconds: float) -> int:

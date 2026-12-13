@@ -443,3 +443,191 @@ def test_fix_with_ai_asks_nothing_when_there_is_nothing_to_fix(built, tmp_path, 
 def test_fix_with_ai_is_off_until_it_is_turned_on(built, tmp_path, fake_ai, settings):
     report, _, editor, _ = fix_in_studio(built, tmp_path, "", 'shwo "Hello"\n')
     assert report["ai_on"] == "0" and not fake_ai.seen and editor.strip() == 'shwo "Hello"'
+
+
+# ---- the asking popups fit their text, at each display scaling -----------------------------------------------------
+
+def _ui():
+    import ctypes
+    from ctypes import wintypes
+    user32, gdi32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("gdi32")
+    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+    user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    gdi32.CreateFontW.restype = wintypes.HFONT
+    gdi32.SelectObject.restype = wintypes.HGDIOBJ
+    gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    user32.GetDC.restype = wintypes.HDC
+    # (handles are 64-bit: every function given one is told so, or ctypes passes a 32-bit int)
+    user32.DrawTextW.argtypes = [wintypes.HDC, wintypes.LPCWSTR, ctypes.c_int, ctypes.POINTER(wintypes.RECT),
+                                 wintypes.UINT]
+    user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    user32.GetDlgItem.restype = wintypes.HWND
+    user32.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+    gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+    gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+    gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    gdi32.GetDIBits.argtypes = [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
+                                ctypes.c_void_p, wintypes.UINT]
+    gdi32.DeleteDC.argtypes = [wintypes.HDC]
+    return ctypes, wintypes, user32, gdi32
+
+
+def _windows_of(pid):
+    ctypes, wintypes, user32, _ = _ui()
+    found = []
+    PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            title = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, title, 256)
+            found.append((hwnd, title.value))
+        return True
+    user32.EnumWindows(PROC(each), 0)
+    return found
+
+
+def _wait_for_window(pid, starts, seconds=60):
+    import time
+    ends = time.time() + seconds
+    while time.time() < ends:
+        for hwnd, title in _windows_of(pid):
+            if title.startswith(starts):
+                return hwnd
+        time.sleep(0.2)
+    raise TimeoutError(f"no window starting '{starts}' within {seconds} s")
+
+
+def _text_of(hwnd):
+    ctypes, _, user32, _ = _ui()
+    n = user32.SendMessageW(hwnd, 0x000E, 0, 0)   # WM_GETTEXTLENGTH
+    text = ctypes.create_unicode_buffer(n + 1)
+    user32.SendMessageW(hwnd, 0x000D, n + 1, ctypes.addressof(text))   # WM_GETTEXT
+    return text.value
+
+
+def _what_doesn_t_fit(popup, dpi):
+    """Each text in the popup measured with Studio's font at this scaling (Segoe UI, 10 points), from outside
+    Studio: the texts that need more room than they have, and the controls outside the popup."""
+    ctypes, wintypes, user32, gdi32 = _ui()
+    scale = lambda points: points * dpi // 96   # noqa: E731
+    font = gdi32.CreateFontW(-(10 * dpi // 72 + (1 if (10 * dpi) % 72 * 2 >= 72 else 0)), 0, 0, 0, 400, 0, 0, 0, 1,
+                             0, 0, 5, 0, "Segoe UI")
+    dc = user32.GetDC(None)
+    was = gdi32.SelectObject(dc, font)
+    client = wintypes.RECT()
+    user32.GetClientRect(popup, ctypes.byref(client))
+    wrong, children = [], []
+    PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(child, _):
+        children.append(child)
+        return True
+    user32.EnumChildWindows(popup, PROC(each), 0)
+    for child in children:
+        kind = ctypes.create_unicode_buffer(32)
+        user32.GetClassNameW(child, kind, 32)
+        style, text = user32.GetWindowLongW(child, -16), _text_of(child)
+        at = wintypes.RECT()
+        user32.GetWindowRect(child, ctypes.byref(at))
+        user32.MapWindowPoints(None, popup, ctypes.byref(at), 2)
+        width, height = at.right - at.left, at.bottom - at.top
+        if at.left < 0 or at.top < 0 or at.right > client.right or at.bottom > client.bottom:
+            wrong.append(f"outside the popup: {kind.value} '{text[:40]}' at {at.left},{at.top},{at.right},{at.bottom}"
+                         f" (the popup is {client.right} by {client.bottom})")
+        if not text or kind.value.upper() == "EDIT":
+            continue
+        room = width
+        if kind.value.upper() == "BUTTON" and style & 0xF == 3:   # BS_AUTOCHECKBOX: the box, then the text
+            room -= user32.GetSystemMetricsForDpi(71, dpi) + scale(6)   # SM_CXMENUCHECK
+        needed = wintypes.RECT(0, 0, room, 0)
+        flags = 0x400 | 0x10 | 0x40 | 0x2000   # DT_CALCRECT | DT_WORDBREAK | DT_EXPANDTABS | DT_EDITCONTROL
+        if kind.value.upper() == "BUTTON" and style & 0xF in (0, 1):   # a push button: one line, inside its edges
+            needed = wintypes.RECT(0, 0, 0, 0)
+            user32.DrawTextW(dc, text, -1, ctypes.byref(needed), 0x400 | 0x20)   # DT_CALCRECT | DT_SINGLELINE
+            if needed.right > width - scale(8) or needed.bottom > height:
+                wrong.append(f"button '{text}' needs {needed.right} by {needed.bottom}, has {width} by {height}")
+            continue
+        user32.DrawTextW(dc, text, -1, ctypes.byref(needed), flags)
+        if needed.bottom > height:
+            wrong.append(f"cut off: '{text[:50]}...' needs {needed.bottom} px, has {height}")
+    gdi32.SelectObject(dc, was)
+    gdi32.DeleteObject(font)
+    user32.ReleaseDC(None, dc)
+    return wrong
+
+
+def _capture(hwnd, path):
+    """A picture of one window (PrintWindow), as a BMP file."""
+    import struct
+    ctypes, wintypes, user32, gdi32 = _ui()
+    gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+    rect = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    w, h = rect.right - rect.left, rect.bottom - rect.top
+    screen = user32.GetDC(None)
+    dc = gdi32.CreateCompatibleDC(screen)
+    bitmap = gdi32.CreateCompatibleBitmap(screen, w, h)
+    gdi32.SelectObject(dc, bitmap)
+    user32.PrintWindow(hwnd, dc, 2)
+    info = struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+    pixels = ctypes.create_string_buffer(w * h * 4)
+    gdi32.GetDIBits(dc, bitmap, 0, h, pixels, ctypes.create_string_buffer(info + b"\0" * 16), 0)
+    gdi32.DeleteObject(bitmap)
+    gdi32.DeleteDC(dc)
+    user32.ReleaseDC(None, screen)
+    Path(path).write_bytes(struct.pack("<2sIHHI", b"BM", 54 + w * h * 4, 0, 0, 54) + info + pixels.raw)
+
+
+@windows_only
+@pytest.mark.parametrize("dpi", [96, 120, 144, 168, 192])   # 100%, 125%, 150%, 175%, 200%
+@pytest.mark.parametrize("which", ["fix", "ask"])
+def test_the_asking_popups_fit_their_text_at_each_scaling(built, tmp_path, fake_ai, settings, dpi, which):
+    import shutil
+    import time
+    ctypes, _, user32, _ = _ui()
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    path = tmp_path / "a_program_with_a_longer_name_than_most.alk"
+    path.write_text('shwo "Hello"\n', encoding="utf-8")
+    env = {**os.environ, "ALANKAR_STUDIO_PYTHON": sys.executable, "ALANKAR_STUDIO_TEST_DPI": str(dpi)}
+    studio_run = subprocess.Popen([str(built), str(path)], env=env, stdin=subprocess.DEVNULL)
+    aware = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))   # (this test's own coordinates: real pixels)
+    try:
+        main = _wait_for_window(studio_run.pid, path.name)
+        user32.PostMessageW(main, 0x0111, 1303 if which == "fix" else 1301, 0)   # WM_COMMAND: AI > Fix / Ask
+        popup = _wait_for_window(studio_run.pid, "Fix with AI" if which == "fix" else "Ask AI")
+        time.sleep(0.5)
+        before = _what_doesn_t_fit(popup, dpi)
+        if which == "ask":   # (Ask AI's cost needs a request first)
+            user32.SendMessageW(user32.GetDlgItem(popup, 4101), 0x000C, 0, ctypes.addressof(
+                ctypes.create_unicode_buffer("A game where a frog jumps over logs on a river.")))
+        cost = user32.GetDlgItem(popup, 4102)
+        first = _text_of(cost)
+        user32.PostMessageW(popup, 0x0111, 4103, 0)   # See the cost
+        ends = time.time() + 90
+        while _text_of(cost) == first and time.time() < ends:
+            time.sleep(0.3)
+        assert _text_of(cost) != first, "the cost wasn't shown"
+        time.sleep(0.5)
+        after = _what_doesn_t_fit(popup, dpi)
+        _capture(popup, tmp_path / f"{which}-{dpi}.bmp")
+        if os.environ.get("ALANKAR_TEST_SHOTS"):   # (to look at them: a folder to copy the pictures to)
+            shutil.copy(tmp_path / f"{which}-{dpi}.bmp", os.environ["ALANKAR_TEST_SHOTS"])
+        user32.PostMessageW(popup, 0x0111, 4902, 0)   # Cancel
+        assert before == [] and after == [], before + after
+    finally:
+        user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
+        for hwnd, _ in _windows_of(studio_run.pid):
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)   # WM_CLOSE
+        try:
+            studio_run.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            studio_run.kill()

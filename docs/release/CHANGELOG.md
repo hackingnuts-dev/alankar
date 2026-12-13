@@ -12,12 +12,14 @@ and anything being replaced gives a deprecation warning for at least one release
 - **Fix with AI in Studio** (AI > Fix this program with AI, Ctrl+Shift+K): the AI fixes the program in the
   editor, whoever wrote it. It is sent the whole program, every mistake Alankar's checker finds, what went wrong
   when it last ran, the files in its folder and, if you say, what it should do. Each try is checked, then
-  test-run for 10 seconds (a game hidden), until it works or the tries run out. The test runs are said before you
-  press Send, with a box to untick. Alankar's own sure fixes ('-' to 'minus', '<=' to 'is at most') come first,
-  without the AI. When the mistakes are on a few lines of a longer program, the AI is asked for just those lines,
-  so it can't rewrite the rest. A try that isn't better is dropped, and if none is better, the program is left as
-  it was. The fix isn't saved until you press Run, and Ctrl+Z undoes it. Ask AI's rules stand: off until you turn
-  it on, the model and a rough cost shown before Send.
+  test-run for 10 seconds (a game hidden), until it works or the tries run out. A game's test run looks at a frame
+  each second, so a game that runs but draws nothing (one colour all over) counts as a problem, not as working
+  (`alankar probe` does the same). The test runs are said before you press Send, with a box to untick. The Fix with
+  AI and Ask AI windows fit their text at any display scaling. Alankar's own sure fixes ('-' to 'minus', '<=' to
+  'is at most') come first, without the AI. When the mistakes are on a few lines of a longer program, the AI is
+  asked for just those lines, so it can't rewrite the rest. A try that isn't better is dropped, and if none is
+  better, the program is left as it was. The fix isn't saved until you press Run, and Ctrl+Z undoes it. Ask AI's
+  rules stand: off until you turn it on, the model and a rough cost shown before Send.
 - **The AI writes better games.** Ask AI and Fix with AI are shown how Alankar games are written: the rules, the
   built-in sounds and pictures, and two worked games (a run-and-gun and a catching game).
 - **A game with a missing sound or picture still runs.** It says once which file is missing and carries on: a

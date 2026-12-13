@@ -17,8 +17,16 @@
                                     60 a second), so a run is the same every time
        ALANKAR_GAME_UNCAPPED=1      frames aren't held to 60 a second (to measure how long one really takes)
        ALANKAR_GAME_SCREENSHOT=f    save the last frame as a PNG picture
+       ALANKAR_GAME_CHECK_DRAWN=1   look at a frame each second (and the last): is anything drawn on it (more
+                                    than one colour)? (in the stats: "looked_at" and "drawn")
        ALANKAR_GAME_STATS=1         at the end, write how long frames took (one JSON line on stderr)
        ALANKAR_GAME_LOG=1           let raylib say what it is doing
+
+   With the drawing check, or a screenshot of a hidden window, each frame is drawn on a picture of the window's size
+   first, then that is shown in the window: a picture is read back the same everywhere, while a hidden window's own
+   pixels may not be (OpenGL doesn't promise them; in a VirtualBox virtual machine they read back as nothing at
+   all, every byte 0). Its edges aren't smoothed (multisampling) then. A screenshot of a shown window reads the
+   window itself, as before (the game benchmarks compare that, byte for byte, with the C++ version's).
 */
 
 #include <math.h>
@@ -68,6 +76,10 @@ static double step_seconds, last_time, frame_seconds = 1.0 / 60, game_seconds, f
 static int uncapped, want_stats;
 static const char *screenshot;
 static Color background = { 0, 0, 0, 255 };
+static int offscreen, check_drawn;     /* frames drawn on a picture first (a screenshot, the drawing check) */
+static RenderTexture2D frame_picture;
+static Color cleared;                  /* the background colour this frame began with */
+static int64_t looked_at, drawn;       /* the drawing check: frames looked at, and those with something drawn */
 
 static void read_input(void);  /* (keys, the mouse and controllers: below) */
 
@@ -84,6 +96,7 @@ int alkg_key_pressed(int64_t key);
 
 static void stop(const char *message) {
     if (opened) {
+        if (in_frame && offscreen) EndTextureMode();
         if (in_frame) EndDrawing();
         CloseWindow();
         opened = 0;
@@ -182,6 +195,7 @@ static void write_stats(void) {
     summarise("frame", frame_times + 1, count);
     fprintf(stderr, ", ");
     summarise("work", work_times + 1, count);
+    if (check_drawn) fprintf(stderr, ", \"looked_at\": %lld, \"drawn\": %lld", (long long)looked_at, (long long)drawn);
     fprintf(stderr, "}\n");
 }
 
@@ -203,7 +217,8 @@ void alkg_window(const char *title, double width, double height) {
     if (!(width >= 1 && height >= 1 && width <= 16384 && height <= 16384))
         stopf("A game window can't be %g by %g: each side is from 1 to 16384.", width, height);
     unsigned int flags = FLAG_MSAA_4X_HINT;
-    if (setting("ALANKAR_GAME_HIDDEN")) flags |= FLAG_WINDOW_HIDDEN;
+    int hidden = setting("ALANKAR_GAME_HIDDEN") != 0;
+    if (hidden) flags |= FLAG_WINDOW_HIDDEN;
     SetTraceLogCallback(quiet_log);
     SetConfigFlags(flags);
 #ifndef _WIN32
@@ -218,17 +233,58 @@ void alkg_window(const char *title, double width, double height) {
     uncapped = step_seconds > 0 || setting("ALANKAR_GAME_UNCAPPED") != 0;
     want_stats = setting("ALANKAR_GAME_STATS") != 0;
     screenshot = getenv("ALANKAR_GAME_SCREENSHOT");
+    check_drawn = setting("ALANKAR_GAME_CHECK_DRAWN") != 0;
+    if (check_drawn || (screenshot && hidden)) {   /* (see the top of this file) */
+        frame_picture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());
+        offscreen = IsRenderTextureValid(frame_picture);
+        if (!offscreen) fprintf(stderr, "Note: the frames couldn't be drawn on a picture first, so the screenshot "
+                                        "and the drawing check read the window itself.\n");
+    }
     SetTargetFPS(uncapped ? 0 : 60);
     last_time = previous_end = GetTime();
 }
 
+/* The frame just drawn, as a picture the right way up (from the picture it was drawn on, or the window). */
+static Image this_frame(void) {
+    if (!offscreen) {
+        rlDrawRenderBatchActive();  /* (what was drawn is sent to the card at the frame's end) */
+        return LoadImageFromScreen();
+    }
+    Image image = LoadImageFromTexture(frame_picture.texture);
+    ImageFlipVertical(&image);  /* (a picture drawn on is stored bottom row first) */
+    return image;
+}
+
+/* Is anything drawn on the frame: more than one colour on it? (One colour all over is a background, or the screen
+   filled with a colour, and nothing on it.) */
+static int something_drawn(Image *image) {
+    ImageFormat(image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    const unsigned char *p = image->data, *first = image->data;
+    int64_t count = (int64_t)image->width * image->height;
+    for (int64_t i = 0; i < count; i++, p += 4)
+        if (abs(p[0] - first[0]) > 2 || abs(p[1] - first[1]) > 2 || abs(p[2] - first[2]) > 2) return 1;
+    return 0;
+}
+
 static void end_frame(void) {
     double work = GetTime() - frame_started;
-    if (screenshot && frame_limit && frames == frame_limit) {
-        rlDrawRenderBatchActive();  /* (what was drawn is sent to the card at the frame's end) */
-        Image shot = LoadImageFromScreen();
+    int last = frame_limit && frames == frame_limit;
+    if (offscreen) EndTextureMode();
+    if (check_drawn && (frames % 60 == 1 || last)) {   /* (the first frame, one each second, and the last) */
+        Image image = this_frame();
+        looked_at++;
+        drawn += something_drawn(&image);
+        UnloadImage(image);
+    }
+    if (screenshot && last) {
+        Image shot = this_frame();
         ExportImage(shot, screenshot);
         UnloadImage(shot);
+    }
+    if (offscreen) {   /* (and the frame is shown in the window, as without a picture) */
+        ClearBackground(cleared);
+        Rectangle whole = { 0, 0, (float)frame_picture.texture.width, -(float)frame_picture.texture.height };
+        DrawTextureRec(frame_picture.texture, whole, (Vector2){ 0, 0 }, WHITE);
     }
     EndDrawing();
     in_frame = 0;
@@ -255,6 +311,8 @@ int alkg_next_frame(void) {
     frame_started = now;
     if (alkg_media_each_frame) alkg_media_each_frame();
     BeginDrawing();
+    if (offscreen) BeginTextureMode(frame_picture);
+    cleared = background;
     ClearBackground(background);
     in_frame = 1;
     return 1;
@@ -266,6 +324,7 @@ void alkg_finish(void) {
     write_stats();
     if (alkg_media_finish) alkg_media_finish();
     if (audio_ready) CloseAudioDevice();
+    if (offscreen) UnloadRenderTexture(frame_picture);
     CloseWindow();
     opened = 0;
 }

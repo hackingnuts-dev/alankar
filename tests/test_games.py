@@ -232,6 +232,23 @@ def screenshot(source, tmp_path, files=None, frames=3) -> Picture:
 
 
 @needs_raylib
+def test_a_hidden_game_s_frames_are_read_back_and_the_drawing_check_counts_them(tmp_path):
+    # (a hidden window's own pixels may read back as nothing: its frames are drawn on a picture first, and read
+    # from that; the drawing check looks at the first frame, one each second, and the last)
+    result = play(WINDOW + "every frame:\n    draw a rectangle 50 by 40 in red at 10, 20\n", tmp_path, frames=130,
+                  step=1 / 60, env={"ALANKAR_GAME_SCREENSHOT": "shot.png", "ALANKAR_GAME_STATS": "1",
+                                    "ALANKAR_GAME_CHECK_DRAWN": "1"})
+    assert result.returncode == 0, result.stderr.decode()
+    assert {k: stats(result)[k] for k in ("looked_at", "drawn")} == {"looked_at": 4, "drawn": 4}   # 1, 61, 121, 130
+    shot = Picture(tmp_path / "shot.png")
+    assert (shot.width, shot.height) == (320, 200)
+    assert near(shot.at(30, 40), (230, 41, 55)) and near(shot.at(200, 150), (0, 0, 0))   # (the right way up)
+    blank = play(WINDOW + "every frame:\n    fill the screen with gold\n", tmp_path, frames=70, step=1 / 60,
+                 env={"ALANKAR_GAME_STATS": "1", "ALANKAR_GAME_CHECK_DRAWN": "1"}, name="blank")
+    assert {k: stats(blank)[k] for k in ("looked_at", "drawn")} == {"looked_at": 3, "drawn": 0}   # 1, 61, 70
+
+
+@needs_raylib
 def test_shapes_text_and_pictures_are_drawn(tmp_path):
     shot = screenshot(WINDOW + "every frame:\n"
                                "    fill the screen with sky blue\n"

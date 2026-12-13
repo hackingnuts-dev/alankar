@@ -60,10 +60,30 @@ def test_a_question_stops_a_test_run_but_isn_t_a_crash(tmp_path):
 @pytest.mark.skipif(not raylib_installed(), reason="raylib isn't installed (alankar install games)")
 def test_a_game_runs_hidden_for_its_seconds_of_game_time(tmp_path):
     game = program_in(tmp_path, 'create a game window showing "Run", 320 by 200\nevery frame:\n'
-                                '    fill the screen with black\n', "game.alk")
+                                '    fill the screen with black\n'
+                                '    draw a rectangle 20 by 20 in red at 100, 100\n', "game.alk")
     ran = probe(game)
     assert ran.ok and ran.game and ran.summary() == "It ran for 10 s of game time without a problem."
     assert ran.seconds == pytest.approx(10, abs=0.05)
+
+
+@pytest.mark.skipif(not raylib_installed(), reason="raylib isn't installed (alankar install games)")
+@pytest.mark.parametrize("steps", ["    fill the screen with sky blue\n",      # (one colour all over)
+                                   "    draw a rectangle 20 by 20 in red at 500, 500\n"])   # (outside the window)
+def test_a_game_that_draws_nothing_has_a_problem_though_it_didn_t_crash(tmp_path, steps):
+    game = program_in(tmp_path, 'create a game window showing "Run", 320 by 200\nevery frame:\n' + steps, "game.alk")
+    ran = probe(game)
+    assert ran.built and ran.game and ran.blank and not ran.ok
+    assert "showed just one colour all over: nothing was drawn on it" in ran.summary()
+
+
+@pytest.mark.skipif(not raylib_installed(), reason="raylib isn't installed (alankar install games)")
+def test_a_game_that_draws_only_later_is_seen_drawing(tmp_path):
+    game = program_in(tmp_path, 'create a game window showing "Run", 320 by 200\nevery frame:\n'
+                                '    if the time since the game started is more than 5:\n'
+                                '        draw a rectangle 20 by 20 in red at 100, 100\n', "game.alk")
+    ran = probe(game)
+    assert ran.ok and not ran.blank
 
 
 def test_the_ai_is_told_everything_a_person_would_look_at(tmp_path):

@@ -543,6 +543,92 @@ static int show_popup(HWND popup, HWND first)
     return popup_result;
 }
 
+/* ---- fitting a popup to its text ---------------------------------------------------------------------------------
+ * The asking popups (Ask AI, Fix with AI) are stacked from the top: each text as tall as it needs at this scaling,
+ * measured with the popup's own font at its own width (a text's lines don't scale exactly with the scaling: at some,
+ * three lines need more than three times one), then the buttons, and the popup is made to fit. Done again when a text
+ * changes (the cost shown). */
+
+typedef struct {
+    HWND control;
+    int kind;      /* FIT_TEXT: as tall as its text; FIT_FIXED: always this tall; FIT_CHECK: a tick box's text */
+    int at_least;  /* (points, at 100%) */
+} FitRow;
+enum { FIT_TEXT, FIT_FIXED, FIT_CHECK };
+
+static FitRow fit_rows[8];
+static int fit_count;
+static HWND fit_popup_window, fit_send, fit_cancel;
+
+/* How tall a control's text is, in pixels, wrapped at WIDTH pixels (as a STATIC or a multi-line button draws it). */
+static int text_height(HWND control, int width)
+{
+    int n = GetWindowTextLengthW(control);
+    wchar_t *text = calloc((size_t)n + 1, sizeof(wchar_t));
+    GetWindowTextW(control, text, n + 1);
+    HDC dc = GetDC(control);
+    HGDIOBJ was = SelectObject(dc, ui_font);
+    RECT room = {0, 0, width, 0};
+    DrawTextW(dc, text[0] ? text : L" ", -1, &room, DT_CALCRECT | DT_WORDBREAK | DT_EXPANDTABS | DT_EDITCONTROL);
+    SelectObject(dc, was);
+    ReleaseDC(control, dc);
+    free(text);
+    return room.bottom - room.top;
+}
+
+static void fit_popup(void)
+{
+    if (!fit_count || !IsWindow(fit_popup_window)) return;
+    int left = scale(16), width = scale(588), gap = scale(8), y = scale(12);
+    for (int i = 0; i < fit_count; i++) {
+        const FitRow *row = &fit_rows[i];
+        int h = scale(row->at_least);
+        if (row->kind == FIT_TEXT) {
+            int needed = text_height(row->control, width);
+            if (needed > h) h = needed;
+        } else if (row->kind == FIT_CHECK) {   /* (the box and the space after it, then the text) */
+            int box = GetSystemMetricsForDpi(SM_CXMENUCHECK, dpi) + scale(6);
+            int needed = text_height(row->control, width - box) + scale(4);
+            if (needed > h) h = needed;
+        }
+        SetWindowPos(row->control, NULL, left, y, width, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        y += h + gap;
+    }
+    y += scale(4);
+    SetWindowPos(fit_send, NULL, scale(374), y, scale(120), scale(30), SWP_NOZORDER | SWP_NOACTIVATE);
+    SetWindowPos(fit_cancel, NULL, scale(504), y, scale(100), scale(30), SWP_NOZORDER | SWP_NOACTIVATE);
+    int want_w = scale(620), want_h = y + scale(30) + scale(14);
+    RECT size = {0, 0, want_w, want_h};
+    AdjustWindowRectExForDpi(&size, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME, dpi);
+    int w = size.right - size.left, h = size.bottom - size.top;
+    {   /* (the frame Windows really draws can differ from the one worked out: corrected by what the inside is) */
+        RECT inside, outside;
+        GetClientRect(fit_popup_window, &inside);
+        GetWindowRect(fit_popup_window, &outside);
+        if (inside.right > 0 && inside.bottom > 0) {
+            w = want_w + (outside.right - outside.left) - inside.right;
+            h = want_h + (outside.bottom - outside.top) - inside.bottom;
+        }
+    }
+    RECT now, around;
+    GetWindowRect(fit_popup_window, &now);
+    GetWindowRect(window, &around);
+    int x = now.left, top = now.top;
+    if (!IsWindowVisible(fit_popup_window)) {   /* (before it is shown: centred on Studio, as make_popup does) */
+        x = around.left + (around.right - around.left - w) / 2;
+        top = around.top + (around.bottom - around.top - h) / 2;
+    }
+    SetWindowPos(fit_popup_window, NULL, x, top, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    InvalidateRect(fit_popup_window, NULL, TRUE);
+}
+
+/* A text in the popup changed: set it, and fit the popup to it. */
+static void set_popup_text(HWND control, const wchar_t *text)
+{
+    SetWindowTextW(control, text);
+    fit_popup();
+}
+
 /* ---- AI settings ------------------------------------------------------------------------------------------------ */
 
 static HWND set_on, set_provider, set_model, set_key, set_key_shown, set_save_key, set_remove_key;
@@ -696,18 +782,18 @@ static LRESULT CALLBACK ask_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l
     if (id == ID_ASK_TEXT && HIWORD(w) == EN_CHANGE && cost_shown) {
         cost_shown = FALSE;   /* (changed: the cost is shown again before Send) */
         SetWindowTextW(ask_send, L"See the cost");
-        SetWindowTextW(ask_cost, L"Press See the cost (or Ctrl+Enter): Studio shows the model and a rough cost "
+        set_popup_text(ask_cost, L"Press See the cost (or Ctrl+Enter): Studio shows the model and a rough cost "
                        L"before anything is sent.");
     } else if (id == ID_ASK_SEND || id == IDOK) {
         int n = GetWindowTextLengthW(ask_text);
         wchar_t *request = calloc((size_t)n + 1, sizeof(wchar_t));
         GetWindowTextW(ask_text, request, n + 1);
         if (!n) {
-            SetWindowTextW(ask_cost, L"Describe the program you want first.");
+            set_popup_text(ask_cost, L"Describe the program you want first.");
         } else if (!cost_shown) {
             wchar_t text[1024];
             cost_shown = ai_estimate(request, text, 1024);
-            SetWindowTextW(ask_cost, text);
+            set_popup_text(ask_cost, text);
             if (cost_shown) {
                 SetWindowTextW(ask_send, L"Send");
                 wcscpy_s(test_cost_shown, 1024, text);
@@ -781,9 +867,9 @@ static void ask_ai(void)
     wchar_t title[128];
     swprintf(title, 128, L"Ask AI: %ls", chosen->name);
     HWND popup = make_popup(title, 620, 330, ask_messages);
-    popup_control(popup, L"STATIC", L"Describe the program you want, in plain English. The AI writes it into the "
-                  L"editor (replacing what is selected, or the whole program); nothing runs until you press Run.", 0,
-                  16, 12, 588, 44, 0);
+    HWND about_text = popup_control(popup, L"STATIC", L"Describe the program you want, in plain English. The AI "
+                                    L"writes it into the editor (replacing what is selected, or the whole program); "
+                                    L"nothing runs until you press Run.", 0, 16, 12, 588, 44, 0);
     ask_text = popup_control(popup, L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
                              | WS_TABSTOP, 16, 60, 588, 120, ID_ASK_TEXT);
     SendMessageW(ask_text, EM_SETLIMITTEXT, 4000, 0);
@@ -792,7 +878,12 @@ static void ask_ai(void)
                              L"rough cost before anything is sent.", 0, 16, 190, 588, 84, ID_ASK_COST);
     ask_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 286, 120, 30,
                              ID_ASK_SEND);
-    popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 286, 100, 30, ID_POPUP_CANCEL);
+    HWND cancel = popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 286, 100, 30, ID_POPUP_CANCEL);
+    FitRow rows[] = {{about_text, FIT_TEXT, 0}, {ask_text, FIT_FIXED, 120}, {ask_cost, FIT_TEXT, 64}};
+    memcpy(fit_rows, rows, sizeof rows);
+    fit_count = (int)(sizeof rows / sizeof rows[0]);
+    fit_popup_window = popup, fit_send = ask_send, fit_cancel = cancel;
+    fit_popup();
     cost_shown = FALSE;
     if (test_ask_out[0]) {   /* --test-ask: type the request, See the cost, then Send, as a person would */
         wchar_t *request = read_utf8_file(test_ask_request);
@@ -844,7 +935,7 @@ static void fix_cost_again(void)
 {
     cost_shown = FALSE;   /* (changed: the cost is shown again before Send) */
     SetWindowTextW(fix_send, L"See the cost");
-    SetWindowTextW(fix_cost, L"Press See the cost (or Ctrl+Enter): Studio shows the model and a rough cost before "
+    set_popup_text(fix_cost, L"Press See the cost (or Ctrl+Enter): Studio shows the model and a rough cost before "
                    L"anything is sent.");
 }
 
@@ -859,7 +950,7 @@ static LRESULT CALLBACK fix_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l
         wchar_t text[1024], words[MAX_PATH * 5 + 400];
         size_t at = MAX_PATH * 5 + 400;
         if (!fix_files()) {
-            SetWindowTextW(fix_cost, L"Studio couldn't write to its temporary folder.");
+            set_popup_text(fix_cost, L"Studio couldn't write to its temporary folder.");
         } else if (!cost_shown) {
             fix_words(TRUE, words, at);
             DWORD code;
@@ -872,7 +963,7 @@ static LRESULT CALLBACK fix_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l
             }
             DeleteFileW(ai_request_path);
             DeleteFileW(ai_output_path);
-            SetWindowTextW(fix_cost, text);
+            set_popup_text(fix_cost, text);
             if (cost_shown) {
                 SetWindowTextW(fix_send, L"Send");
                 wcscpy_s(test_cost_shown, 1024, text);
@@ -914,21 +1005,26 @@ static void fix_ai(void)
     swprintf(about, MAX_PATH + 400, L"The AI reads %ls, what it showed when it last ran, and what you say below, "
              L"then fixes the whole program. The fixed program replaces it in the editor, not saved: Ctrl+Z puts "
              L"back what was there.", file_name(file_path));
-    popup_control(popup, L"STATIC", about, 0, 16, 12, 588, 44, 0);
-    popup_control(popup, L"STATIC", L"What should it do, or what is wrong? (You can leave this empty.)", 0, 16, 62,
-                  588, 20, 0);
+    HWND about_text = popup_control(popup, L"STATIC", about, 0, 16, 12, 588, 44, 0);
+    HWND what_text = popup_control(popup, L"STATIC", L"What should it do, or what is wrong? (You can leave this "
+                                   L"empty.)", 0, 16, 62, 588, 20, 0);
     fix_text = popup_control(popup, L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
                              | WS_TABSTOP, 16, 84, 588, 100, ID_ASK_TEXT);
     SendMessageW(fix_text, EM_SETLIMITTEXT, 4000, 0);
     SetWindowSubclass(fix_text, ask_text_keys, 1, 0);
     fix_run = popup_control(popup, L"BUTTON", L"Test-run each try for 10 seconds (a game runs hidden), to see that "
-                            L"it works", BS_AUTOCHECKBOX | WS_TABSTOP, 16, 192, 588, 24, ID_FIX_RUN);
+                            L"it works", BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP, 16, 192, 588, 24, ID_FIX_RUN);
     SendMessageW(fix_run, BM_SETCHECK, test_fix_no_run ? BST_UNCHECKED : BST_CHECKED, 0);
     fix_cost = popup_control(popup, L"STATIC", L"", 0, 16, 224, 588, 104, ID_ASK_COST);
     fix_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 336, 120, 30,
                              ID_ASK_SEND);
-    popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 336, 100, 30, ID_POPUP_CANCEL);
-    fix_cost_again();
+    HWND cancel = popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 336, 100, 30, ID_POPUP_CANCEL);
+    FitRow rows[] = {{about_text, FIT_TEXT, 0}, {what_text, FIT_TEXT, 0}, {fix_text, FIT_FIXED, 100},
+                     {fix_run, FIT_CHECK, 24}, {fix_cost, FIT_TEXT, 64}};
+    memcpy(fit_rows, rows, sizeof rows);
+    fit_count = (int)(sizeof rows / sizeof rows[0]);
+    fit_popup_window = popup, fit_send = fix_send, fit_cancel = cancel;
+    fix_cost_again();   /* (sets the cost text, and fits the popup to all of it) */
     if (test_ask_out[0]) {   /* --test-fix: type what it should do, See the cost, then Send, as a person would */
         wchar_t *expected = read_utf8_file(test_ask_request);
         SetWindowTextW(fix_text, expected ? expected : L"");
