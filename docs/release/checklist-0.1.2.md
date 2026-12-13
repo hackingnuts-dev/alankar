@@ -9,7 +9,7 @@ merged into self-contained or master, pushed or published without the owner's OK
 | | What | Commits |
 |---|---|---|
 | 1 | **Missing sounds and pictures:** a game runs on without one; 7 built-in sounds and 9 pictures made by code; `alankar assets`; Studio's Run > Create placeholders | 6f26b7f, bf5861b, 47ffd41 |
-| 2 | **Fix with AI** in Studio (Ctrl+Shift+K): fixes the program in the current tab until the checker passes and it runs 10 s; Alankar's own sure fixes first; just the broken lines for a longer program; never worse than before | 49fe1fc, a129b22, a3db719 |
+| 2 | **Fix with AI** in Studio (Ctrl+Shift+K): fixes the program in the current tab until the checker passes and it runs 10 s; Alankar's own sure fixes first; just the broken lines for a longer program; never worse than before | 49fe1fc, a129b22, a3db719, e71766a |
 | 3 | **The smarter AI:** a games section, with two worked and tested games, in the full and short guides | a3db719 |
 | 4 | **The Answer box:** a question puts the cursor there, highlighted, and waits; the cursor goes back to the code after | c8bd7d3, 3a747e0 |
 | 5 | **Tabs** in Studio: each with its own program, output and run; reopened next time | 8f5b2a2 |
@@ -20,30 +20,80 @@ Not in 0.1.2 (in 0.1.3): the Studio debugger, LibTorch's processor build, the br
 
 ## 1. Before building
 
-- [ ] The laptop is on mains power, and no model is loaded in LM Studio.
-- [ ] **Both full suites, one after the other, on the release branch's commit:** Windows
+The release commit is e71766a: after the first pass at 37734dc, the owner asked for three fixes (the hidden game
+frames, the Fix with AI window's cut-off text, the Sticky Keys box in the VM), so everything below was done again
+at e71766a. The first round's proof is kept: `full-windows-37734dc.txt`, `clone_suite-37734dc.txt`, and
+`build/clean-machine/pass-37734dc-0.1.2`.
+
+- [x] The laptop is on mains power (status 2), and no model is loaded in LM Studio ("No models are currently
+      loaded"), checked 2026-12-12 before the suites.
+- [x] **Both full suites, one after the other, on the release branch's commit:** Windows
       (`bench/scripts/runs/two_suites.sh`: `bench/scripts/out/full-windows.txt`), then Linux (a fresh clone of the
       branch: `bench/scripts/runs/linux/clone_suite.txt`). 0 failed in each.
+      - e71766a: Windows 2026-12-12 23:54:31, 2658 passed, 0 failed, 58 skipped (0 changed tracked files at the
+        start and the end); Linux 2026-12-13 00:04:25, 2565 passed, 0 failed, 151 skipped. Copies:
+        `full-windows-e71766a.txt`, `clone_suite-e71766a.txt`.
 
 ## 2. Build (from the committed release branch, nothing changed)
 
-- [ ] Windows: `ALANKAR_RELEASE_DIR=build/release-0.1.2 bash bench/scripts/runs/win_release_build.sh`.
-- [ ] Linux: `bench/scripts/runs/linux/build_release.sh` into a new folder.
-- [ ] Each package, unpacked into a fresh folder: `--version` says 0.1.2, `doctor --core` passes, a program runs.
-- [ ] The demos with the Windows release's launcher.
-- [ ] **The 3% check against master** (`release_vs_master.sh`, fastest of 10, mains power).
+All by one script, one step after another (each step's output in `build/release-0.1.2-chain/`), 00:05 to 00:43
+on 2026-12-13.
+
+- [x] Windows: `ALANKAR_RELEASE_DIR=build/release-0.1.2 bash bench/scripts/runs/win_release_build.sh`.
+      - e71766a, 0 changed tracked files; release exit 0, installer exit 0; no secret keys.
+        `alankar-0.1.2-windows-x64.exe` 131,431,788 bytes, SHA-256
+        `0881d4b7213088d6d5054ef69437005b467eefdfda0427de37233f69dfc52027`; `alankar-0.1.2-windows-x64.tar.xz`
+        130,501,288 bytes, `1babf59735183e991409edf920db6a28512b131df57398a3b182fc692facc879`.
+- [x] Linux: `bench/scripts/runs/linux/build_release.sh` into a new folder (`~/alankar-release-0.1.2b` in WSL).
+      - e71766a (WSL's git counted 2058 changed files: line endings only, 0 differ beyond them); exit 0; no secret
+        keys. `alankar-0.1.2-linux-x64.tar.xz` 129,615,064 bytes, SHA-256
+        `e4679a9a7b8ed2cadda662a14844db2b5dd3e9ab205c20235edb096eeebd529e`.
+- [x] Each package, unpacked into a fresh folder: `--version` says 0.1.2, `doctor --core` passes, a program runs.
+      - Windows and Linux: "alankar 0.1.2", "Everything Alankar needs is here.", run exit 0. `alankar mcp` with the
+        Windows package: 11 passed, 0 failed.
+- [x] The demos with the Windows release's launcher.
+      - `build/release-0.1.2/demos.txt`, on mains: 5 ran, 0 skipped, 0 failed.
+- [x] **The 3% check against master** (`release_vs_master.sh`, fastest of 10, mains power).
+      - `build/release-0.1.2/vs-master-10.txt`, master 28306ac, on mains: sort_numbers -0.4%,
+        multiply_matrices -4.3%, find_primes +0.4%, simulate_planets +2.1%, process_text -0.3%,
+        read_write_files -2.9%; the same output in each.
 
 ## 3. The clean-VM pass (VM `alankar-clean-win11`, from the snapshot `clean-windows`)
 
-- [ ] The installer's SHA-256 matches; it installs with no administrator prompt; `alankar --version` says 0.1.2;
+The driver is `bench/scripts/runs/clean/vm_studio_012.py`, run inside the VM by the installed Alankar's own Python.
+Results: `build/clean-machine/results-0.1.2`; screenshots: `build/clean-machine/shots/release-0.1.2`. The pass
+ran 00:31 to 00:43 on 2026-12-13 (3D on for OpenGL, set after the restore; the snapshot is unchanged).
+
+- [x] The installer's SHA-256 matches; it installs with no administrator prompt; `alankar --version` says 0.1.2;
       `doctor` answers 0; the demos run.
-- [ ] Studio: tabs (two programs, each with its own output; reopened after closing Studio).
-- [ ] Studio: the Answer box (focused, highlighted, waits; "abc" asked again).
-- [ ] Studio: Fix with AI with the stand-in AI (the test-run box said before Send; the fixed program in the
+      - Matches: True; installer exit 0 after 77 s; 675 MB installed; "Everything Alankar needs is here."; the
+        demos 4 ran, 1 skipped (AI), 0 failed.
+- [x] Windows' Sticky Keys shortcut is off in the VM before anything runs (it covered the game in an earlier pass).
+      - "Sticky Keys shortcut off: True (flags 0x1fe -> 0x1f2; shortcut active now: False)"; shot 15 is clear.
+- [x] Studio: tabs (two programs, each with its own output; reopened after closing Studio).
+      - Shots studio-01, 05, 06; reopened: studio-08 and 09 (both tabs back).
+- [x] Studio: the Answer box (focused, highlighted, waits; "abc" asked again).
+      - Shots studio-02, 03, 04 and 07: "Please type a whole number, for example 42."; 4 answered it.
+- [x] Studio: Fix with AI with the stand-in AI (the test-run box said before Send; the fixed program in the
       editor, not saved).
-- [ ] The built-in sounds and pictures (`alankar assets`, `alankar assets missing`), and the owner's game copy
+      - Shots studio-10, 11 (the whole first paragraph, "Ctrl+Z puts back what was there.", shows), 12, 13: the
+        stand-in asked 0 times before Send, 1 after; "fixed it in 1 try"; the file on disk unchanged.
+      - The window fits its text at 100, 125, 150, 175 and 200%: `tests/test_studio_ask_ai.py`
+        (`test_the_asking_popups_fit_their_text_at_each_scaling`, Fix with AI and Ask AI, measured from outside
+        Studio); it failed 6 of 10 with the old code (the paragraph needed 51 pixels and had 44 at 100%).
+- [x] The built-in sounds and pictures (`alankar assets`, `alankar assets missing`), and the owner's game copy
       running with them.
-- [ ] Uninstall leaves only `.alankar`.
+      - 7 sounds and 9 pictures listed; 11 made for the game; raylib 6.2 downloaded (size and SHA-256 matched).
+      - Played hidden, as Fix with AI's test run plays it: 150, 300 and 480 frames, exit 0 each, the drawing
+        check finding something drawn on every frame it looked at (4 of 4, 6 of 6, 9 of 9); shots 14 are those
+        frames. `alankar probe contra-art.alk`: "It ran for 10 s of game time without a problem." Shown on the
+        screen: shot 15. (Silent: the VM has no sound output.)
+      - Why the earlier shots 14 were black (`build/clean-machine/frames-check`): the same game built with the old
+        and the new games bridge, in the clean VM. The old one read the window's own pixels and got every byte 0,
+        hidden and shown alike; the new one, hidden, gave real frames. The game was always drawing.
+- [x] Uninstall leaves only `.alankar`.
+      - Uninstaller exit 0; the PATH entry and the uninstall entry gone; `C:\Users\tester\.alankar` (75 MB, with
+        the raylib download) left.
 - [ ] **The owner approves the screenshots.**
 
 ## 4. Sign, then 5. Publish
