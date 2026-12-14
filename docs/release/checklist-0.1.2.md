@@ -116,6 +116,32 @@ ran 00:31 to 00:43 on 2026-12-13 (3D on for OpenGL, set after the restore; the s
 
 ## 5. Publish
 
-As for 0.1.1 (docs/release/checklist-0.1.1.md): the owner signs with the key on their USB drive; the release page
-draft (`docs/release/release-page-0.1.2-draft.md`) approved; both suites on the final commit; merge, tag, push and
-publish only with the owner's OK at each step.
+Each step with the owner's OK, asked separately.
+
+- [x] The owner approves `docs/release/release-page-0.1.2-draft.md` (2026-12-12).
+- [x] Both full suites on the final commit, with no model loaded, on mains power, before merging: 7a8b879. The
+      first try failed one Windows test (QEMU couldn't open its serial port, a race; it passed alone, 14:05:17;
+      in the 0.1.3 list), so both ran again, one after the other: Windows 2658 passed, 0 failed, 58 skipped
+      (2026-12-13 14:26:10); Linux 2565 passed, 0 failed, 151 skipped (14:36:08).
+- [x] self-contained and master fast-forwarded to 7a8b879 (master in its worktree, `build/master-worktree`), tagged
+      v0.1.2 (annotated, on 7a8b879), pushed (14:49:31). release-0.1.2 stays local.
+- [x] GitHub's runs on 7a8b879 (both branches and the tag): Linux passed; Windows failed 11 tests, none about the
+      release's files: 7 game tests added in 0.1.2 need OpenGL 3.3, which the runner lacks, and their files weren't
+      in conftest.py's `GAME_WINDOWS`; 4 popups-fit tests at 175% and 200% had a popup wider than the runner's
+      1024-pixel screen. Fixed in 98edc1d (tests and docs only: those skip there, saying why). Both suites on it:
+      Windows 2658 passed, 0 failed, 58 skipped (16:03:37); Linux 2565 passed, 0 failed, 151 skipped (16:14:01).
+      Pushed to self-contained and master (16:14:13), the tag left at 7a8b879; GitHub's runs on 98edc1d passed
+      (Linux and Windows, both branches; Windows skipped the 11 with their reasons).
+- [x] The release published (2026-12-13 16:44:41, Latest, 10 files, the approved notes without their heading);
+      downloaded back (`build/release-0.1.2/downloaded`): every file identical, `sha256sum -c` 4 OK, 5 signatures
+      verified and a changed copy refused.
+- [x] `versions.toml` and its signature replaced in the release tagged `versions` (2026-12-14 08:32:44), the 0.1.1
+      ones backed up first (`build/release-0.1.2/versions-backup-0.1.1`); downloaded back: identical to the signed
+      copies, the signature verified, a changed copy refused. A fresh 0.1.1 copy's `alankar upgrade --check`
+      offers 0.1.2 (08:34:30: 130.50 MB to download, 695.27 MB installed).
+
+## 6. After the release
+
+- [x] docs/handoff.md updated (2026-12-14).
+- [ ] Ask the owner before pointing Claude Desktop's `alankar` entry at 0.1.2, or upgrading the 0.1.1 install on
+      this PC.

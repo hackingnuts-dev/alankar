@@ -1,8 +1,26 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-13 (0.1.2 built and tested on the local branch release-0.1.2, waiting for the owner). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-14 (0.1.2 released). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
-## Where we stopped (2026-12-13, about 01:00): the laptop was shut down; 0.1.2 is built, tested and waiting
+## Now (2026-12-14): Alankar 0.1.2 is released
+
+- **The release:** https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.2, published 2026-12-13 16:44
+  (Latest). Tabs in Studio, Fix with AI, the smarter AI for games, built-in sounds and pictures, the Answer box.
+- **The files:** built from e71766a; 10 assets (the installer, both .tar.xz, the unchanged 0.4.1 .vsix,
+  `SHA256SUMS` and five `.minisig`), signed by the owner with key 3158CAE1E2DD2F8B. Downloaded back: identical,
+  `sha256sum -c` OK, every signature verified, a changed copy refused.
+- **The list of versions:** the release tagged `versions` holds the owner-signed list with 0.1.2 (stable,
+  2026-12-13), uploaded 2026-12-14 08:32; the 0.1.1 list and signature are kept in
+  `build/release-0.1.2/versions-backup-0.1.1`. A fresh 0.1.1 copy's `alankar upgrade --check` offers 0.1.2 (130.50 MB
+  to download, 695.27 MB installed).
+- **The branches:** the tag v0.1.2 is 7a8b879. self-contained and master are at 98edc1d (GitHub's Windows runner
+  can't open a game window or show the popups at 175 and 200%: those tests skip there, saying why) plus the docs
+  commit that records the release; GitHub's runs on 98edc1d passed. release-0.1.2 is local only.
+- **Proof:** [release/checklist-0.1.2.md](release/checklist-0.1.2.md), every step with times and counts.
+- **Not done, ask the owner first:** upgrading the 0.1.1 install on this PC, and pointing Claude Desktop's
+  `alankar` entry at 0.1.2. Next: the 0.1.3 list, below.
+
+## Where we stopped (2026-12-13, about 01:00, before the release): the laptop was shut down
 
 - **Nothing was running when it stopped:** the release chain (builds, checks, the 3% check, the clean-VM pass) had
   finished at 00:43, every step passed; the VM `alankar-clean-win11` was powered off (its snapshot `clean-windows`
@@ -25,7 +43,7 @@ Updated 2026-12-13 (0.1.2 built and tested on the local branch release-0.1.2, wa
   `build/clean-machine/shots/release-0.1.2`, the dialog at each scaling in `build/dpi-shots`. The release page
   draft ([release/release-page-0.1.2-draft.md](release/release-page-0.1.2-draft.md)) is approved by the owner.
 
-**Tomorrow, in order:**
+**The next day's steps (all done 2026-12-13 and 14):**
 1. **Ask the owner to approve the screenshots** (the one open box in the checklist's step 3). Nothing needs to be
    rerun first: the built files in `build/release-0.1.2/dist` and `~/alankar-release-0.1.2b` are the tested ones
    (SHA-256s in the checklist). Check they are still there and still match: `sha256sum` on each.
@@ -40,7 +58,7 @@ Updated 2026-12-13 (0.1.2 built and tested on the local branch release-0.1.2, wa
    (left when `timeout` stopped the shell, not the program) kept the next start from working; stop only those
    leftover processes, by their ids, then run the pass again.
 
-## Now (2026-12-11, evening): Alankar 0.1.1 is released
+## Earlier (2026-12-11, evening): Alankar 0.1.1 was released
 
 - **The release:** https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.1, published 2026-12-11 18:05
   (Latest). Studio, Ask AI with the short guide for a model on this computer, the AI connector (`alankar mcp`),
@@ -68,7 +86,7 @@ Updated 2026-12-13 (0.1.2 built and tested on the local branch release-0.1.2, wa
   to try. `build/studio-wt` is deleted; `build/mcp-preview` is no longer used (ask before deleting it). The `mcp`
   branch on GitHub stays for now.
 
-## The 0.1.2 list (the owner's split, 2026-12-12; work on branch release-0.1.2, nothing pushed yet)
+## The 0.1.2 list (the owner's split, 2026-12-12; released 2026-12-13)
 
 The main test is the owner's run-and-gun game (`.scratch/contra.alk`, gitignored: never edited, copies in `build/`;
 committed tests and examples use original names only). The producer-consumer program is `.scratch/add_1_to_10.alk`
