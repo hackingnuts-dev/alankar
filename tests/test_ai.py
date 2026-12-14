@@ -126,6 +126,11 @@ def test_only_the_libraries_it_needs_are_put_next_to_it(tmp_path):
     assert "alankar_torch.dll" in placed and "torch_cpu.dll" in placed
     from alankar.tools.install import libtorch_pinned   # (CUDA's part only with LibTorch for NVIDIA cards)
     assert ("torch_cuda.dll" in placed) == ("cuda" in libtorch_pinned())
+    # (Microsoft's C++ runtime, which LibTorch needs: a clean Windows hasn't got it, so the program carries it)
+    assert {"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"} <= {n.lower() for n in placed}
+    from alankar.bridges.torch import tool_environment
+    from alankar.bridges.design import runtime_folder
+    assert str(runtime_folder()) in tool_environment()["PATH"].split(os.pathsep)
     everything = {p.name for p in (libtorch() / "lib").glob("*.dll")}
     assert len(placed) < len(everything) and "torch_python.dll" not in placed
     _run(TINY + "show small\n", tmp_path)  # built again, the ones there are kept

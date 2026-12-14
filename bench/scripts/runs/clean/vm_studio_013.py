@@ -14,6 +14,7 @@ Part 'main' (the VM with 3D acceleration on):
 4. 'alankar install games', and a small game built and run hidden (the VM has OpenGL 3.3 here).
 Part 'nogl' (the same VM started again with 3D acceleration off, so Windows' basic display driver gives OpenGL 1.1):
 5. 'alankar doctor' (its OpenGL line), and the game from step 4 run in Studio: its message, on the screen.
+Part 'fix': steps 1 and 2 only (to run them again).
 
 At the moments worth a picture of the whole screen, it writes WORK/shoot-NAME and waits, so the host takes a
 VirtualBox screenshot. Everything it sees goes to WORK/driver-report-PART.txt. Usage: python vm_studio_013.py WORK PART
@@ -43,6 +44,12 @@ studio_exe = next((app / "versions" / version).rglob("alankar-studio.exe"))
 alankar_cmd = app / "alankar.cmd"
 report = open(work / f"driver-report-{part}.txt", "w", encoding="utf-8", buffering=1)
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+# (pointers as LPARAM: without these, ctypes passes a 64-bit address as a C int, and it overflows)
+user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.SendMessageW.restype = wintypes.LPARAM
+user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.GetDlgItem.restype = wintypes.HWND
 WM_COMMAND, WM_SETTEXT, WM_GETTEXT, WM_GETTEXTLENGTH, WM_CLOSE, BM_CLICK = 0x0111, 0x000C, 0x000D, 0x000E, 0x0010, 0x00F5
 WM_COPYDATA = 0x004A
 IDM_FIX_AI, ID_ASK_TEXT, ID_ASK_COST, ID_ASK_SEND = 1303, 4101, 4102, 4103
@@ -109,7 +116,7 @@ def wait_for(pid, starts, seconds=120):
 def text_of(hwnd):
     n = user32.SendMessageW(hwnd, WM_GETTEXTLENGTH, 0, 0)
     buffer = ctypes.create_unicode_buffer(n + 1)
-    user32.SendMessageW(hwnd, WM_GETTEXT, n + 1, buffer)
+    user32.SendMessageW(hwnd, WM_GETTEXT, n + 1, ctypes.addressof(buffer))
     return buffer.value
 
 
@@ -198,7 +205,7 @@ TINY = ("low is a list of 0, 0\nhigh is a list of 1, 1\nrows is a list of low, h
 s = str(shots)
 say(f"Alankar {version}; Studio {studio_exe}; part {part}")
 
-if part == "main":
+if part in ("main", "fix"):   # ('fix': steps 1 and 2 only; step 2's picture is step 1's screenshot)
     # --- 1. the tab ✕ and the debugger -------------------------------------------------------------------------
     studio_script("debug", [
         f"open {greeting}", f"open {counting}", "wait-ms 2500", "hover 1", "wait-ms 800",
@@ -257,8 +264,8 @@ if part == "main":
         picture = ctypes.create_unicode_buffer(str(shots / "02-debugger-paused.bmp"))   # (as if pasted: kind 2)
         data = Data(2, ctypes.sizeof(picture), ctypes.cast(picture, ctypes.c_void_p))
         say("picture added:", bool(user32.SendMessageW(popup, WM_COPYDATA, 0, ctypes.addressof(data))))
-        user32.SendMessageW(user32.GetDlgItem(popup, ID_ASK_TEXT), WM_SETTEXT, 0,
-                            ctypes.c_wchar_p("It should greet the clean VM, as in the picture."))
+        words = ctypes.create_unicode_buffer("It should greet the clean VM, as in the picture.")
+        user32.SendMessageW(user32.GetDlgItem(popup, ID_ASK_TEXT), WM_SETTEXT, 0, ctypes.addressof(words))
         user32.SendMessageW(user32.GetDlgItem(popup, ID_ASK_SEND), BM_CLICK, 0, 0)   # (See the cost)
         time.sleep(3)
         say("the cost shown:", text_of(user32.GetDlgItem(popup, ID_ASK_COST)))
@@ -287,6 +294,7 @@ if part == "main":
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, SETTINGS) as k:
             winreg.SetValueEx(k, "AskAI", 0, winreg.REG_DWORD, 0)
 
+if part == "main":
     # --- 3. alankar install ai: the processor's LibTorch, here with no NVIDIA card -------------------------------
     alankar("install", "ai", "--yes", seconds=1800)
     (work / "tiny.alk").write_text(TINY, encoding="utf-8")

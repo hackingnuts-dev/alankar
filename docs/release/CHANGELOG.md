@@ -48,6 +48,10 @@ and anything being replaced gives a deprecation warning for at least one release
 - **LibTorch for the processor on Windows.** On a computer without an NVIDIA graphics card, `alankar install ai`
   gets LibTorch built for the processor only (202 MB, instead of 3.81 GB for NVIDIA cards); `alankar install
   ai-for-processor` asks for it on any computer, as on Linux. Networks work the same, just more slowly.
+- **Fixed: AI on a Windows computer without Microsoft's C++ runtime** (a clean Windows has none): LibTorch's check
+  in `alankar install ai` stopped with "MSVCP140.dll was not found", and a program using a network would have
+  too. The runtime Alankar already carries (for 3D design) now goes next to such a program, and LibTorch's own
+  tools find it. Found by the clean-VM test of 0.1.3.
 - **Fixed: a bare-metal test could fail when four QEMUs started at once** ("Failed to find an available port").
   Alankar now listens first and QEMU connects to it, so no port is found free and then lost.
 

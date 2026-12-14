@@ -128,9 +128,18 @@ def tool_environment() -> dict:
     """The settings a tool built against LibTorch runs with: LibTorch's folder first where Windows looks for DLLs
     (PATH), and where Linux looks for libraries (LD_LIBRARY_PATH)."""
     env = dict(os.environ)
+    # (on Windows, Microsoft's C++ runtime too, which LibTorch needs and a clean Windows doesn't have: the release's
+    # copy, the same one programs carry with them)
+    runtime = None if _on_linux() else _runtime_folder()
     for name in ("PATH", "LD_LIBRARY_PATH"):
-        env[name] = os.pathsep.join(part for part in (str(libtorch() / "lib"), env.get(name, "")) if part)
+        env[name] = os.pathsep.join(part for part in (str(libtorch() / "lib"), str(runtime or ""), env.get(name, ""))
+                                    if part)
     return env
+
+
+def _runtime_folder() -> Path | None:
+    from ..design import runtime_folder
+    return runtime_folder()
 
 
 def run_tool(exe: Path, *words: str, timeout: float = 600) -> str:
@@ -162,13 +171,15 @@ LOADED_LATER: list[str] = []
 
 
 def libraries() -> list[Path]:
-    """alankar_torch.dll and exactly the LibTorch DLLs it needs, to put next to a program that uses it."""
+    """alankar_torch.dll and exactly the LibTorch DLLs it needs, and the C++ runtime DLLs they need (a clean
+    Windows has none), to put next to a program that uses it."""
     if _on_linux():
         from .linux import libraries as for_linux
         return for_linux()
     from ..pe import needed
     lib = libtorch() / "lib"
-    found = needed(bridge_library(), [lib])
+    runtime = _runtime_folder()
+    found = needed(bridge_library(), [lib] + ([runtime] if runtime else []))
     return found + [lib / name for name in LOADED_LATER if (lib / name).exists() and lib / name not in found]
 
 

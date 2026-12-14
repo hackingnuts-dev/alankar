@@ -46,6 +46,14 @@ The driver is `bench/scripts/runs/clean/vm_studio_013.py`, run inside the VM by 
 in two parts: 'main' with 3D acceleration on, then 'nogl' with it off (the VM started again; the snapshot is left
 as it was). Results: `build/clean-machine/results-0.1.3`; screenshots: `build/clean-machine/shots/release-0.1.3`.
 
+The first pass (installer from 43cbb61, `459aba83...386a457df`, 2026-12-14 17:20 to 17:39): the install phase
+passed (SHA-256 matched, installed in 81 s, 0.1.3, doctor "Everything Alankar needs is here", demos 4 ran, 1
+skipped, 0 failed); the tab ✕ and the debugger were right (shots 03 and 04). Two problems stopped it: the driver's
+Fix with AI step (a ctypes argument type in the driver, not Studio: fixed in the driver), and `alankar install ai`:
+LibTorch's check stopped with "MSVCP140.dll was not found" (a clean Windows has no C++ runtime; fixed: the runtime
+the release carries goes next to programs using LibTorch and on its tools' PATH). Everything below is from the
+pass after that fix.
+
 - [ ] The installer's SHA-256 matches; it installs with no administrator prompt; `alankar --version` says 0.1.3;
       `doctor` answers 0; the demos run.
 - [ ] Studio: the tab ✕ (highlighted under the mouse).
