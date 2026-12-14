@@ -10,8 +10,8 @@
  *     shows appears in the output panel, a mistake's 'Line N:' in red (double-click it to go to the line), and an
  *     Answer box sends typed answers to a program that asks. Stop (Shift+F5) ends it and everything it started;
  *   - tabs: each program in its own tab, with its own output and run (tabs.c, included below);
- *   - File: New tab, Open, Save, Save As, Close tab; Examples: the five demos, copied to Documents\Alankar\Examples
- *     first, so the installed ones stay as they are;
+ *   - File: New tab, Open, Save, Save As, Close tab, Close other tabs; Examples: the five demos, copied to
+ *     Documents\Alankar\Examples first, so the installed ones stay as they are;
  *   - AI: Ask AI (Ctrl+K) writes a program from a description, and Fix with AI (Ctrl+Shift+K) fixes the one in the
  *     editor, with an AI the person chooses; off until turned on in AI settings, and nothing it writes runs until
  *     Run is pressed, but for Fix with AI's test runs, said before Send (ask_ai.c, included below).
@@ -1152,6 +1152,7 @@ static HMENU make_menu(void)
     AppendMenuW(file, MF_STRING, IDM_SAVE, L"&Save\tCtrl+S");
     AppendMenuW(file, MF_STRING, IDM_SAVE_AS, L"Save &As...\tCtrl+Shift+S");
     AppendMenuW(file, MF_STRING, IDM_CLOSE_TAB, L"&Close tab\tCtrl+W");
+    AppendMenuW(file, MF_STRING, IDM_CLOSE_OTHER_TABS, L"Close o&ther tabs");
     AppendMenuW(file, MF_SEPARATOR, 0, NULL);
     AppendMenuW(file, MF_STRING, IDM_EXIT, L"E&xit");
     AppendMenuW(run, MF_STRING, IDM_RUN, L"&Run\tF5");
@@ -1293,6 +1294,9 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
             }
         }
         return 0;
+    case WM_INITMENUPOPUP:   /* (File > Close other tabs: only when there are others) */
+        EnableMenuItem((HMENU)w, IDM_CLOSE_OTHER_TABS, MF_BYCOMMAND | (tab_count > 1 ? MF_ENABLED : MF_GRAYED));
+        break;
     case WM_COMMAND: {
         int id = LOWORD(w);
         if (id == ID_EDITOR && HIWORD(w) == EN_CHANGE) {
@@ -1324,6 +1328,7 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         case IDM_NEW:
         case IDM_NEW_TAB: new_tab(); break;
         case IDM_CLOSE_TAB: close_tab(current); break;
+        case IDM_CLOSE_OTHER_TABS: close_other_tabs(current); break;
         case IDM_NEXT_TAB: show_tab((current + 1) % tab_count); break;
         case IDM_PREVIOUS_TAB: show_tab((current + tab_count - 1) % tab_count); break;
         case IDM_OPEN: open_dialog(); break;

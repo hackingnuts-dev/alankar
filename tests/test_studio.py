@@ -245,6 +245,73 @@ quit
 
 
 @windows_only
+def test_a_tab_closes_from_its_cross_its_right_click_menu_and_the_file_menu(built, tmp_path):
+    import os
+    import shutil
+    files = [tmp_path / f"{name}.alk" for name in ("mango_orchard", "river_count", "star_map", "tide_table")]
+    for path in files:
+        path.write_text(f'show "{path.stem}"\n', encoding="utf-8")
+    shots = {name: tmp_path / f"tabs-{name}.bmp" for name in ("hover", "tab-menu", "file-menu", "after")}
+    seen = studio_script(built, tmp_path, "".join(f"open {path}\n" for path in files) + f"""click 2
+hover 2
+report hovered
+screenshot {shots["hover"]}
+hover 0
+report away
+close-box 4
+report crossed
+click 1
+type note: not saved\r
+click 2
+tab-menu 2 show
+wait-ms 700
+screenshot-screen {shots["tab-menu"]}
+end-menu
+wait-ms 300
+save-answer cancel
+tab-menu 2 others
+report others cancelled
+file-menu
+wait-ms 700
+screenshot-screen {shots["file-menu"]}
+end-menu
+wait-ms 300
+save-answer no
+menu-command others
+report others closed
+tab-menu 1 close
+report last closed
+screenshot {shots["after"]}
+quit
+""")
+    if os.environ.get("ALANKAR_TEST_SHOTS"):   # (to look at them: a folder to copy the pictures to)
+        for path in shots.values():
+            shutil.copy(path, os.environ["ALANKAR_TEST_SHOTS"])
+    labels = lambda report: [tab["label"] for tab in tab_lines(report).values()]   # noqa: E731
+    # (the mouse over tab 2's ✕ highlights it; away from it, none is)
+    assert re.search(r"^hover_close=2$", seen["hovered"], re.M) and re.search(r"^hover_close=0$", seen["away"], re.M)
+    # (a click on tab 4's ✕ closes it, and only it)
+    assert labels(seen["crossed"]) == ["mango_orchard.alk", "river_count.alk", "star_map.alk"]
+    # (Close other tabs from tab 2's menu: star_map closes; mango_orchard has a change, is asked about, and Cancel
+    # stops there, with both left open and nothing saved)
+    report = seen["others cancelled"]
+    assert "[tab menu: Close tab | Close other tabs] " in report
+    assert "[asked to save mango_orchard.alk: cancel]" in report
+    assert labels(report) == ["mango_orchard.alk ●", "river_count.alk"]
+    assert "note: not saved" not in files[0].read_text(encoding="utf-8")
+    # (File > Close other tabs, for the current tab: asked again, "no" closes it without saving)
+    report = seen["others closed"]
+    assert "[asked to save mango_orchard.alk: no]" in report and labels(report) == ["river_count.alk"]
+    assert re.search(r"^current=1$", report, re.M)
+    assert "note: not saved" not in files[0].read_text(encoding="utf-8")
+    # (one tab left: its menu's Close other tabs is greyed; Close tab leaves a new program, as Ctrl+W does)
+    report = seen["last closed"]
+    assert "[tab menu: Close tab | Close other tabs (greyed)] " in report and labels(report) == ["New program"]
+    for path in shots.values():
+        assert path.stat().st_size > 10_000, path
+
+
+@windows_only
 def test_a_question_in_a_tab_that_is_not_shown_waits_for_its_answer(built, tmp_path):
     asks, other = tmp_path / "river_quiz.alk", tmp_path / "plain.alk"
     asks.write_text('ask "Which river?" and call it river\nshow "You chose " joined with river\n', encoding="utf-8")

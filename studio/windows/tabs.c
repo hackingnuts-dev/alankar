@@ -9,9 +9,11 @@
  * else sees them), with in_background set so nothing moves the focus or the window's title.
  *
  *   - The tab bar: "+" (or Ctrl+T, Ctrl+N, File > New tab) opens a new program; a click chooses a tab, a drag moves
- *     it, a middle-click closes it (Ctrl+W: the current one), Ctrl+Tab and Ctrl+Shift+Tab go to the next and the one
- *     before. A dot after a tab's name: changes not saved yet; a triangle before it: its program is running; a
- *     question mark: its program waits for an answer.
+ *     it, its ✕ (highlighted under the mouse) or a middle-click closes it (Ctrl+W: the current one), Ctrl+Tab and
+ *     Ctrl+Shift+Tab go to the next and the one before. A right-click on a tab: Close tab, Close other tabs (also in
+ *     the File menu, for the current tab). A tab with changes asks first, each time. A dot after a tab's name:
+ *     changes not saved yet; a triangle before it: its program is running; a question mark: its program waits for
+ *     an answer.
  *   - File > Open, an example, and a .alk file opened from Explorer open in a new tab (or the tab that already has
  *     that file; or the one there is, if it is an untouched new program). A second Studio started with a file hands
  *     it to the one that is open (WM_COPYDATA), so there is one window.
@@ -28,6 +30,8 @@
 #define IDM_CLOSE_TAB 1007
 #define IDM_NEXT_TAB 1008
 #define IDM_PREVIOUS_TAB 1009
+#define IDM_CLOSE_OTHER_TABS 1010
+#define WM_TAB_MENU (WM_APP + 21)   /* (to the tab bar: open tab w's right-click menu; posted by a test script) */
 #define TIMER_SCRIPT 3
 #define COPYDATA_OPEN 0x414C4B31   /* "ALK1": a file to open, from a second Studio */
 #define ONE_STUDIO L"AlankarStudioOne"
@@ -51,6 +55,10 @@ static Tab *tabs[MAX_TABS];
 static int tab_count, current, next_tab_id = 1;
 static Tab *live;                 /* the tab whose values are in the globals now */
 static int dragging = -1;         /* the tab being dragged, or -1 */
+static int hover_close = -1;      /* the tab whose ✕ is under the mouse, or -1 */
+static int pressed_close = -1;    /* the tab whose ✕ was pressed (it closes if the button comes up on it), or -1 */
+static BOOL watching_mouse;       /* TrackMouseEvent asked for WM_MOUSELEAVE */
+static wchar_t **script_lines;    /* a --test-script's lines (below), or NULL */
 static BOOL remember_tabs;        /* keep the open tabs for next time (not in tests, unless they have settings) */
 
 static int tabs_height(void) { return scale(30); }
@@ -325,6 +333,19 @@ static BOOL close_tab(int index)
     return TRUE;
 }
 
+/* Close every tab but tab keep, each with changes asked about first (shown, as Ctrl+W does); a Cancel stops there,
+ * leaving the rest open. Then keep is the one shown. */
+static void close_other_tabs(int keep)
+{
+    if (keep < 0 || keep >= tab_count) return;
+    Tab *kept = tabs[keep];
+    for (int i = tab_count - 1; i >= 0; i--) {   /* (from the end: closing one doesn't move those before it) */
+        if (tabs[i] != kept && !close_tab(i)) break;
+    }
+    show_tab(tab_index(kept));
+    InvalidateRect(tab_bar, NULL, FALSE);
+}
+
 /* Move a tab to another place in the bar (dragging it). */
 static void move_tab(int from, int to)
 {
@@ -466,6 +487,62 @@ static RECT tab_rect(int index)
     return r;
 }
 
+/* A tab's ✕: a square at its right end, in the middle of the tab's height below its top line. */
+static RECT close_rect(int index)
+{
+    RECT r = tab_rect(index);
+    int size = scale(18), top = r.top + scale(3) + (r.bottom - r.top - scale(3) - size) / 2;
+    RECT c = {r.right - scale(5) - size, top, r.right - scale(5), top + size};
+    return c;
+}
+
+/* Which tab's ✕ is at x, y (-1: none) */
+static int close_at(int x, int y)
+{
+    POINT p = {x, y};
+    for (int i = 0; i < tab_count; i++) {
+        RECT c = close_rect(i);
+        if (PtInRect(&c, p)) return i;
+    }
+    return -1;
+}
+
+static void set_hover_close(int index)
+{
+    if (index == hover_close) return;
+    hover_close = index;
+    InvalidateRect(tab_bar, NULL, FALSE);
+}
+
+/* A tab's right-click menu (the same commands as the File menu's, for that tab). */
+static HMENU tab_menu(void)
+{
+    HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, IDM_CLOSE_TAB, L"&Close tab\tCtrl+W");
+    AppendMenuW(menu, MF_STRING | (tab_count > 1 ? 0 : MF_GRAYED), IDM_CLOSE_OTHER_TABS, L"Close &other tabs");
+    return menu;
+}
+
+static void tab_menu_command(Tab *t, int command)
+{
+    int index = tab_index(t);
+    if (index < 0) return;   /* (closed meanwhile) */
+    if (command == IDM_CLOSE_TAB) close_tab(index);
+    else if (command == IDM_CLOSE_OTHER_TABS) close_other_tabs(index);
+}
+
+/* Show tab index's right-click menu at the screen point, and do what is chosen. */
+static void show_tab_menu(int index, POINT at)
+{
+    if (index < 0 || index >= tab_count) return;
+    Tab *t = tabs[index];
+    HMENU menu = tab_menu();
+    int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN | TPM_TOPALIGN, at.x, at.y, 0,
+                                window, NULL);
+    DestroyMenu(menu);
+    if (chosen) tab_menu_command(t, chosen);
+}
+
 static RECT plus_rect(void)
 {
     RECT last = tab_rect(tab_count);
@@ -522,8 +599,30 @@ static void paint_tabs(HWND hwnd)
         wchar_t text[MAX_PATH + 16];
         tab_label(tabs[i], text, MAX_PATH + 16);
         SetTextColor(memory, tab_waiting(tabs[i]) ? COLOUR_ANSWER : chosen ? COLOUR_TEXT : RGB(0x37, 0x41, 0x51));
-        RECT words = {r.left + scale(10), r.top + scale(2), r.right - scale(6), r.bottom};
+        RECT cross = close_rect(i);
+        RECT words = {r.left + scale(10), r.top + scale(2), cross.left - scale(3), r.bottom};
         DrawTextW(memory, text, -1, &words, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        /* (its ✕: grey, and on a darker rounded square, in the text's colour, under the mouse) */
+        BOOL over = i == hover_close;
+        if (over) {
+            HBRUSH under = CreateSolidBrush(chosen ? RGB(0xD1, 0xD5, 0xDB) : RGB(0xB8, 0xBE, 0xC7));
+            HGDIOBJ old_brush = SelectObject(memory, under);
+            HGDIOBJ old_pen = SelectObject(memory, GetStockObject(NULL_PEN));
+            RoundRect(memory, cross.left, cross.top, cross.right + 1, cross.bottom + 1, scale(6), scale(6));
+            SelectObject(memory, old_brush);
+            SelectObject(memory, old_pen);
+            DeleteObject(under);
+        }
+        int arm = scale(4), mx = (cross.left + cross.right) / 2, my = (cross.top + cross.bottom) / 2;
+        HPEN pen = CreatePen(PS_SOLID, scale(3) / 2 > 1 ? scale(3) / 2 : 1,
+                             over ? COLOUR_TEXT : RGB(0x6B, 0x72, 0x80));
+        HGDIOBJ old_pen = SelectObject(memory, pen);
+        MoveToEx(memory, mx - arm, my - arm, NULL);
+        LineTo(memory, mx + arm + 1, my + arm + 1);
+        MoveToEx(memory, mx + arm, my - arm, NULL);
+        LineTo(memory, mx - arm - 1, my + arm + 1);
+        SelectObject(memory, old_pen);
+        DeleteObject(pen);
     }
     RECT plus = plus_rect();
     SelectObject(memory, button_font);
@@ -546,8 +645,11 @@ static LRESULT CALLBACK tab_bar_messages(HWND hwnd, UINT message, WPARAM w, LPAR
     case WM_ERASEBKGND:
         return 1;
     case WM_LBUTTONDOWN: {
-        int at = tab_at(x, y);
-        if (at == tab_count) {
+        int at = tab_at(x, y), cross = close_at(x, y);
+        if (cross >= 0) {   /* (its ✕: it closes if the button comes up on it) */
+            pressed_close = cross;
+            SetCapture(hwnd);
+        } else if (at == tab_count) {
             new_tab();
         } else if (at >= 0) {
             show_tab(at);
@@ -564,14 +666,56 @@ static LRESULT CALLBACK tab_bar_messages(HWND hwnd, UINT message, WPARAM w, LPAR
                 dragging = at;
             }
         }
+        set_hover_close(dragging >= 0 ? -1 : close_at(x, y));
+        if (!watching_mouse && !script_lines) {   /* (a test script's mouse isn't the real one: no leaving) */
+            TRACKMOUSEEVENT leave = {sizeof leave, TME_LEAVE, hwnd, 0};
+            watching_mouse = TrackMouseEvent(&leave);
+        }
+        return 0;
+    case WM_MOUSELEAVE:
+        watching_mouse = FALSE;
+        set_hover_close(-1);
         return 0;
     case WM_LBUTTONUP:
+        if (pressed_close >= 0) {
+            int pressed = pressed_close;
+            pressed_close = -1;
+            if (GetCapture() == hwnd) ReleaseCapture();
+            if (close_at(x, y) == pressed) {
+                close_tab(pressed);
+                set_hover_close(close_at(x, y));
+            }
+            return 0;
+        }
+        /* fall through */
     case WM_CAPTURECHANGED:
+        pressed_close = -1;
         if (dragging >= 0) {
             dragging = -1;
             if (GetCapture() == hwnd) ReleaseCapture();
         }
         return 0;
+    case WM_RBUTTONUP: {
+        int at = tab_at(x, y);
+        if (at >= 0 && at < tab_count) {
+            POINT p = {x, y};
+            ClientToScreen(hwnd, &p);
+            show_tab_menu(at, p);
+        }
+        return 0;
+    }
+    case WM_TAB_MENU: {   /* (a test script: tab w's menu, under the middle of that tab; w -1: the File menu) */
+        RECT r = tab_rect((int)w < 0 ? 0 : (int)w);
+        POINT p = {(int)w < 0 ? r.left : (r.left + r.right) / 2, (int)w < 0 ? 0 : r.bottom};
+        ClientToScreen(hwnd, &p);
+        if ((int)w >= 0) show_tab_menu((int)w, p);
+        else {
+            int chosen = TrackPopupMenu(GetSubMenu(GetMenu(window), 0), TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN,
+                                        p.x, p.y, 0, window, NULL);
+            if (chosen) SendMessageW(window, WM_COMMAND, MAKEWPARAM(chosen, 0), 0);
+        }
+        return 0;
+    }
     case WM_MBUTTONUP: {
         int at = tab_at(x, y);
         if (at >= 0 && at < tab_count) close_tab(at);
@@ -620,7 +764,6 @@ static void end_all_runs(void)
 
 /* ---- --test-script ----------------------------------------------------------------------------------------------- */
 
-static wchar_t **script_lines;
 static int script_count, script_at;
 static ULONGLONG script_waiting_since;
 
@@ -631,8 +774,9 @@ static void script_report(const wchar_t *heading)
     wchar_t *report = calloc(size, sizeof(wchar_t));
     size_t at = 0;
     HWND focus = GetFocus();
-    at += swprintf(report + at, size - at, L"=== %ls\ntabs=%d\ncurrent=%d\nfocus=%ls\n", heading, tab_count,
-                   current + 1, focus == input ? L"answer" : focus == editor ? L"code" : L"other");
+    at += swprintf(report + at, size - at, L"=== %ls\ntabs=%d\ncurrent=%d\nfocus=%ls\nhover_close=%d\n", heading,
+                   tab_count, current + 1, focus == input ? L"answer" : focus == editor ? L"code" : L"other",
+                   hover_close + 1);
     for (int i = 0; i < tab_count; i++) {
         Tab *t = tabs[i];
         wchar_t label[MAX_PATH + 16];
@@ -658,18 +802,43 @@ static void script_report(const wchar_t *heading)
     free(report);
 }
 
-/* The window as it is on screen, to a 32-bit BMP file. */
-static void script_screenshot(const wchar_t *path)
+static BOOL CALLBACK add_open_menu(HWND hwnd, LPARAM l)
+{
+    wchar_t kind[16];
+    DWORD owner = 0;
+    GetWindowThreadProcessId(hwnd, &owner);
+    GetClassNameW(hwnd, kind, 16);
+    if (owner == GetCurrentProcessId() && IsWindowVisible(hwnd) && !wcscmp(kind, L"#32768")) {   /* (a menu) */
+        RECT m;
+        GetWindowRect(hwnd, &m);
+        UnionRect((RECT *)l, (RECT *)l, &m);
+    }
+    return TRUE;
+}
+
+/* The window as it is on screen, to a 32-bit BMP file: drawn by itself (PrintWindow), or (from_screen) copied from
+ * the screen with any menu of Studio's that is open over it. */
+static void script_screenshot(const wchar_t *path, BOOL from_screen)
 {
     RECT r;
     GetWindowRect(window, &r);
+    if (from_screen) {   /* (the frame as drawn, without the invisible edges that would show what is behind) */
+        typedef HRESULT (WINAPI *Attribute)(HWND, DWORD, void *, DWORD);
+        HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+        Attribute get = dwm ? (Attribute)(void *)GetProcAddress(dwm, "DwmGetWindowAttribute") : NULL;
+        RECT frame;
+        if (get && get(window, 9, &frame, sizeof frame) == S_OK) r = frame;   /* (9: DWMWA_EXTENDED_FRAME_BOUNDS) */
+        if (dwm) FreeLibrary(dwm);
+        EnumWindows(add_open_menu, (LPARAM)&r);
+    }
     int w = r.right - r.left, h = r.bottom - r.top;
     HDC screen = GetDC(NULL), memory = CreateCompatibleDC(screen);
     BITMAPINFO info = {{sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};
     void *bits = NULL;
     HBITMAP picture = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, NULL, 0);
     HGDIOBJ old = SelectObject(memory, picture);
-    PrintWindow(window, memory, 2);   /* (2: PW_RENDERFULLCONTENT) */
+    if (from_screen) BitBlt(memory, 0, 0, w, h, screen, r.left, r.top, SRCCOPY);
+    else PrintWindow(window, memory, 2);   /* (2: PW_RENDERFULLCONTENT) */
     GdiFlush();
     BITMAPFILEHEADER head = {0x4D42, (DWORD)(sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER) + w * h * 4), 0, 0,
                              sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER)};
@@ -733,11 +902,34 @@ static void script_say(const wchar_t *format, const wchar_t *what)
     swprintf(script_log + at, 4096 - at, format, what);
 }
 
+/* A tab's right-click menu, as the log shows it: "Close tab | Close other tabs (greyed)". */
+static void script_menu_items(void)
+{
+    HMENU menu = tab_menu();
+    script_say(L"%ls", L"[tab menu: ");
+    for (int i = 0; i < GetMenuItemCount(menu); i++) {
+        wchar_t text[64];
+        GetMenuStringW(menu, (UINT)i, text, 64, MF_BYPOSITION);
+        wchar_t *tab = wcschr(text, L'\t');
+        if (tab) *tab = 0;
+        for (wchar_t *from = text, *to = text;; from++)   /* (without the & of its key) */
+            if (*from != L'&' && !(*to++ = *from)) break;
+        script_say(i ? L" | %ls" : L"%ls", text);
+        if (GetMenuState(menu, (UINT)i, MF_BYPOSITION) & MF_GRAYED) script_say(L"%ls", L" (greyed)");
+    }
+    script_say(L"%ls", L"] ");
+    DestroyMenu(menu);
+}
+
 /* One line of a test script; FALSE while it waits (it is tried again). The lines:
  *   open PATH | key KEYS (ctrl+t, ctrl+w, ctrl+tab, ctrl+shift+tab, f5...) | plus | click N | middle N | drag N M
+ *   close-box N (a click on its ✕) | hover N (the mouse over its ✕; 0: over the first tab's name)
+ *   tab-menu N show|close|others (show: the real menu, open until end-menu; close, others: that menu's command,
+ *   after the log lists the menu) | file-menu (the real File menu, open until end-menu) | end-menu
+ *   menu-command close|others (the File menu's command)
  *   type TEXT (at the end of the code) | answer TEXT (in the Answer box, then Enter) | save-answer yes|no|cancel
  *   wait-done N | wait-asked N | wait-tabs N
- *   wait-ms MS | report HEADING | screenshot PATH | quit
+ *   wait-ms MS | report HEADING | screenshot PATH | screenshot-screen PATH (with an open menu) | quit
  * N: a tab's place in the bar, from 1. A wait gives up after 90 s (the report says so). */
 static BOOL run_script_line(const wchar_t *line)
 {
@@ -771,6 +963,29 @@ static BOOL run_script_line(const wchar_t *line)
     else if (!wcscmp(verb, L"click")) script_mouse(WM_LBUTTONDOWN, WM_LBUTTONUP, n - 1, -1);
     else if (!wcscmp(verb, L"middle")) script_mouse(WM_MBUTTONDOWN, WM_MBUTTONUP, n - 1, -1);
     else if (!wcscmp(verb, L"drag")) script_mouse(WM_LBUTTONDOWN, WM_LBUTTONUP, n - 1, m - 1);
+    else if (!wcscmp(verb, L"close-box") && t) {
+        RECT c = close_rect(n - 1);
+        LPARAM at = MAKELPARAM((c.left + c.right) / 2, (c.top + c.bottom) / 2);
+        SendMessageW(tab_bar, WM_LBUTTONDOWN, MK_LBUTTON, at);
+        SendMessageW(tab_bar, WM_LBUTTONUP, 0, at);
+    } else if (!wcscmp(verb, L"hover")) {
+        RECT c = t ? close_rect(n - 1) : tab_rect(0);
+        LPARAM at = t ? MAKELPARAM((c.left + c.right) / 2, (c.top + c.bottom) / 2)
+                      : MAKELPARAM(c.left + scale(14), (c.top + c.bottom) / 2);
+        SendMessageW(tab_bar, WM_MOUSEMOVE, 0, at);
+    } else if (!wcscmp(verb, L"tab-menu") && t) {
+        const wchar_t *choice = second ? second + 1 : L"";
+        if (!wcscmp(choice, L"show")) PostMessageW(tab_bar, WM_TAB_MENU, (WPARAM)(n - 1), 0);
+        else {
+            script_menu_items();
+            tab_menu_command(t, !wcscmp(choice, L"others") ? IDM_CLOSE_OTHER_TABS : IDM_CLOSE_TAB);
+        }
+    } else if (!wcscmp(verb, L"file-menu")) PostMessageW(tab_bar, WM_TAB_MENU, (WPARAM)-1, 0);
+    else if (!wcscmp(verb, L"end-menu")) EndMenu();
+    else if (!wcscmp(verb, L"menu-command")) {   /* (as File > Close tab or Close other tabs is chosen) */
+        SendMessageW(window, WM_COMMAND, MAKEWPARAM(!wcscmp(rest, L"others") ? IDM_CLOSE_OTHER_TABS : IDM_CLOSE_TAB,
+                                                    0), 0);
+    }
     else if (!wcscmp(verb, L"type")) {
         CHARRANGE end = {-1, -1};
         SendMessageW(editor, EM_EXSETSEL, 0, (LPARAM)&end);
@@ -784,7 +999,10 @@ static BOOL run_script_line(const wchar_t *line)
     else if (!wcscmp(verb, L"screenshot")) {
         UpdateWindow(window);
         RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
-        script_screenshot(rest);
+        script_screenshot(rest, FALSE);
+    } else if (!wcscmp(verb, L"screenshot-screen")) {
+        RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        script_screenshot(rest, TRUE);
     } else if (!wcscmp(verb, L"quit")) PostMessageW(window, WM_CLOSE, 0, 0);
     else script_say(L"[unknown line: %ls] ", line);
     return TRUE;
