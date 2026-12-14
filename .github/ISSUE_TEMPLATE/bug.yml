@@ -11,7 +11,7 @@ body:
     attributes:
       label: Alankar's version
       description: What `alankar --version` says.
-      placeholder: alankar 0.1.2
+      placeholder: alankar 0.1.3
     validations:
       required: true
   - type: dropdown

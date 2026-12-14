@@ -475,20 +475,28 @@ def check_wokwi() -> list[Finding]:
 
 # --- the AI pillar ----------------------------------------------------------------------------------
 
-NO_NVIDIA_CARD = ("AI training (LibTorch) is built for NVIDIA cards for now. Without one, networks run on the "
-                  "processor, more slowly, and everything else works. A version made for any computer is coming in "
-                  "0.1.3.")
+NO_NVIDIA_CARD = ("There is no NVIDIA graphics card here, so this is LibTorch built for the processor only: "
+                  "networks train and run on the processor, more slowly, and everything else works.")
 
 def check_ai(check_card: bool = True) -> list[Finding]:
-    from .install import (check_gpu, libtorch_folder, libtorch_installed, mnist_folder, mnist_installed,
-                          nvidia_card_here, pinned)
-    torch = pinned()["libtorch"]
-    where = f"{'in' if libtorch_installed() else 'not yet in'} {libtorch_folder()}"
-    if nvidia_card_here():
-        libtorch = Finding(f"LibTorch {torch['version']} (CUDA {torch['cuda']})", libtorch_installed(),
-                           f"for networks; {where}", "alankar install ai")
-    else:   # (Windows has only LibTorch's NVIDIA build until 0.1.2: say so plainly, not just "CUDA")
-        libtorch = Finding(f"LibTorch {torch['version']}", libtorch_installed(), f"{NO_NVIDIA_CARD} ({where})",
+    from ..platforms import on_linux
+    from .install import (_folder_of, _installed_as, check_gpu, libtorch_folder, libtorch_installed,
+                          libtorch_pinned, mnist_folder, mnist_installed, nvidia_card_here, pinned)
+    torch = libtorch_pinned()
+    installed, folder = libtorch_installed(), libtorch_folder()
+    card_here = nvidia_card_here()
+    if not card_here and not installed and "libtorch_cpu" in pinned() and not on_linux():
+        torch = pinned()["libtorch_cpu"]   # (what 'alankar install ai' gets here, without an NVIDIA card)
+        installed, folder = _installed_as(torch), _folder_of(torch)
+    where = f"{'in' if installed else 'not yet in'} {folder}"
+    if "cuda" in torch:
+        libtorch = Finding(f"LibTorch {torch['version']} (CUDA {torch['cuda']})", installed,
+                           f"for networks; {where}" + ("" if card_here else
+                                                       "; with no NVIDIA card here, networks run on the processor"),
+                           "alankar install ai")
+    else:   # (built for the processor only: say so plainly)
+        libtorch = Finding(f"LibTorch {torch['version']} (built for the processor)", installed,
+                           f"{NO_NVIDIA_CARD} ({where})" if not card_here else f"for networks, on the processor; {where}",
                            "alankar install ai")
     findings = [
         libtorch,
@@ -508,7 +516,13 @@ def check_ai(check_card: bool = True) -> list[Finding]:
                                 f"built or run: {str(problem).splitlines()[0]}",
                                 "Fix the Microsoft tools above first, then run 'alankar doctor' again"))
         return findings
-    if card.cuda and card.right:
+    if card.processor_only:
+        findings.append(Finding("The graphics card", card.right, (
+            f"this LibTorch is built for the processor, so networks run there (a 1024 by 1024 matrix multiply took "
+            f"{card.seconds * 1000:.1f} ms, and its answer was right)") if card.right else
+            "the processor gave a wrong answer to a matrix multiply", "" if card.right else "alankar install ai",
+            note=card.right))
+    elif card.cuda and card.right:
         findings.append(Finding(f"The graphics card: {card.device}", True,
                                 f"networks run on it (a 4096 by 4096 matrix multiply took {card.seconds * 1000:.1f} "
                                 f"ms, and its answer was right)"))

@@ -30,17 +30,17 @@ Well done!
 Alankar comes as one download with everything it needs inside: no Python, Git or compiler of your own. The
 programs it builds don't need Alankar to run.
 
-**On Windows 10 or 11 (64-bit):** download `alankar-0.1.2-windows-x64.exe` from
-[the 0.1.2 release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.2) and run it. It installs for
+**On Windows 10 or 11 (64-bit):** download `alankar-0.1.3-windows-x64.exe` from
+[the 0.1.3 release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.3) and run it. It installs for
 you alone, with no administrator rights, and puts `alankar` on your PATH. It adds Alankar Studio and an "Alankar"
 shortcut to the Start menu. Windows SmartScreen may warn about an unknown publisher: the installer isn't
-code-signed yet. Already on 0.1.0 or 0.1.1? Run `alankar upgrade`.
+code-signed yet. Already on 0.1.0, 0.1.1 or 0.1.2? Run `alankar upgrade`.
 
-**On Linux (64-bit x86-64):** download `alankar-0.1.2-linux-x64.tar.xz` from
-[the same release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.2) and unpack it:
+**On Linux (64-bit x86-64):** download `alankar-0.1.3-linux-x64.tar.xz` from
+[the same release](https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.3) and unpack it:
 
 ```
-tar -xf alankar-0.1.2-linux-x64.tar.xz
+tar -xf alankar-0.1.3-linux-x64.tar.xz
 ./alankar/bin/alankar doctor
 ```
 

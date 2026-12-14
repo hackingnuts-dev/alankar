@@ -163,16 +163,19 @@ def test_a_real_problem_still_fails_beside_pillars_not_installed_yet():
 
 @pytest.mark.parametrize("card", [False, True])
 def test_libtorch_is_named_plainly_with_and_without_an_nvidia_card(monkeypatch, card):
-    """Without an NVIDIA card, doctor doesn't just say "CUDA": it says networks run on the processor for now and a
-    version for any computer comes in 0.1.3 (the owner's wording, 2026-12-11; 0.1.3 since the owner's split of
-    2026-12-12)."""
+    """Without an NVIDIA card, doctor doesn't just say "CUDA": on Windows it names LibTorch built for the processor,
+    what 'alankar install ai' gets there (since 0.1.3), and says networks run on the processor."""
     from alankar.tools import install
     monkeypatch.setattr(install, "nvidia_card_here", lambda: card)
     monkeypatch.setattr(install, "libtorch_installed", lambda: False)
+    monkeypatch.setattr(install, "_installed_as", lambda torch: False)
+    monkeypatch.setattr(install, "libtorch_pinned", lambda: install.pinned()["libtorch"])   # (none installed)
+    monkeypatch.setattr("alankar.platforms.on_linux", lambda: False)
     libtorch = doctor.check_ai()[0]
     assert libtorch.what.startswith("LibTorch ") and ("(CUDA " in libtorch.what) == card
-    assert ("coming in 0.1.3" in libtorch.detail) == (not card)
-    assert ("NVIDIA cards for now" in libtorch.detail) == (not card)
+    assert ("(built for the processor)" in libtorch.what) == (not card)
+    assert ("built for the processor only: networks train and run on the processor" in libtorch.detail) == (not card)
+    assert ("2.12.1-cpu" in libtorch.detail) == (not card) and "not yet in" in libtorch.detail
     assert libtorch.fix == "alankar install ai"
 
 

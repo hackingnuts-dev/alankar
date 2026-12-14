@@ -1,6 +1,6 @@
 # Known limits of Alankar 0.1
 
-Alankar 0.1 is its first public release (0.1.0, then 0.1.1 and 0.1.2). This page lists what it can't do yet, and what to expect. Each limit
+Alankar 0.1 is its first public release (0.1.0, then 0.1.1, 0.1.2 and 0.1.3). This page lists what it can't do yet, and what to expect. Each limit
 that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 
 ## Computers
@@ -37,10 +37,10 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
   loops, taught sentences, waiting, and the pins. ESP32 programs are compiled through arduino-cli. Alankar
   compiled straight to the chip is step 2 of the roadmap.
 - **AI on the graphics card needs an NVIDIA card.** Without one, networks run on the processor, more slowly.
-- **On Windows, AI uses LibTorch's NVIDIA (CUDA) build on every computer.** So `alankar install ai` downloads it
-  (3.8 GB) on a computer without an NVIDIA card too, and networks run on the processor. Since 0.1.1, `alankar
-  doctor` says so plainly. A version made for any computer, a much smaller download, is coming in 0.1.3.
-- **Alankar Studio is for Windows only** (0.1.2). On Linux, write programs in any editor and use `alankar run`.
+- **On Windows, a computer without an NVIDIA card gets LibTorch built for the processor** (since 0.1.3: 202 MB,
+  instead of 3.8 GB for the NVIDIA build). A computer that gets an NVIDIA card later needs `alankar install ai`
+  again for the NVIDIA build; with both installed, the NVIDIA one is used.
+- **Alankar Studio is for Windows only** (0.1.3). On Linux, write programs in any editor and use `alankar run`.
   Studio for Linux comes next.
 - **Ask AI in Studio** needs your own Claude or OpenRouter key (you pay the provider), or a model running on your
   own computer through Ollama or LM Studio. The cost Studio shows comes from a dated price list, so it is rough.

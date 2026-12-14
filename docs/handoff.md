@@ -55,8 +55,13 @@ any push.
   bridge links CUDA's libraries only with that one; a release prebuilds the bridge for both, so the computer
   making a release needs both installed. The AI tests passed with each (processor: 26 passed, 1 skipped; NVIDIA:
   27 passed).
-- **Next:** both full suites, the installer, the clean-VM pass (with `alankar install ai` there, which should
-  choose the processor build), the release page draft. Then the browser plan and the Kenney packs (ask first).
+- **b4c5d1b** holds the three above. Then the version commit: 0.1.3 (pyproject.toml, `__init__`, the installer,
+  the bug form, the README's downloads); doctor names LibTorch built for the processor on a computer without an
+  NVIDIA card (no more "coming in 0.1.3"); known limits; `docs/release/checklist-0.1.3.md`; the release page draft
+  `docs/release/release-page-0.1.3-draft.md`; the clean-VM driver `bench/scripts/runs/clean/vm_studio_013.py`.
+- **Next:** both full suites on the version commit, the installer, the clean-VM pass (with `alankar install ai`
+  there, which should choose the processor build), the release page draft with the numbers filled in. Then the
+  browser plan and the Kenney packs (ask first). The checklist has every step.
 
 ## Now (2026-12-14): Alankar 0.1.2 is released
 
@@ -226,6 +231,13 @@ window in the sandbox; an Inno Setup AppMutex (a suggestion).
   rerun (10:11:51: 2427 passed, 0 failed, 130 skipped). Probably "fill in form" runs before the test form's boxes
   are ready to take text. To do: make "fill in form" wait until each box accepts text, or check what it wrote and
   try again, then run the test many times in a row on Linux.
+  It failed again in the Linux full suite on b4c5d1b (2026-12-14 16:20:47; 2591 passed, 1 failed, 171 skipped;
+  kept in `bench/scripts/runs/linux/clone_suite-b4c5d1b-run1-form.txt`), differently: the Name box had "and there
+  also" ahead of "Asha Rao". No test types that text, so it was most likely the owner's own typing on the Windows
+  desktop, reaching the form's WSLg window while it had the focus (the earlier empty boxes may be the same: keys
+  or focus taken by the desktop). It passed 5 of 5 alone, each on a fresh clone (16:23:59 to 16:30:39). Worth
+  trying: run the Linux suite's window tests on a desktop of their own (Xvfb or a nested Weston), so nothing typed
+  on Windows can reach them.
 
 ## Where we stopped (2026-12-10, afternoon): self-contained pushed up to d642899
 
