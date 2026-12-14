@@ -641,8 +641,8 @@ static void paint_tabs(HWND hwnd)
             DeleteObject(under);
         }
         int arm = scale(4), mx = (cross.left + cross.right) / 2, my = (cross.top + cross.bottom) / 2;
-        HPEN pen = CreatePen(PS_SOLID, scale(3) / 2 > 1 ? scale(3) / 2 : 1,
-                             over ? COLOUR_TEXT : RGB(0x6B, 0x72, 0x80));
+        /* (2 pixels at 100%, in a dark grey, so it's easy to see; the text's colour under the mouse) */
+        HPEN pen = CreatePen(PS_SOLID, scale(2) > 2 ? scale(2) : 2, over ? COLOUR_TEXT : RGB(0x4B, 0x55, 0x63));
         HGDIOBJ old_pen = SelectObject(memory, pen);
         MoveToEx(memory, mx - arm, my - arm, NULL);
         LineTo(memory, mx + arm + 1, my + arm + 1);

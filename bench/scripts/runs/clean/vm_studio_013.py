@@ -230,7 +230,8 @@ if part in ("main", "fix"):   # ('fix': steps 1 and 2 only; step 2's picture is 
 
         def do_GET(self):
             seen.append(("GET", self.path))
-            self._reply({"data": [{"id": "qwen3-vl-8b-instruct"}]})
+            # (as LM Studio's own list, /api/v0/models, says it: "vlm", a model that reads pictures)
+            self._reply({"data": [{"id": "qwen3-vl-8b-instruct", "type": "vlm"}]})
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -317,7 +318,8 @@ if part == "nogl":
                          cwd=game_dir, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace")
     say(f"the game, from the command line, with 3D off: exit {ran.returncode}\n{(ran.stdout + ran.stderr)[-1500:]}")
     studio_script("nogl", [
-        f"open {game}", "wait-ms 2500", "key f5", "wait-done 1", "wait-ms 1500", "report the game's message",
+        # (the game is tab 3: Studio opens again the two tabs step 1 left open)
+        f"open {game}", "wait-ms 2500", "key f5", "wait-done 3", "wait-ms 1500", "report the game's message",
         f"screenshot {s}\\10-no-opengl-message.bmp", "wait-ms 9000"],
         [("10-no-opengl-message.bmp", "11-screen-no-opengl-message")])
 

@@ -51,8 +51,17 @@ passed (SHA-256 matched, installed in 81 s, 0.1.3, doctor "Everything Alankar ne
 skipped, 0 failed); the tab ✕ and the debugger were right (shots 03 and 04). Two problems stopped it: the driver's
 Fix with AI step (a ctypes argument type in the driver, not Studio: fixed in the driver), and `alankar install ai`:
 LibTorch's check stopped with "MSVCP140.dll was not found" (a clean Windows has no C++ runtime; fixed: the runtime
-the release carries goes next to programs using LibTorch and on its tools' PATH). Everything below is from the
-pass after that fix.
+the release carries goes next to programs using LibTorch and on its tools' PATH).
+
+The second pass (installer from 4b44d03, `ceb688aa...ec59d5d1`, 18:33 to 18:54): installed in 92 s; `alankar install
+ai --yes` exit 0 with no NVIDIA card: it chose LibTorch for the processor, its check's answer was right (13.9 ms);
+a network program ran; doctor "Everything Alankar needs is here"; a game built and ran hidden with 3D on. With 3D
+off, the game from the command line gave the OpenGL message ("offers only OpenGL 1.1.0 (GDI Generic)"); the
+uninstall exit 0. Not shown, both from the driver: a picture in Fix with AI reached Studio, but the stand-in
+LM Studio didn't say the model reads pictures ("type": "vlm"), so Studio rightly wouldn't send it and no review
+came; and Studio's shot of the OpenGL message was taken before the game had run (it waited on the wrong tab).
+Both fixed in the driver. The tab ✕ was then made darker and 2 pixels thick at 100%. Everything below is from the
+pass after that.
 
 - [ ] The installer's SHA-256 matches; it installs with no administrator prompt; `alankar --version` says 0.1.3;
       `doctor` answers 0; the demos run.

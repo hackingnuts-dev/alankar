@@ -5,6 +5,12 @@ in Ask AI and Fix with AI, on top of Alankar 0.1.2. Alankar is a programming lan
 sentences; it builds real, fast programs for Windows and Linux. Already on 0.1.0, 0.1.1 or 0.1.2? Run
 `alankar upgrade`.
 
+> **If you use AI features on Windows, please upgrade.** In 0.1.0, 0.1.1 and 0.1.2, the AI features (`alankar
+> install ai`, and programs that make or run networks) didn't work on a fresh Windows computer: one without
+> Microsoft's C++ runtime, which many computers get from other programs but a new Windows doesn't have. It stopped
+> with "MSVCP140.dll was not found". 0.1.3 fixes it: Alankar now brings that runtime itself. Everything else in
+> those versions works as before.
+
 ### Download
 
 | File | For | Size | SHA-256 |
@@ -62,6 +68,9 @@ The [changelog](https://github.com/hackingnuts-dev/alankar/blob/v0.1.3/docs/rele
 - **Friendlier messages:** a game on a computer without OpenGL 3.3 says what is missing and what to do, and
   `alankar doctor` names the OpenGL the computer has; a website whose port is taken names the program using it and
   a port that is free.
+- **Fixed: AI on a fresh Windows computer** (see the note at the top): LibTorch, and every program using a network,
+  now gets Microsoft's C++ runtime from Alankar.
+- **Clearer tab ✕:** darker and thicker, so it is easy to see.
 - **Fixed:** a rare failure when several virtual machines were started at once for bare-metal programs.
 
 ### Minimum computer
