@@ -318,18 +318,25 @@ when someone asks for /next:
     assert sorted(answers) == list(range(1, 32 * 50 + 1))  # (one at a time: every number given once)
 
 
-def test_a_port_in_use_is_explained(tmp_path):
-    with socket.socket() as taken:
-        taken.bind(("127.0.0.1", 0))
-        taken.listen()
-        port = taken.getsockname()[1]
-        program = tmp_path / "site.alk"
-        program.write_text(f'serve a website on port {port}\nwhen someone asks for /:\n    reply with "hi"\n',
-                           encoding="utf-8")
-        exe = build(program.read_text(), tmp_path / "site.exe", path=program).exe
-        done = subprocess.run([str(exe)], capture_output=True, timeout=30)
-    assert done.returncode == 1
-    assert f"The website can't use port {port}: another program is using it." in done.stderr.decode()
+def test_a_port_another_program_holds_is_refused_saying_which_port_and_one_that_is_free(
+        tmp_path, another_program_holding_a_port):
+    import re
+    port, pid = another_program_holding_a_port   # (a stand-in, conftest.py: started and stopped by this test)
+    program = tmp_path / "site.alk"
+    program.write_text(f'serve a website on port {port}\nwhen someone asks for /:\n    reply with "hi"\n',
+                       encoding="utf-8")
+    exe = build(program.read_text(), tmp_path / "site.exe", path=program).exe
+    done = subprocess.run([str(exe)], capture_output=True, timeout=30)
+    said = done.stderr.decode()
+    assert done.returncode == 1, said
+    assert f"The website can't use port {port}: another program" in said
+    assert "is already using it. Close that program, or choose another port: 'serve a website on port " in said
+    if sys.platform == "win32":   # (Windows says which program holds it: here, the stand-in's python.exe)
+        assert re.search(rf"another program, python[\w.]*\.exe \(process {pid}\), is already using it", said)
+    suggested = int(re.search(r"'serve a website on port (\d+)' \(port \d+ is free now\)", said).group(1))
+    assert suggested != port
+    with socket.socket() as check:   # (the port suggested really is free)
+        check.bind(("127.0.0.1", suggested))
 
 
 def _listening_addresses(pid: int) -> set[str]:

@@ -91,26 +91,65 @@ def _ask(url: str, form: dict | None = None) -> tuple[int, str]:
         return problem.code, problem.read().decode("utf-8", "replace")
 
 
+def port_free(port: int) -> bool:
+    """Whether no program listens on this port of this computer now (as the website would take it: exclusively)."""
+    import socket
+    with socket.socket() as trying:
+        if sys.platform == "win32":
+            trying.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            trying.bind(("127.0.0.1", port))
+            trying.listen()
+        except OSError:
+            return False
+    return True
+
+
+def free_port() -> int:
+    """A port no program uses now, chosen by the system."""
+    import socket
+    with socket.socket() as trying:
+        trying.bind(("127.0.0.1", 0))
+        return trying.getsockname()[1]
+
+
 def website(work: Path, say) -> None:
+    import re
     folder = work / "website"
+    source = folder / "website.alk"
+    text = source.read_text(encoding="utf-8")
+    found = re.search(r"serve a website on port (\d+)", text)
+    port = int(found.group(1)) if found else PORT
+    if not port_free(port):   # (another program has it: the work copy uses another; the example is as it was)
+        wanted, port = port, free_port()
+        source.write_text(text.replace(f"port {wanted}", f"port {port}").replace(f"localhost:{wanted}",
+                                                                                f"localhost:{port}"), encoding="utf-8")
+        say(f"  port {wanted} is in use by another program on this computer, so this run uses port {port}")
     exe = _build(folder / "website.alk", folder / f"website{SUFFIX}")
     for stale in folder.glob("*.data"):
         stale.unlink()
     running = subprocess.Popen([str(exe)], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT)
-    base = f"http://localhost:{PORT}"
+    base = f"http://localhost:{port}"
     try:
         for _ in range(100):
             if running.poll() is not None:
                 said = running.stdout.read().decode("utf-8", "replace").strip()
-                raise Skipped(f"the website stopped straight away (is port {PORT} in use?): {said[-300:]}")
+                raise Skipped(f"the website stopped straight away: {said[-300:]}")
             try:
-                _ask(base + "/entries")
-                break
+                status, entries = _ask(base + "/entries")
             except OSError:
                 time.sleep(0.2)
+                continue
+            # (the answer must be the demo's own: its list of entries, from a website that is still running)
+            time.sleep(0.2)
+            if running.poll() is not None or status != 200 or not entries.lstrip().startswith("["):
+                said = running.stdout.read().decode("utf-8", "replace").strip() if running.poll() is not None else ""
+                raise Skipped(f"something else answered on port {port}, not the demo's website"
+                              f"{': ' + said[-300:] if said else ''}")
+            break
         else:
-            raise Skipped(f"the website didn't answer on port {PORT} within 20 seconds")
+            raise Skipped(f"the website didn't answer on port {port} within 20 seconds")
         status, _ = _ask(base + "/sign", {"name": "Ada", "words": "Hello from the demo <script>alert(1)</script>"})
         say(f"  signed the guestbook: answered {status} (going back to the page)")
         status, _ = _ask(base + "/sign", {"name": "", "words": "no name"})

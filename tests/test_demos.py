@@ -19,6 +19,27 @@ def test_each_demo_is_under_50_lines_and_has_no_mistakes(name):
     assert not found.problems, [str(e) for e in found.problems]
 
 
+def test_the_website_demo_uses_a_free_port_when_another_program_has_its_own(tmp_path,
+                                                                            another_program_holding_a_port):
+    import shutil
+    port, _ = another_program_holding_a_port   # (a stand-in, conftest.py: started and stopped by this test)
+    assert not demos.port_free(port)
+    before = (DEMOS / "website" / "website.alk").read_text(encoding="utf-8")
+    work = tmp_path / "work"
+    shutil.copytree(DEMOS / "website", work / "website")
+    copy = work / "website" / "website.alk"   # (the work copy asks for the port the stand-in holds)
+    copy.write_text(before.replace(f"port {demos.PORT}", f"port {port}"), encoding="utf-8")
+    said = []
+    demos.website(work, said.append)
+    text = "\n".join(said)
+    used = int(text.split("so this run uses port ")[1].split()[0])
+    assert f"port {port} is in use by another program on this computer, so this run uses port {used}" in text
+    assert used != port and f"serve a website on port {used}" in (work / "website" / "website.alk").read_text(
+        encoding="utf-8")
+    assert "with Ada's entry, and the code in it shown as text, not run" in text
+    assert (DEMOS / "website" / "website.alk").read_text(encoding="utf-8") == before   # (the example as it was)
+
+
 def test_the_runner_runs_them_and_writes_nothing_into_the_examples(tmp_path):
     before = sorted(p.relative_to(DEMOS) for p in DEMOS.rglob("*"))
     said = []

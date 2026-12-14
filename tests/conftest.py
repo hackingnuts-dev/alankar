@@ -175,3 +175,36 @@ def pytest_collection_modifyitems(config, items):
 def _emptied_first(tmp_path_factory):
     """Empty the output folder before any test builds in it (pytest does, the first time it is asked for it)."""
     tmp_path_factory.getbasetemp()
+
+
+# A stand-in for another program that holds a port: it listens on 127.0.0.1, says its port and its process number
+# (a venv's python.exe on Windows starts the real one as a child, so a test can't know it otherwise), then waits
+# until its input ends.
+HOLDER = """import os, socket, sys
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+s.listen()
+print(s.getsockname()[1], os.getpid(), flush=True)
+sys.stdin.read()
+"""
+
+
+@pytest.fixture
+def another_program_holding_a_port(tmp_path):
+    """(port, process number) of a stand-in program listening on that port, started and stopped by the test."""
+    import subprocess
+    import sys
+    script = tmp_path / "holder.py"
+    script.write_text(HOLDER, encoding="utf-8")
+    holder = subprocess.Popen([sys.executable, "-I", str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              text=True)
+    try:
+        port, pid = (int(n) for n in holder.stdout.readline().split())
+        yield port, pid
+    finally:
+        holder.stdin.close()   # (it ends when its input does)
+        try:
+            holder.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            holder.kill()
+            holder.wait(timeout=10)

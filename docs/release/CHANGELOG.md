@@ -18,6 +18,12 @@ and anything being replaced gives a deprecation warning for at least one release
   nothing is sent to it. Fix with AI's "Include what the game showed" runs the game hidden for 10 seconds and adds
   its last frame, to see before you send. Nothing is sent until you press Send; the pictures are kept only while
   the window is open, written to Studio's temporary files for the one request, and deleted when it is done.
+- **A website whose port is taken says which program has it, and a port that is free.** "serve a website on port
+  8000" when another program already listens there stops with: "The website can't use port 8000: another program,
+  NAME (process N), is already using it. Close that program, or choose another port: 'serve a website on port
+  8001' (port 8001 is free now)." Windows says which program it is; on Linux, or when Windows won't say, it is
+  "another program". `alankar demos` checks the website demo's port first and, if another program has it, runs
+  the demo on a free one, saying so, and no longer mistakes another program's answers for the demo's.
 
 ## 0.1.2 (released 2026-12-13)
 

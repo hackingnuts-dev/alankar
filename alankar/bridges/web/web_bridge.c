@@ -30,6 +30,7 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <winhttp.h>
+#include <iphlpapi.h>   /* (types only: iphlpapi.dll is loaded only to name the program holding a port) */
 #define SEP '\\'
 #else  /* Linux: the same server on POSIX sockets and threads. The program's own live connections, and sending to
           pages, which WinHTTP does on Windows, go through Alankar's own HTTPS client (alankar/bridges/internet),
@@ -1625,6 +1626,71 @@ static DWORD WINAPI accepting(void *given) {
     }
 }
 
+/* Which program listens on a port, if Windows can tell: "server.exe (process 1234)"; "" if not (and on
+   Linux). iphlpapi.dll is loaded only here, so a website's program needs nothing more to start. */
+static void port_holder(int64_t port, char *said, size_t room) {
+    said[0] = 0;
+#ifdef _WIN32
+    typedef DWORD(WINAPI * Table)(PVOID, PDWORD, BOOL, ULONG, TCP_TABLE_CLASS, ULONG);
+    HMODULE ip = LoadLibraryW(L"iphlpapi.dll");
+    Table table = ip ? (Table)(void *)GetProcAddress(ip, "GetExtendedTcpTable") : NULL;
+    DWORD pid = 0;
+    for (int six = 0; table && six < 2 && !pid; six++) {
+        ULONG family = six ? AF_INET6 : AF_INET;
+        DWORD size = 0;
+        table(NULL, &size, FALSE, family, TCP_TABLE_OWNER_PID_LISTENER, 0);
+        void *rows = size ? malloc(size) : NULL;
+        if (rows && table(rows, &size, FALSE, family, TCP_TABLE_OWNER_PID_LISTENER, 0) == NO_ERROR) {
+            if (six) {
+                MIB_TCP6TABLE_OWNER_PID *t = rows;
+                for (DWORD i = 0; i < t->dwNumEntries && !pid; i++)
+                    if (ntohs((u_short)t->table[i].dwLocalPort) == port) pid = t->table[i].dwOwningPid;
+            } else {
+                MIB_TCPTABLE_OWNER_PID *t = rows;
+                for (DWORD i = 0; i < t->dwNumEntries && !pid; i++)
+                    if (ntohs((u_short)t->table[i].dwLocalPort) == port) pid = t->table[i].dwOwningPid;
+            }
+        }
+        free(rows);
+    }
+    if (ip) FreeLibrary(ip);
+    if (!pid) return;
+    if (pid == 4) {   /* (Windows' own web server, http.sys, for IIS and other services) */
+        snprintf(said, room, "Windows itself (process 4, for a web service)");
+        return;
+    }
+    wchar_t path[MAX_PATH];
+    DWORD length = MAX_PATH;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (process && QueryFullProcessImageNameW(process, 0, path, &length)) {
+        const wchar_t *name = wcsrchr(path, L'\\');
+        char utf8[MAX_PATH * 3];
+        WideCharToMultiByte(CP_UTF8, 0, name ? name + 1 : path, -1, utf8, sizeof utf8, NULL, NULL);
+        snprintf(said, room, "%s (process %lu)", utf8, (unsigned long)pid);
+    } else {   /* (another user's, or an administrator's: its name is hidden from this program) */
+        snprintf(said, room, "process %lu", (unsigned long)pid);
+    }
+    if (process) CloseHandle(process);
+#else
+    (void)port;
+    (void)room;
+#endif
+}
+
+static SOCKET listen_on(int family, const void *address, int64_t port, int both, int required);
+
+/* A port after this one that is free now, on the same address, to suggest: 0 if none of the next 200 is. */
+static int64_t free_port_after(int family, const void *address, int64_t port, int both) {
+    for (int64_t next = port + 1; next <= 65535 && next <= port + 200; next++) {
+        SOCKET s = listen_on(family, address, next, both, 0);
+        if (s != INVALID_SOCKET) {
+            closesocket(s);
+            return next;
+        }
+    }
+    return 0;
+}
+
 /* One listening socket, on an address of this computer (or, for the whole network, every address). */
 static SOCKET listen_on(int family, const void *address, int64_t port, int both, int required) {
     SOCKET s = socket(family, SOCK_STREAM, IPPROTO_TCP);
@@ -1661,9 +1727,18 @@ static SOCKET listen_on(int family, const void *address, int64_t port, int both,
         int why = WSAGetLastError();
         closesocket(s);
         if (!required) return INVALID_SOCKET;  /* (::1, on a computer without IPv6: 127.0.0.1 is enough) */
-        if (why == WSAEADDRINUSE || why == WSAEACCES)
-            stopf("The website can't use port %lld: another program is using it. Stop that program, or choose "
-                  "another port ('serve a website on port 8080').", (long long)port);
+        if (why == WSAEADDRINUSE || why == WSAEACCES) {
+            char holder[400], other[600], suggestion[200];
+            port_holder(port, holder, sizeof holder);
+            if (holder[0]) snprintf(other, sizeof other, "another program, %s, is already using it", holder);
+            else snprintf(other, sizeof other, "another program is already using it");
+            int64_t free_one = free_port_after(family, address, port, both);
+            if (free_one) snprintf(suggestion, sizeof suggestion, "'serve a website on port %lld' (port %lld is free "
+                                   "now)", (long long)free_one, (long long)free_one);
+            else snprintf(suggestion, sizeof suggestion, "'serve a website on port 8080', say");
+            stopf("The website can't use port %lld: %s. Close that program, or choose another port: %s.",
+                  (long long)port, other, suggestion);
+        }
         stopf("The website can't use port %lld (the system said %d).", (long long)port, why);
     }
     return s;
