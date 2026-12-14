@@ -86,6 +86,24 @@ def test_a_game_that_draws_only_later_is_seen_drawing(tmp_path):
     assert ran.ok and not ran.blank
 
 
+@pytest.mark.skipif(not raylib_installed(), reason="raylib isn't installed (alankar install games)")
+def test_include_what_the_game_showed_takes_the_hidden_test_run_s_last_frame(tmp_path):
+    # (Studio's Fix with AI tick box: 'alankar ask-ai game-picture'; Studio shows it, and sends it only with Send)
+    from alankar.ai.pictures import size_of
+    from alankar.tools import ask_ai
+    game = program_in(tmp_path, 'create a game window showing "Run", 320 by 200\nevery frame:\n'
+                                '    fill the screen with black\n'
+                                '    draw a rectangle 20 by 20 in red at 100, 100\n', "game.alk")
+    said = []
+    assert ask_ai.main(["game-picture", str(game), str(tmp_path / "shown.png")], say=said.append) == 0
+    assert size_of(tmp_path / "shown.png") == (320, 200, "image/png")
+    assert said == ["It ran for 10 s of game time without a problem."]
+    said = []   # (a program without a game window: no picture, and why)
+    assert ask_ai.main(["game-picture", str(program_in(tmp_path, WORKS)), str(tmp_path / "none.png")],
+                       say=said.append) == ask_ai.NOT_A_GAME
+    assert "doesn't open a game window" in said[-1] and not (tmp_path / "none.png").exists()
+
+
 def test_the_ai_is_told_everything_a_person_would_look_at(tmp_path):
     (tmp_path / "hit.wav").write_bytes(b"x" * 2048)
     (tmp_path / "sprites").mkdir()

@@ -49,6 +49,7 @@ typedef struct {
     HANDLE ai_job, ai_process, ai_out, ai_reader;
     BOOL ai_stopping, ai_fixing;
     wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH], ai_output_path[MAX_PATH];
+    wchar_t ai_pictures_path[MAX_PATH];
 } Tab;
 
 static Tab *tabs[MAX_TABS];
@@ -93,6 +94,7 @@ static void save_context(Tab *t)
     wcscpy_s(t->ai_output_path, MAX_PATH, ai_output_path);
     wcscpy_s(t->ai_request_path, MAX_PATH, ai_request_path);
     wcscpy_s(t->ai_program_path, MAX_PATH, ai_program_path);
+    wcscpy_s(t->ai_pictures_path, MAX_PATH, ai_pictures_path);
 }
 
 static void load_context(Tab *t)
@@ -123,6 +125,7 @@ static void load_context(Tab *t)
     wcscpy_s(ai_output_path, MAX_PATH, t->ai_output_path);
     wcscpy_s(ai_request_path, MAX_PATH, t->ai_request_path);
     wcscpy_s(ai_program_path, MAX_PATH, t->ai_program_path);
+    wcscpy_s(ai_pictures_path, MAX_PATH, t->ai_pictures_path);
     live = t;
 }
 
@@ -201,7 +204,7 @@ static Tab *add_tab(void)
     times_path[0] = 0;
     ai_job = ai_process = ai_out = ai_reader = NULL;
     ai_stopping = ai_fixing = FALSE;
-    ai_request_path[0] = ai_program_path[0] = ai_output_path[0] = 0;
+    ai_request_path[0] = ai_program_path[0] = ai_output_path[0] = ai_pictures_path[0] = 0;
     tom = NULL;
     make_tab_controls();
     live = t;
@@ -301,6 +304,7 @@ static void end_runs(void)
         DeleteFileW(ai_request_path);
         DeleteFileW(ai_program_path);
         DeleteFileW(ai_output_path);
+        delete_written_pictures(ai_pictures_path);
     }
 }
 

@@ -220,8 +220,10 @@ def _changed_lines(before: str, after: str) -> int:
 
 def fix_program(path: Path, source: str, expected: str = "", last_output: str = "", *, ask: Chat,
                 progress: Callable[[str], None] | None = None, attempts: int = 4, small_model: bool = False,
-                test_run: bool = True, seconds: float = RUN_SECONDS, guide: str | None = None) -> FixResult:
-    """Fix the program at PATH (its text: SOURCE, which may be newer than the file) with the AI behind ASK."""
+                test_run: bool = True, seconds: float = RUN_SECONDS, guide: str | None = None,
+                pictures: list | None = None) -> FixResult:
+    """Fix the program at PATH (its text: SOURCE, which may be newer than the file) with the AI behind ASK.
+    pictures (pictures.py): go with each fresh question, and so with every try."""
     from ..compiler import analyse
     from ..tools.probe import probe
     say = progress or (lambda _message: None)
@@ -245,7 +247,8 @@ def fix_program(path: Path, source: str, expected: str = "", last_output: str = 
     say("Checking the program" + (f" and test-running it for {seconds:g} seconds" if test_run else "") + "...")
     problems, said = check(source)
     say(f"As it is: {said}")
-    if not problems and not expected.strip():
+    wanted = bool(expected.strip() or pictures)   # (pictures say what is wanted, too)
+    if not problems and not wanted:
         return FixResult(source, True, True, [], [], asked=False)
 
     # Alankar's own suggestions first (free, and sure): what is left goes to the AI.
@@ -257,7 +260,7 @@ def fix_program(path: Path, source: str, expected: str = "", last_output: str = 
             if _score(fixed_problems) < _score(problems):
                 say(f"Alankar's own suggestions: {quick} change{'s' if quick != 1 else ''}; {fixed_said}")
                 start, problems, said = fixed, fixed_problems, fixed_said
-                if not problems and not expected.strip():
+                if not problems and not wanted:
                     return FixResult(start, True, True, [], [], without_ai=True)
             else:
                 quick = 0
@@ -284,6 +287,8 @@ def fix_program(path: Path, source: str, expected: str = "", last_output: str = 
                         {"role": "user", "content": fix_request(best, path.name, expected, best_problems, last_output,
                                                                 files, ran=best_said if test_run else "",
                                                                 only_lines=only)}]
+            if pictures:
+                messages[-1]["pictures"] = list(pictures)
         say(f"Try {attempt} of {attempts}: asking the AI" + (f" for line{'s' if len(only) != 1 else ''} "
                                                              f"{', '.join(map(str, only))}" if only else "") + "...")
         reply = ask(messages)

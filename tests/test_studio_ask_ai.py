@@ -45,6 +45,11 @@ class FakeAI:
                 fake.seen.append(("GET", self.path, {k.lower(): v for k, v in self.headers.items()}, None))
                 if self.path == "/api/tags":
                     self._reply(200, {"models": [{"name": "qwen3-coder:30b"}, {"name": "llama3.2:3b"}]})
+                elif self.path == "/api/v0/models":   # (LM Studio's own list: each model's type; "vlm" sees)
+                    self._reply(200, {"data": [{"id": "deepseek-r1-0528-qwen3-8b", "type": "llm"},
+                                               {"id": "qwen3-vl-8b-instruct", "type": "vlm"},
+                                               {"id": "text-embedding-nomic-embed-text-v1.5",
+                                                "type": "embeddings"}]})
                 else:
                     self._reply(200, {"data": [{"id": "deepseek-r1-0528-qwen3-8b"},
                                                {"id": "text-embedding-nomic-embed-text-v1.5"}]})
@@ -55,6 +60,9 @@ class FakeAI:
                 fake.seen.append(("POST", self.path, {k.lower(): v for k, v in self.headers.items()}, body))
                 if fake.status != 200:
                     return self._reply(fake.status, {"error": {"message": fake.error}})
+                if self.path == "/api/show":   # (Ollama: what a model can do)
+                    return self._reply(200, {"capabilities": ["completion", "vision"] if "vl" in body["model"]
+                                             else ["completion"]})
                 if self.path == "/v1/messages":
                     return self._reply(200, {"content": [{"type": "thinking", "thinking": ""},
                                                          {"type": "text", "text": fake.answer}],
@@ -270,6 +278,144 @@ def test_claude_gets_the_full_guide_and_three_tries_and_the_setting_can_choose(f
     said = []
     assert ask_ai.main(["estimate", "lmstudio", "qwen/qwq-32b", str(request)], say=said.append) == 0
     assert json.loads(said[0])["tokens_in"] < 8200
+
+
+# --- pictures (alankar/ai/pictures.py; Studio's side: studio/windows/pictures.c) -----------------------------------
+
+def png(path, width, height, colour=(200, 60, 40)):
+    """A PNG of one colour, made here (no picture library is needed)."""
+    import struct
+    import zlib
+
+    def chunk(tag, body):
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body) & 0xFFFFFFFF)
+    rows = b"".join(b"\0" + bytes(colour) * width for _ in range(height))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return path
+
+
+def picture_list(tmp_path, *pictures):
+    """The list Studio writes: a PNG's path, a tab, what it is."""
+    listed = tmp_path / "pictures.txt"
+    listed.write_text("".join(f"{p}\t{label}\n" for p, label in pictures), encoding="utf-8")
+    return listed
+
+
+def test_a_picture_s_size_is_read_from_its_header_and_counted_as_claude_counts_it(tmp_path):
+    from alankar.ai import pictures
+    assert pictures.size_of(png(tmp_path / "a.png", 1568, 882)) == (1568, 882, "image/png")
+    # (a JPEG: its start, a JFIF part, then the frame header with the size)
+    jpeg = tmp_path / "b.jpg"
+    jpeg.write_bytes(b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+                     b"\xff\xc0\x00\x11\x08\x01\xe0\x02\x80\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01\xff\xd9")
+    assert pictures.size_of(jpeg) == (640, 480, "image/jpeg")
+    (tmp_path / "c.txt").write_text("not a picture")
+    with pytest.raises(AIError, match="isn't a PNG or JPEG"):
+        pictures.size_of(tmp_path / "c.txt")
+    found = pictures.read_list(picture_list(tmp_path, (tmp_path / "a.png", "game-at-2s.png"),
+                                            (jpeg, "recording.mp4 at 0:04 (video frame 2 of 4)")))
+    assert [p.label for p in found] == ["game-at-2s.png", "recording.mp4 at 0:04 (video frame 2 of 4)"]
+    assert found[0].tokens == 1844   # (1568 by 882 over 750, rounded up)
+    too_many = picture_list(tmp_path, *[(tmp_path / "a.png", str(i)) for i in range(pictures.MOST + 1)])
+    with pytest.raises(AIError, match="at most 8"):
+        pictures.read_list(too_many)
+
+
+def test_the_cost_shown_includes_the_pictures(tmp_path):
+    from alankar.ai import pictures
+    found = pictures.read_list(picture_list(tmp_path, (png(tmp_path / "a.png", 1568, 882), "game-at-2s.png")))
+    without = providers.estimate("claude", "claude-sonnet-5-5", "make the player jump higher", 180_000)
+    shown = providers.estimate("claude", "claude-sonnet-5-5", "make the player jump higher", 180_000, found)
+    assert shown["tokens_in"] == without["tokens_in"] + 1844 and shown["one"] > without["one"]
+    assert shown["text"].endswith("With 1 picture (about 1,844 tokens; the longest side at most 1568 pixels).")
+    local = providers.estimate("lmstudio", "qwen3-vl-8b-instruct", "x", 1, found)
+    assert "Free: it runs on this computer" in local["text"] and "1024 pixels" in local["text"]
+
+
+def test_pictures_go_to_each_provider_in_its_own_form(fake_ai, tmp_path):
+    from alankar.ai import pictures
+    found = pictures.read_list(picture_list(tmp_path, (png(tmp_path / "a.png", 16, 9), "game-at-2s.png")))
+    data = found[0].data()
+    messages = [{"role": "system", "content": "guide"},
+                {"role": "user", "content": "make it jump higher", "pictures": found}]
+    providers.chat("claude", "claude-sonnet-5-5", messages, FAKE_KEY)
+    sent = fake_ai.posts()[-1][3]["messages"][0]["content"]
+    assert sent[0] == {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}}
+    assert sent[1]["type"] == "text" and sent[1]["text"].endswith("1. game-at-2s.png\n\nmake it jump higher")
+    providers.chat("lmstudio", "qwen3-vl-8b-instruct", messages)
+    sent = fake_ai.posts()[-1][3]["messages"][1]["content"]
+    assert sent[0]["type"] == "text" and sent[1] == {"type": "image_url",
+                                                     "image_url": {"url": "data:image/png;base64," + data}}
+    providers.chat("ollama", "qwen2.5vl:7b", messages)
+    sent = fake_ai.posts()[-1][3]["messages"][1]
+    assert sent["images"] == [data] and sent["content"].endswith("make it jump higher")
+    assert "pictures" not in json.dumps(fake_ai.posts()[-1][3])   # (only the provider's own form is sent)
+
+
+@pytest.mark.parametrize("name, model, sees", [
+    ("claude", "claude-haiku-5-5", True),
+    ("openrouter", "nvidia/nemotron-3.5-super-vl:free", True),
+    ("openrouter", "deepseek/deepseek-v4.1-flash", False),
+    ("lmstudio", "qwen3-vl-8b-instruct", True),
+    ("lmstudio", "deepseek-r1-0528-qwen3-8b", False),
+    ("lmstudio", "a-model-it-hasn-t-got", False),
+    ("ollama", "qwen2.5vl:7b", True),
+    ("ollama", "llama3.2:3b", False),
+])
+def test_whether_a_model_can_see_pictures(fake_ai, name, model, sees):
+    from alankar.ai import pictures
+    found, why = pictures.can_see(name, model)
+    assert found == sees and (why == "" if sees else "Qwen3-VL-8B" in why and "any Claude model" in why)
+
+
+def test_a_model_that_can_t_see_is_never_sent_the_pictures_and_says_which_can(fake_ai, tmp_path):
+    listed = picture_list(tmp_path, (png(tmp_path / "a.png", 64, 36), "game-at-2s.png"))
+    request = tmp_path / "request.txt"
+    request.write_text("make the player jump higher", encoding="utf-8")
+    for words in (["estimate", "lmstudio", "deepseek-r1-0528-qwen3-8b", str(request)],
+                  ["write", "lmstudio", "deepseek-r1-0528-qwen3-8b", str(request), str(tmp_path / "a.alk")]):
+        said = []
+        assert ask_ai.main(words + ["--pictures", str(listed)], say=said.append) == ask_ai.BLIND
+        assert said[-1].startswith("AI: deepseek-r1-0528-qwen3-8b (in LM Studio) can't see pictures")
+        assert "LM Studio or Ollama on this computer (free), such as Qwen3-VL-8B" in said[-1]
+    assert not fake_ai.posts() and not (tmp_path / "a.alk").exists()   # (only asked what it can do: nothing sent)
+    said = []   # (without the pictures, the same model is asked as before)
+    assert ask_ai.main(["estimate", "lmstudio", "deepseek-r1-0528-qwen3-8b", str(request)], say=said.append) == 0
+
+
+def test_the_pictures_go_with_every_try(fake_ai, tmp_path):
+    fake_ai.answer = "```alankar\nshow total plus\n```"
+    listed = picture_list(tmp_path, (png(tmp_path / "a.png", 64, 36), "game-at-2s.png"),
+                          (png(tmp_path / "b.png", 64, 36, (0, 0, 255)), "recording.mp4 at 0:04 (video frame 2 of 4)"))
+    request = tmp_path / "request.txt"
+    request.write_text("a game like these pictures", encoding="utf-8")
+    said = []
+    assert ask_ai.main(["write", "lmstudio", "qwen3-vl-8b-instruct", str(request), str(tmp_path / "a.alk"),
+                        "--pictures", str(listed)], say=said.append) == 2
+    assert said[0] == "With 2 pictures: game-at-2s.png, recording.mp4 at 0:04 (video frame 2 of 4)."
+    posts = [p for p in fake_ai.posts() if p[1] == "/v1/chat/completions"]
+    assert len(posts) == providers.LOCAL_ATTEMPTS
+    for post in posts:   # (a small model's rounds start again from the request: the pictures are in each)
+        parts = post[3]["messages"][1]["content"]
+        assert [p["type"] for p in parts] == ["text", "image_url", "image_url"]
+
+
+def test_fix_with_only_pictures_and_no_words_still_asks(fake_ai, tmp_path):
+    program = tmp_path / "game.alk"
+    program.write_text('show "Hello"\n', encoding="utf-8")
+    expected, output = tmp_path / "expected.txt", tmp_path / "output.txt"
+    expected.write_text("", encoding="utf-8")
+    output.write_text("Hello\n", encoding="utf-8")
+    listed = picture_list(tmp_path, (png(tmp_path / "a.png", 64, 36), "game-at-2s.png"))
+    said = []
+    words = ["fix", "lmstudio", "qwen3-vl-8b-instruct", str(program), str(expected), str(output),
+             str(tmp_path / "answer.alk"), "--no-run"]
+    assert ask_ai.main(words + ["--pictures", str(listed)], say=said.append) == 0
+    assert (tmp_path / "answer.alk").read_text(encoding="utf-8") == PROGRAM
+    said = []   # (without them, and with nothing said, there is nothing to fix: the AI isn't asked)
+    before = len(fake_ai.posts())
+    assert ask_ai.main(words, say=said.append) == 3 and len(fake_ai.posts()) == before
 
 
 # --- in Studio itself -----------------------------------------------------------------------------------------------
@@ -614,8 +760,8 @@ def test_the_asking_popups_fit_their_text_at_each_scaling(built, tmp_path, fake_
         time.sleep(0.5)
         before = _what_doesn_t_fit(popup, dpi)
         if which == "ask":   # (Ask AI's cost needs a request first)
-            user32.SendMessageW(user32.GetDlgItem(popup, 4101), 0x000C, 0, ctypes.addressof(
-                ctypes.create_unicode_buffer("A game where a frog jumps over logs on a river.")))
+            words = ctypes.create_unicode_buffer("A game where a frog jumps over logs on a river.")   # (kept: sent)
+            user32.SendMessageW(user32.GetDlgItem(popup, 4101), 0x000C, 0, ctypes.addressof(words))
         cost = user32.GetDlgItem(popup, 4102)
         first = _text_of(cost)
         user32.PostMessageW(popup, 0x0111, 4103, 0)   # See the cost
@@ -630,6 +776,243 @@ def test_the_asking_popups_fit_their_text_at_each_scaling(built, tmp_path, fake_
             shutil.copy(tmp_path / f"{which}-{dpi}.bmp", os.environ["ALANKAR_TEST_SHOTS"])
         user32.PostMessageW(popup, 0x0111, 4902, 0)   # Cancel
         assert before == [] and after == [], before + after
+    finally:
+        user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
+        for hwnd, _ in _windows_of(studio_run.pid):
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)   # WM_CLOSE
+        try:
+            studio_run.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            studio_run.kill()
+
+
+# ---- pictures and short videos, in Studio (studio/windows/pictures.c) ----------------------------------------------
+
+GIF_COLOURS = [(0, 0, 0), (220, 40, 40), (40, 200, 60), (40, 80, 230)]
+
+
+def gif(path, width, height, frames, delay=100):
+    """A GIF made here: each frame one of GIF_COLOURS all over (its index), DELAY hundredths of a second each. Its
+    picture data is written without compressing (a clear code before every two pixels), which every reader takes."""
+    import struct
+
+    def pixels(colour):
+        codes, bits, count, out = [], 0, 0, bytearray()
+        for i in range(width * height):
+            if i % 2 == 0:
+                codes.append(4)   # (clear: the table never grows, so every code is 3 bits)
+            codes.append(colour)
+        codes.append(5)   # (the end)
+        for code in codes:
+            bits |= code << count
+            count += 3
+            while count >= 8:
+                out.append(bits & 255)
+                bits >>= 8
+                count -= 8
+        if count:
+            out.append(bits & 255)
+        return b"\x02" + b"".join(bytes([len(out[i:i + 255])]) + out[i:i + 255] for i in range(0, len(out), 255)) \
+            + b"\x00"
+    data = b"GIF89a" + struct.pack("<HHBBB", width, height, 0x91, 0, 0) + b"".join(bytes(c) for c in GIF_COLOURS)
+    for colour in frames:
+        data += b"\x21\xf9\x04\x00" + struct.pack("<H", delay) + b"\x00\x00"
+        data += b"\x2c" + struct.pack("<HHHHB", 0, 0, width, height, 0) + pixels(colour)
+    path.write_bytes(data + b"\x3b")
+    return path
+
+
+def _left_behind():
+    """Studio's pictures in the temporary folder (there should be none once it is done)."""
+    import tempfile
+    temp = Path(tempfile.gettempdir())
+    return sorted(temp.glob("alankar-studio-pictures-*")) + sorted(temp.glob("alankar-studio-game-*"))
+
+
+def _asked_with_pictures(built, tmp_path, files, fix=False, env_more=None, request="Make it like these pictures."):
+    listed = tmp_path / "add.txt"
+    listed.write_text("".join(f"{f}\n" for f in files), encoding="utf-8")
+    path, ask, out = tmp_path / "open.alk", tmp_path / "request.txt", tmp_path / "studio.out"
+    path.write_text('shwo "Hello"\n' if fix else 'show "what was there"\n', encoding="utf-8")
+    ask.write_text(request, encoding="utf-8")
+    env = {**os.environ, "ALANKAR_STUDIO_PYTHON": sys.executable, "ALANKAR_STUDIO_TEST_ADD": str(listed),
+           **(env_more or {})}
+    subprocess.run([str(built), "--test-fix" if fix else "--test-ask", str(path), str(ask), str(out)], env=env,
+                   timeout=300, stdin=subprocess.DEVNULL)
+    seen = out.read_text(encoding="utf-8")
+    report = dict(line.split("=", 1) for line in seen.split("\n--- output")[0].splitlines() if "=" in line)
+    return seen, report
+
+
+def _sent_pictures(post):
+    """The pictures in an OpenAI-style request, as (width, height) from each PNG's header."""
+    import base64
+    import struct
+    found = []
+    for message in post[3]["messages"]:
+        for part in message["content"] if isinstance(message["content"], list) else []:
+            if part["type"] == "image_url":
+                data = base64.b64decode(part["image_url"]["url"].split(",", 1)[1])
+                assert data[:8] == b"\x89PNG\r\n\x1a\n"
+                found.append(struct.unpack(">II", data[16:24]))
+    return found
+
+
+@windows_only
+def test_pictures_and_a_video_s_key_frames_go_with_the_request_and_are_not_kept(built, tmp_path, fake_ai, settings):
+    settings(True, "lmstudio", "qwen3-vl-8b-instruct")
+    before = _left_behind()
+    big = png(tmp_path / "screenshot.png", 2400, 1350)   # (made no bigger than LM Studio's 1024 before sending)
+    colours = gif(tmp_path / "colours.gif", 64, 36, [0, 1, 1, 1], delay=50)   # (2 s: two different frames)
+    clip = Path(__file__).parent / "media" / "clip.mp4"   # (8 s of FFmpeg's moving test picture)
+    seen, report = _asked_with_pictures(built, tmp_path, [big, colours, clip])
+    assert report["exit"] == "0", seen
+    labels = report["pictures_sent"].split(" | ")
+    assert labels[:3] == ["screenshot.png", "colours.gif at 0:00 (video frame 1 of 2)",
+                          "colours.gif at 0:00 (video frame 2 of 2)"]
+    assert labels[3].startswith("clip.mp4 at 0:00 (video frame 1 of ") and 4 <= len(labels) <= 7
+    assert f"With {len(labels)} pictures (about " in report["cost_shown"]
+    assert "the longest side at most 1024 pixels" in report["cost_shown"]
+    asked = [p for p in fake_ai.posts() if p[1] == "/v1/chat/completions"]
+    sizes = _sent_pictures(asked[0])
+    assert sizes[0] == (1024, 576) and sizes[1:3] == [(64, 36)] * 2 and set(sizes[3:]) == {(160, 120)}
+    assert "1. screenshot.png" in json.dumps(asked[0][3])
+    assert _left_behind() == before   # (written for the request, and deleted when it was done)
+
+
+@windows_only
+def test_a_model_that_can_t_see_says_so_in_studio_and_nothing_is_sent(built, tmp_path, fake_ai, settings):
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    before = _left_behind()
+    seen, report = _asked_with_pictures(built, tmp_path, [png(tmp_path / "screenshot.png", 320, 180)])
+    assert report["warning"].startswith("deepseek-r1-0528-qwen3-8b (in LM Studio) can't see pictures")
+    assert "such as Qwen3-VL-8B" in report["warning"] and report["cost_shown"] == ""
+    assert report["pictures_sent"] == "" and not fake_ai.posts()
+    assert 'show "what was there"' in seen.split("--- editor")[1]
+    assert _left_behind() == before
+
+
+@windows_only
+def test_what_can_t_be_added_is_said(built, tmp_path, fake_ai, settings):
+    settings(True, "lmstudio", "qwen3-vl-8b-instruct")
+    long_one = gif(tmp_path / "long.gif", 8, 8, [1, 2], delay=1600)   # (32 seconds)
+    (tmp_path / "notes.txt").write_text("not a picture")
+    _, report = _asked_with_pictures(built, tmp_path, [long_one])
+    assert report["warning"].startswith("long.gif is 32 seconds long: Studio takes videos up to 30 seconds.")
+    _, report = _asked_with_pictures(built, tmp_path, [tmp_path / "notes.txt"])
+    assert report["warning"].startswith("notes.txt isn't a picture or a video Studio can add")
+    nine = [png(tmp_path / f"p{i}.png", 32, 18) for i in range(9)]
+    _, report = _asked_with_pictures(built, tmp_path, nine)
+    assert report["warning"].startswith("Studio sends at most 8 pictures at a time")
+
+
+@windows_only
+def test_fix_with_ai_can_include_what_the_game_showed(built, tmp_path, fake_ai, settings):
+    from alankar.tools.install import raylib_installed
+    if not raylib_installed():
+        pytest.skip("raylib isn't installed (alankar install games)")
+    fake_ai.answer = "```alankar\ncreate a game window showing \"Run\", 320 by 200\nevery frame:\n" \
+                     "    draw a rectangle 20 by 20 in red at 100, 100\n```"
+    settings(True, "lmstudio", "qwen3-vl-8b-instruct")
+    game = tmp_path / "game.alk"
+    before = _left_behind()
+    listed, out, said = tmp_path / "add.txt", tmp_path / "studio.out", tmp_path / "said.txt"
+    listed.write_text("", encoding="utf-8")
+    said.write_text("The red square should be blue.", encoding="utf-8")
+    game.write_text('create a game window showing "Run", 320 by 200\nevery frame:\n'
+                    '    draw a rectangle 20 by 20 in red at 100, 100\n', encoding="utf-8")
+    env = {**os.environ, "ALANKAR_STUDIO_PYTHON": sys.executable, "ALANKAR_STUDIO_TEST_ADD": str(listed),
+           "ALANKAR_STUDIO_TEST_GAME_PICTURE": "1"}
+    subprocess.run([str(built), "--test-no-run", "--test-fix", str(game), str(said), str(out)], env=env, timeout=300,
+                   stdin=subprocess.DEVNULL)
+    seen = out.read_text(encoding="utf-8")
+    report = dict(line.split("=", 1) for line in seen.split("\n--- output")[0].splitlines() if "=" in line)
+    if "OpenGL" in report["warning"]:
+        pytest.skip("this computer has no OpenGL 3.3, so a game can't run: " + report["warning"])
+    assert report["pictures_sent"] == "what the game showed at the end of a 10-second hidden test run", seen
+    asked = [p for p in fake_ai.posts() if p[1] == "/v1/chat/completions"]
+    assert _sent_pictures(asked[0]) == [(320, 200)]
+    assert _left_behind() == before
+
+
+def _send_file(user32, popup, kind, path):
+    """A test's file, to the open dialog, as if dropped (1) or its picture pasted (2): Studio's own test message."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Data(ctypes.Structure):
+        _fields_ = [("kind", ctypes.c_size_t), ("size", wintypes.DWORD), ("data", ctypes.c_void_p)]
+    text = ctypes.create_unicode_buffer(str(path))
+    data = Data(kind, ctypes.sizeof(text), ctypes.cast(text, ctypes.c_void_p))
+    return user32.SendMessageW(popup, 0x004A, 0, ctypes.addressof(data))   # WM_COPYDATA
+
+
+def _bmp(path, width, height, colour):
+    import struct
+    row = bytes((colour[2], colour[1], colour[0])) * width
+    row += b"\0" * ((4 - len(row) % 4) % 4)
+    data = row * height
+    path.write_bytes(struct.pack("<2sIHHI", b"BM", 54 + len(data), 0, 0, 54)
+                     + struct.pack("<IiiHHIIiiII", 40, width, height, 1, 24, 0, len(data), 0, 0, 0, 0) + data)
+    return path
+
+
+@windows_only
+@pytest.mark.parametrize("which", ["ask", "fix"])
+def test_the_previews_show_what_will_be_sent_and_each_cross_removes_one(built, tmp_path, fake_ai, settings, which):
+    import shutil
+    import time
+    ctypes, _, user32, _ = _ui()
+    dpi = 144
+    scale = lambda points: (points * dpi + 48) // 96   # noqa: E731   (MulDiv, as Studio's scale())
+    settings(True, "lmstudio", "qwen3-vl-8b-instruct")
+    path = tmp_path / "jumping_game.alk"
+    path.write_text('shwo "Hello"\n', encoding="utf-8")
+    env = {**os.environ, "ALANKAR_STUDIO_PYTHON": sys.executable, "ALANKAR_STUDIO_TEST_DPI": str(dpi),
+           "ALANKAR_STUDIO_TEST_PICTURES": "1"}
+    studio_run = subprocess.Popen([str(built), str(path)], env=env, stdin=subprocess.DEVNULL)
+    aware = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    shots = os.environ.get("ALANKAR_TEST_SHOTS")
+    try:
+        main = _wait_for_window(studio_run.pid, path.name)
+        user32.PostMessageW(main, 0x0111, 1303 if which == "fix" else 1301, 0)
+        popup = _wait_for_window(studio_run.pid, "Fix with AI" if which == "fix" else "Ask AI")
+        strip, cost = user32.GetDlgItem(popup, 4107), user32.GetDlgItem(popup, 4102)
+        assert _send_file(user32, popup, 1, png(tmp_path / "screenshot.png", 1600, 900, (30, 120, 200)))
+        assert _send_file(user32, popup, 2, _bmp(tmp_path / "copied.bmp", 400, 300, (250, 200, 40)))
+        assert _send_file(user32, popup, 1, gif(tmp_path / "colours.gif", 64, 36, [0, 1, 2, 3], delay=50))
+        assert not _send_file(user32, popup, 1, tmp_path / "missing.mp4")
+        labels = _text_of(strip).split(" | ")
+        assert labels == ["screenshot.png", "pasted picture 1"] + [
+            f"colours.gif at 0:0{s} (video frame {i} of 4)" for i, s in ((1, 0), (2, 0), (3, 1), (4, 1))]
+        assert "missing.mp4 couldn't be read as a video" in _text_of(cost)
+        assert _what_doesn_t_fit(popup, dpi) == []
+        # the mouse over the second picture's ✕ (red), then pressed: it is removed
+        cross = (scale(112 + 7 + 112) - scale(12), scale(36) + scale(12))   # (pictures.c: cross_rect(1))
+        user32.PostMessageW(strip, 0x0200, 0, cross[1] << 16 | cross[0])   # WM_MOUSEMOVE
+        time.sleep(0.5)
+        _capture(popup, tmp_path / f"{which}-pictures.bmp")
+        user32.PostMessageW(strip, 0x0202, 0, cross[1] << 16 | cross[0])   # WM_LBUTTONUP
+        time.sleep(0.5)
+        assert _text_of(strip).split(" | ")[:2] == ["screenshot.png", "colours.gif at 0:00 (video frame 1 of 4)"]
+        if which == "ask":
+            words = ctypes.create_unicode_buffer("A game that looks like these pictures.")   # (kept until sent)
+            user32.SendMessageW(user32.GetDlgItem(popup, 4101), 0x000C, 0, ctypes.addressof(words))
+            assert _text_of(user32.GetDlgItem(popup, 4101)) == words.value
+        user32.PostMessageW(popup, 0x0111, 4103, 0)   # See the cost
+        ends = time.time() + 90
+        while "With 5 pictures" not in _text_of(cost) and time.time() < ends:
+            time.sleep(0.3)
+        assert "With 5 pictures" in _text_of(cost), _text_of(cost)
+        time.sleep(0.5)
+        assert _what_doesn_t_fit(popup, dpi) == []
+        _capture(popup, tmp_path / f"{which}-cost.bmp")
+        if shots:
+            for name in (f"{which}-pictures.bmp", f"{which}-cost.bmp"):
+                shutil.copy(tmp_path / name, shots)
+        user32.PostMessageW(popup, 0x0111, 4902, 0)   # Cancel: nothing sent
+        time.sleep(0.5)
+        assert not [p for p in fake_ai.posts() if p[1] == "/v1/chat/completions"]
     finally:
         user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
         for hwnd, _ in _windows_of(studio_run.pid):

@@ -50,6 +50,12 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
   longer program, but may need several tries, and may not manage a program with many: a try that isn't better is
   dropped, and if none is, the program is left as it was. A game is test-run hidden for 10 seconds of game
   time, so a problem that only shows up later isn't caught.
+- **Pictures and videos in Ask AI and Fix with AI** go only to a model that can see pictures: any Claude model,
+  the OpenRouter models Studio knows can (its list is dated), or a vision model in LM Studio or Ollama, which say
+  themselves. A video is up to 30 seconds and becomes at most four frames (at most 8 pictures a request); what
+  happens between them isn't seen. MP4 needs Windows' Media Foundation, which "N" editions of Windows lack unless
+  the Media Feature Pack is installed; a GIF works everywhere. The cost of a picture is Claude's rule (its width
+  times its height over 750 tokens), so for other models it is rough.
 - **The AI connector (`alankar mcp`)** has been tried with Claude Code and Claude Desktop. VS Code and Codex
   follow the same standard, but haven't been tried yet. An assistant that can't ask you before a run (MCP elicitation)
   can't run programs, unless you allow runs in the sandbox for it (`--allow-run`). A program with a window hasn't been

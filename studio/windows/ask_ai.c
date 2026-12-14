@@ -12,6 +12,9 @@
  *      The one exception is said before Send, with a box to untick: Fix with AI test-runs each try for 10 seconds
  *      (a game hidden), to see whether it is fixed. Unticked, nothing runs.
  *   5. Studio works fully without it, offline: nothing is sent unless Ask AI is on and Send is pressed.
+ *   6. Pictures and short videos (pictures.c) go with a request only when Send is pressed, each shown first as a
+ *      preview with a ✕; they are kept only while the window is open, and the files written for the request are
+ *      deleted when it is done. A model that can't see pictures is named, and isn't sent them.
  *
  * The asking itself is 'alankar ask-ai write' (alankar/tools/ask_ai.py): it reads the key from Credential Manager,
  * asks, has Alankar's checker look at the program, and asks for fixes. Stop ends it at any time.
@@ -21,6 +24,9 @@
  * --test-fix FILE EXPECTED OUT does the same with Fix with AI, EXPECTED being what the person says it should do
  * (--test-no-run before it unticks the test-run box);
  * --test-save-key PROVIDER KEYFILE OUT saves a key the way AI settings does and writes how it is shown.
+ * With --test-ask and --test-fix, ALANKAR_STUDIO_TEST_ADD names a file of files to add as pictures (as if dropped),
+ * and ALANKAR_STUDIO_TEST_GAME_PICTURE ticks "Include what the game showed"; ALANKAR_STUDIO_TEST_PICTURES lets a test
+ * add files to an open window by WM_COPYDATA (pictures.c).
  * ALANKAR_STUDIO_SETTINGS_KEY and ALANKAR_CREDENTIAL_PREFIX keep tests away from the person's own settings and keys.
  */
 
@@ -67,6 +73,7 @@ static BOOL ai_stopping;
 static wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH];
 static BOOL ai_fixing;                    /* (this request is Fix with AI's: the answer replaces the whole program) */
 static wchar_t ai_output_path[MAX_PATH];  /* (Fix with AI: what the output panel showed) */
+static wchar_t ai_pictures_path[MAX_PATH];   /* (the pictures written for one request: pictures.c) */
 static BOOL test_fix, test_fix_no_run;
 static int programs_run;                  /* (for tests) how many times Run started a program */
 static wchar_t test_ask_out[MAX_PATH], test_ask_request[MAX_PATH], test_cost_shown[1024];
@@ -263,7 +270,11 @@ static void ai_temp_paths(void)
     swprintf(ai_program_path, MAX_PATH, L"%lsalankar-studio-answer-%lu-%d.alk", temp,
              GetCurrentProcessId(), tab_id);
     swprintf(ai_output_path, MAX_PATH, L"%lsalankar-studio-output-%lu-%d.txt", temp, GetCurrentProcessId(), tab_id);
+    swprintf(ai_pictures_path, MAX_PATH, L"%lsalankar-studio-pictures-%lu-%d.txt", temp, GetCurrentProcessId(),
+             tab_id);
 }
+
+static void delete_written_pictures(const wchar_t *list);   /* (pictures.c) */
 
 /* What 'alankar ask-ai estimate' (or fix-estimate) said, as the sentence to show: FALSE, with the reason, if none. */
 static BOOL estimate_text(const wchar_t *said, DWORD code, wchar_t *text, size_t size)
@@ -285,19 +296,37 @@ static BOOL estimate_text(const wchar_t *said, DWORD code, wchar_t *text, size_t
     return field != NULL;
 }
 
+static BOOL write_pictures(const wchar_t *list);   /* (pictures.c) */
+static int pictures_to_send(void);
+
+/* The pictures added, written for this one request (and deleted when it is done): ' --pictures "LIST"', or "" if
+ * there are none. FALSE if they couldn't be written. */
+static BOOL pictures_words(wchar_t *words, size_t size)
+{
+    words[0] = 0;
+    if (!pictures_to_send()) return TRUE;
+    if (!write_pictures(ai_pictures_path)) return FALSE;
+    swprintf(words, size, L" --pictures \"%ls\"", ai_pictures_path);
+    return TRUE;
+}
+
 /* The rough cost line for what is typed ('alankar ask-ai estimate'): FALSE, with the reason in text, if none. */
 static BOOL ai_estimate(const wchar_t *request, wchar_t *text, size_t size)
 {
     ai_temp_paths();
-    if (!write_utf8_file(ai_request_path, request)) {
+    wchar_t with[MAX_PATH + 20];
+    if (!write_utf8_file(ai_request_path, request) || !pictures_words(with, MAX_PATH + 20)) {
+        DeleteFileW(ai_request_path);
         swprintf(text, size, L"Studio couldn't write the request to its temporary folder.");
         return FALSE;
     }
-    wchar_t words[MAX_PATH + 400];
-    swprintf(words, MAX_PATH + 400, L"estimate %ls \"%ls\" \"%ls\"", ai_provider, ai_model, ai_request_path);
+    wchar_t words[MAX_PATH * 2 + 400];
+    swprintf(words, MAX_PATH * 2 + 400, L"estimate %ls \"%ls\" \"%ls\"%ls", ai_provider, ai_model, ai_request_path,
+             with);
     DWORD code;
     wchar_t *said = ask_alankar(words, &code);
     DeleteFileW(ai_request_path);
+    delete_written_pictures(ai_pictures_path);
     if (!said) {
         swprintf(text, size, L"Alankar couldn't be started, so Ask AI can't work.");
         return FALSE;
@@ -376,6 +405,7 @@ static void ai_start(const wchar_t *words, const wchar_t *heading)
         ai_job = NULL;
         DeleteFileW(ai_request_path);
         DeleteFileW(ai_output_path);
+        delete_written_pictures(ai_pictures_path);
         append_output(L"Alankar couldn't be started, so Ask AI can't work.\n", COLOUR_MISTAKE, 0);
         return;
     }
@@ -396,13 +426,15 @@ static void ai_send(const wchar_t *request)
     clear_output();
     ai_temp_paths();
     DeleteFileW(ai_program_path);
-    if (!write_utf8_file(ai_request_path, request)) {
+    wchar_t with[MAX_PATH + 20];
+    if (!write_utf8_file(ai_request_path, request) || !pictures_words(with, MAX_PATH + 20)) {
+        DeleteFileW(ai_request_path);
         append_output(L"Studio couldn't write the request to its temporary folder.\n", COLOUR_MISTAKE, 0);
         return;
     }
-    wchar_t words[MAX_PATH * 3 + 400];
-    swprintf(words, MAX_PATH * 3 + 400, L"write %ls \"%ls\" \"%ls\" \"%ls\"", ai_provider, ai_model, ai_request_path,
-             ai_program_path);
+    wchar_t words[MAX_PATH * 4 + 400];
+    swprintf(words, MAX_PATH * 4 + 400, L"write %ls \"%ls\" \"%ls\" \"%ls\"%ls", ai_provider, ai_model,
+             ai_request_path, ai_program_path, with);
     ai_fixing = FALSE;
     ai_start(words, L"Ask AI ...\n");
 }
@@ -428,6 +460,7 @@ static void ai_done(DWORD code)
     set_asking(FALSE);
     DeleteFileW(ai_request_path);
     DeleteFileW(ai_output_path);
+    delete_written_pictures(ai_pictures_path);   /* (sent, or not: either way, not kept) */
     wchar_t *program = (code == 0 || code == 2) && !ai_stopping ? read_utf8_file(ai_program_path) : NULL;
     DeleteFileW(ai_program_path);
     if (ai_stopping) {
@@ -480,6 +513,9 @@ static HWND popup_control(HWND parent, const wchar_t *kind, const wchar_t *text,
     return control;
 }
 
+static HWND popup_warning;   /* the text shown in red: a problem (the model can't see pictures, ...), or NULL */
+static BOOL picture_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l, LRESULT *result);   /* (pictures.c) */
+
 static LRESULT CALLBACK popup_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_CLOSE) {
@@ -489,8 +525,11 @@ static LRESULT CALLBACK popup_messages(HWND hwnd, UINT message, WPARAM w, LPARAM
     }
     if (message == WM_CTLCOLORSTATIC) {
         SetBkMode((HDC)w, TRANSPARENT);
+        if ((HWND)l == popup_warning) SetTextColor((HDC)w, COLOUR_MISTAKE);
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
     }
+    LRESULT pictures_said;
+    if (picture_messages(hwnd, message, w, l, &pictures_said)) return pictures_said;
     if (popup_handler) {   /* (-1: not handled there) */
         LRESULT handled = popup_handler(hwnd, message, w, l);
         if (handled != -1) return handled;
@@ -551,10 +590,12 @@ static int show_popup(HWND popup, HWND first)
 
 typedef struct {
     HWND control;
-    int kind;      /* FIT_TEXT: as tall as its text; FIT_FIXED: always this tall; FIT_CHECK: a tick box's text */
+    int kind;      /* FIT_TEXT: as tall as its text; FIT_FIXED: always this tall; FIT_CHECK: a tick box's text;
+                      FIT_PICTURES: the Add button and the previews (pictures.c) */
     int at_least;  /* (points, at 100%) */
 } FitRow;
-enum { FIT_TEXT, FIT_FIXED, FIT_CHECK };
+enum { FIT_TEXT, FIT_FIXED, FIT_CHECK, FIT_PICTURES };
+static int strip_height(void);   /* (pictures.c) */
 
 static FitRow fit_rows[8];
 static int fit_count;
@@ -579,7 +620,7 @@ static int text_height(HWND control, int width)
 static void fit_popup(void)
 {
     if (!fit_count || !IsWindow(fit_popup_window)) return;
-    int left = scale(16), width = scale(588), gap = scale(8), y = scale(12);
+    int left = scale(16), width = scale(588), gap = scale(8), y = scale(12), heights[8], total = 0;
     for (int i = 0; i < fit_count; i++) {
         const FitRow *row = &fit_rows[i];
         int h = scale(row->at_least);
@@ -590,9 +631,26 @@ static void fit_popup(void)
             int box = GetSystemMetricsForDpi(SM_CXMENUCHECK, dpi) + scale(6);
             int needed = text_height(row->control, width - box) + scale(4);
             if (needed > h) h = needed;
+        } else if (row->kind == FIT_PICTURES) {
+            h = scale(strip_height());
         }
-        SetWindowPos(row->control, NULL, left, y, width, h, SWP_NOZORDER | SWP_NOACTIVATE);
-        y += h + gap;
+        heights[i] = h;
+        total += h + gap;
+    }
+    {   /* (taller than the screen, with two rows of pictures at a large scaling: the typing box gives way first,
+           down to three lines) */
+        MONITORINFO screen = {sizeof screen};
+        GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &screen);
+        int room = screen.rcWork.bottom - screen.rcWork.top - scale(12 + 4 + 30 + 14) - 2 * scale(40);
+        for (int i = 0; i < fit_count && total > room; i++)
+            if (fit_rows[i].kind == FIT_FIXED) {
+                int less = min(total - room, heights[i] - scale(60));
+                if (less > 0) heights[i] -= less, total -= less;
+            }
+    }
+    for (int i = 0; i < fit_count; i++) {
+        SetWindowPos(fit_rows[i].control, NULL, left, y, width, heights[i], SWP_NOZORDER | SWP_NOACTIVATE);
+        y += heights[i] + gap;
     }
     y += scale(4);
     SetWindowPos(fit_send, NULL, scale(374), y, scale(120), scale(30), SWP_NOZORDER | SWP_NOACTIVATE);
@@ -625,9 +683,23 @@ static void fit_popup(void)
 /* A text in the popup changed: set it, and fit the popup to it. */
 static void set_popup_text(HWND control, const wchar_t *text)
 {
+    if (popup_warning == control) popup_warning = NULL;
     SetWindowTextW(control, text);
     fit_popup();
 }
+
+/* A problem: shown in red, until the text is set again. */
+static wchar_t test_warning[1024];   /* (for tests: the last problem shown in red) */
+
+static void set_popup_warning(HWND control, const wchar_t *text)
+{
+    wcscpy_s(test_warning, 1024, text);
+    SetWindowTextW(control, text);
+    popup_warning = control;
+    fit_popup();
+}
+
+#include "pictures.c"   /* pictures and short videos for Ask AI and Fix with AI */
 
 /* ---- AI settings ------------------------------------------------------------------------------------------------ */
 
@@ -774,32 +846,51 @@ static void ai_settings(void)
 static HWND ask_text, ask_cost, ask_send;
 static BOOL cost_shown;   /* Send is a second press: the cost is shown first, for exactly what is typed */
 
+static wchar_t test_pictures_sent[PICTURES_MOST * 210];   /* (for tests: what the pictures sent were) */
+
+static void ask_cost_again(void)
+{
+    cost_shown = FALSE;   /* (changed: the cost is shown again before Send) */
+    SetWindowTextW(ask_send, L"See the cost");
+    set_popup_text(ask_cost, L"Press See the cost (or Ctrl+Enter): Studio shows the model and a rough cost before "
+                   L"anything is sent.");
+}
+
+/* Pictures were added or removed: the cost is shown again (or, if one couldn't be added, why, in red). */
+static void ask_pictures_changed(void)
+{
+    ask_cost_again();
+    if (picture_problem[0]) set_popup_warning(ask_cost, picture_problem);
+}
+
 static LRESULT CALLBACK ask_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l)
 {
     (void)l;
     if (message != WM_COMMAND) return -1;
     int id = LOWORD(w);
     if (id == ID_ASK_TEXT && HIWORD(w) == EN_CHANGE && cost_shown) {
-        cost_shown = FALSE;   /* (changed: the cost is shown again before Send) */
-        SetWindowTextW(ask_send, L"See the cost");
-        set_popup_text(ask_cost, L"Press See the cost (or Ctrl+Enter): Studio shows the model and a rough cost "
-                       L"before anything is sent.");
+        ask_cost_again();
     } else if (id == ID_ASK_SEND || id == IDOK) {
         int n = GetWindowTextLengthW(ask_text);
         wchar_t *request = calloc((size_t)n + 1, sizeof(wchar_t));
         GetWindowTextW(ask_text, request, n + 1);
         if (!n) {
-            set_popup_text(ask_cost, L"Describe the program you want first.");
+            set_popup_text(ask_cost, picture_count ? L"Say what you want first: the pictures go with your words."
+                                                   : L"Describe the program you want first.");
         } else if (!cost_shown) {
             wchar_t text[1024];
             cost_shown = ai_estimate(request, text, 1024);
-            set_popup_text(ask_cost, text);
-            if (cost_shown) {
+            if (cost_shown) {   /* (if not: why, in red; a model that can't see the pictures is named, and which can) */
+                set_popup_text(ask_cost, text);
                 SetWindowTextW(ask_send, L"Send");
                 wcscpy_s(test_cost_shown, 1024, text);
+            } else {
+                set_popup_warning(ask_cost, text);
+                if (test_ask_out[0]) PostMessageW(hwnd, WM_COMMAND, ID_POPUP_CANCEL, 0);   /* (a test: not sent) */
             }
         } else {
             test_cost_before_send = test_cost_shown[0] != 0;
+            GetWindowTextW(picture_strip, test_pictures_sent, PICTURES_MOST * 210);
             ai_send(request);
             popup_result = 1;
             DestroyWindow(hwnd);
@@ -830,6 +921,10 @@ static LRESULT CALLBACK ask_text_keys(HWND hwnd, UINT message, WPARAM w, LPARAM 
         return 0;
     }
     if (message == WM_CHAR && ((w == L'\t' && !control) || w == L'\n')) return 0;   /* (Tab's, and Ctrl+Enter's ^J) */
+    /* Ctrl+V (or Paste): a picture, or files copied in File Explorer, are added to the pictures; text is pasted. */
+    if ((message == WM_PASTE || (message == WM_CHAR && w == 0x16)) && picture_strip
+        && paste_pictures(GetParent(hwnd)))
+        return 0;
     return DefSubclassProc(hwnd, message, w, l);
 }
 
@@ -874,25 +969,33 @@ static void ask_ai(void)
                              | WS_TABSTOP, 16, 60, 588, 120, ID_ASK_TEXT);
     SendMessageW(ask_text, EM_SETLIMITTEXT, 4000, 0);
     SetWindowSubclass(ask_text, ask_text_keys, 1, 0);
+    HWND strip = make_picture_strip(popup, 188);
+    pictures_changed = ask_pictures_changed;
     ask_cost = popup_control(popup, L"STATIC", L"Press See the cost (or Ctrl+Enter): Studio shows the model and a "
-                             L"rough cost before anything is sent.", 0, 16, 190, 588, 84, ID_ASK_COST);
-    ask_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 286, 120, 30,
+                             L"rough cost before anything is sent.", 0, 16, 226, 588, 84, ID_ASK_COST);
+    ask_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 322, 120, 30,
                              ID_ASK_SEND);
-    HWND cancel = popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 286, 100, 30, ID_POPUP_CANCEL);
-    FitRow rows[] = {{about_text, FIT_TEXT, 0}, {ask_text, FIT_FIXED, 120}, {ask_cost, FIT_TEXT, 64}};
+    HWND cancel = popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 322, 100, 30, ID_POPUP_CANCEL);
+    FitRow rows[] = {{about_text, FIT_TEXT, 0}, {ask_text, FIT_FIXED, 120}, {strip, FIT_PICTURES, 30},
+                     {ask_cost, FIT_TEXT, 64}};
     memcpy(fit_rows, rows, sizeof rows);
     fit_count = (int)(sizeof rows / sizeof rows[0]);
     fit_popup_window = popup, fit_send = ask_send, fit_cancel = cancel;
+    popup_warning = NULL;
+    test_warning[0] = 0;
     fit_popup();
     cost_shown = FALSE;
+    test_pictures_sent[0] = 0;
     if (test_ask_out[0]) {   /* --test-ask: type the request, See the cost, then Send, as a person would */
         wchar_t *request = read_utf8_file(test_ask_request);
         SetWindowTextW(ask_text, request ? request : L"");
         free(request);
+        add_test_pictures();
         PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
         PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
     }
     show_popup(popup, ask_text);
+    clear_pictures();   /* (kept only while the dialog is open: written, for Send, to files deleted when done) */
     if (test_ask_out[0] && !ai_process) write_test_ask_report(1);   /* (the cost couldn't be shown: not sent) */
 }
 
@@ -904,6 +1007,56 @@ static void ask_ai(void)
  * the whole program in the editor (Ctrl+Z puts it back); it isn't saved, and isn't run, until Run is pressed. */
 
 static HWND fix_text, fix_cost, fix_send, fix_run;
+static HWND fix_game;   /* "Include what the game showed" (NULL when Fix with AI isn't open) */
+
+static void fix_cost_again(void);
+
+/* A picture's ✕ (or Delete): removed; the game's own picture unticks "Include what the game showed" with it. */
+static void removed_by_person(int index)
+{
+    if (index >= 0 && index < picture_count && pictures[index].from_game && fix_game)
+        SendMessageW(fix_game, BM_SETCHECK, BST_UNCHECKED, 0);
+    remove_picture(index);
+    picture_problem[0] = 0;
+    pictures_were_changed();
+}
+
+/* "Include what the game showed", ticked: a hidden 10-second test run of the game now ('alankar ask-ai
+ * game-picture', as Fix's own test runs), its last frame added to the pictures, to be seen (and removed, if not
+ * wanted) before anything is sent. Unticked: that picture is removed. */
+static void fix_game_picture(BOOL wanted)
+{
+    for (int i = picture_count - 1; i >= 0; i--)
+        if (pictures[i].from_game) remove_picture(i);
+    picture_problem[0] = 0;
+    if (wanted) {
+        wchar_t temp[MAX_PATH], picture[MAX_PATH], words[MAX_PATH * 2 + 64];
+        GetTempPathW(MAX_PATH, temp);
+        swprintf(picture, MAX_PATH, L"%lsalankar-studio-game-%lu-%d.png", temp, GetCurrentProcessId(), tab_id);
+        swprintf(words, MAX_PATH * 2 + 64, L"game-picture \"%ls\" \"%ls\"", file_path, picture);
+        set_popup_text(fix_cost, L"Test-running the game hidden for 10 seconds, for a picture of what it shows...");
+        UpdateWindow(fix_cost);
+        DWORD code = 1;
+        wchar_t *said = ask_alankar(words, &code);
+        BOOL added = said && code == 0
+                     && add_picture_file(picture, L"what the game showed at the end of a 10-second hidden test run",
+                                         L"The game at 10 s", TRUE);
+        if (!added) {
+            SendMessageW(fix_game, BM_SETCHECK, BST_UNCHECKED, 0);
+            if (!said) swprintf(picture_problem, 600, L"Alankar couldn't be started, so the game couldn't be run.");
+            else if (!picture_problem[0]) estimate_text(said, 1, picture_problem, 600);   /* (its words, after AI:) */
+        }
+        DeleteFileW(picture);   /* (the picture is in Studio's memory now; the file isn't kept) */
+        free(said);
+    }
+    pictures_were_changed();
+}
+
+static void fix_pictures_changed(void)
+{
+    fix_cost_again();
+    if (picture_problem[0]) set_popup_warning(fix_cost, picture_problem);
+}
 
 /* The files 'fix' and 'fix-estimate' read: what the person typed, and what the output panel shows. */
 static BOOL fix_files(void)
@@ -920,15 +1073,19 @@ static BOOL fix_files(void)
     return ok;
 }
 
-static void fix_words(BOOL estimate, wchar_t *words, size_t size)
+/* FALSE if the pictures couldn't be written. */
+static BOOL fix_words(BOOL estimate, wchar_t *words, size_t size)
 {
     BOOL run = SendMessageW(fix_run, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    wchar_t with[MAX_PATH + 20];
+    if (!pictures_words(with, MAX_PATH + 20)) return FALSE;
     if (estimate)
-        swprintf(words, size, L"fix-estimate %ls \"%ls\" \"%ls\" \"%ls\" \"%ls\"%ls", ai_provider, ai_model, file_path,
-                 ai_request_path, ai_output_path, run ? L"" : L" --no-run");
+        swprintf(words, size, L"fix-estimate %ls \"%ls\" \"%ls\" \"%ls\" \"%ls\"%ls%ls", ai_provider, ai_model,
+                 file_path, ai_request_path, ai_output_path, run ? L"" : L" --no-run", with);
     else
-        swprintf(words, size, L"fix %ls \"%ls\" \"%ls\" \"%ls\" \"%ls\" \"%ls\"%ls", ai_provider, ai_model, file_path,
-                 ai_request_path, ai_output_path, ai_program_path, run ? L"" : L" --no-run");
+        swprintf(words, size, L"fix %ls \"%ls\" \"%ls\" \"%ls\" \"%ls\" \"%ls\"%ls%ls", ai_provider, ai_model,
+                 file_path, ai_request_path, ai_output_path, ai_program_path, run ? L"" : L" --no-run", with);
+    return TRUE;
 }
 
 static void fix_cost_again(void)
@@ -946,15 +1103,16 @@ static LRESULT CALLBACK fix_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l
     int id = LOWORD(w);
     if ((id == ID_ASK_TEXT && HIWORD(w) == EN_CHANGE) || (id == ID_FIX_RUN && HIWORD(w) == BN_CLICKED)) {
         if (cost_shown) fix_cost_again();
+    } else if (id == ID_FIX_GAME && HIWORD(w) == BN_CLICKED) {
+        fix_game_picture(SendMessageW(fix_game, BM_GETCHECK, 0, 0) == BST_CHECKED);
     } else if (id == ID_ASK_SEND || id == IDOK) {
-        wchar_t text[1024], words[MAX_PATH * 5 + 400];
-        size_t at = MAX_PATH * 5 + 400;
+        wchar_t text[1024], words[MAX_PATH * 6 + 400];
+        size_t at = MAX_PATH * 6 + 400;
         if (!fix_files()) {
-            set_popup_text(fix_cost, L"Studio couldn't write to its temporary folder.");
+            set_popup_warning(fix_cost, L"Studio couldn't write to its temporary folder.");
         } else if (!cost_shown) {
-            fix_words(TRUE, words, at);
-            DWORD code;
-            wchar_t *said = ask_alankar(words, &code);
+            DWORD code = 1;
+            wchar_t *said = fix_words(TRUE, words, at) ? ask_alankar(words, &code) : NULL;
             if (said) {
                 cost_shown = estimate_text(said, code, text, 1024);
                 free(said);
@@ -963,14 +1121,20 @@ static LRESULT CALLBACK fix_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l
             }
             DeleteFileW(ai_request_path);
             DeleteFileW(ai_output_path);
-            set_popup_text(fix_cost, text);
-            if (cost_shown) {
+            delete_written_pictures(ai_pictures_path);
+            if (cost_shown) {   /* (if not: why, in red; a model that can't see the pictures is named, and which can) */
+                set_popup_text(fix_cost, text);
                 SetWindowTextW(fix_send, L"Send");
                 wcscpy_s(test_cost_shown, 1024, text);
+            } else {
+                set_popup_warning(fix_cost, text);
+                if (test_ask_out[0]) PostMessageW(hwnd, WM_COMMAND, ID_POPUP_CANCEL, 0);   /* (a test: not sent) */
             }
+        } else if (!fix_words(FALSE, words, at)) {
+            set_popup_warning(fix_cost, L"Studio couldn't write the pictures to its temporary folder.");
         } else {
             test_cost_before_send = test_cost_shown[0] != 0;
-            fix_words(FALSE, words, at);
+            GetWindowTextW(picture_strip, test_pictures_sent, PICTURES_MOST * 210);
             clear_output();
             DeleteFileW(ai_program_path);
             ai_fixing = TRUE;
@@ -1015,24 +1179,40 @@ static void fix_ai(void)
     fix_run = popup_control(popup, L"BUTTON", L"Test-run each try for 10 seconds (a game runs hidden), to see that "
                             L"it works", BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP, 16, 192, 588, 24, ID_FIX_RUN);
     SendMessageW(fix_run, BM_SETCHECK, test_fix_no_run ? BST_UNCHECKED : BST_CHECKED, 0);
-    fix_cost = popup_control(popup, L"STATIC", L"", 0, 16, 224, 588, 104, ID_ASK_COST);
-    fix_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 336, 120, 30,
+    HWND strip = make_picture_strip(popup, 220);
+    pictures_changed = fix_pictures_changed;
+    fix_game = popup_control(popup, L"BUTTON", L"Include what the game showed: Studio runs the game hidden for 10 "
+                             L"seconds now, and adds its last frame to the pictures above", BS_AUTOCHECKBOX
+                             | BS_MULTILINE | WS_TABSTOP, 16, 256, 588, 24, ID_FIX_GAME);
+    fix_cost = popup_control(popup, L"STATIC", L"", 0, 16, 288, 588, 104, ID_ASK_COST);
+    fix_send = popup_control(popup, L"BUTTON", L"See the cost", BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 400, 120, 30,
                              ID_ASK_SEND);
-    HWND cancel = popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 336, 100, 30, ID_POPUP_CANCEL);
+    HWND cancel = popup_control(popup, L"BUTTON", L"Cancel", WS_TABSTOP, 504, 400, 100, 30, ID_POPUP_CANCEL);
     FitRow rows[] = {{about_text, FIT_TEXT, 0}, {what_text, FIT_TEXT, 0}, {fix_text, FIT_FIXED, 100},
-                     {fix_run, FIT_CHECK, 24}, {fix_cost, FIT_TEXT, 64}};
+                     {fix_run, FIT_CHECK, 24}, {strip, FIT_PICTURES, 30}, {fix_game, FIT_CHECK, 24},
+                     {fix_cost, FIT_TEXT, 64}};
     memcpy(fit_rows, rows, sizeof rows);
     fit_count = (int)(sizeof rows / sizeof rows[0]);
     fit_popup_window = popup, fit_send = fix_send, fit_cancel = cancel;
+    popup_warning = NULL;
+    test_warning[0] = 0;
+    test_pictures_sent[0] = 0;
     fix_cost_again();   /* (sets the cost text, and fits the popup to all of it) */
     if (test_ask_out[0]) {   /* --test-fix: type what it should do, See the cost, then Send, as a person would */
         wchar_t *expected = read_utf8_file(test_ask_request);
         SetWindowTextW(fix_text, expected ? expected : L"");
         free(expected);
+        add_test_pictures();
+        if (GetEnvironmentVariableW(L"ALANKAR_STUDIO_TEST_GAME_PICTURE", NULL, 0)) {   /* (the box, ticked) */
+            SendMessageW(fix_game, BM_SETCHECK, BST_CHECKED, 0);
+            fix_game_picture(TRUE);
+        }
         PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
         PostMessageW(popup, WM_COMMAND, ID_ASK_SEND, 0);
     }
     show_popup(popup, fix_text);
+    fix_game = NULL;
+    clear_pictures();   /* (kept only while the dialog is open: written, for Send, to files deleted when done) */
     if (test_ask_out[0] && !ai_process) write_test_ask_report(1);   /* (the cost couldn't be shown: not sent) */
 }
 
@@ -1040,11 +1220,13 @@ static void fix_ai(void)
 static void write_test_ask_report(DWORD code)
 {
     wchar_t *shown = get_text(output, FALSE), *code_text = get_text(editor, FALSE);
-    size_t n = wcslen(shown) + wcslen(code_text) + wcslen(test_cost_shown) + 400;
+    size_t n = wcslen(shown) + wcslen(code_text) + wcslen(test_cost_shown) + wcslen(test_pictures_sent)
+               + wcslen(test_warning) + 400;
     wchar_t *report = malloc(n * sizeof(wchar_t));
     swprintf(report, n, L"ai_on=%d\nprovider=%ls\nmodel=%ls\ncost_shown=%ls\ncost_before_send=%d\nexit=%lu\n"
-             L"programs_run=%d\n--- output\n%ls\n--- editor\n%ls\n", ai_on, ai_provider, ai_model, test_cost_shown,
-             test_cost_before_send, (unsigned long)code, programs_run, shown, code_text);
+             L"programs_run=%d\npictures_sent=%ls\nwarning=%ls\n--- output\n%ls\n--- editor\n%ls\n", ai_on,
+             ai_provider, ai_model, test_cost_shown, test_cost_before_send, (unsigned long)code, programs_run,
+             test_pictures_sent, test_warning, shown, code_text);
     for (wchar_t *c = report; *c; c++)
         if (*c == L'\r') *c = L'\n';
     write_utf8_file(test_ask_out, report);

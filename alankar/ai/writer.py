@@ -634,12 +634,13 @@ def extract_program(reply: str) -> str:
 
 def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_MODEL,
                   ask: Chat | None = None, progress: Callable[[str], None] | None = None,
-                  small_model: bool = False) -> WriteResult:
+                  small_model: bool = False, pictures: list | None = None) -> WriteResult:
     """Ask the AI for a program, check it with the compiler, and have it fix any mistakes.
 
     small_model (a model on the person's own computer): the short guide (compact.py) instead of the full one, and
     each round of fixing sends only the latest program and its mistakes, so the conversation never outgrows the
-    model's memory and every round costs about the same time."""
+    model's memory and every round costs about the same time.
+    pictures (pictures.py): go with the request, so they are in every round (the request is always kept)."""
     description = description.strip()
     if not description:
         raise AIError("Describe the program you want, for example: alankar write \"say hello to the world\".")
@@ -655,6 +656,8 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
         {"role": "system", "content": guide},
         {"role": "user", "content": f"Write an Alankar program that does this:\n{description}"},
     ]
+    if pictures:
+        messages[-1]["pictures"] = list(pictures)
     opening = len(messages)
     program, problems = "", []
     labels_asked = warnings_sent = False

@@ -66,7 +66,8 @@ def build(out: Path, version: str | None = None, say=print) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
-        for name in ("studio.c", "ask_ai.c", "tabs.c", "studio.rc", "studio.manifest"):   # (studio.c includes the .c)
+        for name in ("studio.c", "ask_ai.c", "pictures.c", "tabs.c", "studio.rc",
+                     "studio.manifest"):   # (studio.c includes the .c files)
             shutil.copy2(STUDIO_SOURCE / name, work / name)
         shutil.copy2(ICON, work / "alankar.ico")
         header = keywords_header(version)
@@ -79,7 +80,10 @@ def build(out: Path, version: str | None = None, say=print) -> Path:
                            "-Wall", "-Wno-missing-braces", "-Wl,--subsystem,windows", "-o", str(out), "studio.c",
                            "studio.rc",
                            "-lcomctl32", "-lcomdlg32", "-lgdi32", "-luser32", "-lshell32", "-lole32", "-luuid",
-                           "-ladvapi32"]   # (advapi32: Credential Manager for AI keys, the registry for settings)
+                           "-ladvapi32",   # (advapi32: Credential Manager for AI keys, the registry for settings)
+                           # (Ask AI's pictures: Windows Imaging Component, and Media Foundation's names (mfuuid);
+                           # Media Foundation itself is loaded only when a video is added: pictures.c)
+                           "-lwindowscodecs", "-lmfuuid"]
         done = subprocess.run(command, cwd=work, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                               timeout=600)
         if done.returncode or not out.is_file():

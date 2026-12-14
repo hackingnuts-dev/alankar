@@ -86,16 +86,22 @@ def address(name: str, path: str | None = None) -> str:
 
 # --- what it may cost ---------------------------------------------------------------------------------------------
 
-def estimate(name: str, model: str, description: str, guide_characters: int) -> dict:
-    """A rough cost, shown before anything is sent: the tokens in (the language guide and the request), an answer
-    of up to OUT_TOKENS, for one try ('about') and for every try ('at most': each fix sends the conversation
-    again)."""
+def estimate(name: str, model: str, description: str, guide_characters: int, pictures: list | None = None) -> dict:
+    """A rough cost, shown before anything is sent: the tokens in (the language guide, the request and any
+    pictures), an answer of up to OUT_TOKENS, for one try ('about') and for every try ('at most': each fix sends the
+    conversation again, pictures and all)."""
+    from . import pictures as seen
     chosen = provider(name)
-    tokens_in = round((guide_characters + len(description) + 200) / CHARACTERS_PER_TOKEN)
+    pictures = pictures or []
+    picture_tokens = seen.tokens(pictures)
+    tokens_in = round((guide_characters + len(description) + 200) / CHARACTERS_PER_TOKEN) + picture_tokens
+    with_pictures = (f" With {seen.said(pictures)} (about {picture_tokens:,} tokens; the longest side at most "
+                     f"{seen.edge(name)} pixels)." if pictures else "")
     if chosen.local:
         return {"provider": chosen.name, "model": model, "free": True, "tokens_in": tokens_in,
+                "pictures": len(pictures), "picture_tokens": picture_tokens,
                 "text": f"{chosen.name}: {model or 'the model loaded there'}. Free: it runs on this computer, and "
-                        "nothing is sent out."}
+                        "nothing is sent out." + with_pictures}
     if model not in chosen.models:
         raise AIError(f"{chosen.name} has no price here for '{model}': choose one of "
                       + ", ".join(chosen.models) + ".")
@@ -104,12 +110,14 @@ def estimate(name: str, model: str, description: str, guide_characters: int) -> 
     every = sum(((tokens_in + attempt * OUT_TOKENS) * price_in + OUT_TOKENS * price_out) / 1e6
                 for attempt in range(ATTEMPTS))
     if price_in == price_out == 0:
-        text = f"{chosen.name}: {model}. Free model (prices of {PRICES_DATE}); your key is still sent to OpenRouter."
+        text = (f"{chosen.name}: {model}. Free model (prices of {PRICES_DATE}); your key is still sent to OpenRouter."
+                + with_pictures)
     else:
         text = (f"{chosen.name}: {model}. Rough cost: up to {dollars(one)} for one try, at most {dollars(every)} "
                 f"if it needs {ATTEMPTS} tries (about {tokens_in:,} tokens in, up to {OUT_TOKENS:,} out each; "
-                f"prices of {PRICES_DATE}).")
+                f"prices of {PRICES_DATE})." + with_pictures)
     return {"provider": chosen.name, "model": model, "free": price_in == price_out == 0, "tokens_in": tokens_in,
+            "pictures": len(pictures), "picture_tokens": picture_tokens,
             "one": round(one, 4), "at_most": round(every, 4), "prices_date": PRICES_DATE, "text": text}
 
 
@@ -124,6 +132,10 @@ def chat(name: str, model: str, messages: list[dict], key: str | None = None) ->
     chosen = provider(name)
     if chosen.needs_key and not key:
         raise AIError(f"No key is saved for {chosen.name}. Open AI > AI settings, paste your key and press Save key.")
+    # (a message may carry pictures (alankar/ai/pictures.py): put into this provider's own form here)
+    from .pictures import content
+    messages = [{"role": m["role"], **content(name, m["content"], m["pictures"])} if m.get("pictures") else m
+                for m in messages]
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     talk = [m for m in messages if m["role"] != "system"]
     if name == "claude":

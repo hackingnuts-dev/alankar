@@ -3,7 +3,23 @@
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
 
-## 0.1.2 (not released yet)
+## 0.1.3 (not released yet)
+
+- **A ✕ on every Studio tab**, highlighted under the mouse, and Close tab (Ctrl+W) and Close other tabs in the File
+  menu and in a right-click menu on a tab. A changed program still asks whether to save it first.
+- **Pictures and short videos in Ask AI and Fix with AI.** Paste a screenshot (Ctrl+V), drop files on the window,
+  or press "Add picture or video": PNG, JPEG, BMP and GIF pictures, and MP4 or GIF videos up to 30 seconds. AI
+  models read pictures, not video, so Studio looks at a frame every half second and keeps up to four, across the
+  whole video, each the one that changed most in its part of it. Every picture shows as a small preview with a ✕
+  to remove it, so you see exactly what will be sent. Pictures are made no bigger than the model takes (1568
+  pixels on the longer side for Claude and OpenRouter, 1024 for a model on your computer), and the cost shown
+  before Send includes them. A model that can't see pictures (DeepSeek-R1-8B, say) is named in red, with ones that
+  can (Claude, a vision model on OpenRouter, or a free one in LM Studio or Ollama such as Qwen3-VL-8B), and
+  nothing is sent to it. Fix with AI's "Include what the game showed" runs the game hidden for 10 seconds and adds
+  its last frame, to see before you send. Nothing is sent until you press Send; the pictures are kept only while
+  the window is open, written to Studio's temporary files for the one request, and deleted when it is done.
+
+## 0.1.2 (released 2026-12-13)
 
 - **Tabs in Alankar Studio.** Each program opens in its own tab, with its own output, Answer box and run, so one
   program can run (or wait for an answer) while you edit another. Ctrl+T opens a new tab, Ctrl+W closes one,

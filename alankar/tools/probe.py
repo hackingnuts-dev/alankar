@@ -86,8 +86,10 @@ def _tail(data: bytes) -> str:
     return text[-OUTPUT_KEPT:]
 
 
-def probe(program: Path, seconds: float = 10.0, source: str | None = None, input_script: str | None = None) -> Probe:
-    """Build PROGRAM (its text from source, if given, as if it were saved there) and run it for up to SECONDS."""
+def probe(program: Path, seconds: float = 10.0, source: str | None = None, input_script: str | None = None,
+          screenshot: Path | None = None) -> Probe:
+    """Build PROGRAM (its text from source, if given, as if it were saved there) and run it for up to SECONDS.
+    screenshot: a game's last frame is saved there, as a PNG (nothing is saved for a program that isn't a game)."""
     from ..compiler import analyse, build, read_source
     from ..errors import AlankarError
     from ..workfolders import work_folder
@@ -108,6 +110,9 @@ def probe(program: Path, seconds: float = 10.0, source: str | None = None, input
         env.pop("ALANKAR_ASK_SIGNAL", None)
         if input_script:
             env["ALANKAR_GAME_INPUT"] = input_script
+        env.pop("ALANKAR_GAME_SCREENSHOT", None)
+        if screenshot:
+            env["ALANKAR_GAME_SCREENSHOT"] = str(Path(screenshot).resolve())
         started = time.perf_counter()
         running = subprocess.Popen([str(exe)], cwd=program.parent, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)

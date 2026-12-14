@@ -7,6 +7,12 @@ is turned on and the person asks; nothing here runs, or sends anything, otherwis
     alankar ask-ai fix-estimate PROVIDER MODEL PROGRAM EXPECTED OUTPUT [--no-run]   the rough cost of fixing PROGRAM
     alankar ask-ai fix PROVIDER MODEL PROGRAM EXPECTED OUTPUT ANSWER [--no-run]
                                                             Fix with AI (alankar/ai/fixer.py); the program to ANSWER
+    alankar ask-ai game-picture PROGRAM PICTURE             a hidden 10-second test run of a game; its last frame
+                                                            saved to PICTURE (a PNG), for "Include what the game showed"
+
+estimate, write, fix-estimate and fix also take --pictures LIST: the pictures Studio added (alankar/ai/pictures.py:
+a UTF-8 file, one line each, a PNG's path, a tab, what it is). With pictures, a model that can't see them is never
+asked: estimate and fix-estimate say so, and which can, with exit code 5.
 
 REQUEST and EXPECTED are UTF-8 files with what the person typed (EXPECTED: what the program should do; it may be
 empty); OUTPUT is what Studio's output panel showed when the program last ran. Fix test-runs each try for 10 seconds
@@ -51,10 +57,43 @@ def _guide(name: str, description: str) -> str:
     return system_prompt()
 
 
+BLIND = 5   # (exit code: pictures were added, and the chosen model can't see them)
+NOT_A_GAME = 6   # (game-picture: the program opened no game window, so there is no picture of it)
+
+
+def _pictures(argv: list[str]) -> tuple[list[str], list]:
+    """--pictures LIST taken out of the words, and the pictures it lists."""
+    from ..ai.pictures import read_list
+    if "--pictures" not in argv:
+        return argv, []
+    at = argv.index("--pictures")
+    if at + 1 >= len(argv):
+        raise AIError("--pictures needs the file that lists them.")
+    return argv[:at] + argv[at + 2:], read_list(argv[at + 1])
+
+
+def _seen(name: str, model: str, pictures: list) -> None:
+    """With pictures, the model must see them: if it can't, the person is told (and which can), nothing is sent."""
+    from ..ai.pictures import can_see
+    if pictures:
+        sees, why = can_see(name, model)
+        if not sees:
+            raise _Blind(why)
+
+
+class _Blind(AIError):
+    pass
+
+
 def main(argv: list[str], say=print) -> int:
     try:
         argv = [word.strip() for word in argv]   # (a model typed or pasted in AI settings may carry spaces)
+        argv, pictures = _pictures(argv)
         what = argv[0] if argv else ""
+        if what == "game-picture" and len(argv) == 3 and not pictures:
+            return _game_picture(Path(argv[1]), Path(argv[2]), say)
+        if what in ("estimate", "write", "fix-estimate", "fix") and len(argv) > 2:
+            _seen(argv[1], argv[2], pictures)
         if what == "models" and len(argv) == 2:
             chosen = provider(argv[1])
             found = local_models(argv[1])
@@ -65,19 +104,23 @@ def main(argv: list[str], say=print) -> int:
             return 0
         if what == "estimate" and len(argv) == 4:
             request = Path(argv[3]).read_text(encoding="utf-8")
-            say(json.dumps(estimate(argv[1], argv[2], request, len(_guide(argv[1], request)))))
+            say(json.dumps(estimate(argv[1], argv[2], request, len(_guide(argv[1], request)), pictures)))
             return 0
         if what == "write" and len(argv) == 5:
-            return _write(argv[1], argv[2], Path(argv[3]).read_text(encoding="utf-8").strip(), Path(argv[4]), say)
+            return _write(argv[1], argv[2], Path(argv[3]).read_text(encoding="utf-8").strip(), Path(argv[4]), say,
+                          pictures)
         if what == "fix-estimate" and len(argv) in (6, 7) and argv[6:] in ([], ["--no-run"]):
-            return _fix_estimate(*argv[1:6], not argv[6:], say)
+            return _fix_estimate(*argv[1:6], not argv[6:], say, pictures)
         if what == "fix" and len(argv) in (7, 8) and argv[7:] in ([], ["--no-run"]):
-            return _fix(*argv[1:7], not argv[7:], say)
+            return _fix(*argv[1:7], not argv[7:], say, pictures)
         say("Usage: alankar ask-ai models PROVIDER | estimate PROVIDER MODEL REQUEST | "
             "write PROVIDER MODEL REQUEST PROGRAM | fix-estimate PROVIDER MODEL PROGRAM EXPECTED OUTPUT [--no-run] | "
-            "fix PROVIDER MODEL PROGRAM EXPECTED OUTPUT ANSWER [--no-run]   (providers: " + ", ".join(PROVIDERS)
-            + ")")
+            "fix PROVIDER MODEL PROGRAM EXPECTED OUTPUT ANSWER [--no-run] | game-picture PROGRAM PICTURE   "
+            "(estimate, write and fix also take --pictures LIST; providers: " + ", ".join(PROVIDERS) + ")")
         return 1
+    except _Blind as problem:
+        say(f"AI: {problem}")
+        return BLIND
     except AIError as problem:
         say(f"AI: {problem}")
         return 1
@@ -100,7 +143,27 @@ def _key(chosen, name: str) -> str | None:
     return key
 
 
-def _write(name: str, model: str, description: str, program: Path, say) -> int:
+def _game_picture(program: Path, picture: Path, say) -> int:
+    """A hidden test run of the game, as Fix with AI's (probe.py), its last frame saved as a PNG for Studio to
+    show (and, only if Send is pressed, send)."""
+    from ..ai.fixer import RUN_SECONDS
+    from ..tools.probe import probe
+    if not program.is_file():
+        raise AIError("Save the program first: the game is test-run from its file.")
+    picture.unlink(missing_ok=True)
+    said = probe(program, RUN_SECONDS, screenshot=picture)
+    if not said.built:
+        raise AIError("The program has mistakes, so it couldn't be test-run for a picture: " + said.summary())
+    if not said.game or not picture.is_file():
+        picture.unlink(missing_ok=True)
+        say("AI: This program doesn't open a game window, so there's no picture of what it showed: what it showed "
+            "in the output panel goes with the request anyway.")
+        return NOT_A_GAME
+    say(said.summary())
+    return 0
+
+
+def _write(name: str, model: str, description: str, program: Path, say, pictures: list | None = None) -> int:
     from ..ai.writer import write_program
     chosen = provider(name)
     key = _key(chosen, name)
@@ -109,10 +172,13 @@ def _write(name: str, model: str, description: str, program: Path, say) -> int:
     if not description:
         raise AIError("Describe the program you want first, for example: a times table for 7.")
     small = _small(name)
+    if pictures:
+        from ..ai.pictures import said as how_many
+        say(f"With {how_many(pictures)}: " + ", ".join(p.label for p in pictures) + ".")
     result = write_program(description, attempts=LOCAL_ATTEMPTS if chosen.local else ATTEMPTS, model=model,
                            ask=lambda messages: chat(name, model, messages, key),
                            progress=lambda message: say(message.replace("the AI", chosen.name)),
-                           small_model=small)
+                           small_model=small, pictures=pictures)
     program.write_text(result.program, encoding="utf-8")
     lines = result.program.count("\n")
     if result.clean:
@@ -137,11 +203,11 @@ def _fix_parts(program_path: str, expected_path: str, output_path: str) -> tuple
 
 
 def _fix_estimate(name: str, model: str, program_path: str, expected_path: str, output_path: str, test_run: bool,
-                  say) -> int:
+                  say, pictures: list | None = None) -> int:
     from ..ai.fixer import fix_request, project_files
     program, source, expected, output = _fix_parts(program_path, expected_path, output_path)
     request = fix_request(source, program.name, expected, [], output, project_files(program.parent))
-    found = estimate(name, model, request, len(_guide(name, expected + "\n" + source)))
+    found = estimate(name, model, request, len(_guide(name, expected + "\n" + source)), pictures)
     found["text"] += (" Each try is checked, then test-run for 10 seconds (a game hidden) before the next;"
                       if test_run else " Each try is checked, and not run;") + (
         " nothing is saved, and Ctrl+Z puts back what was there.")
@@ -150,7 +216,7 @@ def _fix_estimate(name: str, model: str, program_path: str, expected_path: str, 
 
 
 def _fix(name: str, model: str, program_path: str, expected_path: str, output_path: str, result_path: str,
-         test_run: bool, say) -> int:
+         test_run: bool, say, pictures: list | None = None) -> int:
     from ..ai.fixer import fix_program
     chosen = provider(name)
     key = _key(chosen, name)
@@ -158,11 +224,14 @@ def _fix(name: str, model: str, program_path: str, expected_path: str, output_pa
         raise AIError("Choose a model in AI > AI settings first.")
     program, source, expected, output = _fix_parts(program_path, expected_path, output_path)
     small = _small(name)
+    if pictures:
+        from ..ai.pictures import said as how_many
+        say(f"With {how_many(pictures)}: " + ", ".join(p.label for p in pictures) + ".")
     result = fix_program(program, source, expected, output, attempts=LOCAL_ATTEMPTS if chosen.local else ATTEMPTS,
                          ask=lambda messages: chat(name, model, messages, key),
                          progress=lambda message: say(message.replace("the AI", chosen.name)),
                          small_model=small, test_run=test_run,
-                         guide=None if small else _guide(name, expected + "\n" + source))
+                         guide=None if small else _guide(name, expected + "\n" + source), pictures=pictures)
     if not result.asked:
         say("Nothing to fix: the checker finds no mistakes" + (" and it runs for 10 seconds without a problem"
                                                                 if test_run else "")
