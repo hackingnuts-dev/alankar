@@ -57,22 +57,30 @@ def libtorch_folder() -> Path:
     """Where LibTorch is unpacked: it has include/ and lib/ (ALANKAR_LIBTORCH chooses another)."""
     if os.environ.get("ALANKAR_LIBTORCH"):
         return Path(os.environ["ALANKAR_LIBTORCH"])
-    torch = libtorch_pinned()
-    if "cuda" not in torch:  # (LibTorch for Linux, built for the processor: 2.12.1-cpu)
-        return alankar_home() / "libtorch" / f"{torch['version']}-{torch['device']}"
-    return alankar_home() / "libtorch" / f"{torch['version']}-cu{torch['cuda'].replace('.', '')}"
+    return _folder_of(libtorch_pinned())   # (2.12.1-cu132, or 2.12.1-cpu for the one built for the processor)
 
 
 _linux_choice: str | None = None  # (while 'alankar install ai' runs on Linux: "libtorch_linux" or ..._cuda)
 
 
+_windows_choice: str | None = None  # (while 'alankar install ai' runs on Windows: "libtorch" or "libtorch_cpu")
+
+
 def libtorch_pinned() -> dict:
-    """The LibTorch this system uses: [libtorch] (for Windows, with CUDA); on Linux [libtorch_linux_cuda] (for
-    NVIDIA graphics cards, with NVIDIA's libraries) once it is installed, otherwise [libtorch_linux] (built for the
-    processor only)."""
+    """The LibTorch this system uses. On Windows [libtorch] (for NVIDIA graphics cards, with CUDA), unless only
+    [libtorch_cpu] (built for the processor only, for a computer without an NVIDIA card) is installed. On Linux
+    [libtorch_linux_cuda] (for NVIDIA graphics cards, with NVIDIA's libraries) once it is installed, otherwise
+    [libtorch_linux] (built for the processor only)."""
     from ..platforms import on_linux
     if not on_linux():
-        return pinned()["libtorch"]
+        if _windows_choice:
+            return pinned()[_windows_choice]
+        cuda = pinned()["libtorch"]
+        processor = pinned().get("libtorch_cpu")
+        if processor and not os.environ.get("ALANKAR_LIBTORCH") and _installed_as(processor) \
+                and not _installed_as(cuda):
+            return processor
+        return cuda
     if _linux_choice:
         return pinned()[_linux_choice]
     cuda = pinned()["libtorch_linux_cuda"]
@@ -80,6 +88,17 @@ def libtorch_pinned() -> dict:
     if not os.environ.get("ALANKAR_LIBTORCH") and marker.exists() and marker.read_text().strip() == _stamp_of(cuda):
         return cuda
     return pinned()["libtorch_linux"]
+
+
+def _folder_of(torch: dict) -> Path:
+    built_for = f"cu{torch['cuda'].replace('.', '')}" if "cuda" in torch else torch["device"]
+    return alankar_home() / "libtorch" / f"{torch['version']}-{built_for}"
+
+
+def _installed_as(torch: dict) -> bool:
+    """Is this LibTorch (a section of ai.toml) unpacked in its own folder, and the same one?"""
+    marker = _marker(_folder_of(torch))
+    return marker.exists() and marker.read_text().strip() == _stamp_of(torch)
 
 
 def _stamp_of(torch: dict) -> str:
@@ -329,10 +348,24 @@ def check_gpu() -> GpuCheck:
 def install_ai(yes: bool = False, say=print, ask=input, processor: bool = False) -> int:
     """On Linux it chooses which LibTorch: the one for NVIDIA graphics cards when there is a card the driver can use
     (and 'alankar install ai-for-processor' didn't ask for the processor only), otherwise the processor's."""
-    global _linux_choice
+    global _linux_choice, _windows_choice
     from ..platforms import on_linux
     if not on_linux():
-        return _install_ai(yes, say, ask)
+        # (Windows: the one for NVIDIA graphics cards, 3.81 GB, only where there is such a card; otherwise the one
+        # built for the processor, 202 MB. Without [libtorch_cpu] pinned, the one for NVIDIA cards as before.)
+        if "libtorch_cpu" not in pinned():
+            return _install_ai(yes, say, ask)
+        _windows_choice = "libtorch_cpu" if processor or not nvidia_card_here() else "libtorch"
+        try:
+            if _windows_choice == "libtorch":
+                say("There is an NVIDIA graphics card here, so this is LibTorch built for NVIDIA graphics cards "
+                    "('alankar install ai-for-processor' gets the smaller one for the processor only).")
+            elif not processor:
+                say("There is no NVIDIA graphics card here, so this is LibTorch built for the processor only: "
+                    "networks train and run on the processor.")
+            return _install_ai(yes, say, ask)
+        finally:
+            _windows_choice = None
     _linux_choice = "libtorch_linux" if processor or not nvidia_card_here() else "libtorch_linux_cuda"
     try:
         if _linux_choice == "libtorch_linux_cuda":

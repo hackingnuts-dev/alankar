@@ -27,6 +27,28 @@ downloaded_on = "2026-12-02T17:10:02Z"
 downloaded_from = "download.pytorch.org, redirected to download-r2.pytorch.org (PyTorch's official mirror)"
 what = "LibTorch, PyTorch's C++ core, built for NVIDIA graphics cards (CUDA 13.2, which includes the RTX 50 series); it also runs on the processor"
 
+# LibTorch for Windows built for the processor only: what 'alankar install ai' gets on a computer without an NVIDIA
+# graphics card (and 'alankar install ai-for-processor' on any). The same checks: on 2026-12-14 the zip below was
+# downloaded once over HTTPS (from download.pytorch.org, redirected to download-r2.pytorch.org) and accepted only
+# after:
+#   1. its byte size, 201,827,583, matched the Content-Length the official server reported for it (a HEAD request
+#      just before; the server's ETag was "447aa8cebeaa8f5b81a20b501df435d8-25", Last-Modified 22 June 2026);
+#   2. the zip opened completely: all 9,478 entries read back with correct CRC-32 checks (746,522,648 bytes
+#      unpacked); it has torch_cpu.dll and no torch_cuda.dll.
+# Only then was this SHA-256 computed and recorded (and pinned with the owner's OK). From now on it is the reference.
+[libtorch_cpu]
+version = "2.12.1"
+device = "cpu"
+url = "https://download.pytorch.org/libtorch/cpu/libtorch-win-shared-with-deps-2.12.1%2Bcpu.zip"
+file = "libtorch-win-shared-with-deps-2.12.1+cpu.zip"
+size = 201827583
+sha256 = "ef17dc3b2d1b0481e3cd98999d9ef42e9cbced73d871b2d9e77444ebf0db2c68"
+unpacked_size = 746522648
+entries = 9478
+downloaded_on = "2026-12-14T19:41:55Z"
+downloaded_from = "download.pytorch.org, redirected to download-r2.pytorch.org (PyTorch's official mirror)"
+what = "LibTorch, PyTorch's C++ core, built for the processor only (for a computer without an NVIDIA graphics card)"
+
 # LibTorch for Linux (x86-64), for now the build for the processor only (one for NVIDIA graphics cards can come
 # later). The same as for Windows: PyTorch publishes no checksum, so on 2026-12-06 the zip below was downloaded once
 # over HTTPS (from download.pytorch.org, redirected to download-r2.pytorch.org) and accepted only after:

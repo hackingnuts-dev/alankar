@@ -529,9 +529,20 @@ def check_games() -> list[Finding]:
     from .install import games_pinned, raylib_folder, raylib_installed
     version = games_pinned()["raylib"]["version"]
     installed = raylib_installed()
-    return [Finding(f"raylib {version}", installed,
-                    f"for game windows; {'in' if installed else 'not yet in'} {raylib_folder()}",
-                    "alankar install games")]
+    found = [Finding(f"raylib {version}", installed,
+                     f"for game windows; {'in' if installed else 'not yet in'} {raylib_folder()}",
+                     "alankar install games")]
+    from . import opengl
+    offered = opengl.offered()
+    if offered and opengl.number(offered[0]) >= opengl.NEEDED:
+        found.append(Finding("OpenGL 3.3", True, f"for game windows and 3D views: the graphics driver offers "
+                                                 f"OpenGL {offered[0]} ({offered[1]})"))
+    else:   # (a note, not a failure: everything else works without it)
+        has = f"offers only OpenGL {offered[0]} ({offered[1]})" if offered else "offers no OpenGL"
+        found.append(Finding("OpenGL 3.3", True, f"this computer's graphics driver {has}, so games and 3D views "
+                                                 f"can't open their windows. To fix it: {opengl.what_to_do()}",
+                             note=True))
+    return found
 
 
 def check_games_linux() -> list[Finding]:

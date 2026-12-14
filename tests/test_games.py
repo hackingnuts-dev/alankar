@@ -50,6 +50,42 @@ WINDOW = 'create a game window showing "Test", 320 by 200\n'
 
 # --- the window and the frames: reading and checking (no raylib needed) --------------------------------------
 
+@needs_raylib
+def test_without_opengl_3_3_a_game_says_what_the_driver_offers_and_what_to_do(tmp_path):
+    # (ALANKAR_GAME_TEST_OPENGL: what a driver without it offers, as Windows' basic display driver does)
+    result = play(WINDOW + 'every frame:\n    fill the screen with black\n', tmp_path,
+                  env={"ALANKAR_GAME_TEST_OPENGL": "1.1|GDI Generic"})
+    said = (result.stdout + result.stderr).decode("utf-8", "replace")
+    assert result.returncode != 0
+    assert ("The game window couldn't be opened: it needs OpenGL 3.3, and this computer's graphics driver offers "
+            "only OpenGL 1.1 (GDI Generic). What to do: ") in said
+    if sys.platform == "win32":
+        assert "install the driver for the graphics card from its maker (NVIDIA, AMD or Intel)" in said
+        assert "In a virtual machine, turn on its 3D acceleration; over Remote Desktop" in said
+    else:
+        assert "update the graphics driver" in said
+    assert "'alankar doctor' checks the graphics too." in said
+    assert "WGL:" not in said and "GLFW: Error" not in said   # (GLFW's own words aren't shown)
+
+
+def test_doctor_says_which_opengl_this_computer_offers():
+    from alankar.tools import doctor, opengl
+    if sys.platform != "win32":
+        pytest.skip("asked through WGL: Windows (on Linux, Mesa or the card's driver says, when a window opens)")
+    finding = next(f for f in doctor.check_games() if f.what == "OpenGL 3.3")
+    offered = opengl.offered()
+    assert finding.ok
+    if offered and opengl.number(offered[0]) >= (3, 3):
+        assert not finding.note and f"OpenGL {offered[0]} ({offered[1]})" in finding.detail
+    else:
+        assert finding.note and "install the driver for the graphics card" in finding.detail
+
+
+def test_an_opengl_version_is_read_as_its_number():
+    from alankar.tools.opengl import number
+    assert number("4.6.0 NVIDIA 591.44") == (4, 6) and number("1.1.0") == (1, 1) and number("") == (0, 0)
+
+
 def test_the_window_and_frame_sentences_are_read():
     analysis = analyse(WINDOW + "every frame:\n    show the time since the last frame\n")
     assert not analysis.problems

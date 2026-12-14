@@ -123,7 +123,9 @@ def test_only_the_libraries_it_needs_are_put_next_to_it(tmp_path):
     _run(TINY + "show small\n", tmp_path)
     placed = {p.name for p in tmp_path.glob("*.dll")}
     assert placed == {p.name for p in libraries()}
-    assert "alankar_torch.dll" in placed and "torch_cuda.dll" in placed
+    assert "alankar_torch.dll" in placed and "torch_cpu.dll" in placed
+    from alankar.tools.install import libtorch_pinned   # (CUDA's part only with LibTorch for NVIDIA cards)
+    assert ("torch_cuda.dll" in placed) == ("cuda" in libtorch_pinned())
     everything = {p.name for p in (libtorch() / "lib").glob("*.dll")}
     assert len(placed) < len(everything) and "torch_python.dll" not in placed
     _run(TINY + "show small\n", tmp_path)  # built again, the ones there are kept
@@ -225,6 +227,10 @@ def test_the_downloads_are_pinned_with_where_and_when_they_came_from():
     torch = pinned()["libtorch"]
     assert torch["version"] == "2.12.1" and torch["url"].startswith("https://download.pytorch.org/")
     assert torch["downloaded_on"] and torch["downloaded_from"]
+    processor = pinned()["libtorch_cpu"]   # (Windows, built for the processor only)
+    assert processor["version"] == torch["version"] and processor["device"] == "cpu" and "cuda" not in processor
+    assert processor["url"].startswith("https://download.pytorch.org/libtorch/cpu/libtorch-win-")
+    assert processor["size"] == 201827583 and len(processor["sha256"]) == 64 and processor["downloaded_on"]
     for download in downloads():
         assert len(download.sha256) == 64 and int(download.sha256, 16) >= 0 and download.size > 0
     digits = [d for d in downloads() if d.name.startswith("mnist-")]
@@ -244,6 +250,71 @@ def test_linux_s_build_for_graphics_cards_pins_nvidia_s_libraries():
         assert package["url"].startswith("https://files.pythonhosted.org/") and package["file"].endswith(".whl")
         assert len(package["sha256"]) == 64 and package["size"] > 0
         assert package["licence"] and "GPL" not in package["licence"]
+
+
+PROCESSOR = {"version": "2.12.1", "device": "cpu", "file": "libtorch-win-shared-with-deps-2.12.1+cpu.zip",
+             "url": "https://download.pytorch.org/libtorch/cpu/libtorch-win-shared-with-deps-2.12.1%2Bcpu.zip",
+             "size": 201827583, "sha256": "0" * 64, "unpacked_size": 746522648, "what": "LibTorch"}
+
+
+@pytest.fixture
+def windows_choices(tmp_path, monkeypatch):
+    """ai.toml as if [libtorch_cpu] were pinned (a stand-in SHA-256), in an empty ALANKAR_HOME, on Windows."""
+    from alankar.tools import install
+    real = install.pinned()
+    monkeypatch.setattr(install, "pinned", lambda: {**real, "libtorch_cpu": PROCESSOR})
+    monkeypatch.setenv("ALANKAR_HOME", str(tmp_path))
+    monkeypatch.delenv("ALANKAR_LIBTORCH", raising=False)
+    monkeypatch.setattr(install, "_windows_choice", None)
+    monkeypatch.setattr("alankar.platforms.on_linux", lambda: False)
+    return install
+
+
+def _unpacked(install, torch):
+    folder = install._folder_of(torch)
+    folder.mkdir(parents=True)
+    install._marker(folder).write_text(install._stamp_of(torch))
+    return folder
+
+
+def test_windows_uses_the_libtorch_for_nvidia_cards_unless_only_the_processor_s_is_installed(windows_choices):
+    install = windows_choices
+    assert install.libtorch_pinned() is install.pinned()["libtorch"]   # (neither installed: as before)
+    processor = _unpacked(install, PROCESSOR)
+    assert processor.name == "2.12.1-cpu"
+    assert install.libtorch_pinned() == PROCESSOR and install.libtorch_folder() == processor
+    assert install.libtorch_installed()
+    _unpacked(install, install.pinned()["libtorch"])   # (both: the one for NVIDIA cards)
+    assert install.libtorch_pinned() is install.pinned()["libtorch"]
+    assert install.libtorch_folder().name == "2.12.1-cu132"
+
+
+@pytest.mark.parametrize("card, processor, chosen, said", [
+    (False, False, "libtorch_cpu", "There is no NVIDIA graphics card here, so this is LibTorch built for the "
+                                   "processor only"),
+    (True, False, "libtorch", "There is an NVIDIA graphics card here"),
+    (True, True, "libtorch_cpu", None)])
+def test_install_ai_on_windows_chooses_by_the_graphics_card(windows_choices, monkeypatch, card, processor, chosen,
+                                                            said):
+    install = windows_choices
+    seen = []
+    monkeypatch.setattr(install, "nvidia_card_here", lambda: card)
+    monkeypatch.setattr(install, "_install_ai", lambda yes, say, ask: seen.append(install.libtorch_pinned()) or 0)
+    told = []
+    assert install.install_ai(yes=True, say=told.append, processor=processor) == 0
+    assert seen == [install.pinned()[chosen]]
+    assert (said is None and not told) or (said is not None and told[0].startswith(said))
+    assert install._windows_choice is None
+
+
+def test_the_bridge_links_cuda_s_libraries_only_with_libtorch_for_nvidia_cards(windows_choices):
+    install = windows_choices
+    from alankar.bridges import torch
+    assert "torch_cuda.lib" in torch._libraries() and torch.KEEP_CUDA in torch._libraries()
+    assert "-cu132-" in torch.prebuilt_folder(torch.BRIDGE)
+    _unpacked(install, PROCESSOR)
+    assert torch._libraries() == ["torch.lib", "torch_cpu.lib", "c10.lib"]
+    assert "-cpu-" in torch.prebuilt_folder(torch.BRIDGE)
 
 
 def pinned_version() -> str:

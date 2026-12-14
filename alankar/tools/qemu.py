@@ -85,10 +85,13 @@ def need_qemu() -> Qemu:
     return found
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def _listener() -> socket.socket:
+    """A socket on this computer, already listening, that QEMU connects to. (Not a port found free and let go for
+    QEMU to listen on: something else could take it in between, as happened with four QEMUs started at once.)"""
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen(1)
+    return s
 
 
 def _prepare(efi: Path, qemu: Qemu, work: Path) -> list[str]:
@@ -122,19 +125,25 @@ class Machine:
         self.qemu = qemu or need_qemu()
         self._work = tempfile.TemporaryDirectory(prefix="alankar-os-test-")
         work = Path(self._work.name)
-        serial_port, control_port = _free_port(), _free_port()
+        # (QEMU connects to both before the virtual computer starts, so nothing it shows is missed)
+        serial_listener, control_listener = _listener(), _listener()
+        serial_port, control_port = serial_listener.getsockname()[1], control_listener.getsockname()[1]
         command = [str(self.qemu.program), *_prepare(efi, self.qemu, work), "-display", "none",
-                   "-serial", f"tcp:127.0.0.1:{serial_port},server=on,wait=on",
-                   "-qmp", f"tcp:127.0.0.1:{control_port},server=on,wait=off"]
+                   "-serial", f"tcp:127.0.0.1:{serial_port}",
+                   "-qmp", f"tcp:127.0.0.1:{control_port}"]
         # Switching off pauses the virtual computer instead of ending QEMU, so a test can still ask it why it
         # stopped (and a key press that switches it off is still answered); without restart, restarting does too.
         command += ["-action", "shutdown=pause"]
         if not restart:
             command += ["-action", "reboot=shutdown"]
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.serial = _connect(serial_port, self.process)
+        try:
+            self.serial = _accept(serial_listener, self.process)
+            self.control = _accept(control_listener, self.process)
+        finally:
+            serial_listener.close()
+            control_listener.close()
         self.serial.settimeout(0.2)
-        self.control = _connect(control_port, self.process)
         self.control.settimeout(30)
         self._control_text = b""
         self._answers: list[dict] = []
@@ -283,18 +292,21 @@ _KEYS = {" ": "spc", "\n": "ret", "-": "minus", "=": "equal", ".": "dot", ",": "
          "+": "shift-equal", "*": "shift-8", "\x1b": "esc"}
 
 
-def _connect(port: int, process: subprocess.Popen) -> socket.socket:
+def _accept(listener: socket.socket, process: subprocess.Popen) -> socket.socket:
+    """QEMU's connection to the listener, once it makes it (it gives up after 30 seconds, or if QEMU stops)."""
+    listener.settimeout(0.2)
     end = time.monotonic() + 30
     while True:
         try:
-            return socket.create_connection(("127.0.0.1", port), timeout=5)
-        except OSError:
+            connection, _ = listener.accept()
+            connection.settimeout(None)
+            return connection
+        except TimeoutError:
             if process.poll() is not None:
                 said = process.stdout.read().decode(errors="replace") if process.stdout else ""
                 raise BuildError(f"QEMU stopped before it started the virtual computer:\n{said}".strip()) from None
             if time.monotonic() > end:
-                raise
-            time.sleep(0.1)
+                raise BuildError("QEMU didn't connect to Alankar within 30 seconds.") from None
 
 
 def _plain(text: str) -> str:

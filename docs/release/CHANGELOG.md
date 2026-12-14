@@ -39,6 +39,17 @@ and anything being replaced gives a deprecation warning for at least one release
   8001' (port 8001 is free now)." Windows says which program it is; on Linux, or when Windows won't say, it is
   "another program". `alankar demos` checks the website demo's port first and, if another program has it, runs
   the demo on a free one, saying so, and no longer mistakes another program's answers for the demo's.
+- **A game on a computer without OpenGL 3.3 says what is missing and what to do**, instead of GLFW's "WGL: The
+  driver does not appear to support OpenGL": "The game window couldn't be opened: it needs OpenGL 3.3, and this
+  computer's graphics driver offers only OpenGL 1.1 (GDI Generic). What to do: install the driver for the
+  graphics card from its maker (NVIDIA, AMD or Intel), or from Windows Update; ... In a virtual machine, turn on
+  its 3D acceleration; over Remote Desktop, run the program on the computer itself." `alankar doctor` now says
+  which OpenGL the graphics driver offers.
+- **LibTorch for the processor on Windows.** On a computer without an NVIDIA graphics card, `alankar install ai`
+  gets LibTorch built for the processor only (202 MB, instead of 3.81 GB for NVIDIA cards); `alankar install
+  ai-for-processor` asks for it on any computer, as on Linux. Networks work the same, just more slowly.
+- **Fixed: a bare-metal test could fail when four QEMUs started at once** ("Failed to find an available port").
+  Alankar now listens first and QEMU connects to it, so no port is found free and then lost.
 
 ## 0.1.2 (released 2026-12-13)
 

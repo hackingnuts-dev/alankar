@@ -32,6 +32,18 @@ LIBRARIES = ["torch.lib", "torch_cpu.lib", "torch_cuda.lib", "c10.lib", "c10_cud
 # Without this, the linker drops torch_cuda.dll (nothing in the program names it directly) and LibTorch never
 # sees the graphics card. (LibTorch's own CMake files add the same.)
 KEEP_CUDA = "/INCLUDE:?warp_size@cuda@at@@YAHXZ"
+# LibTorch built for the processor only ([libtorch_cpu], for a computer without an NVIDIA card) has no CUDA parts.
+LIBRARIES_PROCESSOR = ["torch.lib", "torch_cpu.lib", "c10.lib"]
+
+
+def _for_cuda() -> bool:
+    """Is the LibTorch in use the one built for NVIDIA graphics cards (CUDA)?"""
+    from ...tools.install import libtorch_pinned
+    return "cuda" in libtorch_pinned()
+
+
+def _libraries() -> list[str]:
+    return [*LIBRARIES, KEEP_CUDA] if _for_cuda() else LIBRARIES_PROCESSOR
 
 
 class LibTorchMissing(BuildError):
@@ -64,7 +76,7 @@ SYSTEM_LIBRARIES = ["user32.lib", "ole32.lib", "windowscodecs.lib"]
 
 
 def _link_flags() -> list[str]:
-    return [f"/LIBPATH:{libtorch() / 'lib'}", *LIBRARIES, KEEP_CUDA, *SYSTEM_LIBRARIES]
+    return [f"/LIBPATH:{libtorch() / 'lib'}", *_libraries(), *SYSTEM_LIBRARIES]
 
 
 def prebuilt_folder(source: Path) -> str:
@@ -74,9 +86,10 @@ def prebuilt_folder(source: Path) -> str:
     torch = libtorch_pinned()
     made = hashlib.sha256()
     for part in (Path(source).read_bytes(), *(h.read_bytes() for h in sorted(HERE.glob("*.h"))),
-                 "\0".join([*FLAGS, *LIBRARIES, KEEP_CUDA, *SYSTEM_LIBRARIES]).encode(), torch["sha256"].encode()):
+                 "\0".join([*FLAGS, *_libraries(), *SYSTEM_LIBRARIES]).encode(), torch["sha256"].encode()):
         made.update(part + b"\1")
-    return f"torch-{Path(source).stem}-{torch['version']}-cu{torch['cuda'].replace('.', '')}-{made.hexdigest()[:16]}"
+    built_for = f"cu{torch['cuda'].replace('.', '')}" if "cuda" in torch else torch["device"]
+    return f"torch-{Path(source).stem}-{torch['version']}-{built_for}-{made.hexdigest()[:16]}"
 
 
 def _build(source: Path, suffix: str, named: str, flags: list[str]) -> Path:

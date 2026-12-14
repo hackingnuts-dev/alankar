@@ -1,6 +1,6 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-14, afternoon (0.1.3 under way). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
+Updated 2026-12-14, evening (0.1.3 under way). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
 (finished and merged).
 
 ## Now (2026-12-14, afternoon): 0.1.3 under way on release-0.1.3 (local, nothing pushed)
@@ -40,9 +40,23 @@ any push.
   reuses the runtime's protocol mode (the one VS Code's adapter speaks). Tests: `tests/test_studio.py` (the whole
   path through a test script, a mistake, tabs, breakpoints moving) and `tests/test_debugger.py` (explanations, the
   `--studio` protocol). Screenshot: `build/debug-shots/debugger-paused.png`.
-- **Not committed yet:** the review and the debugger (both on release-0.1.3, waiting for the owner's OK).
-- **Next:** the rest of the 0.1.3 list (LibTorch's processor build, the browser plan, the QEMU race, the OpenGL
-  3.3 message).
+- **c1eddae: the review and the debugger**, committed as a local save point with the owner's OK.
+- **No OpenGL 3.3: a game says what is missing and what to do** (`games_bridge.c`'s `no_opengl`): which OpenGL the
+  driver offers (asked through WGL, as GLFW does) and what to do (the card maker's driver; 3D acceleration in a
+  virtual machine; not over Remote Desktop). GLFW's own lines are kept out unless ALANKAR_GAME_LOG is set.
+  `alankar doctor` names the OpenGL the driver offers (`alankar/tools/opengl.py`, which the tests use too). A test
+  sets ALANKAR_GAME_TEST_OPENGL ("1.1|GDI Generic") to see the message on any computer.
+- **The QEMU serial-port race is fixed** (`alankar/tools/qemu.py`): Alankar listens first and QEMU connects to it,
+  so no port is found free and then lost. The bare-metal tests passed (56), and the test that failed once passed
+  20 times in a row (14:41:42 to 15:12:59, `build/qemu-repeat.txt`).
+- **LibTorch for the processor on Windows** (`[libtorch_cpu]` in ai.toml, pinned with the owner's OK on
+  2026-12-14: 201,827,583 bytes, SHA-256 `ef17dc3b...0db2c68`, 9,478 entries checked): `alankar install ai`
+  chooses it without an NVIDIA card, `ai-for-processor` anywhere; with both installed the NVIDIA one is used. The
+  bridge links CUDA's libraries only with that one; a release prebuilds the bridge for both, so the computer
+  making a release needs both installed. The AI tests passed with each (processor: 26 passed, 1 skipped; NVIDIA:
+  27 passed).
+- **Next:** both full suites, the installer, the clean-VM pass (with `alankar install ai` there, which should
+  choose the processor build), the release page draft. Then the browser plan and the Kenney packs (ask first).
 
 ## Now (2026-12-14): Alankar 0.1.2 is released
 
@@ -170,7 +184,7 @@ builds, runs 30 s, the player moves and shoots, enemies appear, the score change
 ## The 0.1.3 list
 
 Done first, at the owner's word (see Now, above): the tab ✕, pictures and videos in the AI, a taken port named,
-and the review of the AI's changes. Item 1, the debugger, is done too (not committed yet).
+and the review of the AI's changes. Items 1, 2, 5 and 6 are done too (see Now, above); 3 and 4 wait.
 
 1. **A beginner-friendly debugger in Studio:** breakpoints by clicking a line number, Debug, Step, Continue and
    Stop, every variable's value, and plain-English explanations at each step; reusing the runtime's debug mode;
@@ -191,7 +205,7 @@ window in the sandbox; an Inno Setup AppMutex (a suggestion).
 
 ## Fix later
 
-- **The QEMU serial-port race (in the 0.1.3 list):** `tests/test_bare_metal.py::
+- **The QEMU serial-port race (fixed in 0.1.3, see Now; kept here for the record):** `tests/test_bare_metal.py::
   test_every_parity_program_that_builds_shows_what_it_shows_on_windows` failed once in the Windows full suite on
   7a8b879 (2026-12-13, 14:03; 2657 passed, 1 failed, 58 skipped; kept in
   `build/full-windows-7a8b879-run1-qemu-port.txt`): QEMU said "-serial tcp:127.0.0.1:50939,server=on,wait=on:

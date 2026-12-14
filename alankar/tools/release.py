@@ -358,17 +358,25 @@ def _prebuild_torch_for_windows(folder: Path, say=print) -> None:
     from ..bridges.linux import RECORD
     from ..bridges.torch import BRIDGE, bridge_library, build_tool
     from .bench import BENCH_DIR
-    if not install.libtorch_installed():
-        raise BuildError("Making a Windows release needs LibTorch installed ('alankar install ai'), to prebuild the "
-                         "bridge to it.")
-    say(f"  the bridge to LibTorch ({install.libtorch_folder().name}), and its tools, by Microsoft's compiler")
-    os.environ[RECORD] = str(folder)
-    try:
-        bridge_library()
-        build_tool(BRIDGE.parent / "gpu_check.cpp")
-        build_tool(BENCH_DIR / "train_digits.cpp")
-    finally:
-        del os.environ[RECORD]
+    # (each LibTorch for Windows: for NVIDIA graphics cards, and, once pinned, the one built for the processor)
+    for choice in [c for c in ("libtorch", "libtorch_cpu") if c in install.pinned()]:
+        install._windows_choice = choice
+        try:
+            if not install.libtorch_installed():
+                command = "alankar install ai" if choice == "libtorch" else "alankar install ai-for-processor"
+                raise BuildError(f"Making a Windows release needs LibTorch for Windows ([{choice}] in ai.toml) "
+                                 f"installed, to prebuild the bridge to it: '{command}'.")
+            say(f"  the bridge to LibTorch ({install.libtorch_folder().name}), and its tools, by Microsoft's "
+                f"compiler")
+            os.environ[RECORD] = str(folder)
+            try:
+                bridge_library()
+                build_tool(BRIDGE.parent / "gpu_check.cpp")
+                build_tool(BENCH_DIR / "train_digits.cpp")
+            finally:
+                del os.environ[RECORD]
+        finally:
+            install._windows_choice = None
 
 
 def prebuild_linux_bridges(package: Path, say=print) -> list[Path]:

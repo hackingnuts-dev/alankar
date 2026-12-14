@@ -147,10 +147,117 @@ static const char *find_file(const char *name, char *found, size_t size) {
     return NULL;
 }
 
+static char graphics_said[512];   /* what GLFW said when the window couldn't be opened (for no_opengl) */
+
 static void quiet_log(int level, const char *text, va_list args) {
+    if (!strncmp(text, "GLFW: Error", 11)) {   /* (said in no_opengl's words instead, unless ALANKAR_GAME_LOG) */
+        va_list copy;
+        va_copy(copy, args);
+        vsnprintf(graphics_said, sizeof graphics_said, text, copy);
+        va_end(copy);
+        if (!getenv("ALANKAR_GAME_LOG")) return;
+    }
     if (level < LOG_WARNING && !getenv("ALANKAR_GAME_LOG")) return;
     vfprintf(stderr, text, args);
     fputc('\n', stderr);
+}
+
+/* --- no OpenGL 3.3: what is missing, and what to do ------------------------------------------------------- */
+
+#ifdef _WIN32
+__declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
+__declspec(dllimport) void *__stdcall GetProcAddress(void *module, const char *name);
+
+/* The OpenGL this computer's driver gives a plain window ("1.1" and "GDI Generic" for Windows' basic display
+   driver, as in a virtual machine without 3D or over Remote Desktop): asked through WGL in a hidden window, as
+   GLFW does. 0 if it can't be asked. */
+static int opengl_offered(char *version, size_t version_size, char *renderer, size_t renderer_size) {
+    typedef void *(__stdcall *CreateWindowFn)(unsigned long, const char *, const char *, unsigned long, int, int,
+                                               int, int, void *, void *, void *, void *);
+    typedef void *(__stdcall *HandleFn)(void *);
+    typedef int (__stdcall *ReleaseFn)(void *, void *);
+    typedef int (__stdcall *ChooseFn)(void *, const void *);
+    typedef int (__stdcall *SetFormatFn)(void *, int, const void *);
+    typedef int (__stdcall *MakeCurrentFn)(void *, void *);
+    typedef const char *(__stdcall *StringFn)(unsigned int);
+    void *user32 = LoadLibraryA("user32.dll"), *gdi32 = LoadLibraryA("gdi32.dll"),
+         *opengl = LoadLibraryA("opengl32.dll");
+    if (!user32 || !gdi32 || !opengl) return 0;
+    CreateWindowFn create_window = (CreateWindowFn)GetProcAddress(user32, "CreateWindowExA");
+    HandleFn get_dc = (HandleFn)GetProcAddress(user32, "GetDC"), destroy = (HandleFn)GetProcAddress(user32,
+                                                                                                    "DestroyWindow");
+    ReleaseFn release_dc = (ReleaseFn)GetProcAddress(user32, "ReleaseDC");
+    ChooseFn choose = (ChooseFn)GetProcAddress(gdi32, "ChoosePixelFormat");
+    SetFormatFn set_format = (SetFormatFn)GetProcAddress(gdi32, "SetPixelFormat");
+    HandleFn create_context = (HandleFn)GetProcAddress(opengl, "wglCreateContext"),
+             delete_context = (HandleFn)GetProcAddress(opengl, "wglDeleteContext");
+    MakeCurrentFn make_current = (MakeCurrentFn)GetProcAddress(opengl, "wglMakeCurrent");
+    StringFn gl_string = (StringFn)GetProcAddress(opengl, "glGetString");
+    if (!create_window || !get_dc || !destroy || !release_dc || !choose || !set_format || !create_context
+        || !delete_context || !make_current || !gl_string) return 0;
+    void *window = create_window(0, "STATIC", "opengl", 0, 0, 0, 16, 16, NULL, NULL, NULL, NULL);
+    if (!window) return 0;
+    int found = 0;
+    void *dc = get_dc(window);
+    /* (PIXELFORMATDESCRIPTOR: 40 bytes; size, version 1, flags draw to window | support OpenGL | double buffer,
+       RGBA, 32 colour bits, 24 depth bits) */
+    unsigned char pixel[40] = {40, 0, 1, 0, 0x25, 0, 0, 0, 0, 32};
+    pixel[23] = 24;
+    int format = dc ? choose(dc, pixel) : 0;
+    if (format && set_format(dc, format, pixel)) {
+        void *context = create_context(dc);
+        if (context && make_current(dc, context)) {
+            const char *v = gl_string(0x1F02), *r = gl_string(0x1F01);   /* (GL_VERSION, GL_RENDERER) */
+            snprintf(version, version_size, "%s", v ? v : "");
+            snprintf(renderer, renderer_size, "%s", r ? r : "");
+            char *space = strchr(version, ' ');   /* ("1.1.0 - Build ...": the number only) */
+            if (space) *space = 0;
+            found = version[0] != 0;
+            make_current(NULL, NULL);
+        }
+        if (context) delete_context(context);
+    }
+    if (dc) release_dc(window, dc);
+    destroy(window);
+    return found;
+}
+#endif
+
+/* The game window couldn't be opened: say what is missing, and what to do (WHAT: "The game window"). For a
+   test, ALANKAR_GAME_TEST_OPENGL ("1.1|GDI Generic") says what the driver offers, and the window isn't tried. */
+static void no_opengl(const char *what) {
+    char version[64] = "", renderer[160] = "", message[1400];
+    const char *test = getenv("ALANKAR_GAME_TEST_OPENGL");
+    int known = 0;
+    if (test) {
+        const char *bar = strchr(test, '|');
+        snprintf(version, sizeof version, "%.*s", bar ? (int)(bar - test) : (int)strlen(test), test);
+        snprintf(renderer, sizeof renderer, "%s", bar ? bar + 1 : "");
+        known = version[0] != 0;
+    }
+#ifdef _WIN32
+    else known = opengl_offered(version, sizeof version, renderer, sizeof renderer);
+#endif
+    int offered = snprintf(message, sizeof message, "%s couldn't be opened: it needs OpenGL 3.3, ", what);
+    if (known)
+        offered += snprintf(message + offered, sizeof message - offered, "and this computer's graphics driver "
+                            "offers only OpenGL %s%s%s%s. ", version, renderer[0] ? " (" : "", renderer,
+                            renderer[0] ? ")" : "");
+    else
+        offered += snprintf(message + offered, sizeof message - offered, "and this computer's graphics driver "
+                            "doesn't offer it%s%s%s. ", graphics_said[0] ? " (it said: " : "", graphics_said,
+                            graphics_said[0] ? ")" : "");
+#ifdef _WIN32
+    snprintf(message + offered, sizeof message - offered, "What to do: install the driver for the graphics card "
+             "from its maker (NVIDIA, AMD or Intel), or from Windows Update; Windows' basic display driver can't "
+             "draw games. In a virtual machine, turn on its 3D acceleration; over Remote Desktop, run the program "
+             "on the computer itself. 'alankar doctor' checks the graphics too.");
+#else
+    snprintf(message + offered, sizeof message - offered, "What to do: update the graphics driver (on Ubuntu, Mesa "
+             "comes with the system's updates; for an NVIDIA card, its own driver). In a virtual machine, turn on "
+             "its 3D acceleration. 'alankar doctor' checks the graphics too.");
+#endif
+    stop(message);
 }
 
 /* --- how long frames take (ALANKAR_GAME_STATS) ------------------------------------------------------------ */
@@ -224,8 +331,9 @@ void alkg_window(const char *title, double width, double height) {
 #ifndef _WIN32
     if (!alankar_has_desktop()) stopf("The game window couldn't be opened: %s", alankar_no_desktop());
 #endif
+    if (getenv("ALANKAR_GAME_TEST_OPENGL")) no_opengl("The game window");   /* (for a test: see no_opengl) */
     InitWindow((int)width, (int)height, title);
-    if (!IsWindowReady()) stop("The game window couldn't be opened: this computer's graphics card needs OpenGL 3.3.");
+    if (!IsWindowReady()) no_opengl("The game window");
     opened = 1;
     SetExitKey(KEY_NULL);  /* (Escape is read with the other keys: see alkg_next_frame) */
     frame_limit = (int64_t)setting("ALANKAR_GAME_FRAMES");

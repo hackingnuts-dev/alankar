@@ -11,8 +11,7 @@ int main() {
         bool cuda = torch::cuda::is_available();
         std::printf("cuda=%s\n", cuda ? "yes" : "no");
         std::printf("libtorch=%s\n", TORCH_VERSION);
-#ifndef _WIN32
-        if (!at::hasCUDA()) {  // LibTorch built for the processor only (on Linux): it is checked there
+        if (!at::hasCUDA()) {  // LibTorch built for the processor only (Windows' or Linux's): it is checked there
             std::printf("build=processor\n");
             torch::manual_seed(1);
             auto a = torch::rand({1024, 1024}), b = torch::rand({1024, 1024});
@@ -27,7 +26,6 @@ int main() {
             std::printf("right=%s\n", worst < 0.5 ? "yes" : "no");
             return 0;
         }
-#endif
         if (!cuda) return 0;
         std::printf("devices=%d\n", (int)torch::cuda::device_count());
         Card card = ask_the_card(0);
