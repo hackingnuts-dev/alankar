@@ -8,7 +8,9 @@
  *      Studio's settings in the registry are only: on or off, the AI, the model.
  *   3. Before anything is sent, the AI, the exact model and a rough cost are shown ('alankar ask-ai estimate', from
  *      a dated price table); Send is pressed after that, never before. Local models say they're free.
- *   4. What the AI writes goes into the editor (Ctrl+Z puts back what was there). Nothing runs until Run is pressed.
+ *   4. What the AI writes is shown first as changes, red lines out and green lines in (review.c): only what the
+ *      person applies (all, the ticked changes, or none) goes into the editor (Ctrl+Z puts back what was there),
+ *      so the AI can't slip in a change that wasn't asked for. Nothing runs until Run is pressed.
  *      The one exception is said before Send, with a box to untick: Fix with AI test-runs each try for 10 seconds
  *      (a game hidden), to see whether it is fixed. Unticked, nothing runs.
  *   5. Studio works fully without it, offline: nothing is sent unless Ask AI is on and Send is pressed.
@@ -74,6 +76,15 @@ static wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH];
 static BOOL ai_fixing;                    /* (this request is Fix with AI's: the answer replaces the whole program) */
 static wchar_t ai_output_path[MAX_PATH];  /* (Fix with AI: what the output panel showed) */
 static wchar_t ai_pictures_path[MAX_PATH];   /* (the pictures written for one request: pictures.c) */
+/* The AI's answer, waiting to be reviewed (review.c): what it would replace (from, to; to -1: all of it), the exit
+   code it came with, and whether it was Fix with AI's. */
+static wchar_t *ai_answer;
+static DWORD ai_answer_code;
+static BOOL ai_answer_fixing;
+static LONG ai_answer_from, ai_answer_to;
+#define WM_APP_AI_REVIEW (WM_APP + 5)   /* (posted when a tab with an answer waiting is shown) */
+static const wchar_t *test_review_choice = L"";   /* (for tests: all, some, none or unchanged; how many applied) */
+static int test_review_applied, test_review_changes;
 static BOOL test_fix, test_fix_no_run;
 static int programs_run;                  /* (for tests) how many times Run started a program */
 static wchar_t test_ask_out[MAX_PATH], test_ask_request[MAX_PATH], test_cost_shown[1024];
@@ -447,8 +458,32 @@ static void ai_stop(void)
 }
 
 static void write_test_ask_report(DWORD code);
+static void review_answer(void);   /* (review.c) */
 
-/* The answer: into the editor, replacing the selection, or the whole program (Ctrl+Z puts it back). Never run. */
+/* The AI's answer (PROGRAM, kept) for the tab in the globals: kept with what it would replace (the selection, or all
+   of it), and reviewed now if the tab is shown, or when it is (another tab's: tabs.c). */
+static void ai_answered(wchar_t *program, DWORD code)
+{
+    CHARRANGE chosen;
+    SendMessageW(editor, EM_EXGETSEL, 0, (LPARAM)&chosen);
+    BOOL all = ai_fixing || chosen.cpMin == chosen.cpMax;
+    free(ai_answer);
+    ai_answer = program;
+    ai_answer_code = code;
+    ai_answer_fixing = ai_fixing;
+    ai_answer_from = all ? 0 : chosen.cpMin;
+    ai_answer_to = all ? -1 : chosen.cpMax;
+    ai_fixing = FALSE;
+    if (in_background) {
+        append_output(L"\nThe AI's answer is ready: its changes are shown when you open this tab.\n", COLOUR_STUDIO,
+                      CFE_BOLD);
+        return;
+    }
+    review_answer();
+}
+
+/* The answer: its changes shown first (review.c); what the person applies replaces the selection, or the whole
+   program (Ctrl+Z puts it back). Never run. */
 static void ai_done(DWORD code)
 {
     WaitForSingleObject(ai_reader, INFINITE);
@@ -469,27 +504,8 @@ static void ai_done(DWORD code)
         /* (3: nothing to fix, the AI wasn't asked; 4: no try was better. Either way the program is as it was) */
         append_output(L"\nThe program is as it was.\n", COLOUR_STUDIO, CFE_BOLD);
     } else if (program && program[0]) {
-        CHARRANGE chosen;
-        SendMessageW(editor, EM_EXGETSEL, 0, (LPARAM)&chosen);
-        if (ai_fixing || chosen.cpMin == chosen.cpMax) SendMessageW(editor, EM_SETSEL, 0, -1);   /* (all of it) */
-        SendMessageW(editor, EM_REPLACESEL, TRUE, (LPARAM)program);                 /* (TRUE: Ctrl+Z undoes it) */
-        colour_program();
-        SendMessageW(editor, EM_SETSEL, 0, 0);
-        SendMessageW(editor, EM_SCROLLCARET, 0, 0);
-        if (ai_fixing)
-            append_output(code == 0 ? L"\nThe fixed program is in the editor, not saved yet: read it, then press Run "
-                                      L"(F5), which saves it. Ctrl+Z puts back what was there.\n"
-                                    : L"\nThe best try, better than before, is in the editor, not saved, with the "
-                                      L"problems above still in it. Ask again, saying more about what it should do, "
-                                      L"or fix the rest yourself. Ctrl+Z puts back what was there.\n",
-                          code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
-        else
-            append_output(code == 0 ? L"\nThe program is in the editor. Nothing has run: read it, then press Run (F5) "
-                                      L"when you're ready. Ctrl+Z puts back what was there.\n"
-                                    : L"\nThe program is in the editor, with the mistakes above still in it. Nothing "
-                                      L"has run. Fix them, or ask again. Ctrl+Z puts back what was there.\n",
-                          code == 0 ? COLOUR_STUDIO : COLOUR_MISTAKE, CFE_BOLD);
-        if (!in_background) SetFocus(editor);
+        ai_answered(program, code);   /* (which writes a test's report, once it is reviewed) */
+        return;
     } else {
         append_output(L"\nNothing was put in the editor.\n", COLOUR_MISTAKE, CFE_BOLD);
     }
@@ -700,6 +716,7 @@ static void set_popup_warning(HWND control, const wchar_t *text)
 }
 
 #include "pictures.c"   /* pictures and short videos for Ask AI and Fix with AI */
+#include "review.c"     /* the AI's changes, shown before they go into the editor */
 
 /* ---- AI settings ------------------------------------------------------------------------------------------------ */
 
@@ -1220,13 +1237,15 @@ static void fix_ai(void)
 static void write_test_ask_report(DWORD code)
 {
     wchar_t *shown = get_text(output, FALSE), *code_text = get_text(editor, FALSE);
+    const wchar_t *reviewed = test_review ? test_review : L"";
     size_t n = wcslen(shown) + wcslen(code_text) + wcslen(test_cost_shown) + wcslen(test_pictures_sent)
-               + wcslen(test_warning) + 400;
+               + wcslen(test_warning) + wcslen(reviewed) + 600;
     wchar_t *report = malloc(n * sizeof(wchar_t));
     swprintf(report, n, L"ai_on=%d\nprovider=%ls\nmodel=%ls\ncost_shown=%ls\ncost_before_send=%d\nexit=%lu\n"
-             L"programs_run=%d\npictures_sent=%ls\nwarning=%ls\n--- output\n%ls\n--- editor\n%ls\n", ai_on,
-             ai_provider, ai_model, test_cost_shown, test_cost_before_send, (unsigned long)code, programs_run,
-             test_pictures_sent, test_warning, shown, code_text);
+             L"programs_run=%d\npictures_sent=%ls\nwarning=%ls\nreview=%ls\nreview_changes=%d\nreview_applied=%d\n"
+             L"--- review\n%ls\n--- output\n%ls\n--- editor\n%ls\n", ai_on, ai_provider, ai_model, test_cost_shown,
+             test_cost_before_send, (unsigned long)code, programs_run, test_pictures_sent, test_warning,
+             test_review_choice, test_review_changes, test_review_applied, reviewed, shown, code_text);
     for (wchar_t *c = report; *c; c++)
         if (*c == L'\r') *c = L'\n';
     write_utf8_file(test_ask_out, report);

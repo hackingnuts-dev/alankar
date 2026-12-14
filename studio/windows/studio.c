@@ -70,6 +70,9 @@
 /* A program run by Studio writes this byte after a question, just before it waits (ALANKAR_ASK_SIGNAL, set below;
  * alankar/runtime/helpers.py). Studio takes it out of what it shows. */
 #define ASK_SIGNAL '\x05'
+/* A program being debugged starts each of its debugger's lines with this byte (debugger.c), up to the line's end. */
+#define DEBUG_MARK '\x01'
+#define WM_APP_DEBUG (WM_APP + 7)   /* one such line, for tab w */
 
 /* Colours: the logo's, darkened enough to read on white */
 #define COLOUR_TEXT RGB(0x1F, 0x23, 0x28)
@@ -102,7 +105,7 @@ static const Example EXAMPLES[] = {
 #define EXAMPLE_COUNT (sizeof EXAMPLES / sizeof EXAMPLES[0])
 
 static HINSTANCE instance;
-static HWND window, editor, gutter, output, input, run_button;
+static HWND window, editor, gutter, output, input, run_button, debug_button;
 static HFONT ui_font, title_font, button_font, gutter_font;
 static HICON big_icon;
 static HACCEL accelerators;
@@ -145,7 +148,10 @@ static BOOL open_in_tab(const wchar_t *path);
 typedef struct {
     HANDLE out, process;
     int id;
+    BOOL debugging;   /* a debug run: its DEBUG_MARK lines go to the debugger */
 } Reading;
+
+static BOOL run_is_debug;   /* (set by debugger.c while it starts a debug run) */
 
 static Reading *reading(HANDLE out, HANDLE process)
 {
@@ -153,6 +159,7 @@ static Reading *reading(HANDLE out, HANDLE process)
     r->out = out;
     r->process = process;
     r->id = tab_id;
+    r->debugging = run_is_debug;
     return r;
 }
 
@@ -604,6 +611,7 @@ static void set_running(BOOL running)
 {
     EnableWindow(input, running);
     if (in_background) return;   /* (the Run button is the current tab's) */
+    EnableWindow(debug_button, !running);
     SetWindowTextW(run_button, running ? L"\x25A0  Stop" : L"\x25B6  Run   (F5)");
     InvalidateRect(run_button, NULL, TRUE);
 }
@@ -613,6 +621,8 @@ static DWORD WINAPI read_output(LPVOID given)
     Reading *r = given;   /* (its own copy of the pipe and process: the tab's globals change when tabs do) */
     char buffer[4096 + 4];
     int kept = 0;   /* bytes of a character cut in two, kept for the next read */
+    char *mark = r->debugging ? malloc(65536) : NULL;   /* a debugger line, as it comes (debug runs only) */
+    int mark_length = -1;   /* -1: not in one */
     for (;;) {
         DWORD got = 0;
         if (!ReadFile(r->out, buffer + kept, 4096, &got, NULL) || got == 0) break;
@@ -626,14 +636,27 @@ static DWORD WINAPI read_output(LPVOID given)
             if (needs > back + 1) whole = n - back - 1;
         }
         /* (the ask signal: show what comes before it, then say the program waits; one byte, so never cut in two) */
+        /* (a debug run: a DEBUG_MARK, anywhere, starts a debugger line, to the line's end: kept apart) */
         int from = 0;
         for (int i = 0; i < whole; i++) {
-            if (buffer[i] != ASK_SIGNAL) continue;
+            if (mark_length >= 0) {
+                if (buffer[i] == '\n') {
+                    PostMessageW(window, WM_APP_DEBUG, (WPARAM)r->id, (LPARAM)utf8_to_wide(mark, mark_length));
+                    mark_length = -1;
+                    from = i + 1;
+                } else if (buffer[i] != '\r' && mark_length < 65535) {
+                    mark[mark_length++] = buffer[i];
+                }
+                continue;
+            }
+            if (buffer[i] != ASK_SIGNAL && !(mark && buffer[i] == DEBUG_MARK)) continue;
             if (i > from) PostMessageW(window, WM_APP_OUTPUT, (WPARAM)r->id, (LPARAM)utf8_to_wide(buffer + from, i - from));
-            PostMessageW(window, WM_APP_ASKED, (WPARAM)r->id, 0);
+            if (buffer[i] == ASK_SIGNAL) PostMessageW(window, WM_APP_ASKED, (WPARAM)r->id, 0);
+            else mark_length = 0;
             from = i + 1;
         }
-        if (whole > from) PostMessageW(window, WM_APP_OUTPUT, (WPARAM)r->id, (LPARAM)utf8_to_wide(buffer + from, whole - from));
+        if (mark_length < 0 && whole > from)
+            PostMessageW(window, WM_APP_OUTPUT, (WPARAM)r->id, (LPARAM)utf8_to_wide(buffer + from, whole - from));
         kept = n - whole;
         memmove(buffer, buffer + whole, (size_t)kept);
     }
@@ -641,6 +664,7 @@ static DWORD WINAPI read_output(LPVOID given)
     DWORD code = 1;
     GetExitCodeProcess(r->process, &code);
     PostMessageW(window, WM_APP_DONE, code, (LPARAM)r->id);
+    free(mark);
     free(r);
     return 0;
 }
@@ -653,8 +677,9 @@ static BOOL alankar_python(wchar_t *python)
     return exists(python);
 }
 
-#include "ask_ai.c"   /* Ask AI: AI settings, and asking for a program (off until it is turned on) */
-#include "tabs.c"     /* tabs: several programs open, each with its own file, output and run */
+#include "ask_ai.c"     /* Ask AI: AI settings, and asking for a program (off until it is turned on) */
+#include "debugger.c"   /* the debugger: breakpoints, Step and Continue, every name's value, each line explained */
+#include "tabs.c"       /* tabs: several programs open, each with its own file, output and run */
 
 static void start_alankar(const wchar_t *doing, const wchar_t *words);
 
@@ -662,6 +687,7 @@ static void run_program(void)
 {
     if (process || ai_process) return;   /* (never while the AI is writing: Run is pressed afterwards) */
     if (!save()) return;
+    hide_debug_panel();
     programs_run++;
     /* (Alankar writes how long building and running took to times_path: shown when the program finishes) */
     wchar_t temp[MAX_PATH], words[MAX_PATH + 64];
@@ -838,6 +864,7 @@ static void program_done(DWORD code)
         swprintf(message, 200, L"\nThe program ended with exit code %lu.\n", (unsigned long)code);
         append_output(message, COLOUR_MISTAKE, CFE_BOLD);
     }
+    debug_ended(code != 0 ? mistakes : 0, first);   /* (a debug run: the code can be changed again) */
     InvalidateRect(gutter, NULL, TRUE);
 
     if (test_out[0]) {   /* --test-run: what Studio saw, then close */
@@ -996,7 +1023,13 @@ static LRESULT CALLBACK gutter_paint(HWND hwnd, UINT message, WPARAM w, LPARAM l
             wchar_t number[16];
             swprintf(number, 16, L"%d", (int)line + 1);
             RECT box = {0, at.y, area.right - scale(8), at.y + metrics.tmHeight + 4};
-            if (line + 1 == error_line) {
+            if (line + 1 == dbg.marked_line) {   /* (the line a debugged program is paused before) */
+                HBRUSH yellow = CreateSolidBrush(COLOUR_PAUSED);
+                RECT mark = {0, at.y, area.right, at.y + metrics.tmHeight + 2};
+                FillRect(dc, &mark, yellow);
+                DeleteObject(yellow);
+                SetTextColor(dc, COLOUR_TEXT);
+            } else if (line + 1 == error_line) {
                 HBRUSH red = CreateSolidBrush(RGB(0xFE, 0xE2, 0xE2));
                 RECT mark = {0, at.y, area.right, at.y + metrics.tmHeight + 2};
                 FillRect(dc, &mark, red);
@@ -1006,8 +1039,34 @@ static LRESULT CALLBACK gutter_paint(HWND hwnd, UINT message, WPARAM w, LPARAM l
                 SetTextColor(dc, RGB(0x9C, 0xA3, 0xAF));
             }
             DrawTextW(dc, number, -1, &box, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+            if (has_breakpoint((int)line + 1)) {   /* (a breakpoint: a red dot before the number) */
+                int size = scale(10), top = at.y + (metrics.tmHeight - size) / 2 + 1;
+                HBRUSH red = CreateSolidBrush(COLOUR_BREAKPOINT);
+                HPEN edge = CreatePen(PS_SOLID, 1, COLOUR_BREAKPOINT);
+                HGDIOBJ old_brush = SelectObject(dc, red), old_pen = SelectObject(dc, edge);
+                Ellipse(dc, scale(4), top, scale(4) + size, top + size);
+                SelectObject(dc, old_brush);
+                SelectObject(dc, old_pen);
+                DeleteObject(red);
+                DeleteObject(edge);
+            }
         }
         EndPaint(hwnd, &paint);
+        return 0;
+    }
+    if (message == WM_LBUTTONDOWN) {   /* (a click on a line's number: a breakpoint there, or not) */
+        POINTL at = {scale(8), (LONG)(short)HIWORD(l)};
+        LRESULT index = SendMessageW(editor, EM_CHARFROMPOS, 0, (LPARAM)&at);
+        LRESULT line = SendMessageW(editor, EM_EXLINEFROMCHAR, 0, index);
+        POINTL top;
+        SendMessageW(editor, EM_POSFROMCHAR, (WPARAM)&top, SendMessageW(editor, EM_LINEINDEX, (WPARAM)line, 0));
+        HDC dc = GetDC(hwnd);
+        HGDIOBJ old = SelectObject(dc, gutter_font);
+        TEXTMETRICW metrics;
+        GetTextMetricsW(dc, &metrics);
+        SelectObject(dc, old);
+        ReleaseDC(hwnd, dc);
+        if (at.y >= top.y && at.y < top.y + metrics.tmHeight + 4) toggle_breakpoint((int)line + 1);
         return 0;
     }
     if (message == WM_ERASEBKGND) return 1;
@@ -1032,6 +1091,7 @@ static void make_fonts(void)
                               CLEARTYPE_QUALITY, 0, L"Consolas");
     for (int i = 0; i < tab_count; i++) SendMessageW(tabs[i]->input, WM_SETFONT, (WPARAM)ui_font, TRUE);
     if (input) SendMessageW(input, WM_SETFONT, (WPARAM)ui_font, TRUE);
+    set_debug_fonts();
 }
 
 static int bar_height(void) { return scale(64); }
@@ -1050,9 +1110,14 @@ static void lay_out(void)
     int g = scale(52);
     MoveWindow(tab_bar, 0, bar_height(), w, tabs_height(), TRUE);
     MoveWindow(run_button, w - scale(170), scale(10), scale(156), scale(44), TRUE);
+    MoveWindow(debug_button, w - scale(340), scale(10), scale(156), scale(44), TRUE);
     MoveWindow(gutter, 0, top, g, code_height, TRUE);
     MoveWindow(editor, g, top, w - g, code_height, TRUE);
-    MoveWindow(output, 0, top + code_height + label, w, out, TRUE);
+    /* (the Debug panel, when it is shown: beside the Output, on the right) */
+    int panel = dbg.shown && !in_background ? (w * 2 / 5 > scale(360) ? w * 2 / 5 : scale(360)) : 0;
+    if (panel > w - scale(200)) panel = w - scale(200);
+    MoveWindow(output, 0, top + code_height + label, w - panel, out, TRUE);
+    lay_out_debug(w - panel, top + code_height, panel, label + out);
     MoveWindow(input, scale(86), top + code_height + label + out + scale(5), w - scale(98), answer - scale(10),
                TRUE);
     InvalidateRect(window, NULL, TRUE);
@@ -1076,11 +1141,11 @@ static void paint_window(void)
     SetBkMode(dc, TRANSPARENT);
     SelectObject(dc, title_font);
     SetTextColor(dc, RGB(0xFF, 0xFF, 0xFF));
-    RECT title = {scale(72), scale(6), area.right - scale(190), scale(34)};
+    RECT title = {scale(72), scale(6), area.right - scale(360), scale(34)};
     DrawTextW(dc, L"Alankar Studio", -1, &title, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
     SelectObject(dc, ui_font);
     SetTextColor(dc, RGB(0x00, 0xFF, 0xD5));
-    RECT name = {scale(72), scale(36), area.right - scale(190), scale(58)};
+    RECT name = {scale(72), scale(36), area.right - scale(360), scale(58)};
     DrawTextW(dc, file_path[0] ? file_path : L"New program (Save to give it a name)", -1, &name,
               DT_LEFT | DT_SINGLELINE | DT_NOPREFIX | DT_PATH_ELLIPSIS);
 
@@ -1111,6 +1176,14 @@ static void paint_window(void)
     if (waiting_for_answer && button_font) plain = SelectObject(dc, button_font);
     DrawTextW(dc, L"Answer:", -1, &ask, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     if (plain) SelectObject(dc, plain);
+    if (!IsRectEmpty(&debug_area)) {   /* (the Debug panel's background, with a line between it and the Output) */
+        HBRUSH panel = CreateSolidBrush(COLOUR_PANEL), edge = CreateSolidBrush(RGB(0xD1, 0xD5, 0xDB));
+        FillRect(dc, &debug_area, panel);
+        RECT line = {debug_area.left, debug_area.top, debug_area.left + 1, debug_area.bottom};
+        FillRect(dc, &line, edge);
+        DeleteObject(panel);
+        DeleteObject(edge);
+    }
     EndPaint(window, &paint);
 }
 
@@ -1121,7 +1194,8 @@ static void draw_run_button(const DRAWITEMSTRUCT *item)
     HBRUSH bar = CreateSolidBrush(COLOUR_BAR);
     FillRect(dc, &r, bar);
     DeleteObject(bar);
-    COLORREF fill = process ? COLOUR_STOP : COLOUR_RUN;
+    COLORREF fill = item->CtlID == ID_DEBUG_BUTTON ? COLOUR_DEBUG : process ? COLOUR_STOP : COLOUR_RUN;
+    if (item->itemState & ODS_DISABLED) fill = RGB(0x4B, 0x48, 0x6B);   /* (Debug, while a program runs) */
     if (item->itemState & ODS_SELECTED) fill = RGB(GetRValue(fill) * 3 / 4, GetGValue(fill) * 3 / 4,
                                                    GetBValue(fill) * 3 / 4);
     HBRUSH brush = CreateSolidBrush(fill);
@@ -1157,6 +1231,10 @@ static HMENU make_menu(void)
     AppendMenuW(file, MF_STRING, IDM_EXIT, L"E&xit");
     AppendMenuW(run, MF_STRING, IDM_RUN, L"&Run\tF5");
     AppendMenuW(run, MF_STRING, IDM_STOP, L"&Stop\tShift+F5");
+    AppendMenuW(run, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(run, MF_STRING, IDM_DEBUG, L"&Debug (pause and look inside)\tCtrl+F5");
+    AppendMenuW(run, MF_STRING, IDM_STEP, L"S&tep: one line\tF10");
+    AppendMenuW(run, MF_STRING, IDM_BREAKPOINT, L"&Breakpoint on this line, or not\tF9");
     AppendMenuW(run, MF_SEPARATOR, 0, NULL);
     AppendMenuW(run, MF_STRING, IDM_PLACEHOLDERS, L"Create &placeholders for missing sounds and pictures");
     for (int i = 0; i < (int)EXAMPLE_COUNT; i++) AppendMenuW(examples, MF_STRING, IDM_EXAMPLE + i, EXAMPLES[i].title);
@@ -1221,13 +1299,14 @@ static void make_controls(HWND hwnd)
     lines.lpfnWndProc = gutter_paint;
     lines.hInstance = instance;
     lines.lpszClassName = L"AlankarStudioLineNumbers";
-    lines.hCursor = LoadCursorW(NULL, IDC_ARROW);
+    lines.hCursor = LoadCursorW(NULL, IDC_HAND);   /* (a click on a line number: a breakpoint) */
     RegisterClassW(&lines);
     gutter = CreateWindowExW(0, L"AlankarStudioLineNumbers", L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, hwnd, NULL,
                              instance, NULL);
     make_tab_bar(hwnd);
     run_button = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0,
                                  hwnd, (HMENU)ID_RUN_BUTTON, instance, NULL);
+    make_debug_controls(hwnd);
     make_fonts();
     SetWindowTextW(run_button, L"\x25B6  Run   (F5)");
 }
@@ -1268,7 +1347,7 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         paint_window();
         return 0;
     case WM_DRAWITEM:
-        if (w == ID_RUN_BUTTON) {
+        if (w == ID_RUN_BUTTON || w == ID_DEBUG_BUTTON) {
             draw_run_button((const DRAWITEMSTRUCT *)l);
             return TRUE;
         }
@@ -1308,6 +1387,8 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
                 error_line = 0;
                 InvalidateRect(gutter, NULL, TRUE);
             }
+            move_breakpoints();
+            hide_debug_panel();   /* (its values were for the code as it was) */
             SetTimer(hwnd, TIMER_COLOUR, 150, NULL);
             show_title();
             return 0;
@@ -1321,7 +1402,24 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
             return 0;
         }
         if (id == ID_RUN_BUTTON) id = process ? IDM_STOP : IDM_RUN;
+        if (id == ID_DEBUG_BUTTON) id = IDM_DEBUG;
         switch (id) {
+        case IDM_DEBUG: start_debugging(FALSE); break;
+        case IDM_STEP:   /* (F10: one line, or start debugging before the first line) */
+            if (dbg.active) debug_go("step\n");
+            else start_debugging(TRUE);
+            break;
+        case ID_DEBUG_STEP: debug_go("step\n"); break;
+        case ID_DEBUG_CONTINUE: debug_go("continue\n"); break;
+        case ID_DEBUG_STOP: stop_program(); break;
+        case ID_DEBUG_FIX: fix_ai(); break;
+        case ID_DEBUG_CLOSE: hide_debug_panel(); break;
+        case IDM_BREAKPOINT: {   /* (F9: on the caret's line) */
+            CHARRANGE at;
+            SendMessageW(editor, EM_EXGETSEL, 0, (LPARAM)&at);
+            toggle_breakpoint((int)SendMessageW(editor, EM_EXLINEFROMCHAR, 0, at.cpMin) + 1);
+            break;
+        }
         case IDM_ASK_AI: ask_ai(); break;
         case IDM_FIX_AI: fix_ai(); break;
         case IDM_AI_SETTINGS: ai_settings(); break;
@@ -1335,7 +1433,10 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         case IDM_SAVE: save(); break;
         case IDM_SAVE_AS: save_as(); break;
         case IDM_EXIT: SendMessageW(hwnd, WM_CLOSE, 0, 0); break;
-        case IDM_RUN: run_program(); break;
+        case IDM_RUN:   /* (F5: while a debugged program is paused, it goes on) */
+            if (dbg.active) debug_go("continue\n");
+            else run_program();
+            break;
         case IDM_PLACEHOLDERS: make_placeholders(); break;
         case IDM_STOP: stop_program(); break;
         case IDM_ABOUT:
@@ -1383,6 +1484,24 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         }
         return 0;
     }
+    case WM_APP_DEBUG: {   /* (a line from a debugged program, for its tab) */
+        wchar_t *text = (wchar_t *)l;
+        Tab *t = tab_by_id((int)w);
+        if (t) {
+            Tab *was = enter_tab(t);
+            debug_mark(text);
+            leave_tab(was, t);
+        }
+        free(text);
+        return 0;
+    }
+    case WM_NOTIFY:
+        if (((NMHDR *)l)->idFrom == ID_DEBUG_VALUES && ((NMHDR *)l)->code == NM_CUSTOMDRAW)
+            return debug_values_draw((NMLVCUSTOMDRAW *)l);
+        break;
+    case WM_APP_AI_REVIEW:   /* (the tab shown has the AI's answer waiting: its changes, to review) */
+        review_answer();
+        return 0;
     case WM_COPYDATA:   /* (a second Studio hands over its file) */
         handed_a_file((const COPYDATASTRUCT *)l);
         return TRUE;
@@ -1495,7 +1614,7 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     /* (programs Studio runs inherit this, and say when a question waits for an answer: see ASK_SIGNAL) */
     SetEnvironmentVariableW(L"ALANKAR_ASK_SIGNAL", L"1");
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    INITCOMMONCONTROLSEX common = {sizeof common, ICC_STANDARD_CLASSES};
+    INITCOMMONCONTROLSEX common = {sizeof common, ICC_STANDARD_CLASSES | ICC_LISTVIEW_CLASSES};
     InitCommonControlsEx(&common);
     LoadLibraryW(L"Msftedit.dll");
     big_icon = (HICON)LoadImageW(hinstance, MAKEINTRESOURCEW(1), IMAGE_ICON, 256, 256, LR_DEFAULTCOLOR);
@@ -1526,6 +1645,9 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE previous, PWSTR command_line,
     ACCEL keys[] = {
         {FVIRTKEY, VK_F5, IDM_RUN},
         {FVIRTKEY | FSHIFT, VK_F5, IDM_STOP},
+        {FVIRTKEY | FCONTROL, VK_F5, IDM_DEBUG},
+        {FVIRTKEY, VK_F10, IDM_STEP},
+        {FVIRTKEY, VK_F9, IDM_BREAKPOINT},
         {FVIRTKEY | FCONTROL, 'N', IDM_NEW_TAB},
         {FVIRTKEY | FCONTROL, 'T', IDM_NEW_TAB},
         {FVIRTKEY | FCONTROL, 'W', IDM_CLOSE_TAB},

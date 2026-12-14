@@ -1,6 +1,48 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-14 (0.1.2 released). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-14, afternoon (0.1.3 under way). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
+(finished and merged).
+
+## Now (2026-12-14, afternoon): 0.1.3 under way on release-0.1.3 (local, nothing pushed)
+
+The owner's order for 0.1.3: the tab ✕, pictures and videos in the AI, the review of the AI's changes, then the
+debugger, then the rest of the 0.1.3 list (below). Each commit only with the owner's OK; both full suites before
+any push.
+
+- **c4c4f33: a ✕ on every Studio tab** (highlighted under the mouse), Close tab and Close other tabs in the File
+  menu and a tab's right-click menu; a changed program still asks first.
+- **8c20f27: pictures and short videos in Ask AI and Fix with AI** (`studio/windows/pictures.c`,
+  `alankar/ai/pictures.py`): paste, drop or "Add picture or video"; a video's key frames (up to four); previews
+  with a ✕; sized to the model's limit and counted in the cost; a model that can't see is named in red with ones
+  that can, and sent nothing; Fix with AI's "Include what the game showed". Tried for real with Qwen3-VL-8B-Instruct
+  (lmstudio-community, Q4_K_M, its SHA-256s matched Hugging Face's: `43e5606b...59d09a0` and the F16 mmproj
+  `30cc93c7...2bb5ada`) on a copy of the owner's run-and-gun game: it described the screenshot rightly, and Fix
+  with AI made the score bigger and yellow in one try. It also enlarged a line it wasn't asked to, which is why
+  the review below came next. The model was loaded only for the test and unloaded after.
+- **9df8b41: a website whose port is taken** names the program holding it (Windows) and a port that is free;
+  `alankar demos` checks the website demo's port first and runs it on a free one if needed. Tested with a
+  stand-in program that holds a port (`tests/conftest.py`). **Both full suites passed on 9df8b41:** Windows
+  13:23:34, 2681 passed, 0 failed, 58 skipped; Linux 13:33:52, 2581 passed, 0 failed, 158 skipped.
+- **The review of the AI's changes** (`studio/windows/review.c`): what Ask AI or Fix with AI sends back opens
+  first as a diff (each change a ticked row; red lines out, green lines in, two around each), then Apply all,
+  Apply selected or Reject; Ctrl+Z undoes it. An answer for a tab not shown waits for that tab. The AI is told to
+  change only what was asked (`fixer.ONLY_WHAT_IS_ASKED`, and the writer's fixing rounds). Tests: the three
+  choices, an empty editor, the window at 100, 150 and 300% on the screen, and a tab in the background (a test
+  script's new `ai-answer` line). Screenshots in `build/review-shots`.
+- **The owner's no-heredoc rule is now a check:** a Claude Code hook (`.claude/settings.local.json`, not
+  committed, kept out of git by `.git/info/exclude`) blocks any command that writes a file through a heredoc or
+  here-string; a heredoc may only feed a read-only inline script. Edits go through Edit or Write.
+- **The debugger in Studio** (item 1 of the 0.1.3 list; `studio/windows/debugger.c`,
+  `alankar/debugger/explain.py`, `alankar debug --studio`): Debug (Ctrl+F5), breakpoints by clicking a line number
+  or F9 (red dots, per tab, moved with their lines), Step (F10), Continue (F5), Stop (Shift+F5); the paused line
+  yellow; the Debug panel beside the Output with each line explained in plain English and every name's value, a
+  changed one in green with what it was; the code read-only while debugged; a mistake offers Fix with AI. It
+  reuses the runtime's protocol mode (the one VS Code's adapter speaks). Tests: `tests/test_studio.py` (the whole
+  path through a test script, a mistake, tabs, breakpoints moving) and `tests/test_debugger.py` (explanations, the
+  `--studio` protocol). Screenshot: `build/debug-shots/debugger-paused.png`.
+- **Not committed yet:** the review and the debugger (both on release-0.1.3, waiting for the owner's OK).
+- **Next:** the rest of the 0.1.3 list (LibTorch's processor build, the browser plan, the QEMU race, the OpenGL
+  3.3 message).
 
 ## Now (2026-12-14): Alankar 0.1.2 is released
 
@@ -126,6 +168,9 @@ Not yet placed (ask the owner): "Package as a Windows game", and the AI benchmar
 builds, runs 30 s, the player moves and shoots, enemies appear, the score changes).
 
 ## The 0.1.3 list
+
+Done first, at the owner's word (see Now, above): the tab ✕, pictures and videos in the AI, a taken port named,
+and the review of the AI's changes. Item 1, the debugger, is done too (not committed yet).
 
 1. **A beginner-friendly debugger in Studio:** breakpoints by clicking a line number, Debug, Step, Continue and
    Stop, every variable's value, and plain-English explanations at each step; reusing the runtime's debug mode;

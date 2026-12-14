@@ -62,6 +62,13 @@ Each program opens in its own tab, with its own output and run, so one can run w
 for a new tab, Ctrl+W to close one, Ctrl+Tab to move between them. Studio reopens your tabs next time. It works
 offline.
 
+**Debugging in Studio:** press Debug (Ctrl+F5) to go through a program a line at a time. Click a line number to
+put a breakpoint there (a red dot), and it pauses before that line; with none, it pauses before the first. While
+it is paused, the line is yellow, and beside the Output Studio says in plain English what the line does ("Adds n
+to total: total becomes total plus n") and lists every name's value, with any that just changed in green and what
+it was. Step (F10) does one line; Continue (F5) goes on to the next breakpoint. A mistake that stops the program
+offers Fix with AI.
+
 **Ask AI (in Studio, off until you turn it on):** describe a program in plain English (Ctrl+K), and an AI writes
 it into the editor. Use your own Claude or OpenRouter key, kept only in Windows Credential Manager, or a free model
 on your own computer through Ollama or LM Studio. Studio shows the model and a rough cost before anything is
@@ -69,11 +76,13 @@ sent, Alankar's checker asks the AI to fix its mistakes, and nothing runs until 
 (Ctrl+Shift+K) fixes the program in the editor: say what it should do, and the AI tries until the checker finds
 no mistakes and the program runs for 10 seconds without a problem (a game hidden). Those test runs are said
 before you press Send, with a box to untick; the fix isn't saved until you press Run, and Ctrl+Z undoes it.
-Both can take **pictures and short videos**: paste a screenshot (Ctrl+V), drop files, or press "Add picture or
-video". A video (MP4 or GIF, up to 30 seconds) becomes a few key frames, since AI models read pictures, not video.
-Each shows as a small preview with a ✕, so you see exactly what will be sent; the cost shown includes them, and a
-model that can't see pictures is named, with ones that can, instead of being sent them. Fix with AI can also add
-a picture of what the game showed in its own hidden test run.
+Whatever the AI sends back is shown first as changes, red lines out and green lines in, to **Apply all, Apply
+selected or Reject**, so nothing you didn't ask for slips in. Both can take **pictures and short videos**: paste
+a screenshot (Ctrl+V), drop files, or press "Add picture or video". A video (MP4 or GIF, up to 30 seconds) becomes
+a few key frames, since AI models read pictures, not video. Each shows as a small preview with a ✕, so you see
+exactly what will be sent; the cost shown includes them, and a model that can't see pictures is named, with ones
+that can, instead of being sent them. Fix with AI can also add a picture of what the game showed in its own
+hidden test run.
 
 **AI assistants (`alankar mcp`):** Claude Code, Claude Desktop, Codex and VS Code can write, check, build, run
 and package Alankar programs through Alankar's MCP server. `alankar new my-app` makes a project ready for them.

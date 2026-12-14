@@ -66,7 +66,7 @@ def build(out: Path, version: str | None = None, say=print) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
-        for name in ("studio.c", "ask_ai.c", "pictures.c", "tabs.c", "studio.rc",
+        for name in ("studio.c", "ask_ai.c", "pictures.c", "review.c", "debugger.c", "tabs.c", "studio.rc",
                      "studio.manifest"):   # (studio.c includes the .c files)
             shutil.copy2(STUDIO_SOURCE / name, work / name)
         shutil.copy2(ICON, work / "alankar.ico")

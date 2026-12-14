@@ -56,6 +56,10 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
   happens between them isn't seen. MP4 needs Windows' Media Foundation, which "N" editions of Windows lack unless
   the Media Feature Pack is installed; a GIF works everywhere. The cost of a picture is Claude's rule (its width
   times its height over 750 tokens), so for other models it is rough.
+- **Studio's debugger** pauses only on the lines of the program open in the tab, not in another file it uses,
+  and shows up to 256 names (each value on one line: a new line in a text shows as ↵). A breakpoint moves with
+  its line when whole lines are put in or taken out; a line split in two may take it to either part.
+  Each step is a line: a line that uses a taught sentence goes through that sentence's lines too, one at a time.
 - **The AI connector (`alankar mcp`)** has been tried with Claude Code and Claude Desktop. VS Code and Codex
   follow the same standard, but haven't been tried yet. An assistant that can't ask you before a run (MCP elicitation)
   can't run programs, unless you allow runs in the sandbox for it (`--allow-run`). A program with a window hasn't been

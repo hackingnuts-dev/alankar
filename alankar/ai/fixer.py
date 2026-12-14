@@ -28,6 +28,11 @@ MEDIA = {".wav": "sound", ".ogg": "sound", ".mp3": "sound", ".flac": "sound", ".
 SKIPPED = {".exe", ".obj", ".o", ".pdb", ".ilk", ".lib", ".dll", ".so", ".tmp"}
 LINES_AT_MOST = 6          # mistakes on this many lines or fewer: just those lines are asked for...
 PROGRAM_AT_LEAST = 15      # ...in a program at least this long
+# (Studio shows every change before it is applied, and the person can reject any: so nothing else may move)
+ONLY_WHAT_IS_ASKED = ("Change only what the person asked for and what the mistakes need. Leave every other line "
+                      "exactly as it is: its words, names, numbers, colours, sizes, notes and spacing. Don't tidy, "
+                      "rename or improve anything else. The person sees each change before it is applied, and can "
+                      "reject any.")
 SURE_FIX = re.compile(r"Change '[^a-zA-Z0-9 ]{1,2}' to '[a-z ]+'$")   # (the reader's symbol fixes: '-' to 'minus')
 
 
@@ -111,8 +116,7 @@ def fix_request(program: str, name: str, expected: str, problems: list[str], las
                      "'Line N: ' and the corrected line, for example:\n```alankar\nLine 12: change speed to minus 600"
                      "\n```\nDon't send the other lines, and don't add or take out lines.")
     else:
-        parts.append("Send the whole corrected program in one ```alankar code block. Change only what is needed, "
-                     "and keep everything else it does.")
+        parts.append("Send the whole corrected program in one ```alankar code block. " + ONLY_WHAT_IS_ASKED)
     return "\n\n".join(parts)
 
 
@@ -320,7 +324,7 @@ def fix_program(path: Path, source: str, expected: str = "", last_output: str = 
                 {"role": "assistant", "content": reply},
                 {"role": "user", "content": "That isn't right yet:\n" + "\n".join(f"- {p}" for p in problems)
                                             + "\nFix it and send the whole corrected program, in one ```alankar code "
-                                              "block."},
+                                              "block. " + ONLY_WHAT_IS_ASKED},
             ]
         else:
             messages = []

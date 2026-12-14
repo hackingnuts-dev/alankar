@@ -172,3 +172,59 @@ def test_vs_code_is_told_about_mistakes_instead_of_debugging(tmp_path):
                    if m.get("event") == "output")
     finally:
         editor.process.kill()
+
+
+# ---- Alankar Studio's debugger: each line explained, and 'alankar debug --studio' -----------------------------------
+
+def test_each_line_is_explained_in_plain_english_with_the_program_s_own_names():
+    from alankar.debugger.explain import explain
+    said = explain('note: adding up\ntotal is 0\nask "How many?" and call it count as a whole number\n'
+                   'for each n from 1 to count:\n    add n to total\n    if total is more than 10:\n'
+                   '        show "big"\n    otherwise:\n        set total to total minus 1\n'
+                   'to greet a person:\n    show "Hi " joined with person\ngreet "Ada"\nwait 2 seconds\n'
+                   'pause here\nrepeat forever:\n    stop\ndraw a circle at 10, 10\n')
+    assert 1 not in said   # (a note says nothing)
+    assert said[2] == "Puts 0 in total."
+    assert said[3] == ('Asks "How many?", then waits until you type the answer in the Answer box and press Enter. '
+                       'The answer is kept in count.')
+    assert said[4] == ("Repeats the lines moved in below it once for each n from 1 to count: n is 1 more each "
+                       "time round.")
+    assert said[5] == "Adds n to total: total becomes total plus n."
+    assert said[6] == "Checks whether total is more than 10. The lines moved in below it run only if it is true."
+    assert said[7] == 'Shows "big" in the Output panel.'
+    assert said[8] == "The check above wasn't true, so the lines moved in below this run instead."
+    assert said[9] == "Works out total minus 1, and keeps the answer in total."
+    assert said[10] == "Teaches the program the sentence 'greet'. Its lines run only when the program uses it."
+    assert said[12] == ("Uses 'greet', taught on line 10: the program goes through that sentence's steps, then "
+                        "comes back here.")
+    assert said[13] == "Waits 2 seconds, then goes on."
+    assert said[14].startswith("A 'pause here' line")
+    assert said[15].startswith("Repeats the lines moved in below it again and again")
+    assert said[16] == "Stops the repeating it is in: the program goes on after it."
+    # (any other sentence: the first sentence of what the pattern table says it means)
+    from alankar.reader.patterns import load_table
+    assert said[17] == load_table().sentence("draw").meaning.split(". ")[0] + "."
+
+
+def test_a_line_with_a_mistake_still_lets_the_others_be_explained():
+    from alankar.debugger.explain import explain
+    said = explain('total is 0\n\tshow total\nshow totl\nfrobnicate the widget\n')
+    assert said[1] == "Puts 0 in total." and 2 not in said and 4 not in said
+    assert said[3] == "Shows totl in the Output panel."
+
+
+def test_alankar_debug_for_studio_explains_each_line_then_speaks_the_protocol(tmp_path):
+    program = tmp_path / "program.alk"
+    program.write_text('total is 1\ntotal is total plus 1\nshow total\n', encoding="utf-8")
+    result = subprocess.run([sys.executable, "-m", "alankar", "debug", "--studio", str(program)],
+                            input=b"names\nstep\nnames\ncontinue\n", capture_output=True, timeout=120,
+                            env={**os.environ, "ALANKAR_BREAKPOINTS": "2"})
+    said = result.stdout.decode().replace("\r\n", "\n")
+    assert result.returncode == 0, result.stderr.decode()
+    assert said == ("\x01line\t1\tPuts 1 in total.\n"
+                    "\x01line\t2\tWorks out total plus 1, and keeps the answer in total.\n"
+                    "\x01line\t3\tShows total in the Output panel.\n"
+                    "\x01ready\n"
+                    "\x01paused 2\n\x01name\ttotal\twhole number\t1\n\x01end\n"
+                    "\x01paused 3\n\x01name\ttotal\twhole number\t2\n\x01end\n"
+                    "2\n")

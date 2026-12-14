@@ -708,7 +708,9 @@ def write_program(description: str, *, attempts: int = 4, model: str = DEFAULT_M
             {"role": "user", "content": "The Alankar compiler found these mistakes:\n"
                                         + "\n".join(f"- {p}" for p in problems)
                                         + "".join(f"\n{h}" for h in hints)
-                                        + "\nFix them and send the whole corrected program, in one ```alankar code block."},
+                                        + "\nFix them, changing only the lines they need and leaving every other "
+                                          "line as it is, and send the whole corrected program, in one ```alankar "
+                                          "code block."},
         ]
     return WriteResult(program, attempts, False, problems)
 

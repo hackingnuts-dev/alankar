@@ -204,6 +204,7 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--stop-at", type=int, action="append", default=[], metavar="LINE",
                    help="also pause at this line (can be given more than once)")
     p.add_argument("--step", action="store_true", help="pause at the very first line")
+    p.add_argument("--studio", action="store_true", help=argparse.SUPPRESS)  # (Alankar Studio's debugger)
     _no_input(p)
 
     p = commands.add_parser("update", help="choose the newest versions of the packages a program uses, and lock them")
@@ -690,7 +691,7 @@ def _main(argv: list[str] | None = None) -> int:
             return _update(source, args.program)
 
         if args.command == "debug":
-            return _debug(source, args.program, args.stop_at, args.step)
+            return _debug(source, args.program, args.stop_at, args.step, studio=args.studio)
 
         if args.command == "test":
             if not any(isinstance(s, TestThat) for s in _every_sentence(analyse(source, args.program).program.sentences)):
@@ -843,17 +844,29 @@ def _update(source: str, program: Path) -> int:
     return 1 if problems else 0
 
 
-def _debug(source: str, program: Path, stop_at: list[int], step: bool) -> int:
-    """Build for debugging and run it here: it pauses, and the person types commands (see runtime/debug.py)."""
+def _debug(source: str, program: Path, stop_at: list[int], step: bool, studio: bool = False) -> int:
+    """Build for debugging and run it here: it pauses, and the person types commands (see runtime/debug.py).
+
+    With studio (Alankar Studio's debugger, studio/windows/debugger.c): first each line's plain-English
+    explanation, as "01 line TAB N TAB words" lines, then the program runs in the protocol mode, Studio sending
+    its commands and answers."""
     import os
     from ..workfolders import work_folder
     with work_folder("alankar-debug-") as work:
         result = build(source, work / program_file(program).name, path=program, debugging=True)
         _warn(result.warnings)
-        where = f"line {', '.join(map(str, stop_at))}" if stop_at else "'pause here' lines"
-        print(f"Debugging {program.name}. It pauses at {'its first line and ' if step else ''}{where}; "
-              f"type 'help' when it does.", flush=True)
-        env = dict(os.environ, ALANKAR_DEBUG="terminal", ALANKAR_BREAKPOINTS=",".join(map(str, stop_at)))
+        if studio:
+            from ..debugger.explain import explain
+            for number, words in explain(source, program).items():
+                print(f"\x01line\t{number}\t{words}")
+            print("\x01ready", flush=True)
+        else:
+            where = f"line {', '.join(map(str, stop_at))}" if stop_at else "'pause here' lines"
+            print(f"Debugging {program.name}. It pauses at {'its first line and ' if step else ''}{where}; "
+                  f"type 'help' when it does.", flush=True)
+        # (Studio gives its breakpoints in ALANKAR_BREAKPOINTS itself: there can be more than a command line holds)
+        lines = ",".join(map(str, stop_at)) if stop_at or not studio else os.environ.get("ALANKAR_BREAKPOINTS", "")
+        env = dict(os.environ, ALANKAR_DEBUG="protocol" if studio else "terminal", ALANKAR_BREAKPOINTS=lines)
         if step:
             env["ALANKAR_DEBUG_STEP"] = "1"
         return subprocess.run([str(result.exe)], env=env, **own_handles()).returncode

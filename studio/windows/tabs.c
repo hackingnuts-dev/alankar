@@ -50,6 +50,11 @@ typedef struct {
     BOOL ai_stopping, ai_fixing;
     wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH], ai_output_path[MAX_PATH];
     wchar_t ai_pictures_path[MAX_PATH];
+    wchar_t *ai_answer;   /* (the AI's answer, waiting to be reviewed when this tab is shown: review.c) */
+    DWORD ai_answer_code;
+    BOOL ai_answer_fixing;
+    LONG ai_answer_from, ai_answer_to;
+    Debug dbg;   /* (its breakpoints and debug run: debugger.c) */
 } Tab;
 
 static Tab *tabs[MAX_TABS];
@@ -95,6 +100,12 @@ static void save_context(Tab *t)
     wcscpy_s(t->ai_request_path, MAX_PATH, ai_request_path);
     wcscpy_s(t->ai_program_path, MAX_PATH, ai_program_path);
     wcscpy_s(t->ai_pictures_path, MAX_PATH, ai_pictures_path);
+    t->ai_answer = ai_answer;
+    t->ai_answer_code = ai_answer_code;
+    t->ai_answer_fixing = ai_answer_fixing;
+    t->ai_answer_from = ai_answer_from;
+    t->ai_answer_to = ai_answer_to;
+    t->dbg = dbg;
 }
 
 static void load_context(Tab *t)
@@ -126,6 +137,12 @@ static void load_context(Tab *t)
     wcscpy_s(ai_request_path, MAX_PATH, t->ai_request_path);
     wcscpy_s(ai_program_path, MAX_PATH, t->ai_program_path);
     wcscpy_s(ai_pictures_path, MAX_PATH, t->ai_pictures_path);
+    ai_answer = t->ai_answer;
+    ai_answer_code = t->ai_answer_code;
+    ai_answer_fixing = t->ai_answer_fixing;
+    ai_answer_from = t->ai_answer_from;
+    ai_answer_to = t->ai_answer_to;
+    dbg = t->dbg;
     live = t;
 }
 
@@ -205,6 +222,8 @@ static Tab *add_tab(void)
     ai_job = ai_process = ai_out = ai_reader = NULL;
     ai_stopping = ai_fixing = FALSE;
     ai_request_path[0] = ai_program_path[0] = ai_output_path[0] = ai_pictures_path[0] = 0;
+    ai_answer = NULL;
+    memset(&dbg, 0, sizeof dbg);
     tom = NULL;
     make_tab_controls();
     live = t;
@@ -237,6 +256,7 @@ static void show_tab(int index)
     lay_out();
     show_title();
     SetFocus(waiting_for_answer ? input : editor);
+    if (ai_answer) PostMessageW(window, WM_APP_AI_REVIEW, 0, 0);   /* (the AI answered while it was hidden) */
 }
 
 /* An untouched new program: a file opened goes there rather than in a tab of its own. */
@@ -281,6 +301,9 @@ static BOOL open_in_tab(const wchar_t *path)
 /* Stop the tab's program and its AI request, and wait for them: the tab is about to go. */
 static void end_runs(void)
 {
+    free(ai_answer);   /* (an answer that was waiting to be reviewed goes with the tab) */
+    ai_answer = NULL;
+    free_debug();
     if (process) {
         stopping = TRUE;
         TerminateJobObject(job, 1);
@@ -773,7 +796,7 @@ static ULONGLONG script_waiting_since;
 
 static void script_report(const wchar_t *heading)
 {
-    size_t size = 4096;
+    size_t size = 4096 + 8192 + (size_t)dbg.value_count * 600;   /* (and the debugger's: debug_report) */
     for (int i = 0; i < tab_count; i++) size += 2048 + (size_t)text_length(tabs[i]->output);
     wchar_t *report = calloc(size, sizeof(wchar_t));
     size_t at = 0;
@@ -794,6 +817,7 @@ static void script_report(const wchar_t *heading)
                        text_length(t->editor), i + 1, shown, i + 1);
         free(shown);
     }
+    debug_report(report, size, &at);   /* (the shown tab's debugger) */
     at += swprintf(report + at, size - at, L"log=%ls\n", script_log);
     script_log[0] = 0;
     int n;
@@ -873,6 +897,8 @@ static BOOL script_key(const wchar_t *keys)
         else if (!_wcsicmp(part, L"shift")) flags |= FSHIFT;
         else if (!_wcsicmp(part, L"tab")) key = VK_TAB;
         else if (!_wcsicmp(part, L"f5")) key = VK_F5;
+        else if (!_wcsicmp(part, L"f9")) key = VK_F9;
+        else if (!_wcsicmp(part, L"f10")) key = VK_F10;
         else if (wcslen(part) == 1) key = (WORD)towupper(part[0]);
     }
     ACCEL table[64];
@@ -932,7 +958,11 @@ static void script_menu_items(void)
  *   after the log lists the menu) | file-menu (the real File menu, open until end-menu) | end-menu
  *   menu-command close|others (the File menu's command)
  *   type TEXT (at the end of the code) | answer TEXT (in the Answer box, then Enter) | save-answer yes|no|cancel
- *   wait-done N | wait-asked N | wait-tabs N
+ *   ai-answer N TEXT (Fix with AI's answer comes for tab N, '|' for each line break: review.c)
+ *   line-number N (a click on line N's number: a breakpoint, or not) | debug-button continue|step|stop|close
+ *   put-in N TEXT (at the start of line N, '|' for each line break) | take-out N M (lines N to M, whole)
+ *   wait-done N | wait-asked N | wait-tabs N | wait-paused N (the shown tab's debugged program paused before line
+ *   N; 0: any) | wait-debug-done
  *   wait-ms MS | report HEADING | screenshot PATH | screenshot-screen PATH (with an open menu) | quit
  * N: a tab's place in the bar, from 1. A wait gives up after 90 s (the report says so). */
 static BOOL run_script_line(const wchar_t *line)
@@ -951,6 +981,8 @@ static BOOL run_script_line(const wchar_t *line)
         BOOL done = !wcscmp(verb, L"wait-done") ? t && !tab_process(t)
                   : !wcscmp(verb, L"wait-asked") ? t && tab_waiting(t)
                   : !wcscmp(verb, L"wait-tabs") ? tab_count == n
+                  : !wcscmp(verb, L"wait-paused") ? dbg.active && dbg.paused && (!n || dbg.paused_line == n)
+                  : !wcscmp(verb, L"wait-debug-done") ? !dbg.active
                   : !wcscmp(verb, L"wait-ms") ? GetTickCount64() - script_waiting_since >= (ULONGLONG)n
                   : TRUE;
         if (!done && GetTickCount64() - script_waiting_since > 90000) {
@@ -990,7 +1022,39 @@ static BOOL run_script_line(const wchar_t *line)
         SendMessageW(window, WM_COMMAND, MAKEWPARAM(!wcscmp(rest, L"others") ? IDM_CLOSE_OTHER_TABS : IDM_CLOSE_TAB,
                                                     0), 0);
     }
-    else if (!wcscmp(verb, L"type")) {
+    else if (!wcscmp(verb, L"line-number")) {   /* (a click on line N's number, in the shown tab) */
+        LRESULT start = SendMessageW(editor, EM_LINEINDEX, (WPARAM)(n - 1), 0);
+        POINTL at = {0, 0};
+        if (start >= 0) SendMessageW(editor, EM_POSFROMCHAR, (WPARAM)&at, start);
+        SendMessageW(gutter, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(scale(20), at.y + scale(4)));
+        SendMessageW(gutter, WM_LBUTTONUP, 0, MAKELPARAM(scale(20), at.y + scale(4)));
+    } else if (!wcscmp(verb, L"put-in") || !wcscmp(verb, L"take-out")) {
+        /* (put-in N TEXT: TEXT at the start of line N, '|' for each line break; take-out N M: lines N to M, whole) */
+        LRESULT from = SendMessageW(editor, EM_LINEINDEX, (WPARAM)(n - 1), 0);
+        LRESULT to = verb[0] == L'p' ? from : SendMessageW(editor, EM_LINEINDEX, (WPARAM)m, 0);
+        wchar_t *text = _wcsdup(verb[0] == L'p' && second ? second + 1 : L"");
+        for (wchar_t *c = text; *c; c++)
+            if (*c == L'|') *c = L'\r';
+        CHARRANGE range = {(LONG)from, (LONG)(to < 0 ? text_length(editor) : to)};
+        SendMessageW(editor, EM_EXSETSEL, 0, (LPARAM)&range);
+        SendMessageW(editor, EM_REPLACESEL, TRUE, (LPARAM)text);
+        free(text);
+    } else if (!wcscmp(verb, L"debug-button")) {   /* (a button of the Debug panel, as it is clicked) */
+        int id = !wcscmp(rest, L"continue") ? ID_DEBUG_CONTINUE : !wcscmp(rest, L"step") ? ID_DEBUG_STEP
+               : !wcscmp(rest, L"stop") ? ID_DEBUG_STOP : !wcscmp(rest, L"close") ? ID_DEBUG_CLOSE : 0;
+        HWND button = id ? GetDlgItem(window, id) : NULL;
+        if (button && IsWindowVisible(button) && IsWindowEnabled(button))
+            SendMessageW(window, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), (LPARAM)button);
+        else script_say(L"[no such button to press: %ls] ", rest);
+    } else if (!wcscmp(verb, L"ai-answer") && t && second) {   /* (as Fix with AI's answer comes for tab N) */
+        wchar_t *program = _wcsdup(second + 1);
+        for (wchar_t *c = program; *c; c++)
+            if (*c == L'|') *c = L'\n';
+        Tab *was = enter_tab(t);
+        ai_fixing = TRUE;
+        ai_answered(program, 0);
+        leave_tab(was, t);
+    } else if (!wcscmp(verb, L"type")) {
         CHARRANGE end = {-1, -1};
         SendMessageW(editor, EM_EXSETSEL, 0, (LPARAM)&end);
         SendMessageW(editor, EM_REPLACESEL, TRUE, (LPARAM)rest);

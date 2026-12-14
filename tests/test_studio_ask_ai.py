@@ -1021,3 +1021,134 @@ def test_the_previews_show_what_will_be_sent_and_each_cross_removes_one(built, t
             studio_run.wait(timeout=20)
         except subprocess.TimeoutExpired:
             studio_run.kill()
+
+
+# ---- the AI's changes are shown before they go in (review.c) -------------------------------------------------------
+
+BEFORE_REVIEW = 'note: a greeting\nname is "Ada"\nshwo "Hello"\nshow name\ncount is 1\nshow count\nshow "Bye"\n'
+# (the AI fixes line 3, as asked, and changes line 7 too, which nobody asked for)
+AI_REVIEWED = 'note: a greeting\nname is "Ada"\nshow "Hello"\nshow name\ncount is 1\nshow count\nshow "Goodbye"\n'
+MINUS = "-"   # (a plain one: Consolas has no minus sign of its own)
+
+
+def _fix_reviewed(built, tmp_path, review, env_more=None):
+    path, said, out = tmp_path / "greeting.alk", tmp_path / "expected.txt", tmp_path / "studio.out"
+    path.write_text(BEFORE_REVIEW, encoding="utf-8")
+    said.write_text("It should say hello.", encoding="utf-8")
+    env = {**os.environ, "ALANKAR_STUDIO_PYTHON": sys.executable, "ALANKAR_STUDIO_TEST_REVIEW": review,
+           **(env_more or {})}
+    return path, out, subprocess.Popen([str(built), "--test-no-run", "--test-fix", str(path), str(said), str(out)],
+                                       env=env, stdin=subprocess.DEVNULL)
+
+
+def _reviewed(out):
+    seen = out.read_text(encoding="utf-8")
+    report = dict(line.split("=", 1) for line in seen.split("\n--- review")[0].splitlines() if "=" in line)
+    review, rest = seen.split("\n--- review\n")[1].split("\n--- output\n")
+    output, editor = rest.split("\n--- editor\n")
+    return report, review, output, editor
+
+
+@windows_only
+@pytest.mark.parametrize("choice, applied, ticks, said, result", [
+    ("all", 2, ("[x]", "[x]"), "The fixed program is in the editor, not saved yet", AI_REVIEWED),
+    ("some:1", 1, ("[x]", "[ ]"), "Applied 1 of 2 changes; the others were left as they were.",
+     BEFORE_REVIEW.replace('shwo "Hello"', 'show "Hello"')),
+    ("reject", 0, ("[x]", "[x]"), "You rejected the AI's changes: the program is as it was.", BEFORE_REVIEW),
+])
+def test_fix_with_ai_shows_its_changes_first_and_only_those_applied_go_in(built, tmp_path, fake_ai, settings, choice,
+                                                                           applied, ticks, said, result):
+    fake_ai.answer = f"```alankar\n{AI_REVIEWED}```"
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    path, out, studio_run = _fix_reviewed(built, tmp_path, choice)
+    studio_run.wait(timeout=300)
+    report, review, output, editor = _reviewed(out)
+    assert report["exit"] == "0", output
+    assert report["review_changes"] == "2" and report["review_applied"] == str(applied)
+    assert report["review"] == {"all": "all", "some:1": "some", "reject": "none"}[choice]
+    # (each change a row, ticked or not as the person left it, then the lines: red out, green in, two around each)
+    assert review.splitlines()[:2] == [f"{ticks[0]} Change 1. Line 3: changed", f"{ticks[1]} Change 2. Line 7: changed"]
+    diff = review.splitlines()[2:]
+    assert diff[:6] == ["Change 1 of 2. Line 3: changed", '      1   note: a greeting', '      2   name is "Ada"',
+                        f'{MINUS}     3   shwo "Hello"', '+     3   show "Hello"', '      4   show name']
+    assert f'{MINUS}     7   show "Bye"' in diff and '+     7   show "Goodbye"' in diff
+    assert said in output
+    assert editor.strip() == result.strip()
+    assert path.read_text(encoding="utf-8") == BEFORE_REVIEW   # (nothing saved: Run saves it)
+
+
+@windows_only
+def test_ask_ai_into_an_empty_editor_shows_every_line_as_put_in(built, tmp_path, fake_ai, settings):
+    written = 'total is 0\nfor each n from 1 to 10:\n    add n to total\nshow total\n'
+    fake_ai.answer = f"```alankar\n{written}```"
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    path, ask, out = tmp_path / "new.alk", tmp_path / "request.txt", tmp_path / "studio.out"
+    path.write_text("", encoding="utf-8")
+    ask.write_text("Add up the numbers from 1 to 10 and show the total.", encoding="utf-8")
+    env = {**os.environ, "ALANKAR_STUDIO_PYTHON": sys.executable}
+    subprocess.run([str(built), "--test-ask", str(path), str(ask), str(out)], env=env, timeout=300,
+                   stdin=subprocess.DEVNULL)
+    report, review, output, editor = _reviewed(out)
+    lines = written.strip().splitlines()
+    assert report["review"] == "all" and report["review_changes"] == "1"
+    assert review.splitlines()[0] == "[x] Change 1. At the start: 4 lines put in"
+    shown = [line for line in review.splitlines()[2:] if line]
+    assert [line[:2] for line in shown] == ["+ "] * 4   # (every line green, put in, with its number)
+    assert [line[10:] for line in shown] == lines
+    assert editor.strip() == written.strip() and "The program is in the editor. Nothing has run" in output
+
+
+@windows_only
+@pytest.mark.parametrize("dpi", [96, 144, 288])
+def test_the_review_window_shows_the_changes_and_fits_the_screen(built, tmp_path, fake_ai, settings, dpi):
+    import shutil
+    import time
+    from ctypes import wintypes
+    ctypes, _, user32, _ = _ui()
+    fake_ai.answer = f"```alankar\n{AI_REVIEWED}```"
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    aware = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    path, out, studio_run = _fix_reviewed(built, tmp_path, "hold:some:1", {"ALANKAR_STUDIO_TEST_DPI": str(dpi)})
+    try:
+        popup = _wait_for_window(studio_run.pid, "Review the AI's changes", seconds=240)
+        time.sleep(1)
+        diff = _text_of(user32.GetDlgItem(popup, 4202))
+        assert f'{MINUS}     7   show "Bye"' in diff and '+     7   show "Goodbye"' in diff
+        assert _text_of(user32.GetDlgItem(popup, 4204)) == "Apply selected (1 of 2)"
+        # (all of it on the screen, and every button inside the window)
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        user32.MonitorFromWindow.restype = wintypes.HMONITOR
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+
+        class Monitor(ctypes.Structure):
+            _fields_ = [("size", wintypes.DWORD), ("all", wintypes.RECT), ("work", wintypes.RECT),
+                        ("flags", wintypes.DWORD)]
+        screen = Monitor(ctypes.sizeof(Monitor))
+        user32.GetMonitorInfoW(user32.MonitorFromWindow(popup, 2), ctypes.byref(screen))
+        window, inside = wintypes.RECT(), wintypes.RECT()
+        user32.GetWindowRect(popup, ctypes.byref(window))
+        assert screen.work.left <= window.left and window.right <= screen.work.right
+        assert screen.work.top <= window.top and window.bottom <= screen.work.bottom
+        for button in (4203, 4204, 4205):
+            user32.GetWindowRect(user32.GetDlgItem(popup, button), ctypes.byref(inside))
+            assert window.left <= inside.left and inside.right <= window.right and inside.bottom <= window.bottom
+        _capture(popup, tmp_path / f"review-{dpi}.bmp")
+        if os.environ.get("ALANKAR_TEST_SHOTS"):
+            shutil.copy(tmp_path / f"review-{dpi}.bmp", os.environ["ALANKAR_TEST_SHOTS"])
+        user32.PostMessageW(popup, 0x0111, 4204, 0)   # Apply selected: the first change only
+        studio_run.wait(timeout=60)
+    finally:
+        user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
+        if studio_run.poll() is None:
+            studio_run.kill()
+            studio_run.wait(timeout=20)
+    report, _, output, editor = _reviewed(out)
+    assert report["review"] == "some" and report["review_applied"] == "1"
+    assert editor.strip() == BEFORE_REVIEW.replace('shwo "Hello"', 'show "Hello"').strip()
+
+
+def test_the_ai_is_told_to_change_only_what_is_asked():
+    from alankar.ai import fixer
+    asked = fixer.fix_request('shwo "Hi"\n', "hi.alk", "", ["Line 1: ..."], "", [])
+    assert fixer.ONLY_WHAT_IS_ASKED in asked
+    assert "Leave every other line exactly as it is" in fixer.ONLY_WHAT_IS_ASKED

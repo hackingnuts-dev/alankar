@@ -5,6 +5,15 @@ and anything being replaced gives a deprecation warning for at least one release
 
 ## 0.1.3 (not released yet)
 
+- **A debugger in Studio, for beginners.** Debug (Ctrl+F5) runs the program and pauses before each breakpoint (click
+  a line number, or F9; a red dot) and each 'pause here' line, or before the first line when there are none (F10
+  starts there too). The line it is paused before is yellow; the Debug panel beside the Output says what that line
+  does in plain English, with the program's own names in it, and lists every name with its value and kind, a value
+  that changed in the last step in green with what it was. Step (F10) does one line, Continue (F5) goes on, Stop
+  (Shift+F5) ends it; questions are answered in the Answer box as in a run. Breakpoints move with their lines when
+  lines are put in or taken out above them, and each tab has its own. The code can't be changed while it is being
+  debugged. A mistake that stops the program offers Fix with AI. Underneath it is the same debug mode as
+  `alankar debug` and VS Code's debugger; `alankar debug --studio` is what Studio starts.
 - **A ✕ on every Studio tab**, highlighted under the mouse, and Close tab (Ctrl+W) and Close other tabs in the File
   menu and in a right-click menu on a tab. A changed program still asks whether to save it first.
 - **Pictures and short videos in Ask AI and Fix with AI.** Paste a screenshot (Ctrl+V), drop files on the window,
@@ -18,6 +27,12 @@ and anything being replaced gives a deprecation warning for at least one release
   nothing is sent to it. Fix with AI's "Include what the game showed" runs the game hidden for 10 seconds and adds
   its last frame, to see before you send. Nothing is sent until you press Send; the pictures are kept only while
   the window is open, written to Studio's temporary files for the one request, and deleted when it is done.
+- **The AI's changes are shown before they go in.** What Ask AI or Fix with AI sends back opens first in "Review
+  the AI's changes": each change a ticked row, and below, its lines as a diff, red (-) for a line taken out and
+  green (+) for one put in, with two unchanged lines around it. Apply all, Apply selected (only the ticked
+  changes) or Reject; Ctrl+Z undoes what was applied. So the AI can't slip in a change you didn't ask for, and its
+  instructions now say to change only what was asked and leave every other line exactly as it is. An answer that
+  comes for a tab you aren't looking at waits until you open that tab.
 - **A website whose port is taken says which program has it, and a port that is free.** "serve a website on port
   8000" when another program already listens there stops with: "The website can't use port 8000: another program,
   NAME (process N), is already using it. Close that program, or choose another port: 'serve a website on port

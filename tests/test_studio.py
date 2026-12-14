@@ -2,6 +2,7 @@
 with the Zig that comes with Alankar into a small window program, it runs a program and shows its output, and a
 mistake's line in red, and the installer puts it in the Start menu and behind .alk files."""
 
+import os
 import re
 import struct
 import subprocess
@@ -36,14 +37,14 @@ def test_the_header_is_c_with_the_version():
 
 def test_studio_uses_nothing_but_windows_own_parts():
     included = set()
-    for name in ("studio.c", "ask_ai.c", "pictures.c", "tabs.c"):
+    for name in ("studio.c", "ask_ai.c", "pictures.c", "review.c", "debugger.c", "tabs.c"):
         source = (ROOT / "studio" / "windows" / name).read_text(encoding="utf-8")
         included |= {line.split()[1].strip("<>\"") for line in source.splitlines() if line.startswith("#include")}
     assert included <= {"windows.h", "commctrl.h", "commdlg.h", "richedit.h", "richole.h", "tom.h", "shellapi.h",
                         "shlobj.h", "stdio.h", "stdlib.h", "string.h", "wchar.h", "wctype.h", "math.h", "keywords.h",
                         "wincred.h",   # (Windows Credential Manager, for AI keys)
                         "wincodec.h", "mfapi.h", "mfidl.h", "mfreadwrite.h", "mferror.h",   # (Ask AI's pictures)
-                        "ask_ai.c", "pictures.c", "tabs.c"}
+                        "ask_ai.c", "pictures.c", "review.c", "debugger.c", "tabs.c"}
 
 
 def test_the_installer_puts_studio_in_the_start_menu_on_the_desktop_if_asked_and_behind_alk_files():
@@ -188,6 +189,154 @@ def tab_output(report, number):
     return report.split(f"--- output {number}\n", 1)[1].split(f"--- end {number}", 1)[0]
 
 
+def debugger_seen(report):
+    """The shown tab's debugger in a report: its state ({"paused": "1", "line": "4", ...}), what its panel says, and
+    its values (each "name | kind | value", then " | was X" or " | new")."""
+    state = re.search(r"^debug: (.*)$", report, re.M)[1]
+    fields = dict(part.split("=", 1) for part in state.split())
+    said = " ".join(report.split("--- explanation\n", 1)[1].split("\n--- values\n", 1)[0].split())
+    values = report.split("--- values\n", 1)[1].split("--- end debug", 1)[0].splitlines()
+    return fields, said, values
+
+
+COUNTING = ('total is 0\nask "How many?" and call it count as a whole number\nfor each n from 1 to count:\n'
+            '    add n to total\nshow "Total: " joined with total\n')
+
+
+@windows_only
+def test_the_debugger_steps_through_a_program_showing_each_line_explained_and_every_value(built, tmp_path):
+    program = tmp_path / "counting.alk"
+    program.write_text(COUNTING, encoding="utf-8")
+    shots = os.environ.get("ALANKAR_TEST_SHOTS")
+    shot = Path(shots) / "debugger-paused.bmp" if shots else tmp_path / "debugger-paused.bmp"
+    seen = studio_script(built, tmp_path, f"""open {program}
+key ctrl+f5
+wait-paused 1
+report first line
+key f10
+wait-paused 2
+report second line
+key f10
+wait-asked 1
+answer 2
+wait-paused 3
+line-number 4
+debug-button continue
+wait-paused 4
+report at the breakpoint
+key f5
+wait-paused 4
+wait-ms 600
+screenshot {shot}
+report round again
+line-number 4
+key f5
+wait-debug-done
+report finished
+key f5
+wait-asked 1
+answer 2
+wait-done 1
+report run
+quit
+""")
+    # (no breakpoints: it pauses before the first line, the line yellow, the code not to be changed meanwhile)
+    state, said, values = debugger_seen(seen["first line"])
+    assert state["shown"] == state["active"] == state["paused"] == "1"
+    assert state["line"] == state["marked"] == "1" and state["readonly"] == "1" and values == []
+    assert "Paused before line 1: total is 0 Puts 0 in total." in said
+    assert "It pauses before its first line" in tab_output(seen["first line"], 1)
+    state, said, values = debugger_seen(seen["second line"])
+    assert state["line"] == "2" and values == ["total | whole number | 0 | new"]
+    assert 'Asks "How many?", then waits until you type the answer in the Answer box' in said
+    # (a breakpoint, a click on line 4's number; Continue goes on to it)
+    state, said, values = debugger_seen(seen["at the breakpoint"])
+    assert state["line"] == "4" and state["breakpoints"] == "4"
+    assert values == ["total | whole number | 0", "count | whole number | 2", "n | whole number | 1 | new"]
+    assert "Adds n to total: total becomes total plus n." in said
+    # (round again: what changed in the step says what it was)
+    state, said, values = debugger_seen(seen["round again"])
+    assert state["line"] == "4" and state["pauses"] == "5" and state["paused"] == "1"
+    assert state["step_enabled"] == state["continue_enabled"] == "1"
+    assert values == ["total | whole number | 1 | was 0", "count | whole number | 2", "n | whole number | 2 | was 1"]
+    assert shot.stat().st_size > 10000
+    # (the breakpoint taken away again: it runs to the end; the code can be changed again, the values stay shown)
+    state, said, values = debugger_seen(seen["finished"])
+    assert state["active"] == state["paused"] == state["readonly"] == "0" and state["shown"] == "1"
+    assert state["breakpoints"] == "" and state["marked"] == "0" and state["mistake"] == "0"
+    assert "Total: 3" in tab_output(seen["finished"], 1) and "The program finished." in said
+    # (Run, F5, runs it as always, and the Debug panel goes)
+    state, _, _ = debugger_seen(seen["run"])
+    assert state["shown"] == "0" and "Total: 3" in tab_output(seen["run"], 1)
+    assert "[" not in seen["run"].split("log=", 1)[1]   # (no script line went wrong)
+
+
+@windows_only
+def test_a_mistake_found_while_debugging_offers_fix_with_ai(built, tmp_path):
+    program = tmp_path / "halves.alk"
+    program.write_text('cakes is 0\nshow "Each gets " joined with (10 divided by cakes)\n', encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {program}
+line-number 2
+key ctrl+f5
+wait-paused 2
+report paused
+debug-button continue
+wait-debug-done
+report stopped
+quit
+""")
+    state, said, values = debugger_seen(seen["paused"])
+    assert state["breakpoints"] == "2" and state["line"] == "2" and values == ["cakes | whole number | 0"]
+    state, said, _ = debugger_seen(seen["stopped"])
+    assert state["mistake"] == "1" and state["fix_shown"] == "1" and state["active"] == "0"
+    assert "stopped with a mistake on line 2" in said
+    output = tab_output(seen["stopped"], 1)
+    assert "Fix with AI can fix it: press Fix with AI... beside the values (or Ctrl+Shift+K)." in output
+
+
+@windows_only
+def test_breakpoints_belong_to_their_tab_and_f9_sets_one_on_the_caret_s_line(built, tmp_path):
+    first, second = tmp_path / "first.alk", tmp_path / "second.alk"
+    first.write_text('show 1\nshow 2\nshow 3\n', encoding="utf-8")
+    second.write_text('show "a"\nshow "b"\n', encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {first}
+line-number 3
+line-number 2
+line-number 3
+open {second}
+key f9
+report second tab
+click 1
+report first tab
+quit
+""")
+    assert debugger_seen(seen["second tab"])[0]["breakpoints"] == "1"
+    assert debugger_seen(seen["first tab"])[0]["breakpoints"] == "2"
+
+
+@windows_only
+def test_breakpoints_move_with_their_lines_when_lines_are_put_in_or_taken_out(built, tmp_path):
+    program = tmp_path / "six.alk"
+    program.write_text("".join(f"show {n}\n" for n in range(1, 7)), encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {program}
+line-number 2
+line-number 4
+line-number 6
+put-in 3 show 2.5|
+report a line put in
+take-out 1 2
+report two lines taken out
+put-in 4 |
+report a blank line put in
+quit
+""")
+    # (show 4 and show 6 keep theirs wherever they go; show 2's goes with its line)
+    assert debugger_seen(seen["a line put in"])[0]["breakpoints"] == "2,5,7"
+    assert debugger_seen(seen["two lines taken out"])[0]["breakpoints"] == "3,5"
+    assert debugger_seen(seen["a blank line put in"])[0]["breakpoints"] == "3,6"
+    assert "[" not in seen["a blank line put in"].split("log=", 1)[1]
+
+
 @windows_only
 def test_each_tab_has_its_own_program_output_and_run(built, tmp_path):
     slow, quick = tmp_path / "slow_count.alk", tmp_path / "quick_sum.alk"
@@ -311,6 +460,34 @@ quit
     assert "[tab menu: Close tab | Close other tabs (greyed)] " in report and labels(report) == ["New program"]
     for path in shots.values():
         assert path.stat().st_size > 10_000, path
+
+
+@windows_only
+def test_the_ai_s_answer_for_a_tab_that_is_not_shown_waits_to_be_reviewed_there(built, tmp_path):
+    first, second = tmp_path / "greeting.alk", tmp_path / "farewell.alk"
+    first.write_text('shwo "Hello"\nshow "Middle"\nshow "Bye"\n', encoding="utf-8")
+    second.write_text('show "See you"\n', encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {first}
+open {second}
+ai-answer 1 show "Hello"|show "Middle"|show "Goodbye"|
+wait-ms 500
+report waiting
+click 1
+wait-ms 1500
+report reviewed
+quit
+""", env={"ALANKAR_STUDIO_TEST_REVIEW": "some:1"})
+    # (the answer came while the second tab was shown: nothing changed in either, and the first tab says it waits)
+    waiting = seen["waiting"]
+    assert "current=2" in waiting and tab_lines(waiting)[1]["changed"] == "0"
+    assert "The AI's answer is ready: its changes are shown when you open this tab." in tab_output(waiting, 1)
+    assert "answer is ready" not in tab_output(waiting, 2)
+    # (shown: its changes reviewed, and only the ticked one applied)
+    reviewed = seen["reviewed"]
+    assert "current=1" in reviewed and tab_lines(reviewed)[1]["changed"] == "1"
+    assert "Applied 1 of 2 changes; the others were left as they were." in tab_output(reviewed, 1)
+    assert tab_lines(reviewed)[2]["changed"] == "0"
+    assert int(tab_lines(reviewed)[1]["code_length"]) == len('show "Hello"\rshow "Middle"\rshow "Bye"\r')
 
 
 @windows_only
