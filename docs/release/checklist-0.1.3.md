@@ -107,8 +107,13 @@ Results: `build/clean-machine/results-0.1.3`; screenshots: `build/clean-machine/
       on Windows, 708,088,795 on Linux) to a copy of the published `versions.toml` (`build/release-0.1.3/versions`;
       the published one, the same as 0.1.2's signed list, kept beside it as `versions-published.toml`). The diff
       adds only 0.1.3's entry.
-- [ ] The owner signs the files and `versions.toml` with minisign (key 3158CAE1E2DD2F8B).
-- [ ] `python bench/scripts/runs/verify_release_signatures.py`, and the secret-key scan.
+- [x] The owner signs the five files and `versions.toml` with minisign (key 3158CAE1E2DD2F8B), 2026-12-14 20:56.
+- [x] `python bench/scripts/runs/verify_release_signatures.py`: `publish` (20:57:48: 5 files, 0 problems, a changed
+      `SHA256SUMS` refused); `versions-signed`, the signed list alone (20:57:48: 1 file, 0 problems, a changed copy
+      refused).
+- [x] The secret-key scan (`python -m alankar.tools.secrets_check`): the repository, `publish`, `versions-signed`
+      and the Windows release folder (21:08:02), the Linux release folder in WSL (21:08:04): "No secret keys" in
+      each.
 
 ## 5. Publish
 
