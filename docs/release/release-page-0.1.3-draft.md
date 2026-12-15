@@ -76,7 +76,7 @@ The [changelog](https://github.com/hackingnuts-dev/alankar/blob/v0.1.3/docs/rele
 
 - **Processor and system:** a 64-bit x86-64 processor, with Windows 10 or 11, or Linux.
 - **Memory:** 4 GB.
-- **Disk:** about 700 MB installed on Windows, and 715 MB on Linux. A pillar downloaded later adds its own size,
+- **Disk:** about 700 MB installed on Windows, and 710 MB on Linux. A pillar downloaded later adds its own size,
   which Alankar says before it asks.
 - **Games:** a graphics card with OpenGL 3.3 (almost every computer from the last ten years). Without it, a game
   says so and what to do.

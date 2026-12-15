@@ -208,6 +208,13 @@ Also waiting (from the 0.1.1 list): the flaky Linux form test (Fix later, below)
 DeepSeek-R1-8B and QwQ-32B, when the owner says so; the connector with VS Code and Codex and a program with a
 window in the sandbox; an Inno Setup AppMutex (a suggestion).
 
+## The 0.1.4 list
+
+1. **Hide the two technical lines before the friendly no-OpenGL message** (the owner, 2026-12-14): raylib's
+   "GLFW: Failed to initialize Window" and "SYSTEM: Failed to initialize platform" come first, in Studio and in a
+   terminal (seen in the 0.1.3 clean-VM pass, shot 11). Not in 0.1.3: no rebuild for it.
+2. From the 0.1.3 list: the browser plan for games; the Kenney CC0 packs (ask before downloading).
+
 ## Fix later
 
 - **The QEMU serial-port race (fixed in 0.1.3, see Now; kept here for the record):** `tests/test_bare_metal.py::

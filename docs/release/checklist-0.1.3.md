@@ -97,12 +97,16 @@ Results: `build/clean-machine/results-0.1.3`; screenshots: `build/clean-machine/
       computer's graphics driver offers only OpenGL 1.1.0 (GDI Generic). What to do: ..." (shot 11). Doctor's
       OpenGL line wasn't kept (the driver keeps only the end of doctor's output); its test covers it.
 - [x] Uninstall exit 0: the install folder, PATH, Start menu, shortcut and .alk type gone; only `.alankar` left.
-- [ ] **The owner approves the screenshots.**
+- [x] **The owner approves the screenshots** (2026-12-14).
 
 ## 4. Sign (the owner, with the key on their USB drive)
 
-- [ ] The files to publish in `build/release-0.1.3/publish`, with `SHA256SUMS`.
-- [ ] `python -m alankar.tools.release versions-add` adds 0.1.3 to a copy of the published `versions.toml`.
+- [x] The files to publish in `build/release-0.1.3/publish`, with `SHA256SUMS` (`sha256sum -c`: 4 OK): the three
+      0.1.3 files above and the unchanged `alankar-0.4.1.vsix`.
+- [x] `python -m alankar.tools.release versions-add` adds 0.1.3 (stable, 2026-12-14; 695,964,892 bytes installed
+      on Windows, 708,088,795 on Linux) to a copy of the published `versions.toml` (`build/release-0.1.3/versions`;
+      the published one, the same as 0.1.2's signed list, kept beside it as `versions-published.toml`). The diff
+      adds only 0.1.3's entry.
 - [ ] The owner signs the files and `versions.toml` with minisign (key 3158CAE1E2DD2F8B).
 - [ ] `python bench/scripts/runs/verify_release_signatures.py`, and the secret-key scan.
 
@@ -110,7 +114,7 @@ Results: `build/clean-machine/results-0.1.3`; screenshots: `build/clean-machine/
 
 Each step with the owner's OK, asked separately.
 
-- [ ] The owner approves `docs/release/release-page-0.1.3-draft.md`.
+- [x] The owner approves `docs/release/release-page-0.1.3-draft.md` (2026-12-14).
 - [ ] Both full suites on the final commit before merging.
 - [ ] self-contained and master fast-forwarded, tagged v0.1.3, pushed.
 - [ ] The release published; downloaded back and checked.
