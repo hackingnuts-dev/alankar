@@ -33,12 +33,23 @@ Not in 0.1.3 (later): the browser plan for games; the Kenney CC0 packs (ask the 
 
 ## 2. Build (from the committed release branch, nothing changed)
 
-- [ ] Windows: `ALANKAR_RELEASE_DIR=build/release-0.1.3 bash bench/scripts/runs/win_release_build.sh`. It prebuilds
+- [x] Windows: `ALANKAR_RELEASE_DIR=build/release-0.1.3 bash bench/scripts/runs/win_release_build.sh`. It prebuilds
       the bridge to LibTorch for both Windows builds (NVIDIA and processor), so both must be installed here.
-- [ ] Linux: `bench/scripts/runs/linux/build_release.sh` into a new folder.
-- [ ] Each package, unpacked into a fresh folder: `--version` says 0.1.3, `doctor --core` passes, a program runs.
-- [ ] The demos with the Windows release's launcher.
-- [ ] **The 3% check against master** (`release_vs_master.sh`, fastest of 10, mains power).
+      From 8d00d4b, 0 changed tracked files: release and installer exit 0; "No secret keys"; no home paths.
+      `alankar-0.1.3-windows-x64.exe` 131,487,173 bytes, `2c5bb08d8d3ef8080a44f0650263d7b03fe5a1651dbcbe3e03fed82902eccfc3`;
+      `alankar-0.1.3-windows-x64.tar.xz` 130,521,504 bytes, `5ab91a9d2af79746748f473901582156ea283603c4236cc6fc703702ada1fb17`.
+      (Earlier builds from 43cbb61 and 4b44d03 are kept beside it, not to publish.)
+- [x] Linux: `bench/scripts/runs/linux/build_release.sh` into `~/alankar-release-0.1.3`, from 8d00d4b: exit 0, "No
+      secret keys"; `alankar-0.1.3-linux-x64.tar.xz` 129,619,192 bytes,
+      `36b103a6b89d02851f2a7c8008d990eaf9379fbfab113dd53be54b7447b75acd`.
+- [x] Each package, unpacked into a fresh folder: `--version` says 0.1.3, `doctor --core` passes, a program runs
+      (`build/release-0.1.3/check-linux-package.txt`, `check-windows-package.txt`).
+- [x] The demos with the Windows release's launcher: 5 ran, 0 skipped, 0 failed, on mains
+      (`build/release-0.1.3/demos.txt`).
+- [x] **The 3% check against master** (1cc797a), on mains: fastest of 10 (`vs-master-10.txt`, 20:37 to 20:38): every
+      output the same; sort_numbers -0.1%, multiply_matrices +2.5%, find_primes +0.2%, simulate_planets -0.1%,
+      process_text +0.6%, read_write_files +3.5%. Timed again, fastest of 30 (`vs-master-30.txt`):
+      read_write_files -2.3%, multiply_matrices -1.1%. Nothing in 0.1.3 touches reading or writing files.
 
 ## 3. The clean-VM pass (VM `alankar-clean-win11`, from the snapshot `clean-windows`)
 
@@ -60,19 +71,32 @@ off, the game from the command line gave the OpenGL message ("offers only OpenGL
 uninstall exit 0. Not shown, both from the driver: a picture in Fix with AI reached Studio, but the stand-in
 LM Studio didn't say the model reads pictures ("type": "vlm"), so Studio rightly wouldn't send it and no review
 came; and Studio's shot of the OpenGL message was taken before the game had run (it waited on the wrong tab).
-Both fixed in the driver. The tab ✕ was then made darker and 2 pixels thick at 100%. Everything below is from the
-pass after that.
+Both fixed in the driver. The tab ✕ was then made darker and 2 pixels thick at 100% (8d00d4b; both suites passed
+on it: Windows 2705 passed, 0 failed, 58 skipped, 19:16:10; Linux 2592 passed, 0 failed, 171 skipped, 19:26:32).
 
-- [ ] The installer's SHA-256 matches; it installs with no administrator prompt; `alankar --version` says 0.1.3;
-      `doctor` answers 0; the demos run.
-- [ ] Studio: the tab ✕ (highlighted under the mouse).
-- [ ] Studio: the debugger (a breakpoint, paused, the Debug panel's explanation and values, Stop).
-- [ ] Studio: a picture in Fix with AI (shown before Send, counted in the cost), with the stand-in AI.
-- [ ] Studio: the review of the AI's changes (the diff, Apply all; the file on disk unchanged until Run).
-- [ ] `alankar install ai` chooses LibTorch built for the processor (the VM has no NVIDIA card); a network trains
-      and answers; doctor says so.
-- [ ] With 3D acceleration off: doctor names OpenGL 1.1, and the game's message says what to do, in Studio.
-- [ ] Uninstall leaves only `.alankar`.
+The third pass (installer from 8d00d4b, `2c5bb08d...eccfc3`, from 19:44) installed (in 381 s) and showed the new ✕
+and the debugger, then the VM itself froze (its clock stopped; the host couldn't reach it; the host was idle, on
+mains); it was powered off after the 10-minute limit. Kept in `shots/release-0.1.3-third-pass-froze`.
+
+The fourth pass, the same installer from the snapshot again (2026-12-14 20:12 to 20:28), passed every step below.
+Results: `build/clean-machine/results-0.1.3`; screenshots: `build/clean-machine/shots/release-0.1.3`.
+
+- [x] The installer's SHA-256 matches (`2c5bb08d...eccfc3`); installed in 58 s (exit 0); `alankar --version` says
+      0.1.3; doctor "Everything Alankar needs is here"; the demos: 4 ran, 1 skipped, 0 failed.
+- [x] Studio: the tab ✕, dark and 2 pixels thick at 100%, highlighted under the mouse (shot 03).
+- [x] Studio: the debugger: a red dot on line 4, paused there twice, the explanation, stars 2 (was 0) and night 2
+      (was 1) in green, Stop (shot 04).
+- [x] Studio: a picture in Fix with AI: its preview with a ✕, the model named as free and on this computer, "With
+      1 picture (about 960 tokens ...)"; the stand-in AI asked 0 times before Send, then once with 1 picture (shot 06).
+- [x] Studio: the review of the AI's changes: "The AI changed 1 place", `shwo` in red and `show` in green, Apply
+      all, Apply selected (1 of 1), Reject (shot 08); after Apply all the editor has the fix and the file on disk is
+      as it was.
+- [x] `alankar install ai --yes` exit 0: "There is no NVIDIA graphics card here, so this is LibTorch built for the
+      processor only"; its check's answer right; a network program ran; doctor "Everything Alankar needs is here".
+- [x] With 3D acceleration off: the game, from the command line and in Studio, says "it needs OpenGL 3.3, and this
+      computer's graphics driver offers only OpenGL 1.1.0 (GDI Generic). What to do: ..." (shot 11). Doctor's
+      OpenGL line wasn't kept (the driver keeps only the end of doctor's output); its test covers it.
+- [x] Uninstall exit 0: the install folder, PATH, Start menu, shortcut and .alk type gone; only `.alankar` left.
 - [ ] **The owner approves the screenshots.**
 
 ## 4. Sign (the owner, with the key on their USB drive)

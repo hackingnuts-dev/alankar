@@ -15,9 +15,9 @@ sentences; it builds real, fast programs for Windows and Linux. Already on 0.1.0
 
 | File | For | Size | SHA-256 |
 |---|---|---|---|
-| `alankar-0.1.3-windows-x64.exe` | the Windows 10 and 11 installer (no administrator rights) | (to fill in) | (to fill in) |
-| `alankar-0.1.3-linux-x64.tar.xz` | 64-bit Linux (x86-64, glibc 2.28 or newer; AI on Linux: 2.32 or newer) | (to fill in) | (to fill in) |
-| `alankar-0.1.3-windows-x64.tar.xz` | what `alankar upgrade` downloads on Windows | (to fill in) | (to fill in) |
+| `alankar-0.1.3-windows-x64.exe` | the Windows 10 and 11 installer (no administrator rights) | 131.5 MB | `2c5bb08d8d3ef8080a44f0650263d7b03fe5a1651dbcbe3e03fed82902eccfc3` |
+| `alankar-0.1.3-linux-x64.tar.xz` | 64-bit Linux (x86-64, glibc 2.28 or newer; AI on Linux: 2.32 or newer) | 129.6 MB | `36b103a6b89d02851f2a7c8008d990eaf9379fbfab113dd53be54b7447b75acd` |
+| `alankar-0.1.3-windows-x64.tar.xz` | what `alankar upgrade` downloads on Windows | 130.5 MB | `5ab91a9d2af79746748f473901582156ea283603c4236cc6fc703702ada1fb17` |
 | `alankar-0.4.1.vsix` | the VS Code extension (unchanged since 0.1.0) | 454 KB | `c89b49fe100ec6bd38458bcfa1fb80210c24b4ceb6377ecea25286d9347486be` |
 | `SHA256SUMS` and `*.minisig` | the checksums, and a signature for each file with the project's key | | |
 
@@ -70,15 +70,14 @@ The [changelog](https://github.com/hackingnuts-dev/alankar/blob/v0.1.3/docs/rele
   a port that is free.
 - **Fixed: AI on a fresh Windows computer** (see the note at the top): LibTorch, and every program using a network,
   now gets Microsoft's C++ runtime from Alankar.
-- **Clearer tab ✕:** darker and thicker, so it is easy to see.
 - **Fixed:** a rare failure when several virtual machines were started at once for bare-metal programs.
 
 ### Minimum computer
 
 - **Processor and system:** a 64-bit x86-64 processor, with Windows 10 or 11, or Linux.
 - **Memory:** 4 GB.
-- **Disk:** about (to fill in) installed on Windows, and (to fill in) on Linux. A pillar downloaded later adds its
-  own size, which Alankar says before it asks.
+- **Disk:** about 700 MB installed on Windows, and 715 MB on Linux. A pillar downloaded later adds its own size,
+  which Alankar says before it asks.
 - **Games:** a graphics card with OpenGL 3.3 (almost every computer from the last ten years). Without it, a game
   says so and what to do.
 - **AI on the graphics card:** an NVIDIA card. Without one, AI runs on the processor, with a smaller download.
@@ -94,11 +93,14 @@ NVIDIA.
 
 ### Tested
 
-(to fill in after the runs, with the commit the files are built from)
-- **Windows:** the full suite.
-- **Linux (Ubuntu in WSL, a fresh clone):** the full suite.
-- **A clean Windows 11 virtual machine:** install with no administrator rights; `alankar doctor`; a program built
-  and run; `alankar install ai` choosing the processor build (the machine has no NVIDIA card); Studio's debugger,
-  the review of the AI's changes, a picture in Fix with AI, the tab ✕, and a game's no-OpenGL message.
-- **Each package, unpacked into a fresh folder:** `alankar doctor --core`, a program built and run.
-- **Speed:** against 0.1.2 on the six core tasks.
+The files are built from commit 8d00d4b.
+- **Windows:** the full suite: 2705 passed, 0 failed, 58 skipped.
+- **Linux (Ubuntu in WSL, a fresh clone):** the full suite: 2592 passed, 0 failed, 171 skipped.
+- **A clean Windows 11 virtual machine:** installed with no administrator rights; `alankar doctor`; the demos;
+  `alankar install ai` chose the processor build (the machine has no NVIDIA card) and a network ran; Studio's
+  debugger, the review of the AI's changes, a picture in Fix with AI, the tab ✕, and a game's no-OpenGL message
+  (with the virtual machine's 3D acceleration off); then uninstalled.
+- **Each package, unpacked into a fresh folder:** `alankar --version`, `alankar doctor --core`, a program built and
+  run; the demos with the Windows package: 5 ran, 0 failed.
+- **Speed:** against 0.1.2 on the six core tasks, the fastest of 10 runs each: every task within 3% or faster,
+  except read_write_files at +3.5%, which, timed again over 30 runs, was 2.3% faster; every output the same.

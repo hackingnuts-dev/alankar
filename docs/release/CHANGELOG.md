@@ -53,7 +53,6 @@ and anything being replaced gives a deprecation warning for at least one release
   was not found", and a program using a network would have too. Upgrading is recommended. The runtime Alankar
   already carries (for 3D design) now goes next to such a program, and LibTorch's own tools find it. Found by the
   clean-VM test of 0.1.3.
-- **The tab ✕ is darker and 2 pixels thick at 100%**, so it is easy to see.
 - **Fixed: a bare-metal test could fail when four QEMUs started at once** ("Failed to find an available port").
   Alankar now listens first and QEMU connects to it, so no port is found free and then lost.
 
