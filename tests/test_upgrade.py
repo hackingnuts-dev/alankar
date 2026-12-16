@@ -34,6 +34,7 @@ def home(tmp_path, monkeypatch):
     shutil.copy2(made, copy / made.name)
     monkeypatch.setenv("ALANKAR_HOME", str(folder))
     monkeypatch.delenv("ALANKAR_OFFLINE", raising=False)
+    monkeypatch.setattr(upgrade, "RETRY_PAUSES", (0, 0))   # (asked for again at once: the tests don't wait)
     return folder
 
 
@@ -87,6 +88,174 @@ def test_a_list_that_cant_be_read_is_said_kindly(home, monkeypatch, tmp_path):
     assert upgrade.main(say=said.append) == 1
     assert said == ["Couldn't check for updates: no internet connection? Alankar Sharma is working on it.",
                     "  (the list of versions couldn't be read from https://example: HTTP Error 404)"]
+
+
+class _Server:
+    """The release tagged 'versions' on this computer: each request for a file takes the next answer in its list
+    (a status, or the bytes to give), the last answer repeated."""
+
+    def __init__(self, answers: dict[str, list]):
+        import http.server
+        import threading
+        self.answers, self.asked = answers, []
+        server = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                name = self.path.rsplit("/", 1)[-1]
+                server.asked.append(name)
+                queue = server.answers.get(name, [404])
+                answer = queue.pop(0) if len(queue) > 1 else queue[0]
+                if isinstance(answer, int):
+                    self.send_error(answer)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+            def log_message(self, *args):
+                pass
+        self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.http.server_address[1]}/versions/versions.toml"
+
+    def close(self):
+        self.http.shutdown()
+        self.http.server_close()
+
+
+def test_a_list_missing_for_a_moment_is_asked_for_again(home):
+    # (as while 'gh release upload --clobber' replaces it: a 404 for a few seconds, then the list)
+    listed, signed = (DATA / "versions.toml").read_bytes(), (DATA / "versions.toml.minisig").read_bytes()
+    key = (DATA / "test.pub").read_text(encoding="utf-8")
+    server = _Server({"versions.toml": [404, listed], "versions.toml.minisig": [signed]})
+    said = []
+    try:
+        assert [r.version for r in upgrade.fetch_list(server.url, key=key, say=said.append)] == ["9.0.0"]
+    finally:
+        server.close()
+    assert said == ["The list of versions wasn't there (it may be being updated): asking again in 0 seconds..."]
+    # (still missing after the pauses: said honestly, not as a missing internet connection)
+    server = _Server({"versions.toml": [404]})
+    try:
+        with pytest.raises(upgrade.CantCheck) as missing:
+            upgrade.fetch_list(server.url, key=key)
+    finally:
+        server.close()
+    assert str(missing.value) == ("Couldn't check for updates: the list of versions wasn't there just now (it may "
+                                  "be being updated). Try again in a minute.")
+    assert "404" in missing.value.reason and server.asked.count("versions.toml") == 3
+    assert "no internet" not in str(missing.value)
+
+
+def test_a_new_list_with_its_old_signature_is_asked_for_again(home):
+    # (the new list can be up before its new signature: the pair is read again)
+    listed, signed = (DATA / "versions.toml").read_bytes(), (DATA / "versions.toml.minisig").read_bytes()
+    key = (DATA / "test.pub").read_text(encoding="utf-8")
+    changed = listed.replace(b'"9.0.0"', b'"9.0.1"', 1)
+    server = _Server({"versions.toml": [changed, listed], "versions.toml.minisig": [signed]})
+    said = []
+    try:
+        assert [r.version for r in upgrade.fetch_list(server.url, key=key, say=said.append)] == ["9.0.0"]
+    finally:
+        server.close()
+    assert said == ["The list of versions didn't match its signature (it may be being updated): asking again in 0 "
+                    "seconds..."]
+
+
+def test_upgrade_says_any_character_where_its_output_can_t_show_it(home, monkeypatch, tmp_path):
+    # (0.1.2's 'upgrade --check' with its output redirected stopped on the 0.1.3 list's "a ✕ on every Studio tab":
+    # Python on Windows writes a file or pipe in cp1252, and an installed Alankar reads whatever the list says)
+    import io
+    root = tmp_path / "Alankar"
+    (root / "versions" / "0.1.1").mkdir(parents=True)
+    (root / "current").write_text("0.1.1")
+    monkeypatch.setattr(upgrade, "install_root", lambda own_folder=None: root)
+    newer = _release("0.1.2")
+    newer.changes[:] = ["a ✕ on every Studio tab — and “quotes”…",
+                        "中文 and \N{ROCKET}"]
+    monkeypatch.setattr(upgrade, "fetch_list", lambda *a, **k: [newer])
+    written = io.BytesIO()
+    output = io.TextIOWrapper(written, encoding="cp1252", errors="strict", newline="\n")
+    assert upgrade.main(check_only=True, say=lambda *words, **how: print(*words, **how, file=output)) == 0
+    output.flush()
+    text = written.getvalue().decode("cp1252")
+    assert "Alankar 0.1.2 (stable, 2026-12-08) is available; this is 0.1.1." in text
+    assert '  - a x on every Studio tab - and "quotes"...\n' in text and "  - ?? and \n" in text
+    assert "To install it: alankar upgrade" in text
+    assert upgrade.plain("café ✕", "cp1252") == "café x"   # (what it can show stays as it is)
+
+
+class _FakeGitHub:
+    """'gh' for the release tagged 'versions': its files by name, and after each change whether 'alankar upgrade'
+    would have found the list (both names there)."""
+
+    def __init__(self, files: dict[str, bytes]):
+        self.files = {name: [i + 1, data] for i, (name, data) in enumerate(files.items())}
+        self.next_id, self.done, self.whole = 100, [], []
+
+    def __call__(self, command, **how):
+        import json
+        from types import SimpleNamespace
+        words = command[1:]
+        out = ""
+        if words[:2] == ["api", "repos/o/r/releases/tags/versions"]:
+            out = json.dumps({"assets": [{"name": n, "id": f[0]} for n, f in self.files.items()]})
+        elif words[:2] == ["release", "download"]:
+            folder = Path(words[words.index("-D") + 1])
+            for word in words:
+                if word.startswith("--pattern="):
+                    (folder / word.removeprefix("--pattern=")).write_bytes(self.files[word.removeprefix("--pattern=")][1])
+        elif words[:2] == ["release", "upload"]:
+            paths = [w for w in words[3:] if w not in ("--repo", "o/r")]
+            for path in paths:
+                self.next_id += 1
+                self.files[Path(path).name] = [self.next_id, Path(path).read_bytes()]
+            self._changed(f"upload {', '.join(Path(p).name for p in paths)}")
+        elif words[:3] == ["api", "-X", "PATCH"]:
+            name = next(n for n, f in self.files.items() if f[0] == int(words[3].rsplit("/", 1)[1]))
+            self.files[words[5].removeprefix("name=")] = self.files.pop(name)
+            self._changed(f"rename {name} to {words[5].removeprefix('name=')}")
+        elif words[:3] == ["api", "-X", "DELETE"]:
+            name = next(n for n, f in self.files.items() if f[0] == int(words[3].rsplit("/", 1)[1]))
+            del self.files[name]
+            self._changed(f"delete {name}")
+        else:
+            raise AssertionError(f"unexpected gh {words}")
+        return SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+    def _changed(self, what):
+        self.done.append(what)
+        self.whole.append("versions.toml" in self.files and "versions.toml.minisig" in self.files)
+
+
+def test_a_new_list_is_swapped_in_with_no_more_gap_than_a_rename(home, tmp_path):
+    key = (DATA / "test.pub").read_text(encoding="utf-8")
+    folder = tmp_path / "new"
+    folder.mkdir()
+    for name in release.LIST_FILES:
+        shutil.copy2(DATA / name, folder / name)
+    github = _FakeGitHub({"versions.toml": b"the old list", "versions.toml.minisig": b"its old signature"})
+    back = release.versions_publish(folder, repo="o/r", run=github, say=quiet, key=key)
+    assert github.done == ["upload versions.toml.next, versions.toml.minisig.next",
+                           "rename versions.toml to versions.toml.previous", "rename versions.toml.next to versions.toml",
+                           "rename versions.toml.minisig to versions.toml.minisig.previous",
+                           "rename versions.toml.minisig.next to versions.toml.minisig",
+                           "delete versions.toml.previous", "delete versions.toml.minisig.previous"]
+    assert github.whole == [True, False, True, False, True, True, True]   # (missing only between two renames)
+    assert sorted(github.files) == ["versions.toml", "versions.toml.minisig"]
+    assert (folder / "replaced" / "versions.toml").read_bytes() == b"the old list"   # (the old pair kept)
+    assert (back / "versions.toml").read_bytes() == (DATA / "versions.toml").read_bytes()
+    # (a list not signed with the key, or with a character an older Alankar can't print, isn't published)
+    (folder / "versions.toml").write_bytes((DATA / "versions.toml").read_bytes() + b"# \xe2\x9c\x95\n")
+    with pytest.raises(BuildError, match="isn't signed with Alankar's key"):
+        release.versions_publish(folder, repo="o/r", run=github, say=quiet, key=key)
+
+
+def test_versions_add_refuses_a_change_line_an_older_alankar_can_t_print(tmp_path):
+    with pytest.raises(BuildError, match="plain letters"):
+        release.versions_add(tmp_path / "versions.toml", "stable", [], ["a ✕ on every Studio tab"], "2026-12-16")
 
 
 def test_nothing_is_fetched_offline(home, monkeypatch):

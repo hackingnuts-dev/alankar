@@ -626,6 +626,11 @@ def versions_add(listed: Path, channel: str, archives: list[Path], changes: list
     version_order(v)
     if channel not in ("stable", "preview"):
         raise BuildError("The channel is stable or preview.")
+    for change in changes:   # (installed versions print the list as it is: 0.1.2 stopped on a ✕ in 0.1.3's)
+        odd = sorted({c for c in change if ord(c) > 126 or (ord(c) < 32 and c != "\t")})
+        if odd:
+            raise BuildError(f"A change line has characters an older Alankar may not be able to print "
+                             f"({', '.join(repr(c) for c in odd)}): write them in plain letters. {change!r}")
     base = url_base or f"https://github.com/hackingnuts-dev/alankar/releases/download/v{v}"
     text = listed.read_text(encoding="utf-8") if listed.is_file() else (
         "# The versions of Alankar 'alankar upgrade' can install: written by 'python -m alankar.tools.release "
@@ -655,6 +660,100 @@ def versions_add(listed: Path, channel: str, archives: list[Path], changes: list
     return listed
 
 
+VERSIONS_RELEASE = "versions"
+LIST_FILES = ("versions.toml", "versions.toml.minisig")
+
+
+def _gh(run, *words: str) -> str:
+    done = run(["gh", *words], capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
+               timeout=600)
+    if done.returncode != 0:
+        raise BuildError(f"gh {' '.join(words)} failed: {(done.stderr or done.stdout).strip()}")
+    return done.stdout
+
+
+def versions_publish(folder: Path, repo: str = "hackingnuts-dev/alankar", run=None, say=print,
+                     key: str | None = None) -> Path:
+    """Put a signed list of versions (FOLDER's versions.toml and versions.toml.minisig) in the release tagged
+    'versions', without the gap 'gh release upload --clobber' leaves (it deletes each file, then uploads the new
+    one: for seconds the list answers 404, or the new list meets the old signature).
+
+    1. the pair's signature is checked with Alankar's key, and the list is read as 'alankar upgrade' reads it;
+    2. the files there now are kept in FOLDER/replaced (downloaded);
+    3. the new pair is uploaded under other names (*.next);
+    4. for each file: the one there is renamed *.previous, and at once the new one takes its name (the gap is one
+       rename, not an upload; 'alankar upgrade' asks again on a 404 or a signature that doesn't match);
+    5. the previous pair is deleted, and the pair is downloaded back into FOLDER/downloaded and compared.
+    Returns the downloaded folder."""
+    import filecmp
+    import json
+    import tempfile
+    from ..bridges.signatures import SignatureProblem, verify
+    from ..packs import ALANKAR_KEY
+    from .upgrade import read_list
+    run = run or subprocess.run
+    folder = Path(folder)
+    listed, signature = (folder / name for name in LIST_FILES)
+    for path in (listed, signature):
+        if not path.is_file():
+            raise BuildError(f"{path} isn't there: the folder needs versions.toml and its signature.")
+    try:
+        verify(listed, signature.read_text(encoding="utf-8"), key or ALANKAR_KEY.read_text(encoding="utf-8"))
+    except SignatureProblem as problem:
+        raise BuildError(f"{listed} isn't signed with Alankar's key, so it isn't published: {problem}") from None
+    text = listed.read_text(encoding="utf-8")
+    read_list(text)
+    if any(ord(c) > 126 for c in text):
+        raise BuildError(f"{listed} has characters an older Alankar may not be able to print: plain letters only.")
+
+    def assets() -> dict[str, int]:
+        found = json.loads(_gh(run, "api", f"repos/{repo}/releases/tags/{VERSIONS_RELEASE}"))
+        return {a["name"]: a["id"] for a in found.get("assets", [])}
+
+    def rename(asset_id: int, name: str) -> None:
+        _gh(run, "api", "-X", "PATCH", f"repos/{repo}/releases/assets/{asset_id}", "-f", f"name={name}")
+
+    there = assets()
+    leftover = [n for n in there if n.endswith((".next", ".previous"))]
+    if leftover:
+        raise BuildError(f"The release '{VERSIONS_RELEASE}' still has {', '.join(sorted(leftover))} from an earlier "
+                         "try: look at it first.")
+    replaced = folder / "replaced"
+    if any(n in there for n in LIST_FILES):
+        replaced.mkdir(exist_ok=True)
+        _gh(run, "release", "download", VERSIONS_RELEASE, "--repo", repo, "-D", str(replaced), "--clobber",
+            *[f"--pattern={n}" for n in LIST_FILES if n in there])
+        say(f"The list there now is kept in {replaced}")
+    with tempfile.TemporaryDirectory() as scratch:
+        nexts = []
+        for path in (listed, signature):
+            copy = Path(scratch) / (path.name + ".next")
+            copy.write_bytes(path.read_bytes())
+            nexts.append(str(copy))
+        _gh(run, "release", "upload", VERSIONS_RELEASE, "--repo", repo, *nexts)
+    uploaded = assets()
+    for name in LIST_FILES:
+        if name + ".next" not in uploaded:
+            raise BuildError(f"{name}.next didn't arrive in the release '{VERSIONS_RELEASE}'; nothing was swapped.")
+    for name in LIST_FILES:
+        if name in there:
+            rename(there[name], name + ".previous")
+        rename(uploaded[name + ".next"], name)
+        say(f"{name}: the new one is in place")
+    for name in LIST_FILES:
+        if name in there:
+            _gh(run, "api", "-X", "DELETE", f"repos/{repo}/releases/assets/{there[name]}")
+    back = folder / "downloaded"
+    back.mkdir(exist_ok=True)
+    _gh(run, "release", "download", VERSIONS_RELEASE, "--repo", repo, "-D", str(back), "--clobber",
+        *[f"--pattern={n}" for n in LIST_FILES])
+    for name in LIST_FILES:
+        if not filecmp.cmp(folder / name, back / name, shallow=False):
+            raise BuildError(f"The {name} downloaded back isn't the one published: look at the release now.")
+    say(f"Published, and downloaded back the same into {back}")
+    return back
+
+
 def release_licences() -> list[str]:
     """The licences of what a release carries (THIRD_PARTY_NOTICES.md's table, and Alankar's own)."""
     found = {"Apache 2.0"}
@@ -677,7 +776,12 @@ def main(argv: list[str] | None = None) -> int:
              "       python -m alankar.tools.release test-tools OUT   (the test tools beside the release in OUT)\n"
              "       python -m alankar.tools.release installer RELEASE OUT   (and OUT's .tar.xz, for upgrades)\n"
              "       python -m alankar.tools.release versions-add LIST stable|preview DATE ARCHIVE... "
-             "[--change TEXT]...")
+             "[--change TEXT]...\n"
+             "       python -m alankar.tools.release versions-publish FOLDER   (its signed versions.toml, swapped "
+             "in without a gap)")
+    if argv[:1] == ["versions-publish"] and len(argv) == 2:
+        versions_publish(Path(argv[1]))
+        return 0
     if argv[:1] == ["installer"] and len(argv) == 3:
         installer(Path(argv[1]), Path(argv[2]))
         return 0

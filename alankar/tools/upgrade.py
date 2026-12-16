@@ -44,15 +44,51 @@ class UpgradeProblem(Exception):
 
 
 CANT_CHECK = "Couldn't check for updates: no internet connection? Alankar Sharma is working on it."
+NOT_THERE_NOW = ("Couldn't check for updates: the list of versions wasn't there just now (it may be being updated). "
+                 "Try again in a minute.")
+
+# (while the list is replaced on GitHub it can be missing, or new with its old signature, for a moment: it is asked
+# for again after these pauses, in seconds, before anything is said)
+RETRY_PAUSES = (5, 15)
 
 
 class CantCheck(UpgradeProblem):
     """The list of versions couldn't be fetched at all (no internet, or the server didn't give it). Not a problem
     with this Alankar: it is said kindly, with the reason on a line of its own."""
 
-    def __init__(self, reason: str):
-        super().__init__(CANT_CHECK)
+    def __init__(self, reason: str, words: str = CANT_CHECK):
+        super().__init__(words)
         self.reason = reason
+
+
+# Characters a console, file or pipe in an older code page (cp1252, cp437) can't show, in plain letters instead.
+_PLAIN = {"✕": "x", "✖": "x", "✓": "v", "✔": "v", "—": "-", "–": "-",
+          "‘": "'", "’": "'", "“": '"', "”": '"', "…": "...", "→": "->",
+          "←": "<-", " ": " ", "\N{ROCKET}": ""}
+
+
+def plain(text: str, encoding: str) -> str:
+    """The text as this output can show it: the characters above in plain letters, any other it can't show as ?."""
+    try:
+        return text.encode(encoding).decode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        pass
+    text = "".join(_PLAIN.get(c, c) for c in text)
+    try:
+        return text.encode(encoding, "replace").decode(encoding)
+    except LookupError:
+        return text.encode("ascii", "replace").decode("ascii")
+
+
+def _sayable(say):
+    """say, writing a line its output can't show (a list of versions may have any character, and an older
+    Alankar reads whatever it says) in characters it can, instead of stopping."""
+    def said(*words, **how):
+        try:
+            say(*words, **how)
+        except UnicodeEncodeError as problem:
+            say(*(plain(str(word), problem.encoding) for word in words), **how)
+    return said
 
 
 def latest_text(current: str, encoding: str | None = None) -> str:
@@ -142,26 +178,49 @@ def _read_url(url: str, limit: int = 4_000_000) -> bytes:
     return data
 
 
-def fetch_list(url: str = VERSIONS_URL, key: str | None = None) -> list[Release]:
-    """The published versions, only if the list's signature is right for Alankar's key (or the key given)."""
+def fetch_list(url: str = VERSIONS_URL, key: str | None = None, say=None) -> list[Release]:
+    """The published versions, only if the list's signature is right for Alankar's key (or the key given).
+
+    A list that isn't there (404), or doesn't match its signature, is asked for again after RETRY_PAUSES: while the
+    list is replaced on GitHub, for a moment it can be either. Only then is it said."""
+    import time
+    import urllib.error
     from ..bridges.signatures import SignatureProblem, verify
     from ..packs import ALANKAR_KEY
     if os.environ.get("ALANKAR_OFFLINE"):
         raise UpgradeProblem("Nothing is downloaded while ALANKAR_OFFLINE is set.")
-    try:
-        listed = _read_url(url)
-        signature = _read_url(url + ".minisig", 10_000).decode("utf-8", "replace")
-    except (OSError, ValueError) as problem:
-        raise CantCheck(f"the list of versions couldn't be read from {url}: {problem}") from None
-    with tempfile.TemporaryDirectory() as scratch:
-        copy = Path(scratch) / "versions.toml"
-        copy.write_bytes(listed)
+    pauses = list(RETRY_PAUSES)
+    while True:
         try:
-            verify(copy, signature, key or ALANKAR_KEY.read_text(encoding="utf-8"))
-        except SignatureProblem as problem:
-            raise UpgradeProblem(f"The list of versions isn't signed with Alankar's key, so it isn't used: "
-                                 f"{problem}") from None
-    return read_list(listed.decode("utf-8"))
+            listed = _read_url(url)
+            signature = _read_url(url + ".minisig", 10_000).decode("utf-8", "replace")
+        except urllib.error.HTTPError as problem:
+            if problem.code == 404 and pauses:
+                _wait(pauses.pop(0), "The list of versions wasn't there", say, time)
+                continue
+            words = NOT_THERE_NOW if problem.code == 404 else CANT_CHECK
+            raise CantCheck(f"the list of versions couldn't be read from {problem.url or url}: {problem}",
+                            words) from None
+        except (OSError, ValueError) as problem:
+            raise CantCheck(f"the list of versions couldn't be read from {url}: {problem}") from None
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / "versions.toml"
+            copy.write_bytes(listed)
+            try:
+                verify(copy, signature, key or ALANKAR_KEY.read_text(encoding="utf-8"))
+            except SignatureProblem as problem:
+                if pauses:
+                    _wait(pauses.pop(0), "The list of versions didn't match its signature", say, time)
+                    continue
+                raise UpgradeProblem(f"The list of versions isn't signed with Alankar's key, so it isn't used: "
+                                     f"{problem}") from None
+        return read_list(listed.decode("utf-8"))
+
+
+def _wait(seconds: float, what: str, say, time) -> None:
+    if say is not None:
+        say(f"{what} (it may be being updated): asking again in {seconds:g} seconds...")
+    time.sleep(seconds)
 
 
 def newest(releases: list[Release], current: str, preview: bool, system: str) -> Release | None:
@@ -311,6 +370,7 @@ def upgrade(root: Path, releases: list[Release], current: str, preview: bool = F
 
 def main(preview: bool = False, check_only: bool = False, back: bool = False, yes: bool = False,
          can_ask: bool = False, say=print) -> int:
+    say = _sayable(say)
     root = install_root()
     if root is None:
         from ..bridges.linux import in_a_release
@@ -333,7 +393,7 @@ def main(preview: bool = False, check_only: bool = False, back: bool = False, ye
             except EOFError:
                 return False
     try:
-        releases = fetch_list()
+        releases = fetch_list(say=say)
         return upgrade(root, releases, current_version(root), preview, check_only, ask, say)
     except CantCheck as problem:
         say(str(problem))
