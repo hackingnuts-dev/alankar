@@ -77,6 +77,26 @@ def test_a_game_that_draws_nothing_has_a_problem_though_it_didn_t_crash(tmp_path
     assert "showed just one colour all over: nothing was drawn on it" in ran.summary()
 
 
+def test_a_game_may_take_a_minute_of_real_time_for_its_ten_seconds_of_game_time():
+    # (0.1.4: 10 s of game time is about 1 s here, but a busy computer once took more than 10 s of real time)
+    from alankar.tools import probe as probing
+    assert probing.GAME_REAL_SECONDS == 60 and probing.GAME_REAL_TIMES * 30 == 180   # (30 s of a game: 3 minutes)
+
+
+@pytest.mark.skipif(not raylib_installed(), reason="raylib isn't installed (alankar install games)")
+def test_a_game_stuck_inside_a_frame_is_stopped_and_said_to_be_stuck(tmp_path, monkeypatch):
+    from alankar.tools import probe as probing
+    monkeypatch.setattr(probing, "GAME_REAL_SECONDS", 2.0)   # (not a minute, in a test)
+    monkeypatch.setattr(probing, "GAME_REAL_TIMES", 0.0)
+    game = program_in(tmp_path, 'create a game window showing "Run", 320 by 200\ncount is 0\nevery frame:\n'
+                                '    fill the screen with black\n    repeat forever:\n        add 1 to count\n',
+                      "game.alk")
+    ran = probe(game)
+    assert ran.built and ran.hung and not ran.ok and ran.code is None
+    assert ran.summary().startswith("The game didn't finish 10 s of game time within 2 s of real time, so it was "
+                                    "stopped: it seems stuck")
+
+
 @pytest.mark.skipif(not raylib_installed(), reason="raylib isn't installed (alankar install games)")
 def test_a_game_that_draws_only_later_is_seen_drawing(tmp_path):
     game = program_in(tmp_path, 'create a game window showing "Run", 320 by 200\nevery frame:\n'

@@ -6,6 +6,8 @@
 
 A game runs hidden, for that many seconds of game time at 60 frames a second, as fast as the computer can draw
 them (ALANKAR_GAME_HIDDEN, _FRAMES and _STEP: see games_bridge.c), so 10 seconds of a game takes about a second.
+It may take up to a minute of real time (or 6 times its game time, if longer), for a busy or slow computer; a game
+that hasn't finished by then is stopped, and that is a problem (it seems stuck), not running well.
 A frame each second is looked at (ALANKAR_GAME_CHECK_DRAWN): a game that runs but shows just one colour all over
 (nothing drawn) has a problem too, though it didn't crash.
 Any other program runs for real: one still running when the time is up is stopped, and that counts as running
@@ -23,6 +25,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 FPS = 60
+# A game's seconds are game time, drawn as fast as the computer can (10 s of a game: about 1 s here). The real time
+# it may take is much longer, so a busy or slow computer (a GitHub runner, a laptop on battery) doesn't stop a game
+# that is merely slow; one that really hangs is still stopped, and said to.
+GAME_REAL_SECONDS = 60.0
+GAME_REAL_TIMES = 6.0   # (or 6 times its game time, if that is longer)
 NO_ANSWER = "The program asked a question, but there was no answer to read."
 OUTPUT_KEPT = 4000   # (characters of what it showed and said, from the end: enough to see what went wrong)
 
@@ -40,12 +47,18 @@ class Probe:
     game: bool = False   # it opened a game window (seconds: game time)
     wanted: float = 0.0  # how long it was to run
     blank: bool = False  # a game whose window showed one colour all over (nothing drawn), on every frame looked at
+    hung: bool = False   # a game that didn't finish its game time within the real time allowed (limit): stopped
+    limit: float = 0.0   # the real time it was allowed, in seconds
 
     def summary(self) -> str:
         """One line, for a person (and for the AI that is fixing it)."""
         if not self.built:
             n = len(self.problems or [])
             return f"It didn't build: the checker found {n} mistake{'s' if n != 1 else ''}."
+        if self.hung:
+            return (f"The game didn't finish {self.wanted:g} s of game time within {self.limit:g} s of real time, so "
+                    "it was stopped: it seems stuck (look for a step inside 'every frame:' that never ends, such as "
+                    "a loop that waits for something that doesn't change).")
         if self.blank:
             return (f"It ran for {self.seconds:.1f} s of game time, but its window showed just one colour all over: "
                     "nothing was drawn on it (check the 'every frame:' steps draw something, inside the window).")
@@ -113,11 +126,14 @@ def probe(program: Path, seconds: float = 10.0, source: str | None = None, input
         env.pop("ALANKAR_GAME_SCREENSHOT", None)
         if screenshot:
             env["ALANKAR_GAME_SCREENSHOT"] = str(Path(screenshot).resolve())
+        from ..bridges.games.pillar import uses_games
+        game = uses_games(analysis.program.sentences)
+        limit = max(GAME_REAL_SECONDS, seconds * GAME_REAL_TIMES) if game else seconds
         started = time.perf_counter()
         running = subprocess.Popen([str(exe)], cwd=program.parent, env=env, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            out, err = running.communicate(timeout=seconds)
+            out, err = running.communicate(timeout=limit)
             code = running.returncode
         except subprocess.TimeoutExpired:
             running.kill()
@@ -133,8 +149,10 @@ def probe(program: Path, seconds: float = 10.0, source: str | None = None, input
         # (the frames looked at, one a second: one colour all over on each of them)
         blank = int(stats.get("looked_at", 0)) > 0 and int(stats.get("drawn", 0)) == 0
     asked = code not in (0, None) and NO_ANSWER in output + errors
-    return Probe((code in (0, None) or asked) and not blank, True, seconds if code is None else ran, code, output,
-                 errors, asked, game=stats is not None, wanted=seconds, blank=blank)
+    hung = game and code is None   # (a game ends itself after its frames: one stopped at the limit didn't)
+    return Probe((code in (0, None) or asked) and not blank and not hung, True,
+                 seconds if code is None and not hung else ran, code, output, errors, asked,
+                 game=stats is not None, wanted=seconds, blank=blank, hung=hung, limit=limit)
 
 
 def main(program: Path, seconds: float) -> int:
