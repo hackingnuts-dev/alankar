@@ -167,6 +167,52 @@ def test_the_launcher_starts_the_private_python_ignoring_the_computers_settings(
     assert '"%~dp0python\\python.exe" -E -s -m alankar %*' in LAUNCHER
 
 
+def test_pip_s_commands_find_the_python_beside_them_wherever_the_release_is(tmp_path):
+    # (0.1.4: the Linux releases up to 0.1.3 shipped mcp, uvicorn and five more whose '#!' line named the folder the
+    # release was built in, under the builder's home folder; and on any other computer they couldn't start)
+    from alankar.tools.release import _relocatable_scripts
+    python = tmp_path / "built" / "python"
+    (python / "bin").mkdir(parents=True)
+    script = python / "bin" / "hello"
+    script.write_bytes(f"#!{python}/bin/python3\n# -*- coding: utf-8 -*-\nimport sys\nprint('hi from', sys.argv[1:])\n"
+                       .encode())
+    other = python / "bin" / "own"
+    other.write_bytes(b"#!/bin/sh\necho mine\n")   # (not pip's: left as it is)
+    said = []
+    _relocatable_scripts(python, said.append)
+    text = script.read_text(encoding="utf-8")
+    assert str(python) not in text and text.startswith("#!/bin/sh\n'''exec' ")
+    assert "/'python3' \"$0\" \"$@\"" in text and "print('hi from', sys.argv[1:])" in text
+    assert other.read_bytes() == b"#!/bin/sh\necho mine\n" and said == ["  1 of pip's commands made to find the Python "
+                                                                         "beside them"]
+    if sys.platform.startswith("linux"):   # (run it, moved elsewhere, with a Python beside it)
+        import os
+        import shutil
+        import subprocess
+        moved = tmp_path / "elsewhere" / "bin"
+        moved.mkdir(parents=True)
+        shutil.copy(script, moved / "hello")
+        os.symlink(sys.executable, moved / "python3")
+        (moved / "hello").chmod(0o755)
+        ran = subprocess.run([str(moved / "hello"), "a", "b"], capture_output=True, text=True, timeout=60,
+                             stdin=subprocess.DEVNULL)
+        assert ran.stdout.strip() == "hi from ['a', 'b']", ran.stderr
+
+
+def test_a_shipped_file_that_names_this_computer_s_home_folder_stops_the_build(tmp_path):
+    from alankar.tools.release import BuildError, _ships_nothing_of_this_computer
+    out = tmp_path / "release"
+    (out / "python" / "__pycache__").mkdir(parents=True)
+    (out / "python" / "__pycache__" / "x.pyc").write_bytes(str(Path.home()).encode())   # (not packed: not looked at)
+    (out / "python" / "fine.txt").write_text("nothing of this computer", encoding="utf-8")
+    said = []
+    _ships_nothing_of_this_computer(out, said.append)
+    assert said == ["  Nothing in the release names this computer's home folder."]
+    (out / "python" / "tool").write_bytes(b"#!" + str(Path.home()).replace("\\", "/").encode() + b"/x/python3\n")
+    with pytest.raises(BuildError, match="tool, which the release ships prebuilt, names this computer's folders"):
+        _ships_nothing_of_this_computer(out, said.append)
+
+
 def test_no_function_hides_one_of_the_builders_own_functions():
     """A local name (a with ... as, a loop variable, an assignment) that is also one of release.py's functions hides
     it for the rest of that function: linux() once named its tar file 'archive', then couldn't call archive()."""

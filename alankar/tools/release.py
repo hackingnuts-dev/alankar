@@ -448,6 +448,39 @@ def _nothing_of_this_computer(files: list[Path]) -> None:
                              f"({', '.join(found)}): it must be built without them (-g0, -ffile-prefix-map).")
 
 
+RELOCATABLE = """#!/bin/sh
+'''exec' "$(dirname -- "$(realpath -- "$0")")"/'{name}' "$0" "$@"
+' '''
+"""
+
+
+def _relocatable_scripts(python: Path, say=print) -> None:
+    """pip's commands in python/bin (mcp, uvicorn, jsonschema...) begin '#!' and the Python's path where the release
+    was built, which names this computer's home folder and is wrong on any other: each is given the first lines
+    that find the Python beside it instead, wherever the release is unpacked (sh runs the exec; Python reads the
+    rest as a string, then the script)."""
+    made = 0
+    for script in sorted((python / "bin").iterdir()):
+        if script.is_symlink() or not script.is_file():
+            continue
+        data = script.read_bytes()
+        first, _, rest = data.partition(b"\n")
+        if not first.startswith(b"#!") or str(python).encode() not in first:
+            continue
+        name = Path(first[2:].strip().decode()).name
+        script.write_bytes(RELOCATABLE.format(name=name).encode() + rest)
+        made += 1
+    say(f"  {made} of pip's commands made to find the Python beside them")
+
+
+def _ships_nothing_of_this_computer(out: Path, say=print) -> None:
+    """Every file the release ships (not __pycache__, which isn't packed): none may name this computer's home
+    folder."""
+    _nothing_of_this_computer(sorted(path for path in out.rglob("*")
+                                     if path.is_file() and not path.is_symlink() and "__pycache__" not in path.parts))
+    say("  Nothing in the release names this computer's home folder.")
+
+
 def _prebuild_torch(say=print) -> None:
     """The bridge to LibTorch, and the tools built against it (the graphics card's check, bench's C++ trainer), for
     each LibTorch for Linux (the processor's, and CUDA's): built against libstdc++'s headers, which a person's
@@ -505,6 +538,7 @@ def windows(out: Path, say=print) -> Path:
     from .studio import EXE, build as build_studio
     build_studio(out / EXE, say=say)
     _no_secret_keys(out, say)
+    _ships_nothing_of_this_computer(out, say)
     say(f"Done: {out}")
     return out
 
@@ -555,6 +589,7 @@ def linux(out: Path, say=print) -> Path:
         raise BuildError(f"pip couldn't be taken out again:\n{gone.stdout}{gone.stderr}".strip())
     for script in (python / "bin").glob("pip*"):
         script.unlink()
+    _relocatable_scripts(python, say)
 
     say("Alankar itself:")
     site = next((python / "lib").glob("python3.*/site-packages"))
@@ -568,6 +603,7 @@ def linux(out: Path, say=print) -> Path:
     launcher.write_text(LINUX_LAUNCHER, encoding="utf-8", newline="\n")
     launcher.chmod(0o755)
     _no_secret_keys(out, say)
+    _ships_nothing_of_this_computer(out, say)
 
     archive(out, out.with_name(f"alankar-{version()}-linux-x64.tar.xz"), "linux", say)
     say(f"Done: {out}")
