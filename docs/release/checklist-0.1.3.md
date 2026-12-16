@@ -120,12 +120,40 @@ Results: `build/clean-machine/results-0.1.3`; screenshots: `build/clean-machine/
 Each step with the owner's OK, asked separately.
 
 - [x] The owner approves `docs/release/release-page-0.1.3-draft.md` (2026-12-14).
-- [ ] Both full suites on the final commit before merging.
-- [ ] self-contained and master fast-forwarded, tagged v0.1.3, pushed.
-- [ ] The release published; downloaded back and checked.
-- [ ] `versions.toml` and its signature replaced in the release tagged `versions`.
+- [x] Both full suites on the final commit e4e3d35: Windows 2705 passed, 0 failed, 58 skipped (2026-12-14 21:30:28);
+      Linux, the first run 1 failed (`test_reading_the_graphics_card_is_quick`, 3.7 s: the graphics card was busy
+      with LM Studio's models, not Alankar's; kept as `clone_suite-e4e3d35-gpu-busy.txt`), and after the owner
+      unloaded them 2592 passed, 0 failed, 171 skipped (22:02:09).
+- [x] self-contained and master fast-forwarded to e4e3d35, tagged v0.1.3 (annotated), pushed (22:02:33; 11
+      commits, 47 files, no binaries, personal details or key-like lines).
+- [x] **GitHub's runs on e4e3d35 failed on Windows** (Linux passed): 8 tests (2080 passed, 675 skipped), all from
+      the runner, none from Alankar. Six were game tests on a computer without OpenGL 3.3 that conftest.py's skip
+      missed: it looked for "OpenGL" in pytest's shortened failure text, where the new no-OpenGL message puts it
+      after raylib's lines, and `test_studio_ask_ai.py` wasn't in its list of files. Two were windows taller than
+      the runner's 1024 by 768 screen at 150% and 300%. With the owner's OK, a tests-only fix, 2e6afcf: a game
+      test is found by what it is, in any file (it creates a game window, or its whole failure text names OpenGL
+      or GLFW); a window the screen can't hold even at its smallest is skipped, saying why. The two changed files
+      94 passed (22:38:37); both full suites on 2e6afcf: Windows 2705 passed, 0 failed, 58 skipped (23:02:35, 0
+      changed files at the start and end), Linux 2592 passed, 0 failed, 171 skipped (23:12:52). master and
+      self-contained pushed to 2e6afcf (23:14:29); the tag stays on e4e3d35, which the files are built from.
+      GitHub on 2e6afcf: master (49716610551) and self-contained (49716610733) both passed, Linux 2545 passed and
+      Windows 2079 passed, 0 failed. (One case is skipped there that passed before: the 0.1.4 list, item 5.)
+- [x] The release published (2026-12-15 23:47:41, Latest) with the approved notes and the 10 files. Downloaded
+      back into `build/release-0.1.3/downloaded`: the 10 files the same as those uploaded, `sha256sum -c` 4 OK, the
+      signatures 5 files, 0 problems, a changed `SHA256SUMS` refused (23:48:01).
+- [x] `versions.toml` and its signature replaced in the release tagged `versions`; 0.1.2's kept in
+      `build/release-0.1.3/versions-0.1.2-backup` (its signature verified). The first replacement (23:53:30)
+      checked out, but a fresh 0.1.2 install's `alankar upgrade --check` with its output redirected stopped with
+      "UnicodeEncodeError ... '✕'" (exit 1) on the list's "a ✕ on every Studio tab"; in a terminal window it
+      worked. With the owner's choice, that line now says "a close button on every Studio tab" (the only non-ASCII
+      character in the list); the owner re-signed it (2026-12-16 00:04), uploaded 00:05:14. Downloaded back: both
+      files the same, 1 file, 0 problems, a changed copy refused; the public address serves the new list. A fresh
+      0.1.2 install (the published Windows package): `upgrade --check` redirected exit 0, offering 0.1.3 with its
+      five changes (00:05:24); in a terminal window exit 0 (00:05:29). (Also seen: for a few seconds while the
+      files were replaced, the address answered 404 and 0.1.2 said "no internet connection?": the 0.1.4 list,
+      item 4.)
 
 ## 6. After the release
 
-- [ ] docs/handoff.md updated.
+- [x] docs/handoff.md updated; the 0.1.4 list has the upgrade output, 404 message and previews-test items.
 - [ ] Ask the owner before pointing Claude Desktop's `alankar` entry at 0.1.3.

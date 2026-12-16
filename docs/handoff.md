@@ -1,9 +1,30 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-14, evening (0.1.3 under way). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
+Updated 2026-12-16, just after midnight (0.1.3 released). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
 (finished and merged).
 
-## Now (2026-12-14, afternoon): 0.1.3 under way on release-0.1.3 (local, nothing pushed)
+## Now (2026-12-16): Alankar 0.1.3 is released
+
+- **The release:** https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.3, published 2026-12-15 23:47
+  (Latest). Studio's debugger, the review of the AI's changes, pictures and videos in the AI, the tab ✕, LibTorch
+  for the processor, and the fix for AI on a fresh Windows computer (broken in 0.1.0 to 0.1.2: no
+  MSVCP140.dll; the notes recommend upgrading).
+- **The files:** built from 8d00d4b; 10 assets, signed by the owner with key 3158CAE1E2DD2F8B. Downloaded back:
+  identical, `sha256sum -c` OK, every signature verified, a changed copy refused.
+- **The list of versions:** the release tagged `versions` holds the owner-signed list with 0.1.3 (stable,
+  2026-12-14), re-signed 2026-12-16 00:04 so it is plain ASCII (its "✕" stopped 0.1.2's `upgrade --check` when
+  the output was redirected); uploaded 00:05. 0.1.2's list and signature are kept in
+  `build/release-0.1.3/versions-0.1.2-backup`. A fresh 0.1.2's `alankar upgrade --check` offers 0.1.3 (130.52 MB
+  to download, 695.96 MB installed), redirected and in a terminal window.
+- **The branches:** the tag v0.1.3 is e4e3d35. self-contained and master are at 2e6afcf (a tests-only fix: a game
+  test skips itself on a computer without OpenGL 3.3 in any file, and a window the screen can't hold is skipped,
+  saying why) plus the docs commit that records the release; GitHub's runs on 2e6afcf passed. release-0.1.3 is
+  local only.
+- **Proof:** [release/checklist-0.1.3.md](release/checklist-0.1.3.md), every step with times and counts.
+- **Not done, ask the owner first:** pointing Claude Desktop's `alankar` entry (the installed 0.1.2) at 0.1.3.
+  Next: the 0.1.4 list, below.
+
+## Earlier (2026-12-14, afternoon): 0.1.3 under way on release-0.1.3
 
 The owner's order for 0.1.3: the tab ✕, pictures and videos in the AI, the review of the AI's changes, then the
 debugger, then the rest of the 0.1.3 list (below). Each commit only with the owner's OK; both full suites before
@@ -63,7 +84,7 @@ any push.
   there, which should choose the processor build), the release page draft with the numbers filled in. Then the
   browser plan and the Kenney packs (ask first). The checklist has every step.
 
-## Now (2026-12-14): Alankar 0.1.2 is released
+## Earlier (2026-12-14): Alankar 0.1.2 was released
 
 - **The release:** https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.2, published 2026-12-13 16:44
   (Latest). Tabs in Studio, Fix with AI, the smarter AI for games, built-in sounds and pictures, the Answer box.
@@ -214,10 +235,26 @@ window in the sandbox; an Inno Setup AppMutex (a suggestion).
    "GLFW: Failed to initialize Window" and "SYSTEM: Failed to initialize platform" come first, in Studio and in a
    terminal (seen in the 0.1.3 clean-VM pass, shot 11). Not in 0.1.3: no rebuild for it.
 2. From the 0.1.3 list: the browser plan for games; the Kenney CC0 packs (ask before downloading).
+3. **`alankar upgrade`'s output survives any character** (the owner, 2026-12-15): with its output redirected (a
+   file, a pipe, a script), Python on Windows writes cp1252, and 0.1.2's `upgrade --check` stopped with
+   "UnicodeEncodeError: 'charmap' codec can't encode character '✕'" on the 0.1.3 list's "a ✕ on every Studio
+   tab" (exit 1; in a terminal window it worked). The live list was re-signed without it (plain ASCII), but
+   installed versions read whatever the list says, so upgrade should write what the output can't show some other
+   way instead of stopping; and a test with a list that has such characters, output redirected.
+4. **The 404 message** (the owner, 2026-12-15): when the list's address answers 404 (for a few seconds while the
+   `versions` release's files are replaced), `upgrade --check` says "Couldn't check for updates: no internet
+   connection?". A 404 isn't a missing connection: say the list couldn't be found just now and to try again in a
+   minute, and keep "no internet connection?" for when nothing answers.
+5. **The previews test's screen check** (the owner, 2026-12-15): `_skip_if_the_screen_can_t_hold` in
+   `tests/test_studio_ask_ai.py` compares with the work area, so on GitHub's 1024 by 768 runner
+   `test_the_previews_show_what_will_be_sent_and_each_cross_removes_one[ask]` (737 pixels at 150%; the work area is
+   720) is skipped, though it passed there before: that test only checks everything is inside the popup, and
+   Windows lets a popup be as tall as the whole screen. Compare with the whole screen for the previews test, and keep
+   the work area for the review window (its test checks it is within the work area).
 
 ## Fix later
 
-- **The QEMU serial-port race (fixed in 0.1.3, see Now; kept here for the record):** `tests/test_bare_metal.py::
+- **The QEMU serial-port race (fixed in 0.1.3, see "0.1.3 under way"; kept here for the record):** `tests/test_bare_metal.py::
   test_every_parity_program_that_builds_shows_what_it_shows_on_windows` failed once in the Windows full suite on
   7a8b879 (2026-12-13, 14:03; 2657 passed, 1 failed, 58 skipped; kept in
   `build/full-windows-7a8b879-run1-qemu-port.txt`): QEMU said "-serial tcp:127.0.0.1:50939,server=on,wait=on:
