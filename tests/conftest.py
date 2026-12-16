@@ -62,7 +62,8 @@ def pytest_runtest_makereport(item, call):
         report.outcome = "skipped"
         report.longrepr = (str(item.path), item.location[1] or 0, "Skipped: " + reason(call.excinfo.value.entry))
         return
-    lacking = _what_this_computer_lacks(item, str(report.longrepr))
+    said = "\n".join([str(report.longrepr), str(call.excinfo.value)] + [text for _, text in report.sections])
+    lacking = _what_this_computer_lacks(item, said)
     if lacking:
         report.outcome = "skipped"
         report.longrepr = (str(item.path), item.location[1] or 0, "Skipped: " + lacking)
@@ -71,20 +72,32 @@ def pytest_runtest_makereport(item, call):
 # Windows computers without a graphics card that does OpenGL 3.3, or without a sound device: GitHub's runners, a
 # virtual machine. A test that failed there because of it is skipped, saying so. Each is checked by asking Windows
 # itself, so on a computer that has them, such a failure stays a failure.
-GAME_WINDOWS = ("test_games.py", "test_healthcare.py", "test_healthcare_scans.py", "test_robotics.py",
-                "test_system.py", "test_learning_docs.py", "test_ai_fixer.py", "test_ai_games.py", "test_studio.py")
-
-
+#
+# A game test is found by what it is, in any test file (there is no list of files to keep up to date): a test that
+# creates a game window in its own code or its parameters, any test in test_games.py but its browser ones, or a
+# failure whose whole text (not pytest's shortened one: the error itself and what was printed) names OpenGL or GLFW.
 def _what_this_computer_lacks(item, said: str) -> str | None:
     import sys
     if sys.platform != "win32":
         return None
-    if not _has_opengl_33() and (item.path.name in GAME_WINDOWS and ("OpenGL" in said or item.path.name ==
-                                                                      "test_games.py" and "_in_a_browser" not in item.name)):
+    if not _has_opengl_33() and _is_a_game_test(item, said):
         return "this computer's graphics don't do OpenGL 3.3 (a CI runner or virtual machine), so no game window opens"
     if not _has_a_sound_device() and "speaker or headphones" in said:
         return "this computer has no sound device (a CI runner or virtual machine)"
     return None
+
+
+def _is_a_game_test(item, said: str) -> bool:
+    import inspect
+    if "OpenGL" in said or "GLFW" in said:
+        return True
+    if item.path.name == "test_games.py" and "_in_a_browser" not in item.name:
+        return True
+    try:
+        code = inspect.getsource(item.function)
+    except (AttributeError, OSError, TypeError):
+        code = ""
+    return "create a game window" in code or "create a game window" in item.name
 
 
 @functools.cache

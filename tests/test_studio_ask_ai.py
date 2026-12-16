@@ -659,6 +659,52 @@ def _text_of(hwnd):
     return text.value
 
 
+def _skip_if_the_screen_can_t_hold(popup, dpi):
+    """Skips the test, saying why, when this screen is too short for the window at this scaling even at its smallest
+    (a CI runner's 1024 by 768 at 150% or 300%; Windows doesn't offer such a scaling on such a screen). Its smallest
+    is measured from the window itself: Studio's layout, with every box that gives way at the least it goes down to (a
+    multi-line typing box 60 points, the review's diff 120), so a window Studio could have fitted but didn't is no
+    skip: it fails."""
+    ctypes, wintypes, user32, _ = _ui()
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user32.MonitorFromWindow.restype = wintypes.HMONITOR
+    user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+
+    class Monitor(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("all", wintypes.RECT), ("work", wintypes.RECT),
+                    ("flags", wintypes.DWORD)]
+    screen = Monitor(ctypes.sizeof(Monitor))
+    user32.GetMonitorInfoW(user32.MonitorFromWindow(popup, 2), ctypes.byref(screen))
+    window, client = wintypes.RECT(), wintypes.RECT()
+    user32.GetWindowRect(popup, ctypes.byref(window))
+    user32.GetClientRect(popup, ctypes.byref(client))
+    scale = lambda points: points * dpi // 96   # noqa: E731
+    children, lowest, gives = [], 0, 0
+    PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(child, _):
+        children.append(child)
+        return True
+    user32.EnumChildWindows(popup, PROC(each), 0)
+    for child in children:
+        kind = ctypes.create_unicode_buffer(32)
+        user32.GetClassNameW(child, kind, 32)
+        at = wintypes.RECT()
+        user32.GetWindowRect(child, ctypes.byref(at))
+        user32.MapWindowPoints(None, popup, ctypes.byref(at), 2)
+        lowest = max(lowest, at.bottom)
+        if kind.value.upper().startswith("RICHEDIT"):   # (the review's diff: down to 120 points, review.c)
+            gives += max(0, at.bottom - at.top - scale(120))
+        elif kind.value.upper() == "EDIT" and user32.GetWindowLongW(child, -16) & 0x4:   # (ES_MULTILINE: ask_ai.c)
+            gives += max(0, at.bottom - at.top - scale(60))
+    frame = (window.bottom - window.top) - (client.bottom - client.top)
+    smallest = lowest + scale(14) - gives + frame
+    tall = screen.work.bottom - screen.work.top
+    if smallest > tall:
+        pytest.skip(f"this screen's work area is {tall} pixels tall, and this window at {dpi * 100 // 96}% needs at "
+                    f"least {smallest} even with its boxes at their smallest")
+
+
 def _what_doesn_t_fit(popup, dpi):
     """Each text in the popup measured with Studio's font at this scaling (Segoe UI, 10 points), from outside
     Studio: the texts that need more room than they have, and the controls outside the popup."""
@@ -986,6 +1032,7 @@ def test_the_previews_show_what_will_be_sent_and_each_cross_removes_one(built, t
         assert labels == ["screenshot.png", "pasted picture 1"] + [
             f"colours.gif at 0:0{s} (video frame {i} of 4)" for i, s in ((1, 0), (2, 0), (3, 1), (4, 1))]
         assert "missing.mp4 couldn't be read as a video" in _text_of(cost)
+        _skip_if_the_screen_can_t_hold(popup, dpi)
         assert _what_doesn_t_fit(popup, dpi) == []
         # the mouse over the second picture's ✕ (red), then pressed: it is removed
         cross = (scale(112 + 7 + 112) - scale(12), scale(36) + scale(12))   # (pictures.c: cross_rect(1))
@@ -1115,6 +1162,7 @@ def test_the_review_window_shows_the_changes_and_fits_the_screen(built, tmp_path
         diff = _text_of(user32.GetDlgItem(popup, 4202))
         assert f'{MINUS}     7   show "Bye"' in diff and '+     7   show "Goodbye"' in diff
         assert _text_of(user32.GetDlgItem(popup, 4204)) == "Apply selected (1 of 2)"
+        _skip_if_the_screen_can_t_hold(popup, dpi)
         # (all of it on the screen, and every button inside the window)
         user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
         user32.MonitorFromWindow.restype = wintypes.HMONITOR
