@@ -115,6 +115,8 @@ class GameChecks:
         folder = getattr(self, "program_folder", "")
         if not folder or not isinstance(value, TextLiteral):
             return
+        from ..saved_runs import looked_for
+        looked_for(Path(folder) / value.value)   # (a saved run is built again when this file comes, goes or changes)
         if not (Path(folder) / value.value).exists() and not Path(value.value).is_absolute():
             if not goes_on:
                 raise AlankarError(f"I can't find the {what} \"{value.value}\" next to the program.", at=line,

@@ -179,6 +179,49 @@ def test_its_warnings_are_shown_each_time_it_runs(builds, tmp_path, capfd):
     assert "This step can never run" in first[2] and second == first and len(builds) == 1
 
 
+def test_a_file_looked_for_counts_whether_it_is_there_or_not(tmp_path):
+    # (0.1.4: a game's picture is only looked for, not opened, before it is built: missing is recorded too, so its
+    # coming later is a change; outside a watched build, looking for one records nothing)
+    picture = tmp_path / "game" / "player.png"
+    picture.parent.mkdir()
+    saved_runs.looked_for(picture)
+    with saved_runs._watching() as seen:
+        saved_runs.looked_for(picture)
+    assert saved_runs._depends_on(seen, tmp_path / "work") == [
+        {"kind": "file", "path": str(picture.resolve()), "holds": "missing"}]
+    picture.write_bytes(b"a picture")
+    with saved_runs._watching() as seen:
+        saved_runs.looked_for(picture)
+    [depended] = saved_runs._depends_on(seen, tmp_path / "work")
+    assert depended["holds"] == saved_runs._fingerprint(picture)
+
+
+def test_a_games_missing_picture_made_later_builds_it_again_without_the_warning(builds, tmp_path, capfd,
+                                                                                 monkeypatch):
+    # (0.1.4, found on the clean computer: after "Create the missing pictures and sounds", Run reused the saved game,
+    # and its warnings and the button came back; 0.1.1 to 0.1.3 kept the warning too, until the text changed)
+    from alankar import assets
+    from alankar.tools.install import raylib_installed
+    if not raylib_installed():
+        pytest.skip("raylib isn't installed (alankar install games)")
+    for name, value in (("ALANKAR_GAME_HIDDEN", "1"), ("ALANKAR_GAME_FRAMES", "3"), ("ALANKAR_GAME_STEP", "0.1")):
+        monkeypatch.setenv(name, value)
+    file = program(tmp_path, 'create a game window showing "Coins", 320 by 200\nevery frame:\n'
+                             '    fill the screen with black\n    draw the picture "coin.png" at 100, 100\n', "coins.alk")
+    first = run(file, capfd)
+    assert "coin.png isn't in your game's folder" in first[2] and len(builds) == 1, first
+    kept = bool(saved(tmp_path))   # (where a game needs files beside it, it isn't kept: built each time)
+    second = run(file, capfd)
+    assert "coin.png isn't in your game's folder" in second[2] and len(builds) == (1 if kept else 2)
+    (file.parent / "coin.png").write_bytes(assets.data(assets.kind_for("coin.png", "picture"), ".png"))
+    third = run(file, capfd)
+    assert "isn't in your game's folder" not in third[2] and len(builds) == (2 if kept else 3), third
+    assert run(file, capfd)[2] == third[2] and len(builds) == (2 if kept else 4)
+    (file.parent / "coin.png").unlink()   # (gone again: built again, and the warning is back)
+    assert "coin.png isn't in your game's folder" in run(file, capfd)[2]
+    assert len(builds) == (3 if kept else 5)
+
+
 def test_they_stay_under_the_size_limit_least_recently_run_first(builds, tmp_path, capfd, monkeypatch):
     one, two, three = (program(tmp_path, f'show "{n}"\n', f"{n}.alk") for n in ("one", "two", "three"))
     run(one, capfd)

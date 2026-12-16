@@ -27,6 +27,13 @@ and anything being replaced gives a deprecation warning for at least one release
 - **A hidden test run of a game** (Fix with AI's tries, "Include what the game showed", `alankar probe`) may take a
   minute of real time for its 10 seconds of game time, for a busy or slow computer; a game that hasn't finished by
   then is stopped and said to be stuck, instead of counted as running well.
+- **A picture or sound added to a game's folder is seen at the next Run.** `alankar run` (and Studio's Run) keeps
+  what it built, and builds again only when something the build depended on has changed. Since 0.1.1, a game's
+  pictures and sounds that were only looked for weren't counted, so after the missing file was added, the next Run
+  reused the old build and still said it was missing (until the program's text changed). Whether each one is
+  there, and what it holds, now counts too.
+- **The Linux download's helper scripts** in `python/bin` (which Alankar doesn't use) no longer begin with the
+  path of the folder the release was built in, so they start wherever Alankar is unpacked.
 
 ## 0.1.3 (2026-12-15)
 

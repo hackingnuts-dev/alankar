@@ -16,6 +16,8 @@ is merged into self-contained or master, pushed or published without the owner's
 | 6 | **A game's missing pictures and sounds:** plain words, and Studio's "Create the missing pictures and sounds" button | b1c942f |
 | 7 | **Fix with AI asks first** when files are missing (no AI asked, nothing sent, no cost) | 98f1d75 |
 | 8 | **A hidden game test run may take a minute of real time**; a stuck one is said to be stuck | 9d8ef16 |
+| 9 | **The Linux download's pip scripts find the Python beside them**; every shipped file checked for the builder's home folder | 5256655 |
+| 10 | **A missing picture or sound added later is seen at the next Run** (found in the clean-VM pass: saved runs reused the old build and its warnings) | (this commit) |
 
 Not in 0.1.4 (later): the browser plan for games; the Kenney CC0 packs (ask the owner first). After 0.1.4: the
 roadmap pillars, one release each, each with a plan the owner approves first (pillar 2, ESP32 and Arduino, next).

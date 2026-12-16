@@ -128,6 +128,16 @@ def _heard(event: str, args: tuple) -> None:
         pass
 
 
+def looked_for(path) -> None:
+    """A file the build looked for without opening it (a game's picture or sound, checked for before it is built):
+    while a build is watched, whether it is there, and what it holds, are part of what the build depended on. So a
+    file that was missing and is there now (made by Create the missing pictures and sounds, or put there by hand)
+    builds the program again, without the old warning."""
+    seen = _reading.get()
+    if seen is not None:
+        seen.add(("looked for", os.fspath(path)))
+
+
 @contextmanager
 def _watching() -> Iterator[set]:
     global _listening
@@ -166,6 +176,11 @@ def _depends_on(seen: set, work: Path) -> list[dict]:
         except (OSError, ValueError):
             continue
         if any(where == o or where.is_relative_to(o) for o in own):
+            continue
+        if kind == "looked for":   # (missing is worth recording here: its coming later is a change)
+            what = _what_is_in("file", where)
+            if what is not None:
+                found[("file", str(where))] = {"kind": "file", "path": str(where), "holds": what}
             continue
         what = _what_is_in(kind, where)
         if what not in (None, "missing"):   # (gone already: the build's own, such as its object file)
