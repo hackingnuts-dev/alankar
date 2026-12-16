@@ -30,6 +30,11 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
   `alankar bundle` puts every pillar on a USB drive, for a computer with no internet.
 - **Python inside Alankar:** 3.14.11 on Windows, and 3.14.10 on Linux, until python-build-standalone publishes
   3.14.11. Alankar's Python is private to it and isn't put on the PATH.
+- **The Linux downloads of 0.1.0 to 0.1.3 contain unused helper scripts with a build-machine path.** A few
+  scripts that pip writes into `python/bin` (`python-zig` in 0.1.0; also `mcp`, `uvicorn`, `jsonschema`, `idna`,
+  `httpx2` and `cffi-gen-src` from 0.1.1) begin with the path of the folder the release was built in. Alankar never
+  runs them, so nothing is affected, but they can't start on your computer. Fixed in 0.1.4: please upgrade
+  (`alankar upgrade`).
 
 ## The language and its pillars
 
