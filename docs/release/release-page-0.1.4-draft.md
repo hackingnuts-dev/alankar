@@ -8,9 +8,9 @@ fast programs for Windows and Linux. Already on 0.1.0, 0.1.1, 0.1.2 or 0.1.3? Ru
 
 | File | For | Size | SHA-256 |
 |---|---|---|---|
-| `alankar-0.1.4-windows-x64.exe` | the Windows 10 and 11 installer (no administrator rights) | (to fill in) | (to fill in) |
-| `alankar-0.1.4-linux-x64.tar.xz` | 64-bit Linux (x86-64, glibc 2.28 or newer; AI on Linux: 2.32 or newer) | (to fill in) | (to fill in) |
-| `alankar-0.1.4-windows-x64.tar.xz` | what `alankar upgrade` downloads on Windows | (to fill in) | (to fill in) |
+| `alankar-0.1.4-windows-x64.exe` | the Windows 10 and 11 installer (no administrator rights) | 131.5 MB | `7f0310090a73cda47644af64079774180dc63b7439e194965280c2d580ea6622` |
+| `alankar-0.1.4-linux-x64.tar.xz` | 64-bit Linux (x86-64, glibc 2.28 or newer; AI on Linux: 2.32 or newer) | 129.6 MB | `5cd7b9331e869639899277045e62176a425ce8d3bafa5e3591f6bb641d0f32bc` |
+| `alankar-0.1.4-windows-x64.tar.xz` | what `alankar upgrade` downloads on Windows | 130.5 MB | `754f98ffd6cfedc14ada63a2ac3daff350e2a3371d93f311054fd1553b37c62f` |
 | `alankar-0.4.1.vsix` | the VS Code extension (unchanged since 0.1.0) | 454 KB | `c89b49fe100ec6bd38458bcfa1fb80210c24b4ceb6377ecea25286d9347486be` |
 | `SHA256SUMS` and `*.minisig` | the checksums, and a signature for each file with the project's key | | |
 
@@ -57,12 +57,16 @@ The [changelog](https://github.com/hackingnuts-dev/alankar/blob/v0.1.4/docs/rele
   updated it asks again, then says so honestly instead of blaming your internet connection.
 - **Test runs of a game** (in Fix with AI, and `alankar probe`) allow a busy or slower computer more time, and a
   game that is truly stuck is now said to be stuck.
+- **A picture or sound added to a game's folder is seen at the next Run.** Since 0.1.1, Run could reuse the
+  game it built before and still say the file was missing (until the program's text changed).
+- **The Linux download's helper scripts** (in `python/bin`, unused by Alankar) no longer carry the path of the
+  folder the release was built in. The Linux downloads of 0.1.0 to 0.1.3 still do: please upgrade.
 
 ### Minimum computer
 
 - **Processor and system:** a 64-bit x86-64 processor, with Windows 10 or 11, or Linux.
 - **Memory:** 4 GB.
-- **Disk:** about (to fill in) MB installed on Windows, and (to fill in) MB on Linux. A pillar downloaded later
+- **Disk:** about 680 MB installed on Windows, and 740 MB on Linux. A pillar downloaded later
   adds its own size, which Alankar says before it asks.
 - **Games:** a graphics card with OpenGL 3.3 (almost every computer from the last ten years). Without it, a game
   says so and what to do.
@@ -79,13 +83,16 @@ NVIDIA.
 
 ### Tested
 
-The files are built from commit (to fill in).
-- **Windows:** the full suite: (to fill in).
-- **Linux (Ubuntu in WSL, a fresh clone):** the full suite: (to fill in).
-- **A clean Windows 11 virtual machine:** installed with no administrator rights; `alankar doctor`; the demos;
-  Studio's "Create the missing pictures and sounds" button and Fix with AI's question, with a game whose pictures
-  and a sound were missing; with the virtual machine's 3D acceleration off, a game's no-OpenGL message without the
-  technical lines; then uninstalled.
+The files are built from commit 8a660c2.
+- **Windows:** the full suite: 2723 passed, 0 failed, 58 skipped.
+- **Linux (Ubuntu in WSL, a fresh clone):** the full suite: 2603 passed, 0 failed, 178 skipped.
+- **A clean Windows 11 virtual machine:** installed with no administrator rights; `alankar doctor`; the demos (4
+  ran, the AI one skipped without the AI pillar); Studio's "Create the missing pictures and sounds" button (the
+  next Run without a warning) and Fix with AI's question, with a game whose pictures and a sound were missing;
+  with the virtual machine's 3D acceleration off, a game's no-OpenGL message without the technical lines; then
+  uninstalled.
 - **Each package, unpacked into a fresh folder:** `alankar --version`, `alankar doctor --core`, a program built and
-  run; the demos with the Windows package.
-- **Speed:** against 0.1.3 on the six core tasks, the fastest of 10 runs each: (to fill in).
+  run; the demos with the Windows package (5 ran, 0 failed); nothing in any download names the build computer's
+  home folder.
+- **Speed:** against 0.1.3 on the six core tasks, the fastest of 10 runs each: every one within 3%, with the same
+  output (sort +2.3%, matrices -1.3%, primes -3.5%, planets -0.6%, text -1.0%, files +0.2%).

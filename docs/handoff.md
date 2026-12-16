@@ -1,9 +1,34 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-16, morning (0.1.4 under way). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
-(finished and merged).
+Updated 2026-12-16, evening (0.1.4 built and tested, waiting for the owner's signature). Earlier handoffs:
+[Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
-## Now (2026-12-16, morning): 0.1.4 under way on release-0.1.4 (local)
+## Now (2026-12-16, evening): 0.1.4 built from 8a660c2, tested, waiting to be signed
+
+Everything is in [the 0.1.4 checklist](release/checklist-0.1.4.md), each step with its proof; the release page
+is [the draft](release/release-page-0.1.4-draft.md). Since the morning:
+
+- Item 8 (9d8ef16): a hidden game test run may take 60 s of real time (6 times its game seconds); a game that
+  hasn't finished is stopped and called stuck. Its tests 3 times: 11 passed each.
+- The version (7c1b5ce); item 9 (5256655): the Linux release's pip scripts used to begin with the build folder's
+  path (`/home/...`) in 0.1.0 to 0.1.3; now they find the Python beside them, and every shipped file is checked
+  for the builder's home folder. The published 0.1.0 to 0.1.3 Linux archives are left as they are (the owner's
+  decision; the 0.1.0 one holds only `python/bin/python-zig`, 6 lines, nothing sensitive), with a line in the
+  known limits (2870d89).
+- Item 10 (8a660c2), found by the clean VM: saved runs didn't count a game's pictures and sounds (only looked
+  for, never opened), so after the button made them the next Run still warned; since 0.1.1. Now
+  `saved_runs.looked_for` records them. The test suite turns saved runs off (`tests/conftest.py`), so only the
+  new test in `test_saved_runs.py` and the VM catch this kind of bug.
+- Both full suites on 8a660c2: Windows 2723/0/58, Linux 2603/0/178. Built, checked (no home folder anywhere,
+  packages, demos, speed within 3%), and the clean-VM pass complete on the fourth try (one VM freeze after
+  `install games`; once the guest service wasn't ready yet: the pass script now waits 2 more minutes).
+- `build/release-0.1.4/publish`: the three 0.1.4 files, the unchanged vsix, SHA256SUMS;
+  `build/release-0.1.4/versions/versions.toml`: the published list (versions-v2) plus 0.1.4.
+
+Next: the owner signs; verify the signatures, the secret scan; then, each with the owner's OK: merge, tag v0.1.4,
+push, publish, `versions-publish`. After that: pillar 2 (ESP32 and Arduino), plan first.
+
+## Earlier (2026-12-16, morning): 0.1.4 under way on release-0.1.4 (local)
 
 From master at ac819b5. The work is [the 0.1.4 list](#the-014-list), in the owner's order: items 1 to 5 (the small
 ones), then 6 and 7. Merging, pushing and releasing only with the owner's OK; both full suites before any push.
