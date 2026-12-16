@@ -361,8 +361,12 @@ def test_a_picture_is_looked_for_before_building_and_a_missing_one_is_a_warning(
     analysis = analyse(source, path=program)
     assert not analysis.problems   # (0.1.2: the game runs without it; before, it couldn't be built)
     said = str(analysis.warnings[0])
-    assert "I can't find the picture \"missing.png\" next to the program, so it will run without it" in said
-    assert "alankar assets make \"missing.png\"" in said
+    # (0.1.4: in plain words, with what to do in Studio and in a terminal)
+    assert "missing.png isn't in your game's folder; Alankar can make one for you." in said
+    assert "Until this one is there, the game runs without it (the picture shows as a magenta and black check)" in said
+    assert ("To make one: in Alankar Studio, press \"Create the missing pictures and sounds\"; in a terminal, "
+            "alankar assets make \"missing.png\".") in said
+    assert "I can't find" not in said
 
 
 @needs_raylib
@@ -505,7 +509,7 @@ def test_a_sprites_picture_is_found_before_building(tmp_path):
     program.write_text(source, encoding="utf-8")
     analysis = analyse(source, path=program)
     assert not analysis.problems
-    assert "I can't find the picture \"nobody.png\"" in str(analysis.warnings[0])
+    assert "nobody.png isn't in your game's folder" in str(analysis.warnings[0])
 
 
 def test_x_speed_is_one_field():
@@ -689,14 +693,15 @@ def test_a_sound_is_found_before_building(tmp_path):
     program.write_text(source, encoding="utf-8")
     analysis = analyse(source, path=program)
     assert not analysis.problems
-    assert "I can't find the sound \"boing.wav\" next to the program" in str(analysis.warnings[0])
+    assert "boing.wav isn't in your game's folder" in str(analysis.warnings[0])
+    assert "(playing nothing for it)" in str(analysis.warnings[0])
 
 
 def test_in_strict_mode_a_missing_sound_is_a_mistake(tmp_path):
     program = tmp_path / "game.alk"
     source = "use strict mode\n" + WINDOW + 'play the sound "boing.wav"\n'
     program.write_text(source, encoding="utf-8")
-    assert "I can't find the sound \"boing.wav\"" in str(analyse(source, path=program).problems[0])
+    assert "boing.wav isn't in your game's folder" in str(analyse(source, path=program).problems[0])
 
 
 @needs_raylib
@@ -711,9 +716,11 @@ def test_a_missing_sound_picture_or_music_is_said_once_and_the_game_carries_on(t
     assert out(result) == "frame\n" * 5   # (every frame ran)
     for what, name in (("music", "theme.ogg"), ("picture", "hero.png"), ("sound", "boom.wav"),
                        ("picture", "sky.png")):
-        assert said.count(f'Warning: I can\'t find the {what} "{name}"') == 1, said   # (once, not every frame)
-        assert said.count(f"ALANKAR_GAME_SOUND missing {name}") == 1
-    assert "carries on without it" in said and 'alankar assets make "boom.wav"' in said
+        assert said.count(f"Warning: {name} isn't in your game's folder; Alankar can make one for you.") == 1, said
+        assert said.count(f"ALANKAR_GAME_SOUND missing {name}") == 1   # (once, not every frame)
+        assert f"the game carries on without this {what}" in said
+    assert ('To make one: in Alankar Studio, press "Create the missing pictures and sounds"; in a terminal, alankar '
+            'assets make "boom.wav".') in said
 
 
 @needs_raylib

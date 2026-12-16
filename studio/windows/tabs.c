@@ -46,6 +46,7 @@ typedef struct {
     ULONGLONG run_started;
     wchar_t times_path[MAX_PATH];
     BOOL stopping, making_placeholders, waiting_for_answer;
+    BOOL files_missing, placeholders_after;   /* (the Output's "Create the missing pictures and sounds": studio.c) */
     HANDLE ai_job, ai_process, ai_out, ai_reader;
     BOOL ai_stopping, ai_fixing;
     wchar_t ai_request_path[MAX_PATH], ai_program_path[MAX_PATH], ai_output_path[MAX_PATH];
@@ -90,6 +91,8 @@ static void save_context(Tab *t)
     t->stopping = stopping;
     t->making_placeholders = making_placeholders;
     t->waiting_for_answer = waiting_for_answer;
+    t->files_missing = files_missing;
+    t->placeholders_after = placeholders_after;
     t->ai_job = ai_job;
     t->ai_process = ai_process;
     t->ai_out = ai_out;
@@ -127,6 +130,8 @@ static void load_context(Tab *t)
     stopping = t->stopping;
     making_placeholders = t->making_placeholders;
     waiting_for_answer = t->waiting_for_answer;
+    files_missing = t->files_missing;
+    placeholders_after = t->placeholders_after;
     ai_job = t->ai_job;
     ai_process = t->ai_process;
     ai_out = t->ai_out;
@@ -218,6 +223,7 @@ static Tab *add_tab(void)
     error_line = 0;
     job = process = child_out = child_in = reader = NULL;
     stopping = making_placeholders = waiting_for_answer = FALSE;
+    files_missing = placeholders_after = FALSE;
     times_path[0] = 0;
     ai_job = ai_process = ai_out = ai_reader = NULL;
     ai_stopping = ai_fixing = FALSE;
@@ -801,9 +807,10 @@ static void script_report(const wchar_t *heading)
     wchar_t *report = calloc(size, sizeof(wchar_t));
     size_t at = 0;
     HWND focus = GetFocus();
-    at += swprintf(report + at, size - at, L"=== %ls\ntabs=%d\ncurrent=%d\nfocus=%ls\nhover_close=%d\n", heading,
-                   tab_count, current + 1, focus == input ? L"answer" : focus == editor ? L"code" : L"other",
-                   hover_close + 1);
+    at += swprintf(report + at, size - at, L"=== %ls\ntabs=%d\ncurrent=%d\nfocus=%ls\nhover_close=%d\n"
+                   L"missing_button=%d\n", heading, tab_count, current + 1,
+                   focus == input ? L"answer" : focus == editor ? L"code" : L"other", hover_close + 1,
+                   IsWindowVisible(missing_button) != 0);
     for (int i = 0; i < tab_count; i++) {
         Tab *t = tabs[i];
         wchar_t label[MAX_PATH + 16];
@@ -964,6 +971,7 @@ static void script_menu_items(void)
  *   wait-done N | wait-asked N | wait-tabs N | wait-paused N (the shown tab's debugged program paused before line
  *   N; 0: any) | wait-debug-done
  *   wait-ms MS | report HEADING | screenshot PATH | screenshot-screen PATH (with an open menu) | quit
+ *   missing-button (the Output's "Create the missing pictures and sounds", pressed) | wait-missing (until it shows)
  * N: a tab's place in the bar, from 1. A wait gives up after 90 s (the report says so). */
 static BOOL run_script_line(const wchar_t *line)
 {
@@ -984,6 +992,7 @@ static BOOL run_script_line(const wchar_t *line)
                   : !wcscmp(verb, L"wait-paused") ? dbg.active && dbg.paused && (!n || dbg.paused_line == n)
                   : !wcscmp(verb, L"wait-debug-done") ? !dbg.active
                   : !wcscmp(verb, L"wait-ms") ? GetTickCount64() - script_waiting_since >= (ULONGLONG)n
+                  : !wcscmp(verb, L"wait-missing") ? IsWindowVisible(missing_button)
                   : TRUE;
         if (!done && GetTickCount64() - script_waiting_since > 90000) {
             script_say(L"[gave up waiting: %ls] ", line);
@@ -1046,6 +1055,10 @@ static BOOL run_script_line(const wchar_t *line)
         if (button && IsWindowVisible(button) && IsWindowEnabled(button))
             SendMessageW(window, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), (LPARAM)button);
         else script_say(L"[no such button to press: %ls] ", rest);
+    } else if (!wcscmp(verb, L"missing-button")) {   /* (the Output's "Create the missing pictures and sounds") */
+        if (IsWindowVisible(missing_button))
+            SendMessageW(window, WM_COMMAND, MAKEWPARAM(ID_MAKE_MISSING, BN_CLICKED), (LPARAM)missing_button);
+        else script_say(L"%ls", L"[no such button to press: missing-button] ");
     } else if (!wcscmp(verb, L"ai-answer") && t && second) {   /* (as Fix with AI's answer comes for tab N) */
         wchar_t *program = _wcsdup(second + 1);
         for (wchar_t *c = program; *c; c++)

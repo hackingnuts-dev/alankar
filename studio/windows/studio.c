@@ -124,6 +124,17 @@ static wchar_t times_path[MAX_PATH];     /* where 'alankar run' writes how long 
 static BOOL stopping;
 static BOOL making_placeholders;         /* what runs is 'alankar assets missing', not the program */
 
+/* A game's missing pictures and sounds: when a run says one "isn't in your game's folder", the Output's row shows
+ * the button "Create the missing pictures and sounds" (for that tab), which makes them as Run > Create placeholders
+ * does (stopping the game first, if it still runs). */
+#define ID_MAKE_MISSING 1121
+#define MISSING_SIGN L"isn't in your game's folder"
+#define MISSING_TEXT L"Create the missing pictures and sounds"
+static HWND missing_button;
+static BOOL files_missing;               /* this tab's last run said a picture or sound is missing */
+static BOOL placeholders_after;          /* the button was pressed while the game ran: make them when it stops */
+static void show_missing(BOOL missing);
+
 /* --test-run (or --test-placeholders: Run > Create placeholders), and --test-answer TEXT (typed into the Answer box
  * each time the program asks) */
 static wchar_t test_out[MAX_PATH], test_answer[256];
@@ -682,6 +693,7 @@ static BOOL alankar_python(wchar_t *python)
 #include "tabs.c"       /* tabs: several programs open, each with its own file, output and run */
 
 static void start_alankar(const wchar_t *doing, const wchar_t *words);
+static void stop_program(void);
 
 static void run_program(void)
 {
@@ -703,7 +715,12 @@ static void run_program(void)
  * uses that isn't there (each one new: a file that is there is never changed), and says what it made. */
 static void make_placeholders(void)
 {
-    if (process || ai_process) return;
+    if (ai_process) return;
+    if (process) {   /* (the button, pressed while the game still runs: it is stopped, then they are made) */
+        placeholders_after = TRUE;
+        stop_program();
+        return;
+    }
     if (!save()) return;
     times_path[0] = 0;
     making_placeholders = TRUE;
@@ -715,6 +732,7 @@ static void start_alankar(const wchar_t *doing, const wchar_t *words)
 {
     wchar_t python[MAX_PATH];
     clear_output();
+    show_missing(FALSE);
     error_line = 0;
     InvalidateRect(gutter, NULL, TRUE);
     if (!alankar_python(python)) {
@@ -866,14 +884,20 @@ static void program_done(DWORD code)
     }
     debug_ended(code != 0 ? mistakes : 0, first);   /* (a debug run: the code can be changed again) */
     InvalidateRect(gutter, NULL, TRUE);
+    if (!making_placeholders) {   /* (the whole output, in case the words came in two pieces) */
+        wchar_t *all = get_text(output, FALSE);
+        if (wcsstr(all, MISSING_SIGN)) show_missing(TRUE);
+        free(all);
+    }
 
     if (test_out[0]) {   /* --test-run: what Studio saw, then close */
         wchar_t *shown = get_text(output, FALSE);
         wchar_t *report = malloc((wcslen(shown) + 300) * sizeof(wchar_t));
         swprintf(report, wcslen(shown) + 300, L"%ls\nexit=%lu\nmistakes=%d\nerror_line=%d\nkeywords_coloured=%d\n"
-                 L"lines_shown=%d\nlines_cut_off=%d\nasked=%d\nanswer_focused=%d\n", shown, (unsigned long)code,
-                 mistakes, error_line, keywords_coloured, (int)SendMessageW(output, EM_GETLINECOUNT, 0, 0),
-                 lines_cut_off(), times_asked, times_answer_focused);
+                 L"lines_shown=%d\nlines_cut_off=%d\nasked=%d\nanswer_focused=%d\nmissing_button=%d\n", shown,
+                 (unsigned long)code, mistakes, error_line, keywords_coloured,
+                 (int)SendMessageW(output, EM_GETLINECOUNT, 0, 0), lines_cut_off(), times_asked,
+                 times_answer_focused, IsWindowVisible(missing_button) != 0);
         for (wchar_t *c = report; *c; c++)
             if (*c == L'\r') *c = L'\n';
         int n;
@@ -887,6 +911,21 @@ static void program_done(DWORD code)
         free(shown);
         SendMessageW(editor, EM_SETMODIFY, FALSE, 0);
         DestroyWindow(window);
+        return;
+    }
+    if (placeholders_after) {   /* (the button was pressed while the game ran: now they are made) */
+        placeholders_after = FALSE;
+        make_placeholders();
+    }
+}
+
+/* The button for this tab's missing pictures and sounds, shown or not (only for the tab on screen). */
+static void show_missing(BOOL missing)
+{
+    files_missing = missing;
+    if (!in_background && missing_button) {
+        ShowWindow(missing_button, missing ? SW_SHOW : SW_HIDE);
+        lay_out();
     }
 }
 
@@ -1091,6 +1130,7 @@ static void make_fonts(void)
                               CLEARTYPE_QUALITY, 0, L"Consolas");
     for (int i = 0; i < tab_count; i++) SendMessageW(tabs[i]->input, WM_SETFONT, (WPARAM)ui_font, TRUE);
     if (input) SendMessageW(input, WM_SETFONT, (WPARAM)ui_font, TRUE);
+    if (missing_button) SendMessageW(missing_button, WM_SETFONT, (WPARAM)ui_font, TRUE);
     set_debug_fonts();
 }
 
@@ -1117,6 +1157,19 @@ static void lay_out(void)
     int panel = dbg.shown && !in_background ? (w * 2 / 5 > scale(360) ? w * 2 / 5 : scale(360)) : 0;
     if (panel > w - scale(200)) panel = w - scale(200);
     MoveWindow(output, 0, top + code_height + label, w - panel, out, TRUE);
+    if (missing_button) {   /* (in the Output's row, at its right: as wide as its words need) */
+        int wide = scale(300);
+        HDC dc = GetDC(missing_button);
+        HFONT was = SelectObject(dc, ui_font);
+        SIZE words;
+        if (GetTextExtentPoint32W(dc, MISSING_TEXT, (int)wcslen(MISSING_TEXT), &words))
+            wide = words.cx * 11 / 10 + scale(32);   /* (its words are semibold: a little wider than measured) */
+        SelectObject(dc, was);
+        ReleaseDC(missing_button, dc);
+        MoveWindow(missing_button, w - panel - wide - scale(6), top + code_height + scale(1), wide,
+                   label - scale(2), TRUE);
+        if (!in_background) ShowWindow(missing_button, files_missing ? SW_SHOW : SW_HIDE);   /* (the shown tab's) */
+    }
     lay_out_debug(w - panel, top + code_height, panel, label + out);
     MoveWindow(input, scale(86), top + code_height + label + out + scale(5), w - scale(98), answer - scale(10),
                TRUE);
@@ -1185,6 +1238,38 @@ static void paint_window(void)
         DeleteObject(edge);
     }
     EndPaint(window, &paint);
+}
+
+/* The Output's "Create the missing pictures and sounds": amber with white words, so it is seen at once (white on
+ * this amber: a contrast of 5 to 1), on the Output row's grey. */
+static void draw_missing_button(const DRAWITEMSTRUCT *item)
+{
+    HDC dc = item->hDC;
+    RECT r = item->rcItem;
+    HBRUSH row = CreateSolidBrush(RGB(0xE5, 0xE7, 0xEB));
+    FillRect(dc, &r, row);
+    DeleteObject(row);
+    COLORREF fill = item->itemState & ODS_SELECTED ? RGB(0x92, 0x40, 0x0E) : RGB(0xB4, 0x53, 0x09);
+    HBRUSH brush = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, fill);
+    HGDIOBJ old_brush = SelectObject(dc, brush), old_pen = SelectObject(dc, pen);
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, scale(8), scale(8));
+    SelectObject(dc, old_brush);
+    SelectObject(dc, old_pen);
+    DeleteObject(brush);
+    DeleteObject(pen);
+    HFONT bold = CreateFontW(-MulDiv(10, (int)dpi, 72), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
+                             CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    HGDIOBJ old_font = SelectObject(dc, bold);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(0xFF, 0xFF, 0xFF));
+    DrawTextW(dc, MISSING_TEXT, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(dc, old_font);
+    DeleteObject(bold);
+    if (item->itemState & ODS_FOCUS) {
+        RECT focus = {r.left + 3, r.top + 3, r.right - 3, r.bottom - 3};
+        DrawFocusRect(dc, &focus);
+    }
 }
 
 static void draw_run_button(const DRAWITEMSTRUCT *item)
@@ -1307,6 +1392,8 @@ static void make_controls(HWND hwnd)
     run_button = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0,
                                  hwnd, (HMENU)ID_RUN_BUTTON, instance, NULL);
     make_debug_controls(hwnd);
+    missing_button = CreateWindowExW(0, L"BUTTON", MISSING_TEXT, WS_CHILD | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0,
+                                     hwnd, (HMENU)ID_MAKE_MISSING, instance, NULL);
     make_fonts();
     SetWindowTextW(run_button, L"\x25B6  Run   (F5)");
 }
@@ -1349,6 +1436,10 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
     case WM_DRAWITEM:
         if (w == ID_RUN_BUTTON || w == ID_DEBUG_BUTTON) {
             draw_run_button((const DRAWITEMSTRUCT *)l);
+            return TRUE;
+        }
+        if (w == ID_MAKE_MISSING) {
+            draw_missing_button((const DRAWITEMSTRUCT *)l);
             return TRUE;
         }
         break;
@@ -1438,6 +1529,7 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
             else run_program();
             break;
         case IDM_PLACEHOLDERS: make_placeholders(); break;
+        case ID_MAKE_MISSING: make_placeholders(); break;   /* (the Output's button) */
         case IDM_STOP: stop_program(); break;
         case IDM_ABOUT:
             MessageBoxW(hwnd, L"Alankar Studio " STUDIO_VERSION L"\n\nWrite a program in plain English, then press "
@@ -1459,6 +1551,7 @@ static LRESULT CALLBACK window_messages(HWND hwnd, UINT message, WPARAM w, LPARA
         if (t) {
             Tab *was = enter_tab(t);
             append_output(text, COLOUR_TEXT, 0);
+            if (message == WM_APP_OUTPUT && !making_placeholders && wcsstr(text, MISSING_SIGN)) show_missing(TRUE);
             leave_tab(was, t);
         }
         free(text);

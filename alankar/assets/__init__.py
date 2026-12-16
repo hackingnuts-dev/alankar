@@ -70,9 +70,13 @@ PICTURES = (
 )
 
 
+MAKE_MISSING = "Create the missing pictures and sounds"   # (Studio's button, shown when a game says one is missing)
+
+
 def placeholder_note(name: str) -> str:
     """How to make a placeholder for a missing file, for a warning's fix."""
-    return f"make a placeholder: alankar assets make \"{name}\" (in Alankar Studio: Run > Create placeholders)."
+    return (f"To make one: in Alankar Studio, press \"{MAKE_MISSING}\"; in a terminal, alankar assets make "
+            f"\"{name}\".")
 
 
 def kind_for(name: str, what: str) -> Asset:

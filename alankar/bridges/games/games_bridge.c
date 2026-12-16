@@ -908,10 +908,11 @@ static void missing_file(const char *what, const char *name) {
         missing_names = more;
         missing_names[missing_count++] = _strdup(name);
     }
-    fprintf(stderr, "Warning: I can't find the %s \"%s\" (not in the folder the game runs in, next to the game, or in "
-            "%s), so the game carries on without it. Put the file there, or make a placeholder: alankar assets "
-            "make \"%s\" (in Alankar Studio: Run > Create placeholders).\n", what, name,
-            program_folder[0] ? program_folder : "the folder it was built in", name);
+    /* (Studio shows its "Create the missing pictures and sounds" button for "isn't in your game's folder") */
+    fprintf(stderr, "Warning: %s isn't in your game's folder; Alankar can make one for you. To make one: in Alankar "
+            "Studio, press \"Create the missing pictures and sounds\"; in a terminal, alankar assets make \"%s\". "
+            "Until then, the game carries on without this %s. (Looked for in %s.)\n", name, name, what,
+            program_folder[0] ? program_folder : "the folder the game runs in");
     fflush(stderr);
     heard("missing", name);
 }

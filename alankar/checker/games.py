@@ -122,11 +122,11 @@ class GameChecks:
                                    fix="Put the file there, or check its name.", span=value.span)
             from ..assets import placeholder_note
             warning = AlankarError(
-                f"I can't find the {what} \"{value.value}\" next to the program, so it will run without it.",
-                at=line, why=f"A program's {what}s are files kept with it, in {folder}. When it runs, it says once "
-                f"that the file is missing, and carries on" + (" (the picture shows as a magenta and black check)."
-                                                              if what == "picture" else " (playing nothing for it)."),
-                fix=f"Put the file there, check its name, or {placeholder_note(value.value)}",
+                f"{value.value} isn't in your game's folder; Alankar can make one for you.",
+                at=line, why=f"A game's {what}s are files kept with it, in {folder}. Until this one is there, the game "
+                f"runs without it" + (" (the picture shows as a magenta and black check)." if what == "picture"
+                                      else " (playing nothing for it)."),
+                fix=f"{placeholder_note(value.value)} Or put your own file there, or check its name.",
                 span=value.span, warning=True)
             warning.missing_file = value.value   # (for 'alankar assets missing' and Studio's Create placeholders)
             if hasattr(self, "missing_files"):

@@ -141,9 +141,10 @@ def test_a_game_s_output_and_warnings_reach_studio(built, tmp_path, monkeypatch)
                          'when the x key is pressed:\n    show "fire"\n    play the sound "boom.wav"\n'
                          'every frame:\n    fill the screen with black\n')
     assert "fire" in seen, seen
-    assert 'I can\'t find the sound "boom.wav"' in seen   # (the checker's warning, and the game's own, once)
-    assert "carries on without it" in seen
+    assert "boom.wav isn't in your game's folder; Alankar can make one for you." in seen   # (the checker's, the game's)
+    assert "carries on without this sound" in seen
     assert "exit=0" in seen
+    assert "missing_button=1" in seen   # (the Output's "Create the missing pictures and sounds")
 
 
 @windows_only
@@ -160,6 +161,98 @@ def test_create_placeholders_makes_the_missing_sounds_and_pictures(built, tmp_pa
     assert (tmp_path / "boom.wav").read_bytes() == assets.data(assets.kind_for("boom.wav", "sound"), ".wav")
     assert (tmp_path / "zombie.png").read_bytes() == assets.data(assets.kind_for("zombie.png", "picture"), ".png")
     assert (tmp_path / "hero.png").read_bytes() == b"mine"
+
+
+MISSING_GAME = ('create a game window showing "Run", 320 by 200\nhero is a sprite from "player.png" at 10, 10\n'
+                'every frame:\n    fill the screen with black\n    draw hero\n    draw the picture "coin.png" at 100, 100'
+                '\n    if the time since the game started is more than 0.2:\n        play the sound "jump.wav"\n')
+
+
+@windows_only
+def test_missing_pictures_and_sounds_get_a_button_that_makes_them(built, tmp_path):
+    # (0.1.4: a game whose sprites and a sound are missing: the Output says so in plain words and shows "Create the
+    # missing pictures and sounds"; pressed, it makes them, and the next run has no warning and no button)
+    from alankar import assets
+    from alankar.tools.install import raylib_installed
+    if not raylib_installed():
+        pytest.skip("raylib isn't installed (alankar install games)")
+    program = tmp_path / "run.alk"
+    program.write_text(MISSING_GAME, encoding="utf-8")
+    shots = os.environ.get("ALANKAR_TEST_SHOTS")
+    shot = Path(shots) / "missing-button.bmp" if shots else tmp_path / "missing-button.bmp"
+    seen = studio_script(built, tmp_path, f"""open {program}
+report opened
+key f5
+wait-done 1
+report first run
+screenshot {shot}
+missing-button
+wait-done 1
+report made
+key f5
+wait-done 1
+report second run
+quit
+""", env={"ALANKAR_GAME_HIDDEN": "1", "ALANKAR_GAME_FRAMES": "8", "ALANKAR_GAME_STEP": "0.1"})
+    assert "missing_button=0" in seen["opened"]
+    first = tab_output(seen["first run"], 1)
+    for name in ("player.png", "coin.png", "jump.wav"):
+        assert f"{name} isn't in your game's folder; Alankar can make one for you." in first, first
+    assert 'press "Create the missing pictures and sounds"' in first
+    assert "missing_button=1" in seen["first run"]
+    made = tab_output(seen["made"], 1)
+    assert "Making placeholders for the files used by run.alk" in made and "Done. Press Run" in made, made
+    assert "missing_button=0" in seen["made"]
+    for name, what in (("player.png", "picture"), ("coin.png", "picture"), ("jump.wav", "sound")):
+        assert (tmp_path / name).read_bytes() == assets.data(assets.kind_for(name, what), Path(name).suffix), name
+    second = tab_output(seen["second run"], 1)
+    assert "isn't in your game's folder" not in second and "Ran in" in second, second
+    assert "missing_button=0" in seen["second run"]
+    assert shot.is_file()
+
+
+@windows_only
+def test_the_missing_files_button_stops_a_running_game_first_and_shows_only_for_its_tab(built, tmp_path):
+    from alankar.tools.install import raylib_installed
+    if not raylib_installed():
+        pytest.skip("raylib isn't installed (alankar install games)")
+    program, other = tmp_path / "run.alk", tmp_path / "other.alk"
+    program.write_text(MISSING_GAME, encoding="utf-8")
+    other.write_text('show "Hello"\n', encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {program}
+key f5
+wait-missing
+open {other}
+report other tab
+key f5
+wait-done 2
+report other ran
+click 1
+report back
+missing-button
+wait-done 1
+report made
+quit
+""", env={"ALANKAR_GAME_HIDDEN": "1"})   # (no frame limit: the game runs until it is stopped)
+    assert "missing_button=0" in seen["other tab"] and "missing_button=0" in seen["other ran"]
+    assert "Hello" in tab_output(seen["other ran"], 2)
+    assert "missing_button=1" in seen["back"] and tab_lines(seen["back"])[1]["running"] == "1"
+    made = tab_output(seen["made"], 1)
+    assert "Making placeholders for the files used by run.alk" in made and "Done. Press Run" in made, made
+    assert tab_lines(seen["made"])[1]["running"] == "0" and "missing_button=0" in seen["made"]
+    assert (tmp_path / "player.png").is_file() and (tmp_path / "jump.wav").is_file()
+
+
+@windows_only
+def test_a_game_with_nothing_missing_shows_no_button(built, tmp_path, monkeypatch):
+    from alankar.tools.install import raylib_installed
+    if not raylib_installed():
+        pytest.skip("raylib isn't installed (alankar install games)")
+    for name, value in (("ALANKAR_GAME_HIDDEN", "1"), ("ALANKAR_GAME_FRAMES", "4")):
+        monkeypatch.setenv(name, value)
+    seen = run_in_studio(built, tmp_path, "fine.alk", 'create a game window showing "Fine", 200 by 100\n'
+                         'every frame:\n    fill the screen with black\n')
+    assert "exit=0" in seen and "missing_button=0" in seen
 
 
 def studio_script(built, tmp_path, script, env=None, name="script"):
