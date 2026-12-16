@@ -8,6 +8,27 @@ Updated 2026-12-16, morning (0.1.4 under way). Earlier handoffs: [Linux steps 4 
 From master at ac819b5. The work is [the 0.1.4 list](#the-014-list), in the owner's order: items 1 to 5 (the small
 ones), then 6 and 7. Merging, pushing and releasing only with the owner's OK; both full suites before any push.
 
+All seven are committed (local only), each with its tests (outputs in `bench/scripts/out/q*.txt`):
+
+| Item | Commit | Tests |
+|---|---|---|
+| 1. GLFW/SYSTEM lines held back before the no-OpenGL message (shown with ALANKAR_GAME_LOG=1) | e4e3eba | 18 passed, q1-glfw.txt, 10:37:23 |
+| 2–4. upgrade's output survives any character; an honest 404 ("wasn't there just now", asked again after 5 and 15 s); `release versions-publish` swaps the list in with no gap | b1eab76 | 31 passed, q2-upgrade.txt, 10:40:32 |
+| 5. the previews test checks against the whole screen | 6d168e6 | 5 passed, q5-screen.txt, 10:41:35 |
+| 6. "player.png isn't in your game's folder; Alankar can make one for you", and an amber "Create the missing pictures and sounds" button in Studio's Output (per tab; stops a running game first) | b1c942f | 12 passed, q6-missing.txt, 10:49:56 |
+| 7. Fix with AI asks first, when files are missing: Yes makes them (no AI asked, nothing sent), No goes on to the AI, Cancel does neither | 98f1d75 | 18 passed, q7-fix-missing.txt, 10:54:04 |
+
+Both full suites on 98f1d75: Linux 2597 passed, 0 failed, 178 skipped (`clone_suite.txt`, 11:30:14; the 7 more
+skips are the new Windows-only Studio tests). Windows, first run: 2 failed (kept in
+`bench/scripts/out/full-windows-run1-2failed.txt`): two hidden 10-second game runs (`test_ai_fixer.py`'s blank
+game, `ask-ai game-picture`) ran past the probe's 10 s of real time, early in the run (about 10:57); alone they
+passed 3 times out of 3, about 4 s a run. Run again: 2717 passed, 0 failed, 58 skipped (`full-windows.txt`,
+11:54:14). Worth watching: if it happens again, the probe's real-time limit (the game's seconds) is too tight on a
+busy computer.
+
+Still to do for 0.1.4: item 1 on a real computer without OpenGL 3.3 (the clean VM); the checklist, version bump,
+builds, the owner's signing, and the release with `versions-publish`.
+
 ## Earlier (2026-12-16): Alankar 0.1.3 was released
 
 - **The release:** https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.3, published 2026-12-15 23:47
