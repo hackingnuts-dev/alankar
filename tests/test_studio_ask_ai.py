@@ -591,6 +591,73 @@ def test_fix_with_ai_is_off_until_it_is_turned_on(built, tmp_path, fake_ai, sett
     assert report["ai_on"] == "0" and not fake_ai.seen and editor.strip() == 'shwo "Hello"'
 
 
+def _fix_after_missing_files(built, tmp_path, answer):
+    """A game run in Studio whose pictures and a sound are missing, then Fix with AI, answered ANSWER."""
+    from alankar.tools.install import raylib_installed
+    from test_studio import MISSING_GAME, studio_script, tab_output
+    if not raylib_installed():
+        pytest.skip("raylib isn't installed (alankar install games)")
+    program = tmp_path / "run.alk"
+    program.write_text(MISSING_GAME, encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"""open {program}
+key f5
+wait-done 1
+report ran
+missing-answer {answer}
+key ctrl+shift+k
+wait-done 1
+report fixed
+quit
+""", env={"ALANKAR_GAME_HIDDEN": "1", "ALANKAR_GAME_FRAMES": "8", "ALANKAR_GAME_STEP": "0.1"})
+    return seen, tab_output(seen["fixed"], 1), program
+
+
+@windows_only
+def test_fix_with_ai_offers_to_create_missing_files_without_asking_the_ai(built, tmp_path, fake_ai, settings):
+    # (0.1.4: an AI can't make a game's missing pictures and sounds; Studio can, on this computer, for nothing)
+    from alankar import assets
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    seen, output, program = _fix_after_missing_files(built, tmp_path, "yes")
+    assert "missing_button=1" in seen["ran"]
+    assert "[asked to create the missing files (player.png, coin.png, jump.wav): yes]" in seen["fixed"]
+    assert "Making placeholders for the files used by run.alk" in output and "Done. Press Run" in output, output
+    for name, what in (("player.png", "picture"), ("coin.png", "picture"), ("jump.wav", "sound")):
+        assert (tmp_path / name).read_bytes() == assets.data(assets.kind_for(name, what), Path(name).suffix), name
+    assert not fake_ai.seen   # (the AI was asked nothing)
+    from test_studio import MISSING_GAME
+    assert program.read_text(encoding="utf-8") == MISSING_GAME   # (the program itself unchanged)
+
+
+@windows_only
+def test_fix_with_ai_s_missing_files_question_cancelled_does_nothing(built, tmp_path, fake_ai, settings):
+    settings(True, "lmstudio", "deepseek-r1-0528-qwen3-8b")
+    seen, output, _ = _fix_after_missing_files(built, tmp_path, "cancel")
+    assert "[asked to create the missing files (player.png, coin.png, jump.wav): cancel]" in seen["fixed"]
+    assert "Making placeholders" not in output and "isn't in your game's folder" in output   # (as it was)
+    assert not (tmp_path / "player.png").exists() and not fake_ai.seen
+
+
+@windows_only
+def test_fix_with_ai_s_missing_files_question_answered_no_goes_on_to_the_ai(built, tmp_path, fake_ai, settings):
+    settings(False)   # (Ask AI off: Fix with AI goes on, and stops there, saying so)
+    seen, _, _ = _fix_after_missing_files(built, tmp_path, "no")
+    assert ("[asked to create the missing files (player.png, coin.png, jump.wav): no] [Fix with AI: Ask AI is off, "
+            "nothing was sent]") in seen["fixed"]
+    assert not (tmp_path / "player.png").exists() and not fake_ai.seen
+
+
+@windows_only
+def test_fix_with_ai_asks_nothing_first_when_no_file_is_missing(built, tmp_path, fake_ai, settings):
+    from test_studio import studio_script
+    settings(False)
+    program = tmp_path / "fine.alk"
+    program.write_text('show "Hello"\n', encoding="utf-8")
+    seen = studio_script(built, tmp_path, f"open {program}\nkey f5\nwait-done 1\nmissing-answer yes\n"
+                                          "key ctrl+shift+k\nreport fixed\nquit\n")
+    assert "asked to create the missing files" not in seen["fixed"]
+    assert "[Fix with AI: Ask AI is off, nothing was sent]" in seen["fixed"]
+
+
 # ---- the asking popups fit their text, at each display scaling -----------------------------------------------------
 
 def _ui():

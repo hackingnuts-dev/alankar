@@ -956,6 +956,11 @@ static BOOL ai_ready(const wchar_t *title)
             write_test_ask_report(0);
             return FALSE;
         }
+        if (test_script_out[0]) {   /* (a test script: said in its report, not asked) */
+            size_t at = wcslen(script_log);
+            swprintf(script_log + at, 4096 - at, L"[%ls: Ask AI is off, nothing was sent] ", title);
+            return FALSE;
+        }
         if (MessageBoxW(window, ai_on ? L"Choose an AI in AI settings first." :
                         L"Ask AI is off. It writes a program from what you describe, or fixes one, using an AI you "
                         L"choose: Claude or OpenRouter with your own key, or a free model on this computer (Ollama, "
@@ -1170,8 +1175,65 @@ static LRESULT CALLBACK fix_messages(HWND hwnd, UINT message, WPARAM w, LPARAM l
     return 0;
 }
 
+/* The pictures and sounds the Output says aren't in the game's folder ("NAME isn't in your game's folder", from
+ * the checker and from the game), each once, joined with ", ": FALSE if none. */
+static BOOL missing_names(wchar_t *names, size_t size)
+{
+    names[0] = 0;
+    wchar_t *shown = get_text(output, FALSE);
+    size_t sign = wcslen(MISSING_SIGN);
+    for (wchar_t *at = wcsstr(shown, MISSING_SIGN); at; at = wcsstr(at + sign, MISSING_SIGN)) {
+        wchar_t *end = at;
+        while (end > shown && end[-1] == L' ') end--;
+        wchar_t *start = end;
+        while (start > shown && !iswspace(start[-1])) start--;
+        size_t length = (size_t)(end - start);
+        if (!length || length > MAX_PATH) continue;
+        wchar_t name[MAX_PATH + 1];
+        wcsncpy_s(name, MAX_PATH + 1, start, length);
+        BOOL seen = FALSE;   /* (each once: the checker says it, and the game again) */
+        for (wchar_t *found = wcsstr(names, name); found && !seen; found = wcsstr(found + 1, name)) {
+            wchar_t after = found[length];
+            seen = (found == names || found[-1] == L' ') && (after == 0 || after == L',');
+        }
+        if (!seen && wcslen(names) + length + 3 < size) {
+            if (names[0]) wcscat_s(names, size, L", ");
+            wcscat_s(names, size, name);
+        }
+    }
+    free(shown);
+    return names[0] != 0;
+}
+
+/* Fix with AI, when the last run said pictures or sounds are missing: the AI can't make them, so Studio offers to,
+ * as "Create the missing pictures and sounds" does (on this computer: no AI is asked, nothing is sent and it costs
+ * nothing). TRUE: done here (made, or cancelled); FALSE: go on to the AI. */
+static BOOL fix_missing_files_first(void)
+{
+    wchar_t names[1024];
+    if (!files_missing || !missing_names(names, 1024)) return FALSE;
+    wchar_t question[1400];
+    swprintf(question, 1400, L"Your game's folder doesn't have these yet: %ls.\n\nAlankar can create the missing "
+             L"pictures and sounds now, on this computer: no AI is asked, nothing is sent, and it costs nothing. Then "
+             L"press Run.\n\nYes: create them.\nNo: send the program to the AI anyway.\nCancel: do neither.", names);
+    int answer;
+    if (test_script_out[0]) {   /* (a test script answers as it was told to; the report says it was asked) */
+        answer = test_missing_answer ? test_missing_answer : IDCANCEL;
+        size_t at = wcslen(script_log);
+        swprintf(script_log + at, 4096 - at, L"[asked to create the missing files (%ls): %ls] ", names,
+                 answer == IDYES ? L"yes" : answer == IDNO ? L"no" : L"cancel");
+    } else {
+        answer = MessageBoxW(window, question, L"Fix with AI: missing pictures and sounds",
+                             MB_YESNOCANCEL | MB_ICONQUESTION);
+    }
+    if (answer == IDNO) return FALSE;
+    if (answer == IDYES) make_placeholders();
+    return TRUE;
+}
+
 static void fix_ai(void)
 {
+    if (fix_missing_files_first()) return;
     if (!ai_ready(L"Fix with AI")) return;
     /* (saved first, as Run does: the AI is told about the files in the program's folder, and each try is
        test-run there) */

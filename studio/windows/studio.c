@@ -134,6 +134,7 @@ static HWND missing_button;
 static BOOL files_missing;               /* this tab's last run said a picture or sound is missing */
 static BOOL placeholders_after;          /* the button was pressed while the game ran: make them when it stops */
 static void show_missing(BOOL missing);
+static void make_placeholders(void);
 
 /* --test-run (or --test-placeholders: Run > Create placeholders), and --test-answer TEXT (typed into the Answer box
  * each time the program asks) */
@@ -151,6 +152,7 @@ static BOOL in_background;
 static HWND tab_bar;
 static wchar_t test_script_out[MAX_PATH];   /* --test-script: where its reports go */
 static int test_save_answer;                /* (a script's answer to "save the changes?") */
+static int test_missing_answer;             /* (a script's answer to Fix with AI's "create the missing files?") */
 static wchar_t script_log[4096];
 static void lay_out(void);
 static BOOL open_in_tab(const wchar_t *path);

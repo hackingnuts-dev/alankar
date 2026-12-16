@@ -965,6 +965,7 @@ static void script_menu_items(void)
  *   after the log lists the menu) | file-menu (the real File menu, open until end-menu) | end-menu
  *   menu-command close|others (the File menu's command)
  *   type TEXT (at the end of the code) | answer TEXT (in the Answer box, then Enter) | save-answer yes|no|cancel
+ *   missing-answer yes|no|cancel (to Fix with AI's "create the missing pictures and sounds?")
  *   ai-answer N TEXT (Fix with AI's answer comes for tab N, '|' for each line break: review.c)
  *   line-number N (a click on line N's number: a breakpoint, or not) | debug-button continue|step|stop|close
  *   put-in N TEXT (at the start of line N, '|' for each line break) | take-out N M (lines N to M, whole)
@@ -1076,6 +1077,8 @@ static BOOL run_script_line(const wchar_t *line)
         SendMessageW(input, WM_CHAR, L'\r', 0);
     } else if (!wcscmp(verb, L"save-answer")) {
         test_save_answer = !wcscmp(rest, L"yes") ? IDYES : !wcscmp(rest, L"no") ? IDNO : IDCANCEL;
+    } else if (!wcscmp(verb, L"missing-answer")) {
+        test_missing_answer = !wcscmp(rest, L"yes") ? IDYES : !wcscmp(rest, L"no") ? IDNO : IDCANCEL;
     } else if (!wcscmp(verb, L"report")) script_report(rest);
     else if (!wcscmp(verb, L"screenshot")) {
         UpdateWindow(window);
