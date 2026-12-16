@@ -659,12 +659,13 @@ def _text_of(hwnd):
     return text.value
 
 
-def _skip_if_the_screen_can_t_hold(popup, dpi):
+def _skip_if_the_screen_can_t_hold(popup, dpi, whole_screen=False):
     """Skips the test, saying why, when this screen is too short for the window at this scaling even at its smallest
     (a CI runner's 1024 by 768 at 150% or 300%; Windows doesn't offer such a scaling on such a screen). Its smallest
     is measured from the window itself: Studio's layout, with every box that gives way at the least it goes down to (a
     multi-line typing box 60 points, the review's diff 120), so a window Studio could have fitted but didn't is no
-    skip: it fails."""
+    skip: it fails. Measured against the work area (the screen less the taskbar), or with whole_screen, against the
+    whole screen: Windows lets a window be as tall as that, for a test that checks only what is inside it."""
     ctypes, wintypes, user32, _ = _ui()
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.MonitorFromWindow.restype = wintypes.HMONITOR
@@ -699,10 +700,11 @@ def _skip_if_the_screen_can_t_hold(popup, dpi):
             gives += max(0, at.bottom - at.top - scale(60))
     frame = (window.bottom - window.top) - (client.bottom - client.top)
     smallest = lowest + scale(14) - gives + frame
-    tall = screen.work.bottom - screen.work.top
+    room = screen.all if whole_screen else screen.work
+    tall = room.bottom - room.top
     if smallest > tall:
-        pytest.skip(f"this screen's work area is {tall} pixels tall, and this window at {dpi * 100 // 96}% needs at "
-                    f"least {smallest} even with its boxes at their smallest")
+        pytest.skip(f"this screen{'' if whole_screen else chr(39) + 's work area'} is {tall} pixels tall, and this "
+                    f"window at {dpi * 100 // 96}% needs at least {smallest} even with its boxes at their smallest")
 
 
 def _what_doesn_t_fit(popup, dpi):
@@ -1032,7 +1034,7 @@ def test_the_previews_show_what_will_be_sent_and_each_cross_removes_one(built, t
         assert labels == ["screenshot.png", "pasted picture 1"] + [
             f"colours.gif at 0:0{s} (video frame {i} of 4)" for i, s in ((1, 0), (2, 0), (3, 1), (4, 1))]
         assert "missing.mp4 couldn't be read as a video" in _text_of(cost)
-        _skip_if_the_screen_can_t_hold(popup, dpi)
+        _skip_if_the_screen_can_t_hold(popup, dpi, whole_screen=True)   # (what is checked: all of it inside it)
         assert _what_doesn_t_fit(popup, dpi) == []
         # the mouse over the second picture's ✕ (red), then pressed: it is removed
         cross = (scale(112 + 7 + 112) - scale(12), scale(36) + scale(12))   # (pictures.c: cross_rect(1))
