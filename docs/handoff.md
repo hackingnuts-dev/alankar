@@ -1,6 +1,6 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-16, just after midnight (0.1.3 released). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
+Updated 2026-12-16, about 00:10 (0.1.3 released; stopped for the night). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
 (finished and merged).
 
 ## Now (2026-12-16): Alankar 0.1.3 is released
@@ -21,8 +21,20 @@ Updated 2026-12-16, just after midnight (0.1.3 released). Earlier handoffs: [Lin
   saying why) plus the docs commit that records the release; GitHub's runs on 2e6afcf passed. release-0.1.3 is
   local only.
 - **Proof:** [release/checklist-0.1.3.md](release/checklist-0.1.3.md), every step with times and counts.
-- **Not done, ask the owner first:** pointing Claude Desktop's `alankar` entry (the installed 0.1.2) at 0.1.3.
-  Next: the 0.1.4 list, below.
+- **This PC:** the owner upgraded the installed copy to 0.1.3 with `alankar upgrade` (2026-12-16; 0.1.2 kept for
+  `--back`). Claude Desktop's `alankar` entry runs that installed `alankar.cmd`, so it needed no change (the config
+  untouched, last changed 2026-12-11). The connector check against it, `bench/scripts/runs/mcp_release_check.py`:
+  server alankar 0.1.3, 11 passed, 0 failed, the person asked 2 times (2026-12-16 00:08:53).
+
+## Where we stopped (2026-12-16, about 00:10): 0.1.3 done; 0.1.4 next time
+
+- **Branches:** master, self-contained and release-0.1.3 at d758088 (pushed: master and self-contained); the tag
+  v0.1.3 on e4e3d35. This note is the one change not yet committed.
+- **Release folders kept** (git-ignored): `build/release-0.1.3` (publish, downloaded, versions, versions-signed,
+  versions-v2 and its download, versions-0.1.2-backup, upgrade-check-0.1.2), and the older builds
+  `build/release-0.1.3-43cbb61` and `build/release-0.1.3-4b44d03` (they can go, with the owner's OK).
+- **Next time:** start 0.1.4 from the list below, in the owner's order. Before any change, a branch from master
+  (release-0.1.4); both full suites before any push; each commit, merge, push and publish with the owner's OK.
 
 ## Earlier (2026-12-14, afternoon): 0.1.3 under way on release-0.1.3
 

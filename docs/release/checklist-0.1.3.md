@@ -156,4 +156,6 @@ Each step with the owner's OK, asked separately.
 ## 6. After the release
 
 - [x] docs/handoff.md updated; the 0.1.4 list has the upgrade output, 404 message and previews-test items.
-- [ ] Ask the owner before pointing Claude Desktop's `alankar` entry at 0.1.3.
+- [x] Claude Desktop's `alankar` entry: the owner upgraded the installed copy to 0.1.3 (`alankar upgrade`), which
+      the entry runs, so no change was needed. The connector check against it: 11 passed, 0 failed (2026-12-16
+      00:08:53).
