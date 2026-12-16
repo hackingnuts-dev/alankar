@@ -66,6 +66,14 @@ def test_without_opengl_3_3_a_game_says_what_the_driver_offers_and_what_to_do(tm
         assert "update the graphics driver" in said
     assert "'alankar doctor' checks the graphics too." in said
     assert "WGL:" not in said and "GLFW: Error" not in said   # (GLFW's own words aren't shown)
+    # (nor raylib's two technical lines before the message, as the 0.1.3 clean-VM pass showed; they are there for
+    # someone who asks for everything, with ALANKAR_GAME_LOG)
+    assert "GLFW: Failed to initialize Window" not in said and "SYSTEM: Failed to initialize platform" not in said
+    assert said.lstrip().startswith("The game window couldn't be opened")
+    logged = play(WINDOW + 'every frame:\n    fill the screen with black\n', tmp_path,
+                  env={"ALANKAR_GAME_TEST_OPENGL": "1.1|GDI Generic", "ALANKAR_GAME_LOG": "1"})
+    said = (logged.stdout + logged.stderr).decode("utf-8", "replace")
+    assert "GLFW: Failed to initialize Window" in said and "SYSTEM: Failed to initialize platform" in said
 
 
 def test_doctor_says_which_opengl_this_computer_offers():

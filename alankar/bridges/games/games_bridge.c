@@ -149,15 +149,31 @@ static const char *find_file(const char *name, char *found, size_t size) {
 
 static char graphics_said[512];   /* what GLFW said when the window couldn't be opened (for no_opengl) */
 
+/* raylib's warnings while the window opens ("GLFW: Failed to initialize Window", "SYSTEM: Failed to initialize
+   platform" on a computer without OpenGL 3.3) are held: said if the window opens after all, and otherwise left
+   out, for no_opengl says what happened in plain words. (ALANKAR_GAME_LOG shows everything as it comes.) */
+static int opening;
+static char held[2048];
+static size_t held_length;
+
 static void quiet_log(int level, const char *text, va_list args) {
+    int everything = getenv("ALANKAR_GAME_LOG") != NULL;
     if (!strncmp(text, "GLFW: Error", 11)) {   /* (said in no_opengl's words instead, unless ALANKAR_GAME_LOG) */
         va_list copy;
         va_copy(copy, args);
         vsnprintf(graphics_said, sizeof graphics_said, text, copy);
         va_end(copy);
-        if (!getenv("ALANKAR_GAME_LOG")) return;
+        if (!everything) return;
     }
-    if (level < LOG_WARNING && !getenv("ALANKAR_GAME_LOG")) return;
+    if (level < LOG_WARNING && !everything) return;
+    if (opening && !everything) {
+        int wrote = vsnprintf(held + held_length, sizeof held - held_length, text, args);
+        if (wrote > 0) held_length += (size_t)wrote;
+        if (held_length > sizeof held - 2) held_length = sizeof held - 2;   /* (room for the newline and the end) */
+        held[held_length++] = '\n';
+        held[held_length] = 0;
+        return;
+    }
     vfprintf(stderr, text, args);
     fputc('\n', stderr);
 }
@@ -331,9 +347,19 @@ void alkg_window(const char *title, double width, double height) {
 #ifndef _WIN32
     if (!alankar_has_desktop()) stopf("The game window couldn't be opened: %s", alankar_no_desktop());
 #endif
-    if (getenv("ALANKAR_GAME_TEST_OPENGL")) no_opengl("The game window");   /* (for a test: see no_opengl) */
+    opening = 1;
+    if (getenv("ALANKAR_GAME_TEST_OPENGL")) {   /* (for a test: see no_opengl; with what raylib says there) */
+        TraceLog(LOG_WARNING, "GLFW: Failed to initialize Window");
+        TraceLog(LOG_WARNING, "SYSTEM: Failed to initialize platform");
+        no_opengl("The game window");
+    }
     InitWindow((int)width, (int)height, title);
+    opening = 0;
     if (!IsWindowReady()) no_opengl("The game window");
+    if (held_length) {   /* (it opened after all: what raylib warned about is said) */
+        fputs(held, stderr);
+        held_length = 0;
+    }
     opened = 1;
     SetExitKey(KEY_NULL);  /* (Escape is read with the other keys: see alkg_next_frame) */
     frame_limit = (int64_t)setting("ALANKAR_GAME_FRAMES");
