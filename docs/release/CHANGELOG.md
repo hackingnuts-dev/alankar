@@ -3,7 +3,32 @@
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
 
-## 0.1.3 (not released yet)
+## 0.1.4 (not released yet)
+
+- **A game's missing pictures and sounds, in plain words, with a button.** When a game names a picture or sound
+  that isn't in its folder, the warning now says "player.png isn't in your game's folder; Alankar can make one for
+  you", and how: in Studio, press "Create the missing pictures and sounds"; in a terminal, `alankar assets make
+  "player.png"`. Until it is there, the game carries on without it, as before.
+- **Studio's "Create the missing pictures and sounds" button.** After a run whose game said a picture or sound is
+  missing, an amber button shows in the Output's title row. Pressed, it makes a stand-in for each one (as Run >
+  Create placeholders does); if the game is still running, it is stopped first. Each tab has its own; it goes
+  away when the next run starts.
+- **Fix with AI and missing files.** An AI can't make pictures or sounds, so when the last run said some are
+  missing, Fix with AI first asks whether to create them: Yes makes them on your computer (no AI is asked, nothing
+  is sent, and it costs nothing); No sends the program to the AI as before; Cancel does neither. This works even
+  with Ask AI off.
+- **No OpenGL 3.3: the friendly message comes first.** raylib's two technical lines ("GLFW: Failed to initialize
+  Window", "SYSTEM: Failed to initialize platform") are no longer shown before it; `ALANKAR_GAME_LOG=1` shows
+  them.
+- **`alankar upgrade`:** its output never stops on a character the terminal can't show (a redirected output on
+  Windows stopped on a ✕ in 0.1.3's list); for the few seconds the list of versions is being replaced, it asks
+  again after 5 and 15 seconds, then says honestly that the list wasn't there just now, instead of "no internet
+  connection?". The list is now replaced without a gap (`python -m alankar.tools.release versions-publish`).
+- **A hidden test run of a game** (Fix with AI's tries, "Include what the game showed", `alankar probe`) may take a
+  minute of real time for its 10 seconds of game time, for a busy or slow computer; a game that hasn't finished by
+  then is stopped and said to be stuck, instead of counted as running well.
+
+## 0.1.3 (2026-12-15)
 
 - **A debugger in Studio, for beginners.** Debug (Ctrl+F5) runs the program and pauses before each breakpoint (click
   a line number, or F9; a red dot) and each 'pause here' line, or before the first line when there are none (F10

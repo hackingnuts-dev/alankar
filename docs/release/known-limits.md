@@ -1,6 +1,6 @@
 # Known limits of Alankar 0.1
 
-Alankar 0.1 is its first public release (0.1.0, then 0.1.1, 0.1.2 and 0.1.3). This page lists what it can't do yet, and what to expect. Each limit
+Alankar 0.1 is its first public release (0.1.0, then 0.1.1, 0.1.2, 0.1.3 and 0.1.4). This page lists what it can't do yet, and what to expect. Each limit
 that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 
 ## Computers
@@ -40,7 +40,7 @@ that is being worked on says where in [the roadmap](../plan-roadmap-2027.md).
 - **On Windows, a computer without an NVIDIA card gets LibTorch built for the processor** (since 0.1.3: 202 MB,
   instead of 3.8 GB for the NVIDIA build). A computer that gets an NVIDIA card later needs `alankar install ai`
   again for the NVIDIA build; with both installed, the NVIDIA one is used.
-- **Alankar Studio is for Windows only** (0.1.3). On Linux, write programs in any editor and use `alankar run`.
+- **Alankar Studio is for Windows only** (0.1.4). On Linux, write programs in any editor and use `alankar run`.
   Studio for Linux comes next.
 - **Ask AI in Studio** needs your own Claude or OpenRouter key (you pay the provider), or a model running on your
   own computer through Ollama or LM Studio. The cost Studio shows comes from a dated price list, so it is rough.

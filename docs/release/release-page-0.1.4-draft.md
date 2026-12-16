@@ -1,0 +1,91 @@
+## Alankar 0.1.4
+
+A clear way to make a game's missing pictures and sounds, friendlier messages, and a steadier `alankar upgrade`,
+on top of Alankar 0.1.3. Alankar is a programming language you write in plain English sentences; it builds real,
+fast programs for Windows and Linux. Already on 0.1.0, 0.1.1, 0.1.2 or 0.1.3? Run `alankar upgrade`.
+
+### Download
+
+| File | For | Size | SHA-256 |
+|---|---|---|---|
+| `alankar-0.1.4-windows-x64.exe` | the Windows 10 and 11 installer (no administrator rights) | (to fill in) | (to fill in) |
+| `alankar-0.1.4-linux-x64.tar.xz` | 64-bit Linux (x86-64, glibc 2.28 or newer; AI on Linux: 2.32 or newer) | (to fill in) | (to fill in) |
+| `alankar-0.1.4-windows-x64.tar.xz` | what `alankar upgrade` downloads on Windows | (to fill in) | (to fill in) |
+| `alankar-0.4.1.vsix` | the VS Code extension (unchanged since 0.1.0) | 454 KB | `c89b49fe100ec6bd38458bcfa1fb80210c24b4ceb6377ecea25286d9347486be` |
+| `SHA256SUMS` and `*.minisig` | the checksums, and a signature for each file with the project's key | | |
+
+### Check your download
+
+**The quick check (the checksum):**
+- **Windows, in PowerShell:** `Get-FileHash alankar-0.1.4-windows-x64.exe -Algorithm SHA256`. The hash it shows
+  must match the one in the table above (upper or lower case doesn't matter).
+- **Linux, in the folder with the download and `SHA256SUMS`:** `sha256sum -c SHA256SUMS --ignore-missing`. It
+  must say `OK` for your file.
+
+**The stronger check (the signature):** with [minisign](https://jedisct1.github.io/minisign/), and the `.minisig`
+file next to the download:
+
+`minisign -Vm alankar-0.1.4-windows-x64.exe -P RWSLL93i4cpYMWVGPXLFeR9hXJyeWH5NtdJKJPLYZhJWrrfbKsJDQWbP`
+
+The key number is 3158CAE1E2DD2F8B, the same key as every release before. It is also in the repository:
+[`alankar/toolchain/alankar-signing.pub`](https://github.com/hackingnuts-dev/alankar/blob/v0.1.4/alankar/toolchain/alankar-signing.pub).
+
+### Install
+
+- **Windows:** run the installer. Open **Alankar Studio** from the Start menu, or open a new terminal and run
+  `alankar doctor`, which should end with "Everything Alankar needs is here". Windows SmartScreen may warn about an
+  unknown publisher: the installer isn't code-signed yet
+  ([known limits](https://github.com/hackingnuts-dev/alankar/blob/v0.1.4/docs/release/known-limits.md)).
+- **Linux:** `tar -xf alankar-0.1.4-linux-x64.tar.xz`, then `./alankar/bin/alankar doctor`.
+- **From 0.1.0, 0.1.1, 0.1.2 or 0.1.3:** `alankar upgrade`. It shows what changed, the size and the licences, and
+  asks first; `alankar upgrade --back` returns to the version before.
+- **VS Code:** Extensions, the `...` menu, Install from VSIX, then choose `alankar-0.4.1.vsix`.
+
+### What's new
+
+The [changelog](https://github.com/hackingnuts-dev/alankar/blob/v0.1.4/docs/release/CHANGELOG.md):
+- **"Create the missing pictures and sounds", in Studio.** When a game names a picture or sound that isn't in its
+  folder, the Output says so plainly ("player.png isn't in your game's folder; Alankar can make one for you") and
+  shows an amber button. Press it, and Alankar makes a stand-in for each one, on your computer; press Run again.
+  In a terminal: `alankar assets make "player.png"`.
+- **Fix with AI knows an AI can't make pictures or sounds.** When the last run said some are missing, it first
+  offers to create them: no AI is asked, nothing is sent, and it costs nothing. Or send the program to the AI
+  anyway.
+- **No OpenGL 3.3:** the friendly message, saying what is missing and what to do, now comes first, without
+  raylib's two technical lines before it.
+- **`alankar upgrade`:** never stops on a character your terminal can't show; while the list of versions is being
+  updated it asks again, then says so honestly instead of blaming your internet connection.
+- **Test runs of a game** (in Fix with AI, and `alankar probe`) allow a busy or slower computer more time, and a
+  game that is truly stuck is now said to be stuck.
+
+### Minimum computer
+
+- **Processor and system:** a 64-bit x86-64 processor, with Windows 10 or 11, or Linux.
+- **Memory:** 4 GB.
+- **Disk:** about (to fill in) MB installed on Windows, and (to fill in) MB on Linux. A pillar downloaded later
+  adds its own size, which Alankar says before it asks.
+- **Games:** a graphics card with OpenGL 3.3 (almost every computer from the last ten years). Without it, a game
+  says so and what to do.
+- **AI on the graphics card:** an NVIDIA card. Without one, AI runs on the processor, with a smaller download.
+- **Ask AI and Fix with AI:** your own Claude or OpenRouter key (you pay the provider), or Ollama or LM Studio with
+  a model on your computer. Pictures need a model that can see them.
+
+### Known limits
+
+[Known limits of 0.1](https://github.com/hackingnuts-dev/alankar/blob/v0.1.4/docs/release/known-limits.md). In
+short: x86-64 Windows and Linux only; Studio is for Windows only; the installer isn't code-signed yet; Studio's
+debugger pauses only in the program open in the tab, not in another file it uses; AI on the graphics card needs
+NVIDIA.
+
+### Tested
+
+The files are built from commit (to fill in).
+- **Windows:** the full suite: (to fill in).
+- **Linux (Ubuntu in WSL, a fresh clone):** the full suite: (to fill in).
+- **A clean Windows 11 virtual machine:** installed with no administrator rights; `alankar doctor`; the demos;
+  Studio's "Create the missing pictures and sounds" button and Fix with AI's question, with a game whose pictures
+  and a sound were missing; with the virtual machine's 3D acceleration off, a game's no-OpenGL message without the
+  technical lines; then uninstalled.
+- **Each package, unpacked into a fresh folder:** `alankar --version`, `alankar doctor --core`, a program built and
+  run; the demos with the Windows package.
+- **Speed:** against 0.1.3 on the six core tasks, the fastest of 10 runs each: (to fill in).
