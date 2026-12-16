@@ -1,9 +1,14 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-16, about 00:10 (0.1.3 released; stopped for the night). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
+Updated 2026-12-16, morning (0.1.4 under way). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md)
 (finished and merged).
 
-## Now (2026-12-16): Alankar 0.1.3 is released
+## Now (2026-12-16, morning): 0.1.4 under way on release-0.1.4 (local)
+
+From master at ac819b5. The work is [the 0.1.4 list](#the-014-list), in the owner's order: items 1 to 5 (the small
+ones), then 6 and 7. Merging, pushing and releasing only with the owner's OK; both full suites before any push.
+
+## Earlier (2026-12-16): Alankar 0.1.3 was released
 
 - **The release:** https://github.com/hackingnuts-dev/alankar/releases/tag/v0.1.3, published 2026-12-15 23:47
   (Latest). Studio's debugger, the review of the AI's changes, pictures and videos in the AI, the tab ✕, LibTorch
@@ -28,11 +33,11 @@ Updated 2026-12-16, about 00:10 (0.1.3 released; stopped for the night). Earlier
 
 ## Where we stopped (2026-12-16, about 00:10): 0.1.3 done; 0.1.4 next time
 
-- **Branches:** master, self-contained and release-0.1.3 at d758088 (pushed: master and self-contained); the tag
-  v0.1.3 on e4e3d35. This note is the one change not yet committed.
+- **Branches:** master, self-contained and release-0.1.3 at ac819b5 (pushed: master and self-contained); the tag
+  v0.1.3 on e4e3d35.
 - **Release folders kept** (git-ignored): `build/release-0.1.3` (publish, downloaded, versions, versions-signed,
-  versions-v2 and its download, versions-0.1.2-backup, upgrade-check-0.1.2), and the older builds
-  `build/release-0.1.3-43cbb61` and `build/release-0.1.3-4b44d03` (they can go, with the owner's OK).
+  versions-v2 and its download, versions-0.1.2-backup, upgrade-check-0.1.2). The older test builds
+  `build/release-0.1.3-43cbb61` and `build/release-0.1.3-4b44d03` were deleted (the owner's OK, 2026-12-16).
 - **Next time:** start 0.1.4 from the list below, in the owner's order. Before any change, a branch from master
   (release-0.1.4); both full suites before any push; each commit, merge, push and publish with the owner's OK.
 
@@ -243,26 +248,61 @@ window in the sandbox; an Inno Setup AppMutex (a suggestion).
 
 ## The 0.1.4 list
 
+On the local branch release-0.1.4 (from master at ac819b5, 2026-12-16). The owner's order: the small items first
+(1 to 5), then 6 and 7. Each tested with proof; screenshots of the new button and message for the owner.
+
 1. **Hide the two technical lines before the friendly no-OpenGL message** (the owner, 2026-12-14): raylib's
    "GLFW: Failed to initialize Window" and "SYSTEM: Failed to initialize platform" come first, in Studio and in a
    terminal (seen in the 0.1.3 clean-VM pass, shot 11). Not in 0.1.3: no rebuild for it.
-2. From the 0.1.3 list: the browser plan for games; the Kenney CC0 packs (ask before downloading).
-3. **`alankar upgrade`'s output survives any character** (the owner, 2026-12-15): with its output redirected (a
+2. **`alankar upgrade`'s output survives any character** (the owner, 2026-12-15): with its output redirected (a
    file, a pipe, a script), Python on Windows writes cp1252, and 0.1.2's `upgrade --check` stopped with
    "UnicodeEncodeError: 'charmap' codec can't encode character '✕'" on the 0.1.3 list's "a ✕ on every Studio
    tab" (exit 1; in a terminal window it worked). The live list was re-signed without it (plain ASCII), but
    installed versions read whatever the list says, so upgrade should write what the output can't show some other
    way instead of stopping; and a test with a list that has such characters, output redirected.
-4. **The 404 message** (the owner, 2026-12-15): when the list's address answers 404 (for a few seconds while the
+3. **The 404 message** (the owner, 2026-12-15): when the list's address answers 404 (for a few seconds while the
    `versions` release's files are replaced), `upgrade --check` says "Couldn't check for updates: no internet
    connection?". A 404 isn't a missing connection: say the list couldn't be found just now and to try again in a
    minute, and keep "no internet connection?" for when nothing answers.
+4. **Uploading the version list without a gap** (the owner, 2026-12-16): `gh release upload --clobber` deletes
+   each old file before uploading the new one, so for a few seconds `versions.toml` answers 404, or the new list
+   can meet the old signature. Upload the new pair under other names first, then swap them in (the gap down to
+   the rename); and `alankar upgrade` tries again after a short pause on a 404 or a list whose signature doesn't
+   match, before saying anything. A script for the swap, so it is done the same way each time.
 5. **The previews test's screen check** (the owner, 2026-12-15): `_skip_if_the_screen_can_t_hold` in
    `tests/test_studio_ask_ai.py` compares with the work area, so on GitHub's 1024 by 768 runner
    `test_the_previews_show_what_will_be_sent_and_each_cross_removes_one[ask]` (737 pixels at 150%; the work area is
    720) is skipped, though it passed there before: that test only checks everything is inside the popup, and
    Windows lets a popup be as tall as the whole screen. Compare with the whole screen for the previews test, and keep
    the work area for the review window (its test checks it is within the work area).
+6. **A game's missing pictures and sounds: a button and plain words** (the owner, 2026-12-16). Today the game says once per
+   file, on stderr (`missing_file` in `alankar/bridges/games/games_bridge.c`): 'Warning: I can't find the picture
+   "player.png" (not in the folder the game runs in, next to the game, or in ...), so the game carries on without
+   it. Put the file there, or make a placeholder: alankar assets make "player.png" (in Alankar Studio: Run > Create
+   placeholders).' Already there to build on: `alankar assets missing PROGRAM` (a placeholder for each picture and
+   sound the program names that isn't there, `alankar/assets/__init__.py`) and Studio's Run > Create placeholders.
+   - **A button in Studio's Output:** when a run says a picture or sound is missing, the Output shows a clear
+     button, "Create the missing pictures and sounds", instead of only the warning lines; it makes them (as Run >
+     Create placeholders does) and says which files it made and where.
+   - **Plain words:** the warning says, for example, "player.png isn't in your game's folder; Alankar can make one
+     for you", then how (the button in Studio; `alankar assets missing game.alk` in a terminal). Where it looked can
+     follow, shorter.
+   Test with a game whose sprites (and a sound) are missing: the warning's words; the button appears, makes the
+   files, and the next run has no warning and draws them; a game with nothing missing shows no button.
+   Screenshots of the button and the message for the owner.
+7. **Fix with AI notices missing pictures and sounds** (the owner, 2026-12-16): when the only problems are missing
+   pictures or sounds, Fix with AI offers to create placeholders instead of sending the request to the AI: no AI
+   call, no cost, nothing sent. (With other mistakes too, it says the files are missing and offers the
+   placeholders first.) Test: the placeholders are made and the stand-in AI receives no request at all.
+
+Later, not in the owner's 0.1.4 order: from the 0.1.3 list, the browser plan for games, and the Kenney CC0 packs
+(ask before downloading).
+
+**After 0.1.4 is released** (the owner, 2026-12-16): the remaining pillars of `docs/plan-roadmap-2027.md`, one
+at a time, in its order: pillar 2 (ESP32 and Arduino boards) first, then 3, 6, 8, 9 and so on. For each, first a
+short plan for the owner (what it adds, examples in plain English, any hardware to buy, any downloads with size,
+licence and SHA-256, a time estimate), and nothing built before the owner's OK. Each pillar is its own release
+(0.2.0, 0.3.0, ...).
 
 ## Fix later
 
