@@ -50,7 +50,8 @@ def test_patients_are_kept_encrypted_without_being_asked(tmp_path):
     assert run(exe, "sesame") == ["Asha: follow up in May"]
     kept = (tmp_path / "clinic.data").read_text(encoding="utf-8")
     assert kept.startswith("alankar sealed records 2 ")
-    assert "Asha" not in kept and "patient" not in kept and "May" not in kept
+    outside = re.sub(r"[A-Za-z0-9+/]{16,}={0,2}", "", kept)   # (the sealed parts: random base64 can spell "May")
+    assert "Asha" not in outside and "patient" not in outside and "May" not in outside
     assert run(exe, "sesame") == ["Asha: follow up in May", "Asha: follow up in May"]  # (added to, and read back)
     lines = run(exe, "wrong", ok=False)
     assert any("That isn't the password (or the recovery key) for the encrypted records" in line for line in lines)

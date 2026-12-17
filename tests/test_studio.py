@@ -216,6 +216,10 @@ def test_the_missing_files_button_stops_a_running_game_first_and_shows_only_for_
     from alankar.tools.install import raylib_installed
     if not raylib_installed():
         pytest.skip("raylib isn't installed (alankar install games)")
+    from alankar.tools import opengl
+    if not opengl.has_33():   # (the game must keep running while the other tab is used)
+        pytest.skip("this computer's graphics don't do OpenGL 3.3 (a CI runner or virtual machine), so no game "
+                    "window opens")
     program, other = tmp_path / "run.alk", tmp_path / "other.alk"
     program.write_text(MISSING_GAME, encoding="utf-8")
     other.write_text('show "Hello"\n', encoding="utf-8")
