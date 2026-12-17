@@ -81,7 +81,7 @@ waits 2 more minutes); each kept in `build/clean-machine/results-0.1.4-run*`. Th
 - [x] With 3D acceleration off: from the command line, exit 1, starts with the message, no technical lines; with
       ALANKAR_GAME_LOG=1 they are shown; the message in Studio (`driver-report-nogl.txt`; shots 08–09).
 - [x] Uninstall exit 0; nothing left but `.alankar`, as the known limits say (`test-uninstall.txt`, 18:04:24).
-- [ ] **The owner approves the screenshots.**
+- [x] **The owner approves the screenshots.** (2026-12-16)
 
 ## 4. Sign (the owner, with the key on their USB drive)
 
@@ -90,16 +90,19 @@ waits 2 more minutes); each kept in `build/clean-machine/results-0.1.4-run*`. Th
 - [x] `python -m alankar.tools.release versions-add` adds 0.1.4 to a copy of the published `versions.toml`
       (0.1.3's versions-v2, the same as its downloaded copy), in `build/release-0.1.4/versions`: plain ASCII; the
       diff adds only 0.1.4's entry.
-- [ ] The owner signs the five files and `versions.toml` with minisign (key 3158CAE1E2DD2F8B).
-- [ ] `python bench/scripts/runs/verify_release_signatures.py` on `publish` and the signed list; a changed copy
-      refused.
-- [ ] The secret-key scan (`python -m alankar.tools.secrets_check`) on the repository and every release folder.
+- [x] The owner signs the five files and `versions.toml` with minisign (key 3158CAE1E2DD2F8B); 6 `.minisig` files.
+- [x] `python bench/scripts/runs/verify_release_signatures.py` on `publish` and the signed list; a changed copy
+      refused: 6 verified, both changed copies refused, 0 problems (`verify-signatures-0.1.4.txt`, 19:09:53);
+      `sha256sum -c SHA256SUMS` OK for all four files.
+- [x] The secret-key scan (`python -m alankar.tools.secrets_check`) on the repository and every release folder:
+      "No secret keys".
 
 ## 5. Publish
 
 Each step with the owner's OK, asked separately.
 
-- [ ] The owner approves `docs/release/release-page-0.1.4-draft.md`.
+- [x] The owner approves `docs/release/release-page-0.1.4-draft.md` (with the speed line reworded: "none slower
+      by more than 3%").
 - [ ] Both full suites on the final commit.
 - [ ] self-contained and master fast-forwarded, tagged v0.1.4, pushed; GitHub's runs pass.
 - [ ] The release published with the approved notes and the 10 files; downloaded back and checked.

@@ -94,5 +94,5 @@ The files are built from commit 8a660c2.
 - **Each package, unpacked into a fresh folder:** `alankar --version`, `alankar doctor --core`, a program built and
   run; the demos with the Windows package (5 ran, 0 failed); nothing in any download names the build computer's
   home folder.
-- **Speed:** against 0.1.3 on the six core tasks, the fastest of 10 runs each: every one within 3%, with the same
+- **Speed:** against 0.1.3 on the six core tasks, the fastest of 10 runs each: none slower by more than 3%, with the same
   output (sort +2.3%, matrices -1.3%, primes -3.5%, planets -0.6%, text -1.0%, files +0.2%).
