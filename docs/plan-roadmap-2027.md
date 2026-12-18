@@ -167,6 +167,7 @@ power, medical, vehicle or space uses.
 |---|---|---|
 | 1 | Self-contained Alankar, then a demo kit | One download, nothing else installed; five demos; then 0.1 |
 | 2 | ESP32 and microcontrollers | Alankar compiled straight to the chips, with Wi-Fi, Bluetooth and sensors |
+| 2b | Alankar for Unreal Engine | A plugin, a live link to the editor, and "Ask AI: build it in Unreal" |
 | 3 | Every hardware family and component | Six levels: chips, FPGAs, a parts library, circuits, appliances, lab instruments |
 | 4 | README and learning docs | 10 lessons, the generated reference, the cookbook, every example tested |
 | 5 | AI tools and the connector | `alankar new`, the rulebook, `alankar mcp` |
@@ -261,6 +262,57 @@ Wi-Fi, Bluetooth, pins, sensors, deep sleep and over-the-air updates.
   instruction, and a real board when the owner has one connected (never required).
 - **The concept catalogue's embedded half** is built with steps 2 and 3: every embedded design concept, each with
   its five parts ([the catalogue](#the-concept-catalogue-every-system-design-and-embedded-design-concept)).
+
+## 2b. Alankar for Unreal Engine
+
+**Status: Not started.** Added by the owner on 2026-12-17. It comes after 0.1.5 and step 2, and before step 3
+(numbered 2b so every other step keeps its number).
+
+**The goal:** the owner tells the AI in Alankar Studio to build anything in Unreal Engine, and it builds it.
+
+**Rules,** on top of [the hard rules](#the-hard-rules-for-every-step):
+- **Only the chosen project.** Studio works only on the Unreal project the owner opens and chooses in Studio. It
+  never looks for, opens or changes any other project.
+- **A test project of its own.** Development and tests use a brand-new, empty Unreal test project made for this
+  work, never any other project on this PC.
+- **The EULA first.** Before any building, read the current Unreal Engine EULA and give the owner a summary of
+  what it allows and what it requires (for a plugin, for sharing it, and for games made with it), then wait for
+  an OK.
+- **Apache 2.0, no Unreal code.** The plugin stays Apache 2.0 and copies no Unreal code. It is built against the
+  engine the owner has installed, and ships none of Epic's files.
+- **The C++ tools.** Building the plugin needs Visual Studio's C++ tools. Check what is installed first, against
+  what the chosen Unreal version asks for. Ask before any download, with its size and licence.
+- **Local only.** The link between Studio and Unreal listens on 127.0.0.1 only, never on the network or the
+  internet, with a key made for each session.
+
+**1. The Unreal plugin.**
+- Installed from Studio into any project the owner chooses, and removed the same way. It adds nothing outside
+  that project's Plugins folder.
+- It runs Alankar programs compiled to native code, by Alankar's own compiler; nothing is interpreted.
+- Plain-English sentences for actors, spawning, input, movement, the camera, collisions, sounds, UI, health and
+  score. Each is checked when the program is built, with the usual plain messages.
+
+**2. A live link between Studio and the open Unreal editor,** over the local-only connection above.
+- Alankar can create and change levels, actors, lights, materials, sounds, UI and game rules.
+- Each change is one step in Unreal's own undo history, so Unreal's Undo works on it too.
+
+**3. "Ask AI: build it in Unreal".**
+- The AI (Claude, OpenRouter or a local model) plans the request, writes Alankar code and builds it through the
+  link. As with Ask AI today, it is off by default, the model and cost are shown before anything is sent, and no
+  AI-written code runs without Run.
+- Every change goes through the review window (Apply all / Apply selected / Reject), and every change can be
+  undone.
+- The project is backed up before each AI build, and Studio can restore that copy.
+- The AI play-tests with screenshots (of the Unreal window only) and fixes problems as Fix with AI does; each
+  fix goes through the review window again.
+
+**4. Assets.**
+- Unreal's built-in shapes and starter content, and the owner's own files.
+- Free assets from elsewhere only after asking, with each one's size and licence.
+- Later: a link to Blender and ComfyUI for making models and textures, each with its own plan and OK.
+
+**Before it starts:** like every pillar, a short plan (what it adds, examples, hardware, downloads with size,
+licence and SHA-256, time) and the owner's OK. Each part can be its own release.
 
 ## 3. Every hardware family and component
 

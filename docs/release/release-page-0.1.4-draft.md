@@ -83,7 +83,8 @@ NVIDIA.
 
 ### Tested
 
-The files are built from commit 8a660c2.
+The tests ran on commit 85e9243, the one tagged v0.1.4. The files were built from commit 8a660c2, and Alankar's code
+hasn't changed since: only two tests and these notes have.
 - **Windows:** the full suite: 2723 passed, 0 failed, 58 skipped.
 - **Linux (Ubuntu in WSL, a fresh clone):** the full suite: 2603 passed, 0 failed, 178 skipped.
 - **A clean Windows 11 virtual machine:** installed with no administrator rights; `alankar doctor`; the demos (4

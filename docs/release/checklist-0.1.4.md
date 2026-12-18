@@ -103,13 +103,25 @@ Each step with the owner's OK, asked separately.
 
 - [x] The owner approves `docs/release/release-page-0.1.4-draft.md` (with the speed line reworded: "none slower
       by more than 3%").
-- [ ] Both full suites on the final commit.
-- [ ] self-contained and master fast-forwarded, tagged v0.1.4, pushed; GitHub's runs pass.
-- [ ] The release published with the approved notes and the 10 files; downloaded back and checked.
-- [ ] The list of versions replaced with `python -m alankar.tools.release versions-publish` (no gap); a 0.1.3
-      install's `alankar upgrade --check` offers 0.1.4, redirected and in a terminal window.
+- [x] Both full suites on the final commit, 85e9243 (two tests fixed after GitHub's first runs on c57be48 failed
+      for reasons of their own): Windows 2723 passed, 0 failed, 58 skipped (18:21:53); Linux 2603 passed, 0
+      failed, 178 skipped (18:45:00; its first run failed once, stray keys in the form test's window, and
+      passed 3 of 3 alone: `clone_suite-85e9243-try1.txt`, `form-test-3x.txt`).
+- [x] self-contained and master fast-forwarded to 85e9243, v0.1.4 moved there from c57be48 (only the tag
+      force-pushed), pushed 2026-12-17 18:50; GitHub's three runs pass (50186842828, 50186843070, 50186846886:
+      Windows 2094 passed, 687 skipped; Linux 2556 passed, 225 skipped; done by 00:19:53 UTC).
+- [x] The release published with the approved notes and the 10 files (2026-12-18 01:13:26 UTC; the latest
+      release); downloaded back: each file the same bytes as the publish folder, `sha256sum -c` OK for all four,
+      five signatures verified and a changed copy refused (`release-0.1.4-downloaded.txt`, 20:13:51).
+- [x] The list of versions replaced with `python -m alankar.tools.release versions-publish` (no gap), the signed
+      list dated 2026-12-17 (re-signed by the owner after the date change; yesterday's pair kept in
+      `versions/signed-2026-12-16`); the list there before was the one 0.1.4's was built from, and the new one only
+      adds 0.1.4 (`versions-publish-0.1.4.txt`, 20:14:16); GitHub's copy verified, a changed copy refused
+      (`verify-signatures-0.1.4-versions-live.txt`, 20:14:25). This PC's 0.1.3 install's `alankar upgrade
+      --check` offers 0.1.4 (130.51 MB to download, 695.98 MB installed), exit 0, redirected and in a console
+      window of its own (`build/release-0.1.4/upgrade-check-terminal.png`, 20:20:33).
 
 ## 6. After the release
 
-- [ ] docs/handoff.md updated.
+- [x] docs/handoff.md updated.
 - [ ] Claude Desktop's `alankar` entry still works after the owner upgrades (the connector check).

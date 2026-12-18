@@ -1,9 +1,31 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-16, evening (0.1.4 built and tested, waiting for the owner's signature). Earlier handoffs:
+Updated 2026-12-17, evening (Alankar 0.1.4 released). Earlier handoffs:
 [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
-## Now (2026-12-16, evening): 0.1.4 built from 8a660c2, tested, waiting to be signed
+## Now (2026-12-17): Alankar 0.1.4 was released
+
+[The checklist](release/checklist-0.1.4.md) has each step with its proof.
+
+- **Published** on 2026-12-18 at 01:13 UTC: tag v0.1.4 on 85e9243 (built from 8a660c2; only two
+  tests and docs changed since), the 10 files downloaded back and checked, and the list of versions (dated
+  2026-12-17) replaced with `versions-publish`. This PC's 0.1.3 install offers 0.1.4; it hasn't been upgraded
+  (the owner's choice), so the connector check after upgrading is still open.
+- **GitHub's first runs on c57be48 failed** on two tests, not on Alankar: the new missing-files button test needs
+  a game that keeps running, which a runner without OpenGL 3.3 can't open (now skipped there, like the other game
+  tests), and the encrypted-records test found "May" by chance in the random base64 (now it looks only outside
+  the sealed parts). Fixed in 85e9243; the tag was moved there from c57be48 with the owner's OK (only the tag
+  force-pushed). Lesson: a new game test whose game is in a constant isn't recognised by `tests/conftest.py`'s
+  automatic no-OpenGL skip; give it its own `opengl.has_33()` check.
+- **The first Linux suite on 85e9243** failed once in `test_automation.py`'s form test: eight stray "w" keys in its
+  window (it opens on the owner's screen through WSL; keys pressed while it has focus land in it). It passed 3 of
+  3 alone, and the whole suite again.
+- **Planned, waiting for the owner's OK:** 0.1.5, resizable and full-screen game windows (the plan is in the
+  conversation of 2026-12-17: a new sentence for a resizable window, `switch to full screen` and `leave full
+  screen`, F11 in every game window, the game drawn at its own size and scaled with black bars). Then pillar 2
+  (ESP32 and Arduino), then the new step 2b, Alankar for Unreal Engine (in the roadmap), then step 3.
+
+## Earlier (2026-12-16, evening): 0.1.4 built from 8a660c2, tested, waiting to be signed
 
 Everything is in [the 0.1.4 checklist](release/checklist-0.1.4.md), each step with its proof; the release page
 is [the draft](release/release-page-0.1.4-draft.md). Since the morning:
