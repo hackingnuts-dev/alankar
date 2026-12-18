@@ -1,9 +1,74 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-17, evening (Alankar 0.1.4 released). Earlier handoffs:
+Updated 2026-12-17, night (0.1.5 started, work in progress). Earlier handoffs:
 [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
-## Now (2026-12-17): Alankar 0.1.4 was released
+## Now (2026-12-17, night): 0.1.5 under way on release-0.1.5 (local, not pushed)
+
+The owner approved the 0.1.5 plan: resizable and full-screen game windows. The branch release-0.1.5 was made from
+master (fa2f647), whose GitHub runs both passed. The owner stopped the work for the night. Everything so far is in
+one work-in-progress commit. **Nothing has been built, compiled or tested yet.**
+
+**Done (in the commit, untested):**
+- `alankar/bridges/games/games_bridge.c`:
+  - `alkg_begin(stop, folder, escape, f11)` takes a 4th value: whether F11 switches full screen. It is no when the
+    program uses F11 itself.
+  - `alkg_window(title, w, h, resizable)` takes a 4th value. A resizable window gets `FLAG_WINDOW_RESIZABLE` and a
+    minimum size of 64 by 64.
+  - The game's own size is kept in `game_width` and `game_height`. `alkg_screen_width` and `alkg_screen_height`
+    now give that size, not the window's.
+  - Each frame, `place_game()` compares the window with the game. If they differ, the frame is drawn on
+    `frame_picture` (made once, at the game's size, by `make_picture()`). `end_frame` then shows it as big as fits,
+    with black bars. If they match, drawing goes straight to the window, as before.
+  - `offscreen` is now worked out per frame (`picture_wanted || scaled`).
+  - Full screen: `alkg_full_screen(on)` asks for it, and F11 asks for it in `alkg_next_frame`. The change is made
+    between frames by `change_full_screen()` (raylib's `ToggleBorderlessWindowed`).
+  - `read_input` keeps the mouse in window pixels. `map_mouse()` works it back to game pixels. A press that starts
+    on a black bar isn't a click.
+  - Test hooks: `ALANKAR_GAME_WINDOW_SCREENSHOT=f` saves the whole window, bars included. The input script takes
+    `window mouse x y` and `resize w h`. The header comment describes both.
+- `alankar/bridges/media/media_bridge.c`: "as big as fits" uses the game's size (`alkg_screen_width`). Its own
+  video window calls `alkg_window(..., 0)`.
+
+**Next, in this order:**
+1. `alankar/bridges/games/pillar.py`:
+   - "window" takes `(Kind.TEXT, NUMBER, NUMBER, Kind.YES_NO)`.
+   - Add `"full screen": Operation("full_screen", (Kind.YES_NO,), None, "switch to full screen")`.
+   - Add `F11 = 300`.
+   - Generalise `uses_escape` to `uses_key(sentences, key)`.
+2. `alankar/patterns/core.patterns`:
+   - In the 'game' block, add the `create a resizable game window ...` forms, with a `means:` line and an example.
+   - Add a new block for `switch to full screen` and `leave full screen`.
+   - Add that block to `alankar/tools/reference.py`'s games list.
+3. `alankar/reader/games.py`:
+   - `build_game_window` adds `YesNoLiteral(resizable)`.
+   - Add a builder for full screen and put it in `BUILDERS`.
+   - `alankar/reader/matcher.py`'s `_makes_game_window` must also match "create a resizable game window".
+4. Wire up F11:
+   - `alankar/runtime/games.py`: `alk_game_begin` takes a 3rd BOOL.
+   - `alankar/translator/games.py` `game_begin` and `alankar/translator/translator.py` line ~139: pass
+     `f11_toggles=not uses_key(..., F11)`.
+5. `alankar/checker/games.py`: at build time, refuse `switch to full screen` or `leave full screen` in a program
+   with no game window.
+6. Browser:
+   - `alankar/bridges/games/games_web.js`: `alkg_window` takes a 4th value; a resizable canvas fits the page;
+     add `alkg_full_screen` (requestFullscreen only after a key press or click); the mouse is worked back allowing
+     for `object-fit: contain` bars; F11 stays the browser's.
+   - Check `alankar/backend/web.py`'s page CSS.
+7. `alankar/ai/games.py`: the rules and one worked game using a resizable window, tested by
+   `tests/test_ai_games.py`.
+8. Tests:
+   - a resize to 1600 by 1200 with bars in the right places;
+   - the mouse worked back, and a press on a bar;
+   - F11 switches full screen on and off, and a game that uses F11 keeps it;
+   - an old program's frame is pixel-identical to master's;
+   - the reader, the checker and the browser.
+   - New game tests need an `opengl.has_33()` skip.
+9. Build, fix whatever fails, then the three PrintWindow screenshots (resized, maximized, full screen) into
+   `build\shots\release-0.1.5\`. Then **stop for the owner's approval** before the release steps: both suites,
+   the 3% speed check on mains power, the clean VM, the release page and the signing.
+
+## Earlier (2026-12-17): Alankar 0.1.4 was released
 
 [The checklist](release/checklist-0.1.4.md) has each step with its proof.
 
@@ -20,9 +85,7 @@ Updated 2026-12-17, evening (Alankar 0.1.4 released). Earlier handoffs:
 - **The first Linux suite on 85e9243** failed once in `test_automation.py`'s form test: eight stray "w" keys in its
   window (it opens on the owner's screen through WSL; keys pressed while it has focus land in it). It passed 3 of
   3 alone, and the whole suite again.
-- **Planned, waiting for the owner's OK:** 0.1.5, resizable and full-screen game windows (the plan is in the
-  conversation of 2026-12-17: a new sentence for a resizable window, `switch to full screen` and `leave full
-  screen`, F11 in every game window, the game drawn at its own size and scaled with black bars). Then pillar 2
+- **Next:** 0.1.5, resizable and full-screen game windows (approved and started; see above). Then pillar 2
   (ESP32 and Arduino), then the new step 2b, Alankar for Unreal Engine (in the roadmap), then step 3.
 
 ## Earlier (2026-12-16, evening): 0.1.4 built from 8a660c2, tested, waiting to be signed

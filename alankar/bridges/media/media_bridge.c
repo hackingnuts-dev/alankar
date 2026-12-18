@@ -56,7 +56,9 @@ void alkg_media_quiet_music(void);
 double alkg_frame_time(void);
 int alkg_next_frame(void);
 void alkg_finish(void);
-void alkg_window(const char *title, double width, double height);
+void alkg_window(const char *title, double width, double height, int resizable);
+int64_t alkg_screen_width(void);
+int64_t alkg_screen_height(void);
 int alkg_key_pressed(int64_t key);
 
 #define RATE 48000        /* the sound given to the sound card: 48,000 samples a second, two channels, 16 bits */
@@ -595,7 +597,7 @@ static void draw_player(Player *p, double x, double y, double width, double heig
     }
     double w = (double)p->video->width, h = (double)p->video->height;
     if (width == FIT) {  /* as big as fits in the window, in the middle */
-        double across = GetScreenWidth(), down = GetScreenHeight();
+        double across = (double)alkg_screen_width(), down = (double)alkg_screen_height();  /* (the game's size) */
         double scale = fmin(across / w, down / h);
         width = w * scale;
         height = h * scale;
@@ -626,7 +628,7 @@ void alkg_play_video_file(const char *name) {
     int own = !alkg_media_window();
     if (own) {
         double w = p->video->width, h = p->video->height, scale = fmin(1.0, fmin(1280 / w, 720 / h));
-        alkg_window(name, fmax(1, floor(w * scale)), fmax(1, floor(h * scale)));
+        alkg_window(name, fmax(1, floor(w * scale)), fmax(1, floor(h * scale)), 0);
     }
     alkg_media_heard("video", p->name);
     bring_pictures_to(p, 0, 1);

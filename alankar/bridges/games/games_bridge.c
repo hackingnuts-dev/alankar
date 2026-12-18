@@ -3,7 +3,7 @@
 
    The program's loop (alankar/translator/games.py) is:
 
-       alkg_begin(stop, program's folder, escape closes the window)      once, at the start
+       alkg_begin(stop, program's folder, escape closes the window, F11 switches full screen)   once, at the start
        ... the program's steps (create a game window ..., sprites, ...)
        while alkg_next_frame():          ends the frame before (if any), then starts the next one
            the steps for keys, the mouse and controllers that were pressed
@@ -17,6 +17,8 @@
                                     60 a second), so a run is the same every time
        ALANKAR_GAME_UNCAPPED=1      frames aren't held to 60 a second (to measure how long one really takes)
        ALANKAR_GAME_SCREENSHOT=f    save the last frame as a PNG picture
+       ALANKAR_GAME_WINDOW_SCREENSHOT=f   save the whole window as the last frame showed it (black bars and all,
+                                    when it was a different size from the game)
        ALANKAR_GAME_CHECK_DRAWN=1   look at a frame each second (and the last): is anything drawn on it (more
                                     than one colour)? (in the stats: "looked_at" and "drawn")
        ALANKAR_GAME_STATS=1         at the end, write how long frames took (one JSON line on stderr)
@@ -67,21 +69,35 @@ typedef void (*StopFunction)(const char *message);
 
 static StopFunction program_stop;   /* the program's own stop: it shows the message and ends the program */
 static char program_folder[1024];   /* where the program was when it was built */
-static int escape_closes = 1;
+static int escape_closes = 1, f11_toggles = 1;
 
 static int opened, in_frame, closing;
 static int audio_ready;
 static int64_t frames, frame_limit;
 static double step_seconds, last_time, frame_seconds = 1.0 / 60, game_seconds, frame_started;
 static int uncapped, want_stats;
-static const char *screenshot;
+static const char *screenshot, *window_screenshot;
 static Color background = { 0, 0, 0, 255 };
-static int offscreen, check_drawn;     /* frames drawn on a picture first (a screenshot, the drawing check) */
+static int offscreen, check_drawn;     /* this frame is drawn on a picture first (see the top of this file) */
+static int picture_wanted;             /* always (a screenshot of a hidden window, the drawing check) */
+static int picture_made;               /* frame_picture is made (at the game's own size) */
 static RenderTexture2D frame_picture;
+
+/* The game's own size, as the program asked: it is always drawn at this size. While the window is that size too
+   (every game, until it is resized, maximized or made full screen), it is drawn straight in the window, as it
+   always was. Otherwise it is drawn on frame_picture, which is then shown in the window as big as fits, keeping
+   its shape, in the middle, with black bars beside it or above and below it (and the mouse is worked back). */
+static int game_width, game_height;
+static int scaled;                         /* this frame is shown scaled */
+static float shown_x, shown_y, shown_width, shown_height;   /* where the game is shown in the window, when scaled */
+static int full_wanted = -1;               /* 'switch to full screen' (1) or 'leave full screen' (0), at the next
+                                              frame's start; -1: nothing asked */
 static Color cleared;                  /* the background colour this frame began with */
 static int64_t looked_at, drawn;       /* the drawing check: frames looked at, and those with something drawn */
 
 static void read_input(void);  /* (keys, the mouse and controllers: below) */
+static void map_mouse(void);
+static int make_picture(void);
 
 /* The media pillar's bridge (alankar/bridges/media/media_bridge.c), when a program uses it, shows video and plays
    sound in this window: it sets these, so each frame its videos move on, and at the end they are put away before
@@ -329,19 +345,23 @@ static double setting(const char *name) {
     return written ? atof(written) : 0;
 }
 
-void alkg_begin(StopFunction stop_function, const char *folder, int escape) {
+void alkg_begin(StopFunction stop_function, const char *folder, int escape, int f11) {
     program_stop = stop_function;
     snprintf(program_folder, sizeof program_folder, "%s", folder ? folder : "");
     escape_closes = (int)escape;
+    f11_toggles = (int)f11;
 }
 
-void alkg_window(const char *title, double width, double height) {
+void alkg_window(const char *title, double width, double height, int resizable) {
     if (opened) stop("A program has one game window, and this one already has it.");
     if (!(width >= 1 && height >= 1 && width <= 16384 && height <= 16384))
         stopf("A game window can't be %g by %g: each side is from 1 to 16384.", width, height);
     unsigned int flags = FLAG_MSAA_4X_HINT;
     int hidden = setting("ALANKAR_GAME_HIDDEN") != 0;
     if (hidden) flags |= FLAG_WINDOW_HIDDEN;
+    if (resizable) flags |= FLAG_WINDOW_RESIZABLE;
+    game_width = (int)width;
+    game_height = (int)height;
     SetTraceLogCallback(quiet_log);
     SetConfigFlags(flags);
 #ifndef _WIN32
@@ -362,20 +382,54 @@ void alkg_window(const char *title, double width, double height) {
     }
     opened = 1;
     SetExitKey(KEY_NULL);  /* (Escape is read with the other keys: see alkg_next_frame) */
+    if (resizable) SetWindowMinSize(game_width < 64 ? game_width : 64, game_height < 64 ? game_height : 64);
     frame_limit = (int64_t)setting("ALANKAR_GAME_FRAMES");
     step_seconds = setting("ALANKAR_GAME_STEP");
     uncapped = step_seconds > 0 || setting("ALANKAR_GAME_UNCAPPED") != 0;
     want_stats = setting("ALANKAR_GAME_STATS") != 0;
     screenshot = getenv("ALANKAR_GAME_SCREENSHOT");
+    window_screenshot = getenv("ALANKAR_GAME_WINDOW_SCREENSHOT");
     check_drawn = setting("ALANKAR_GAME_CHECK_DRAWN") != 0;
     if (check_drawn || (screenshot && hidden)) {   /* (see the top of this file) */
-        frame_picture = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());
-        offscreen = IsRenderTextureValid(frame_picture);
-        if (!offscreen) fprintf(stderr, "Note: the frames couldn't be drawn on a picture first, so the screenshot "
-                                        "and the drawing check read the window itself.\n");
+        picture_wanted = make_picture();
+        if (!picture_wanted) fprintf(stderr, "Note: the frames couldn't be drawn on a picture first, so the "
+                                             "screenshot and the drawing check read the window itself.\n");
     }
     SetTargetFPS(uncapped ? 0 : 60);
     last_time = previous_end = GetTime();
+}
+
+/* frame_picture, at the game's own size (made once, when it is first needed); 0 if it can't be made. */
+static int make_picture(void) {
+    if (!picture_made) {
+        frame_picture = LoadRenderTexture(game_width, game_height);
+        picture_made = IsRenderTextureValid(frame_picture);
+        if (picture_made) SetTextureFilter(frame_picture.texture, TEXTURE_FILTER_BILINEAR);
+    }
+    return picture_made;
+}
+
+/* Is the window a different size from the game? Then where the game is shown in it: as big as fits, keeping its
+   shape, in the middle. (A minimized window, 0 by 0, keeps what it had.) */
+static void place_game(void) {
+    int across = GetScreenWidth(), down = GetScreenHeight();
+    if (across <= 0 || down <= 0) return;
+    scaled = (across != game_width || down != game_height) && make_picture();
+    if (!scaled) return;
+    float scale = fminf((float)across / game_width, (float)down / game_height);
+    shown_width = game_width * scale;
+    shown_height = game_height * scale;
+    shown_x = floorf((across - shown_width) / 2);
+    shown_y = floorf((down - shown_height) / 2);
+}
+
+static int full_screen_now(void) { return IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE); }
+
+/* 'switch to full screen', 'leave full screen' and F11, between frames: the window covers the whole screen,
+   without a border (the screen keeps its resolution), or goes back to the size and place it had. */
+static void change_full_screen(void) {
+    if (full_wanted >= 0 && full_wanted != full_screen_now()) ToggleBorderlessWindowed();
+    full_wanted = -1;
 }
 
 /* The frame just drawn, as a picture the right way up (from the picture it was drawn on, or the window). */
@@ -416,9 +470,21 @@ static void end_frame(void) {
         UnloadImage(shot);
     }
     if (offscreen) {   /* (and the frame is shown in the window, as without a picture) */
-        ClearBackground(cleared);
         Rectangle whole = { 0, 0, (float)frame_picture.texture.width, -(float)frame_picture.texture.height };
-        DrawTextureRec(frame_picture.texture, whole, (Vector2){ 0, 0 }, WHITE);
+        if (scaled) {   /* as big as fits, with black bars */
+            ClearBackground(BLACK);
+            DrawTexturePro(frame_picture.texture, whole, (Rectangle){ shown_x, shown_y, shown_width, shown_height },
+                           (Vector2){ 0, 0 }, 0, WHITE);
+        } else {
+            ClearBackground(cleared);
+            DrawTextureRec(frame_picture.texture, whole, (Vector2){ 0, 0 }, WHITE);
+        }
+    }
+    if (window_screenshot && last) {   /* (the whole window, as shown: for tests of a resized window) */
+        rlDrawRenderBatchActive();
+        Image shot = LoadImageFromScreen();
+        ExportImage(shot, window_screenshot);
+        UnloadImage(shot);
     }
     EndDrawing();
     in_frame = 0;
@@ -435,6 +501,10 @@ int alkg_next_frame(void) {
     read_input();
     keep_music_playing();
     if (escape_closes && alkg_key_pressed(KEY_ESCAPE)) return 0;  /* (a game that uses it decides) */
+    if (f11_toggles && alkg_key_pressed(KEY_F11)) full_wanted = !full_screen_now();  /* (likewise) */
+    change_full_screen();
+    place_game();
+    map_mouse();
     double now = GetTime();
     if (step_seconds > 0) frame_seconds = step_seconds;
     else if (frames > 0) frame_seconds = now - last_time;
@@ -444,6 +514,7 @@ int alkg_next_frame(void) {
     frames++;
     frame_started = now;
     if (alkg_media_each_frame) alkg_media_each_frame();
+    offscreen = picture_wanted || scaled;
     BeginDrawing();
     if (offscreen) BeginTextureMode(frame_picture);
     cleared = background;
@@ -458,18 +529,26 @@ void alkg_finish(void) {
     write_stats();
     if (alkg_media_finish) alkg_media_finish();
     if (audio_ready) CloseAudioDevice();
-    if (offscreen) UnloadRenderTexture(frame_picture);
+    if (picture_made) UnloadRenderTexture(frame_picture);
+    picture_made = 0;
     CloseWindow();
     opened = 0;
 }
 
 void alkg_close(void) { closing = 1; }
 
+/* 'switch to full screen' (yes) and 'leave full screen' (no): done when this frame is finished. */
+void alkg_full_screen(int on) {
+    if (!opened) stop("'switch to full screen' needs the game window: create it first.");
+    full_wanted = on != 0;
+}
+
 double alkg_frame_time(void) { return frames ? frame_seconds : 0; }
 double alkg_game_time(void) { return game_seconds; }
 int64_t alkg_fps(void) { return opened ? (step_seconds > 0 ? (int64_t)llround(1 / step_seconds) : GetFPS()) : 0; }
-int64_t alkg_screen_width(void) { return opened ? GetScreenWidth() : 0; }
-int64_t alkg_screen_height(void) { return opened ? GetScreenHeight() : 0; }
+/* (the game's own size, whatever size its window is) */
+int64_t alkg_screen_width(void) { return opened ? game_width : 0; }
+int64_t alkg_screen_height(void) { return opened ? game_height : 0; }
 
 /* --- drawing ------------------------------------------------------------------------------------------------ */
 
@@ -758,14 +837,18 @@ void alkg_face(void *given, int64_t is_list, int left) {
 /* What is down this frame and was down the frame before, read once a frame (in alkg_next_frame): from raylib, or,
    when ALANKAR_GAME_INPUT is set, from its script (and nothing real), so a test presses keys at given frames:
        "3:key 32 down; 5:key 32 up; 4:mouse 100 50; 4:mouse down; 6:button 7 down; 6:stick 0 -1"
-   (frame: what happens; keys and buttons by raylib's numbers, sticks by axis, from -1 to 1). */
+   (frame: what happens; keys and buttons by raylib's numbers, sticks by axis, from -1 to 1; "mouse x y" is in the
+   game's pixels). And "window mouse x y" (the mouse in the window's pixels, worked back as a real mouse is) and
+   "resize w h" (the window made that size, as if it were dragged). */
 #define KEYS 400
 #define BUTTONS 18
 #define AXES 6
 static unsigned char key_now[KEYS], key_before[KEYS], button_now[BUTTONS], button_before[BUTTONS];
 static unsigned char script_keys[KEYS], script_buttons[BUTTONS], script_mouse_down;
-static int mouse_now, mouse_before;
+static int mouse_now, mouse_before, mouse_held, mouse_held_before, mouse_on_bar;
 static double mouse_x, mouse_y, axis[AXES], script_axis[AXES], script_mouse_x, script_mouse_y;
+static double window_x, window_y;    /* where the mouse is in the window (before map_mouse works it back) */
+static int script_in_window;         /* the script gave the mouse in the window ("window mouse x y") */
 static const char *input_script;
 static int scripted = -1;
 
@@ -791,7 +874,11 @@ static void play_script(int64_t frame) {
         else if (sscanf(what, "stick %d %lf", &code, &a) == 2 && code >= 0 && code < AXES)
             script_axis[code] = a;
         else if (sscanf(what, "mouse %lf %lf", &a, &b) == 2)
-            script_mouse_x = a, script_mouse_y = b;
+            script_mouse_x = a, script_mouse_y = b, script_in_window = 0;
+        else if (sscanf(what, "window mouse %lf %lf", &a, &b) == 2)
+            script_mouse_x = a, script_mouse_y = b, script_in_window = 1;
+        else if (sscanf(what, "resize %lf %lf", &a, &b) == 2 && a >= 1 && b >= 1)
+            SetWindowSize((int)a, (int)b);   /* (as if the window were dragged to this size) */
         else if (sscanf(what, "mouse %7s", state) == 1)
             script_mouse_down = strcmp(state, "down") == 0;
         else
@@ -807,24 +894,44 @@ static void read_input(void) {
     memcpy(key_before, key_now, sizeof key_now);
     memcpy(button_before, button_now, sizeof button_now);
     mouse_before = mouse_now;
+    mouse_held_before = mouse_held;
     if (scripted) {
         play_script(frames + 1);  /* (the frame about to start) */
         memcpy(key_now, script_keys, sizeof key_now);
         memcpy(button_now, script_buttons, sizeof button_now);
         memcpy(axis, script_axis, sizeof axis);
-        mouse_now = script_mouse_down;
-        mouse_x = script_mouse_x;
-        mouse_y = script_mouse_y;
+        mouse_held = script_mouse_down;
+        window_x = script_mouse_x;
+        window_y = script_mouse_y;
         return;
     }
     for (int k = 32; k < KEYS; k++) key_now[k] = IsKeyDown(k);
     int pad = IsGamepadAvailable(0);
     for (int b = 1; b < BUTTONS; b++) button_now[b] = pad && IsGamepadButtonDown(0, b);
     for (int x = 0; x < AXES; x++) axis[x] = pad ? GetGamepadAxisMovement(0, x) : 0;
-    mouse_now = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    mouse_held = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
     Vector2 where = GetMousePosition();
-    mouse_x = where.x;
-    mouse_y = where.y;
+    window_x = where.x;
+    window_y = where.y;
+}
+
+/* The mouse in the game's own pixels: where it is in the window, worked back when the game is shown scaled (so
+   'the mouse x' is the same place in the game whatever size the window is). A press that starts on a black bar,
+   outside the game, isn't a click in it (nor is the button down, until it is let go). */
+static void map_mouse(void) {
+    int given_in_game = scripted && !script_in_window;   /* (a test's "mouse x y": already in the game's pixels) */
+    if (!scaled || given_in_game) {
+        mouse_x = window_x;
+        mouse_y = window_y;
+        mouse_on_bar = 0;
+    } else {
+        mouse_x = (window_x - shown_x) * game_width / shown_width;
+        mouse_y = (window_y - shown_y) * game_height / shown_height;
+        int outside = mouse_x < 0 || mouse_y < 0 || mouse_x >= game_width || mouse_y >= game_height;
+        if (mouse_held && !mouse_held_before && outside) mouse_on_bar = 1;
+    }
+    if (!mouse_held) mouse_on_bar = 0;
+    mouse_now = mouse_held && !mouse_on_bar;
 }
 
 /* Shift, Control and Alt are either one: the left one's number stands for both. */
