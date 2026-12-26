@@ -37,5 +37,10 @@ How it works: everything before `every frame:` runs once, to set the game up. A 
 in the game, with a position (`x` across, `y` down, in pixels from the top left). Each frame, the program fills
 the window, moves things a little, checks whether they touch, and draws them again.
 
+To let the player make the window bigger, write `create a resizable game window` instead: it can then be
+dragged to any size or maximized, and the game is shown as big as fits, with black bars, keeping its own size
+(so `x`, `y` and the screen width don't change). F11 switches any game window to full screen and back, and
+`switch to full screen` and `leave full screen` do it from the program.
+
 The games pillar can do much more: pictures, animation, sounds, gravity and bouncing. See the reference's
 [games](../reference/games.md). (The tests build this recipe without running it, since it waits for keys.)
