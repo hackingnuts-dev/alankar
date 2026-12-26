@@ -1,9 +1,30 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-17, night (0.1.5 started, work in progress). Earlier handoffs:
-[Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-26 (0.1.5 steps 1 to 9 done; waiting for the owner's approval of the screenshots). Earlier
+handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
-## Now (2026-12-17, night): 0.1.5 under way on release-0.1.5 (local, not pushed)
+## Now (2026-12-26): 0.1.5 built and tested on release-0.1.5 (local, not pushed), waiting for approval
+
+Steps 1 to 9 below are done: a555696 (the Python side, the browser, the AI, the tests) and 77057c9 (the editor's
+grammar, the 'full' example, the cookbook). Master is still fa2f647.
+
+- The new tests (test_games.py's "resizable and full-screen windows" part, test_ai_games.py): 11 window tests
+  passed, and the browser one. A resize to 1600 by 1200 wasn't held to this screen's size (1707 by 1067 scaled).
+- Pixel check by hand: coin_run's 120th frame built from master and from this branch is byte-for-byte the same
+  PNG, hidden and shown.
+- Full Windows suite on a555696: 3 failed, 2731 passed, 58 skipped, 1 error. Two were 0.1.5's and are fixed in
+  77057c9 (passed when run again). The other two fail the same way on master in that session, which ran as
+  **administrator**: `test_database.py::test_records_are_kept_in_postgresql` (initdb drops administrator rights
+  and can't read the password file, whose permissions are Administrators only) and `test_studio.py::
+  test_opened_with_no_program_it_asks_nothing_and_fits_the_screen` (sees no Studio window). Run the release
+  suites from a terminal that isn't elevated.
+- The screenshots are in `build\shots\release-0.1.5\`: 1-resized.png (1500 by 640, bars at the sides),
+  2-maximized.png, 3-full-screen.png (2560 by 1600, F11, borderless).
+- Not tested in a real browser: full screen, and the mouse with bars (the Node runner has no page).
+- **Next, after the owner approves:** the release steps: both full suites (not elevated), the 3% speed check on
+  mains power, the clean VM, the release page and the signing.
+
+## Earlier (2026-12-17, night): 0.1.5 under way on release-0.1.5 (local, not pushed)
 
 The owner approved the 0.1.5 plan: resizable and full-screen game windows. The branch release-0.1.5 was made from
 master (fa2f647), whose GitHub runs both passed. The owner stopped the work for the night. Everything so far is in
