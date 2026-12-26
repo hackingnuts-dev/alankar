@@ -1,12 +1,39 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-26 (0.1.5 steps 1 to 9 done; waiting for the owner's approval of the screenshots). Earlier
-handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-26, evening (0.1.5's screenshots approved; the release steps next, from a terminal that isn't
+elevated). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
 
-## Now (2026-12-26): 0.1.5 built and tested on release-0.1.5 (local, not pushed), waiting for approval
+## Now (2026-12-26, evening): 0.1.5 approved; the release steps are next
 
-Steps 1 to 9 below are done: a555696 (the Python side, the browser, the AI, the tests) and 77057c9 (the editor's
-grammar, the 'full' example, the cookbook). Master is still fa2f647.
+**Where it stands.** Branch release-0.1.5 (local, not pushed; nothing merged). Master is still fa2f647. The
+owner **approved the three screenshots** on 2026-12-26 and stopped the session so that the next one runs in a
+normal (not administrator) terminal. The commits on top of master, oldest first:
+
+- 49ca72e: the C bridge part (games_bridge.c, media_bridge.c).
+- a555696: handoff steps 1 to 8 (pillar, patterns, reader, matcher, F11 through the runtime and translator,
+  checker, browser and page CSS, AI rule and Orchard Catch resizable, tests, docs/reference made again).
+- 77057c9: fixes the full suite found (the editor grammar made again; 'full' in test_patterns' GAME_SENTENCES)
+  and a paragraph in docs/cookbook/make-a-game.md.
+- a1e7f09: the handoff (waiting for approval).
+- The commit after a1e7f09: this handoff (approved; what's next). Nothing else changed after 77057c9.
+
+The working tree is clean apart from the untracked `.claude/commands/` (the owner's; leave it). The worktree
+`build/master-worktree` (fa2f647) was there before this work; it isn't 0.1.5's.
+
+**Next, in this order (each with its proof: file timestamp, the commit in the run's first line, counts):**
+1. Check that the terminal is **not elevated** (`whoami /groups` shows Medium Mandatory Level, not High), the
+   tree is clean and HEAD is the handoff commit on release-0.1.5.
+2. Both full suites on that HEAD: Windows (`.venv/Scripts/python -m pytest tests -q -p no:cacheprovider`) and
+   Linux (WSL, as in [Linux setup](handoff-linux.md); clone with `-b release-0.1.5`). The two administrator-only
+   failures below must pass there; if either still fails, look at it before going on.
+3. The 3% speed check, on mains power.
+4. The version number, the build, and the clean-VM pass (as for 0.1.4: [the checklist](release/checklist-0.1.4.md)).
+   Start docs/release/checklist-0.1.5.md and the release page draft.
+5. The owner signs; verify the signatures and run the secret scan. Then, each only with the owner's OK: merge,
+   tag v0.1.5, push, publish, `versions-publish`.
+6. After 0.1.5: pillar 2 (ESP32 and Arduino), then step 2b (Alankar for Unreal Engine), then step 3.
+
+**What was found on the way (2026-12-26):**
 
 - The new tests (test_games.py's "resizable and full-screen windows" part, test_ai_games.py): 11 window tests
   passed, and the browser one. A resize to 1600 by 1200 wasn't held to this screen's size (1707 by 1067 scaled).
@@ -18,11 +45,11 @@ grammar, the 'full' example, the cookbook). Master is still fa2f647.
   and can't read the password file, whose permissions are Administrators only) and `test_studio.py::
   test_opened_with_no_program_it_asks_nothing_and_fits_the_screen` (sees no Studio window). Run the release
   suites from a terminal that isn't elevated.
-- The screenshots are in `build\shots\release-0.1.5\`: 1-resized.png (1500 by 640, bars at the sides),
-  2-maximized.png, 3-full-screen.png (2560 by 1600, F11, borderless).
-- Not tested in a real browser: full screen, and the mouse with bars (the Node runner has no page).
-- **Next, after the owner approves:** the release steps: both full suites (not elevated), the 3% speed check on
-  mains power, the clean VM, the release page and the signing.
+- The screenshots (approved) are in `build\shots\release-0.1.5\`: 1-resized.png (1500 by 640, bars at the
+  sides), 2-maximized.png, 3-full-screen.png (2560 by 1600, F11, borderless). They were made by a scratchpad
+  script (coin_run made resizable, run shown, PrintWindow), not kept in the repo.
+- Not tested in a real browser: full screen, and the mouse with bars (the Node runner has no page). Worth a
+  look by hand in Edge or Chrome during the release steps (`alankar build for web game.alk` of a resizable game, then open its page).
 
 ## Earlier (2026-12-17, night): 0.1.5 under way on release-0.1.5 (local, not pushed)
 
