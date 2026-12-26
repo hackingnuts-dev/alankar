@@ -42,7 +42,12 @@ def play(source, tmp_path, frames, keys, name="game"):
 def test_each_worked_game_passes_the_checker(request_, program):
     analysis = analyse(program)
     assert not analysis.problems, [str(p) for p in analysis.problems]
-    assert "create a game window" in program and "every frame:" in program
+    assert re.search(r"create a (resizable )?game window", program) and "every frame:" in program
+
+
+def test_one_worked_game_has_a_resizable_window():
+    assert "create a resizable game window" in program_of("Orchard Catch")
+    assert "resizable" in games.RULES and "F11" in games.RULES and "switch to full screen" in games.RULES
 
 
 @needs_raylib
@@ -88,7 +93,8 @@ def test_the_full_guide_has_the_games_and_the_short_one_only_for_a_game():
 
 def test_a_game_is_told_from_other_requests():
     for text in ("a platformer where the player jumps", "a shooter with enemies and a score",
-                 'create a game window showing "X"\nevery frame:\n    fill the screen with black\n'):
+                 'create a game window showing "X"\nevery frame:\n    fill the screen with black\n',
+                 'create a resizable game window showing "X"\n'):
         assert games.is_game(text), text
     for text in ("Add up the whole numbers from 1 to 100 and show the total.", "Show the times table for 7.",
                  "Ask for three marks and show their average with 2 decimal places."):

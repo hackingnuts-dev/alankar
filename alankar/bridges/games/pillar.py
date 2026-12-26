@@ -71,7 +71,8 @@ class Operation:
 
 OPERATIONS = {
     # the window and the frames
-    "window": Operation("window", (Kind.TEXT, NUMBER, NUMBER), None, "create a game window"),
+    "window": Operation("window", (Kind.TEXT, NUMBER, NUMBER, Kind.YES_NO), None, "create a game window"),
+    "full screen": Operation("full_screen", (Kind.YES_NO,), None, "switch to full screen"),
     "close": Operation("close", (), None, "close the game window"),
     "frame time": Operation("frame_time", (), Kind.DECIMAL, "the time since the last frame"),
     "game time": Operation("game_time", (), Kind.DECIMAL, "the time since the game started"),
@@ -139,6 +140,7 @@ KEYS = {   # (letters: raylib's KEY_A is 65, the capital's code; 'a' as 97 was n
     "alt": 342,
 }
 ESCAPE = 256
+F11 = 300
 # A controller's buttons ('the controller's a button'), as raylib numbers them (A, B, X, Y as on an Xbox one).
 BUTTONS = {
     "up": 1, "right": 2, "down": 3, "left": 4, "y": 5, "b": 6, "a": 7, "x": 8, "left bumper": 9,
@@ -152,7 +154,7 @@ TEXT_SIZE = 24          # 'draw text' without ', size ...'
 NATURAL = -1            # 'draw the picture' without a size: as big as the picture is
 
 # Steps the translator adds itself (not written in a program): starting, each frame, and finishing.
-#   begin(stop, program's folder, escape closes the window)  next_frame() -> yes while the game goes on
+#   begin(stop, program's folder, escape closes the window, F11 switches full screen)  next_frame() -> yes while the game goes on
 #   finish()
 DEFAULT_SIZE = (800, 450)
 
@@ -179,16 +181,21 @@ def uses_games(sentences) -> bool:
     return first_game_line(sentences) is not None
 
 
-def uses_escape(sentences) -> bool:
-    """Do the program's steps use the escape key? (If not, it closes the window.)"""
+def uses_key(sentences, key_number: int) -> bool:
+    """Do the program's steps use this key? (If not, escape closes the window and F11 switches full screen.)"""
     from ...reader.tree import GameEvent, GameValue, NumberLiteral
     for node in game_nodes(sentences):
         key = node.value if isinstance(node, GameEvent) else (
             node.values[0] if isinstance(node, GameValue) and node.op.startswith("key ") else None)
-        if isinstance(key, NumberLiteral) and key.value == ESCAPE and not (
+        if isinstance(key, NumberLiteral) and key.value == key_number and not (
                 isinstance(node, GameEvent) and node.event == "button pressed"):
             return True
     return False
+
+
+def uses_escape(sentences) -> bool:
+    """Do the program's steps use the escape key? (If not, it closes the window.)"""
+    return uses_key(sentences, ESCAPE)
 
 
 def makes_a_window(sentences) -> bool:

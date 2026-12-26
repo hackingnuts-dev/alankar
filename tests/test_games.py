@@ -611,6 +611,133 @@ def test_escape_closes_a_game_that_doesnt_use_it(tmp_path):
     assert out(result) == "paused\n"
 
 
+# --- resizable and full-screen windows (0.1.5) -------------------------------------------------------------------
+
+from alankar.tools import opengl  # noqa: E402
+
+# (a game test whose game isn't written in the test itself isn't always told from others by tests/conftest.py, so
+# these say for themselves that they need OpenGL 3.3)
+needs_opengl = pytest.mark.skipif(sys.platform == "win32" and not opengl.has_33(),
+                                  reason="this computer's graphics don't do OpenGL 3.3, so no game window opens")
+RESIZABLE = 'create a resizable game window showing "Test", 320 by 200\n'
+# (sky blue all over, and a red box in the top-left corner: where the game is in a window, and which way up)
+SCENE = "every frame:\n    fill the screen with sky blue\n    draw a rectangle 40 by 20 in red at 0, 0\n"
+SKY, RED, BLACK = (102, 191, 255), (230, 41, 55), (0, 0, 0)
+
+
+def test_a_resizable_window_is_read():
+    for source in (RESIZABLE, "create a resizable game window\n", "create a resizable game window, 640 by 480\n",
+                   'create a resizable game window showing "A"\n'):
+        analysis = analyse(source)
+        assert not analysis.problems, source
+        step = analysis.program.sentences[0]
+        assert step.op == "window" and step.values[3].value is True
+    assert analyse(WINDOW).program.sentences[0].values[3].value is False
+
+
+def test_full_screen_is_read_and_needs_a_window():
+    analysis = analyse(WINDOW + "switch to full screen\nevery frame:\n    leave full screen\n")
+    assert not analysis.problems
+    assert [(s.op, s.values[0].value) for s in analysis.program.sentences[1:2]] == [("full screen", True)]
+    assert [(s.op, s.values[0].value) for s in analysis.program.game_handlers[0].body] == [("full screen", False)]
+    said = problem("switch to full screen\n")
+    assert "'switch to full screen' needs a game window, and this program doesn't make one." in said
+    assert "create a resizable game window" in said
+    assert "needs a game window" in problem("x is 1\nif x is 1:\n    leave full screen\n")
+
+
+def test_f11_is_the_game_s_when_it_uses_it():
+    from alankar.bridges.games.pillar import F11, uses_key
+    assert uses_key(analyse(WINDOW + "when the f11 key is pressed:\n    show 1\n").program.sentences, F11)
+    assert not uses_key(analyse(WINDOW + "every frame:\n    show 1\n").program.sentences, F11)
+
+
+def window_shot(source, tmp_path, script, frames=6, name="game"):
+    """The whole window as the last frame showed it, black bars and all; and what the game showed."""
+    result = play(source, tmp_path, frames=frames, name=name,
+                  env={"ALANKAR_GAME_WINDOW_SCREENSHOT": f"{name}.png", "ALANKAR_GAME_INPUT": script})
+    assert result.returncode == 0, result.stderr.decode()
+    return Picture(tmp_path / f"{name}.png"), out(result)
+
+
+@needs_raylib
+@needs_opengl
+def test_a_resized_window_shows_the_game_as_big_as_fits_with_bars(tmp_path):
+    # 320 by 200 in 1600 by 1200: 5 times as big (1600 by 1000), with bars 100 high above and below
+    shot, shown = window_shot(RESIZABLE + SCENE + "    show the screen width joined with \" \" joined with "
+                                                  "the screen height\n", tmp_path, "1:resize 1600 1200")
+    assert (shot.width, shot.height) == (1600, 1200)
+    assert near(shot.at(800, 50), BLACK) and near(shot.at(800, 1150), BLACK)          # (the bars)
+    assert near(shot.at(10, 110), RED) and near(shot.at(190, 190), RED)                # (40 by 20, 5 times)
+    assert near(shot.at(210, 110), SKY) and near(shot.at(800, 600), SKY) and near(shot.at(1590, 1090), SKY)
+    assert set(shown.splitlines()) == {"320 200"}   # (the game keeps its own size)
+
+
+@needs_raylib
+@needs_opengl
+def test_a_window_narrower_than_the_game_has_bars_beside_it(tmp_path):
+    # 320 by 200 in 400 by 400: as big as it is wide (400 by 250), with bars 75 high
+    shot, _ = window_shot(RESIZABLE + SCENE, tmp_path, "1:resize 400 400")
+    assert (shot.width, shot.height) == (400, 400)
+    assert near(shot.at(200, 30), BLACK) and near(shot.at(200, 370), BLACK)
+    assert near(shot.at(5, 80), RED) and near(shot.at(200, 200), SKY)
+
+
+@needs_raylib
+@needs_opengl
+def test_the_mouse_is_worked_back_to_the_game_and_a_press_on_a_bar_isnt_a_click(tmp_path):
+    source = (RESIZABLE + "when the mouse is clicked:\n    show \"click at \" joined with the mouse x joined with "
+              "\",\" joined with the mouse y\nevery frame:\n    if the mouse is down:\n        show \"held\"\n")
+    # (frame 3: pressed on the bar above the game, then moved into it while held, let go; frame 7: pressed in it)
+    script = ("1:resize 1600 1200; 3:window mouse 800 50; 3:mouse down; 4:window mouse 850 600; 5:mouse up; "
+              "7:window mouse 850 600; 7:mouse down; 8:mouse up")
+    result = play(source, tmp_path, frames=9, env={"ALANKAR_GAME_INPUT": script})
+    assert result.returncode == 0, result.stderr.decode()
+    assert out(result) == "click at 170,100\nheld\n"   # ((850 - 0) / 5, (600 - 100) / 5)
+
+
+@needs_raylib
+@needs_opengl
+def test_a_window_the_game_s_size_is_drawn_as_before(tmp_path):
+    # (not resized: drawn straight in the window, as before 0.1.5; the window shows exactly the game's frame)
+    result = play(WINDOW + SCENE + "    draw a circle of radius 30 in gold at 160, 100\n", tmp_path, frames=3,
+                  env={"ALANKAR_GAME_WINDOW_SCREENSHOT": "window.png", "ALANKAR_GAME_SCREENSHOT": "frame.png"})
+    assert result.returncode == 0, result.stderr.decode()
+    window, frame = Picture(tmp_path / "window.png"), Picture(tmp_path / "frame.png")
+    assert (window.width, window.height) == (frame.width, frame.height) == (320, 200)
+    assert all(window.at(x, y) == frame.at(x, y) for x in range(0, 320, 4) for y in range(0, 200, 4))
+
+
+@needs_raylib
+@needs_opengl
+def test_f11_switches_full_screen_on_and_off(tmp_path):
+    on, _ = window_shot(WINDOW + SCENE, tmp_path, "2:key 300 down; 3:key 300 up", name="on")
+    assert (on.width, on.height) != (320, 200) and on.width >= 640 and on.height >= 400   # (the whole screen)
+    assert near(on.at(on.width // 2, on.height // 2), SKY)
+    off, _ = window_shot(WINDOW + SCENE, tmp_path, "2:key 300 down; 3:key 300 up; 4:key 300 down; 5:key 300 up",
+                         frames=8, name="off")
+    assert (off.width, off.height) == (320, 200)
+
+
+@needs_raylib
+@needs_opengl
+def test_a_game_that_uses_f11_keeps_it(tmp_path):
+    shot, shown = window_shot(WINDOW + "when the f11 key is pressed:\n    show \"f11\"\n" + SCENE, tmp_path,
+                              "2:key 300 down; 3:key 300 up")
+    assert (shot.width, shot.height) == (320, 200) and shown == "f11\n"
+
+
+@needs_raylib
+@needs_opengl
+def test_the_program_switches_full_screen_and_leaves_it(tmp_path):
+    source = (WINDOW + "switch to full screen\nn is 0\nevery frame:\n    add 1 to n\n    if n is 3:\n"
+              "        leave full screen\n" + SCENE.removeprefix("every frame:\n"))
+    full, _ = window_shot(source.replace("if n is 3", "if n is 99"), tmp_path, "", frames=4, name="full")
+    assert (full.width, full.height) != (320, 200)
+    left, _ = window_shot(source, tmp_path, "", frames=6, name="left")
+    assert (left.width, left.height) == (320, 200)
+
+
 def test_a_program_can_still_name_things_face_hide_and_draw():
     assert not analyse('face is "smile"\nhide is 3\ndraw is 4\nshow face joined with hide plus draw\n').problems
     assert not analyse(WINDOW + 'face is "smile"\nhide is 3\nshow face joined with hide\n').problems
@@ -879,7 +1006,8 @@ const context = new Proxy({}, {
   get: (target, name) => (name in target ? target[name] : (...args) => drawn.push([name, ...args])),
   set: (target, name, value) => { target[name] = value; drawn.push(['set ' + name, value]); return true; },
 });
-const canvas = { width: 0, height: 0, getContext: () => context };
+const canvas = { width: 0, height: 0, getContext: () => context,
+                 classList: { add: (name) => drawn.push(['class', name]) } };
 const files = {};
 for (const [name, [width, height]] of Object.entries(JSON.parse(filesJson)))
   files[name] = name.endsWith('.wav') ? { sound: true } : { picture: { width, height, name } };
@@ -945,6 +1073,19 @@ def test_drawing_in_a_browser(tmp_path):
     assert ["set fillStyle", "rgba(255,136,0,1)"] in drawn and ["fillText", "Hi", 5, 6] in drawn
     assert ["drawImage", "tile.png", 7, 8, 8, 8] in drawn
     assert ["set font", '30px "Segoe UI", system-ui, sans-serif'] in drawn
+
+
+@needs_node
+def test_a_resizable_window_in_a_browser_fits_the_page(tmp_path):
+    shown, drawn, made = play_on_the_web(RESIZABLE + "switch to full screen\nevery frame:\n    leave full screen\n"
+                                                     "    show the screen width\n", tmp_path, frames=2)
+    assert shown == "320\n320\nexit 0\n"   # (full screen is asked for and waits: no page here; the game's own size)
+    assert ["class", "fits"] in drawn
+    page = made.page.read_text(encoding="utf-8")
+    assert "canvas.fits { width: 100vw; height: 85vh; object-fit: contain; }" in page
+    assert "canvas:fullscreen {" in page
+    plain, drawn, _ = play_on_the_web(WINDOW + "every frame:\n    show 1\n", tmp_path, frames=1)
+    assert plain == "1\nexit 0\n" and ["class", "fits"] not in drawn
 
 
 @needs_node

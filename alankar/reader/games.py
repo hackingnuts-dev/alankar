@@ -29,11 +29,18 @@ def build_game_window(line: SourceLine, captured, patterns) -> GameStep:
         size = [_value(captured, "value", line), _value(captured, "value2", line)]
     else:
         size = [NumberLiteral(line, n, span=line.tokens[-1].span, written=str(n)) for n in DEFAULT_SIZE]
-    return GameStep(line, "window", [title, *size])
+    resizable = line.tokens[2].value == "resizable"  # create a resizable game window ...
+    return GameStep(line, "window", [title, *size, YesNoLiteral(line, resizable, span=line.tokens[2].span)])
 
 
 def build_game(line: SourceLine, captured, patterns) -> GameStep:
     return GameStep(line, "close", [])
+
+
+def build_full(line: SourceLine, captured, patterns) -> GameStep:
+    """'switch to full screen', 'leave full screen'."""
+    first = line.tokens[0]
+    return GameStep(line, "full screen", [YesNoLiteral(line, first.value == "switch", span=first.span)])
 
 
 def build_frame(line: SourceLine, captured, patterns) -> GameEvent:
@@ -196,6 +203,7 @@ def build_keep(line: SourceLine, captured, patterns) -> GameStep:
 BUILDERS = {
     "game": build_game_window,
     "closing": build_game,
+    "full": build_full,
     "frame": build_frame,
     "fill": build_fill,
     "draw": build_draw,

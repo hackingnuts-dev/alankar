@@ -108,18 +108,39 @@
         keysHeld[code] = 1;
         if (code === 32 || (code >= 262 && code <= 265)) e.preventDefault();  // (not scrolling the page)
         if (io.audio && io.audio.state === 'suspended') io.audio.resume();
+        fullNow();  // (a key press lets a page go full screen; F11 stays the browser's own)
       });
       window.addEventListener('keyup', (e) => { const code = KEYS[e.code]; if (code !== undefined) keysHeld[code] = 0; });
       window.addEventListener('blur', () => keysHeld.fill(0));
+      // (the canvas may be shown bigger or smaller than the game, with bars: 'object-fit: contain' when it fits the
+      // page or the screen; the mouse is worked back to the game's pixels. Gives no if it is on a bar.)
       const where = (e) => {
         const box = canvas.getBoundingClientRect();
-        mouseX = (e.clientX - box.left) * canvas.width / box.width;
-        mouseY = (e.clientY - box.top) * canvas.height / box.height;
+        const scale = Math.min(box.width / canvas.width, box.height / canvas.height) || 1;
+        const left = box.left + (box.width - canvas.width * scale) / 2;
+        const top = box.top + (box.height - canvas.height * scale) / 2;
+        mouseX = (e.clientX - left) / scale;
+        mouseY = (e.clientY - top) / scale;
+        return mouseX >= 0 && mouseY >= 0 && mouseX < canvas.width && mouseY < canvas.height;
       };
       canvas.addEventListener('mousemove', where);
-      canvas.addEventListener('mousedown', (e) => { where(e); if (e.button === 0) mouseHeld = true;
+      canvas.addEventListener('mousedown', (e) => { if (where(e) && e.button === 0) mouseHeld = true;
+        fullNow();  // (a click lets a page go full screen)
         if (io.audio && io.audio.state === 'suspended') io.audio.resume(); });
       window.addEventListener('mouseup', (e) => { if (e.button === 0) mouseHeld = false; });
+    }
+
+    // --- full screen: a page may only ask for it just after a key press or a click, so a wish made before then waits
+    // for one ('switch to full screen' in the program's first steps, for example) --------------------------------------
+    let fullWanted = null;  // (yes, no, or null: nothing asked)
+    function fullNow() {
+      if (fullWanted === null || typeof document === 'undefined' || !canvas) return;
+      const full = !!document.fullscreenElement;
+      if (fullWanted && !full && canvas.requestFullscreen) {
+        canvas.requestFullscreen().then(() => { fullWanted = null; }, () => {});  // (refused: waits for a key or click)
+      } else if (!fullWanted && full && document.exitFullscreen) {
+        document.exitFullscreen().then(() => { fullWanted = null; }, () => {});
+      } else fullWanted = null;
     }
 
     function readInput() {
@@ -227,13 +248,16 @@
 
     // --- the functions the program calls -----------------------------------------------------------------------------
     const imports = {
-      alkg_begin(stop, folder, escape) { stopFunction = stop; escapeCloses = !!escape; },
-      alkg_window(title, width, height) {
+      alkg_begin(stop, folder, escape, f11) { stopFunction = stop; escapeCloses = !!escape; },  // (F11: the browser's)
+      alkg_full_screen(on) { fullWanted = !!Number(on); fullNow(); },
+      alkg_window(title, width, height, resizable) {
         if (opened) stop('A program has one game window, and this one already has it.');
         if (!(width >= 1 && height >= 1 && width <= 16384 && height <= 16384))
           stop(`A game window can't be ${number(width)} by ${number(height)}: each side is from 1 to 16384.`);
         canvas = io.canvas;
         canvas.width = Math.floor(width); canvas.height = Math.floor(height);
+        // (a resizable one fits the page, as big as fits, with bars; the game keeps its own size, as in a window)
+        if (Number(resizable) && canvas.classList) canvas.classList.add('fits');
         g = canvas.getContext('2d');
         if (typeof document !== 'undefined') document.title = text(title);
         if (io.titled) io.titled(text(title));

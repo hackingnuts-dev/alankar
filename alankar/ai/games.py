@@ -14,6 +14,10 @@ RULES = """Games (a window drawn about 60 times a second; needs 'alankar install
 - The shape of every game: 'create a game window showing "Name", 960 by 540' at the left edge, then the setup
   (sprites, lists, numbers), then 'when the space key is pressed:' blocks, then 'every frame:' at the left edge
   with one frame's steps moved in below. Never a 'repeat forever:' or 'while' loop for a game.
+- A window the player can resize or maximize: 'create a resizable game window showing "Name", 960 by 540'. The
+  game keeps its own size (positions, the screen width and height don't change; it is shown as big as fits, with
+  black bars). F11 switches any game window to full screen and back; 'switch to full screen' and 'leave full
+  screen' do it from the program. Never work positions out from the window's size.
 - Sprites are the game's things: 'hero is a sprite from "player.png" at 80, 440' (a picture; its size is the
   picture's) or 'wall is a sprite 200 by 20 in brown at 360, 380' (a coloured box). x and y are the top-left
   corner, y counting down from the top. Fields: x, y, width, height, x speed, y speed (pixels a second), hidden,
@@ -143,7 +147,7 @@ every frame:
 '''),
     ("A catching game: arrows move the basket; catch the falling coins.",
      '''note: Orchard Catch: move the basket with the arrows and catch the falling coins.
-create a game window showing "Orchard Catch", 640 by 480
+create a resizable game window showing "Orchard Catch", 640 by 480
 
 basket is a sprite 80 by 20 in brown at 280, 440
 coins is an empty list
@@ -186,7 +190,7 @@ _GAME_WORDS = re.compile(r"\b(games?|sprites?|every frame|game window|platformer
 
 def is_game(text: str) -> bool:
     """Whether a request (or a program) is about a game: then the short guide has the games section too."""
-    return "create a game window" in text or len(set(m.group(0).lower() for m in _GAME_WORDS.finditer(text))) >= 2
+    return re.search(r"create a (resizable )?game window", text) is not None or len(set(m.group(0).lower() for m in _GAME_WORDS.finditer(text))) >= 2
 
 
 def games_section() -> str:

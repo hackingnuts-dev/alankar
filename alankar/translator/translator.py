@@ -17,7 +17,7 @@ from .web import WebTranslation, remembering_sentences, _given_in
 from .live import LiveTranslation
 from .database import DatabaseTranslation
 from ..reader.tree import KeepRemembered
-from ..bridges.games.pillar import makes_a_window, uses_escape, uses_games
+from ..bridges.games.pillar import F11, makes_a_window, uses_escape, uses_games, uses_key
 from ..bridges.json_reading.pillar import JSON
 from ..reader.tree import JsonValue
 from . import instructions as ins
@@ -136,7 +136,8 @@ def _translate(program: Program, testing: bool, debugging: bool, target: str) ->
     t.game_handlers = list(program.game_handlers)
     t.makes_game = uses_games(program.sentences)
     if t.makes_game:  # (the bridge is given the program's own stop and folder before anything else)
-        t.game_begin(program.folder, escape_closes=not uses_escape(program.sentences))
+        t.game_begin(program.folder, escape_closes=not uses_escape(program.sentences),
+                     f11_toggles=not uses_key(program.sentences, F11))
     from ..bridges.web.pillar import serves_a_website
     t.serves = serves_a_website(program.sentences)
     t.web_handlers = list(program.web_handlers)

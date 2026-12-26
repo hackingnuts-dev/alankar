@@ -67,8 +67,8 @@ def _register() -> None:
             _calling(f"alkg_{op.tool}", returns, params, op.gives is None))
     # the steps the translator adds itself: the program's own stop goes to the bridge, so a game's mistakes end
     # the program as any other does (its output so far shown, and a box when there is no console)
-    _helper("alk_game_begin", BOOL, PTR, BOOL)(_calling(
-        "alkg_begin", BOOL, [PTR, BOOL], True, first=lambda rt, b: [b.bitcast(rt.helper("alk_stop"), PTR)]))
+    _helper("alk_game_begin", BOOL, PTR, BOOL, BOOL)(_calling(
+        "alkg_begin", BOOL, [PTR, BOOL, BOOL], True, first=lambda rt, b: [b.bitcast(rt.helper("alk_stop"), PTR)]))
     _helper("alk_game_next_frame", BOOL)(_calling("alkg_next_frame", BOOL, [], False))
     _helper("alk_game_finish", BOOL)(_calling("alkg_finish", BOOL, [], True))
 

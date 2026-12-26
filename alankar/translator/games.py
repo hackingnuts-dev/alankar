@@ -102,8 +102,9 @@ class GameTranslation:
         self.out.append(ins.Jump(after))
         self.out.append(ins.Label(after))
 
-    def game_begin(self, folder: str, escape_closes: bool) -> None:
-        self.text_tool("game_begin", Kind.YES_NO, Constant(Kind.TEXT, folder), Constant(Kind.YES_NO, escape_closes))
+    def game_begin(self, folder: str, escape_closes: bool, f11_toggles: bool) -> None:
+        self.text_tool("game_begin", Kind.YES_NO, Constant(Kind.TEXT, folder), Constant(Kind.YES_NO, escape_closes),
+                       Constant(Kind.YES_NO, f11_toggles))
 
     def game_loop(self) -> None:
         """After the program's other steps: the frames, until the window is closed; then close it."""

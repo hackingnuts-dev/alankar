@@ -11,17 +11,18 @@ Games: a window drawn 60 times a second, sprites, keys and sounds.
 
 *Made from the pattern table, `alankar/patterns/core.patterns`, by `python -m alankar.tools.reference`. Don't edit it by hand: change the table and run that again. A test checks it is up to date.*
 
-Sentences on this page: [game](#game), [frame](#frame), [fill](#fill), [draw](#draw), [animate](#animate), [hide](#hide), [face](#face), [move](#move), [apply](#apply), [bounce](#bounce), [keep](#keep), [pressed](#pressed), [closing](#closing).
+Sentences on this page: [game](#game), [frame](#frame), [fill](#fill), [draw](#draw), [animate](#animate), [hide](#hide), [face](#face), [move](#move), [apply](#apply), [bounce](#bounce), [keep](#keep), [pressed](#pressed), [full](#full), [closing](#closing).
 
 ## game
 
-Makes the window a game is drawn in (a program has one), with the title shown after "showing" and its size inside in pixels: ", 960 by 540" is 960 wide and 540 tall (800 by 450 if no size is given). The steps under "every frame:" then run again and again, about 60 times a second, until the window is closed; the keys of the keyboard work in it, and pressing Escape closes it (unless the program uses the Escape key itself). Games are built on raylib, which "alankar install games" gets once. A program with a game window has no console of its own.
+Makes the window a game is drawn in (a program has one), with the title shown after "showing" and its size inside in pixels: ", 960 by 540" is 960 wide and 540 tall (800 by 450 if no size is given). The steps under "every frame:" then run again and again, about 60 times a second, until the window is closed; the keys of the keyboard work in it, and pressing Escape closes it (unless the program uses the Escape key itself). Games are built on raylib, which "alankar install games" gets once. A program with a game window has no console of its own. "create a resizable game window" makes one that can be made bigger or smaller by dragging its edges, or maximized. The game keeps its own size: positions, "the screen width" and "the screen height" stay as they were made, and each frame is shown as big as fits, with black bars where the shapes differ; the mouse is worked back to the game's pixels. Any game window switches to full screen and back with F11 (unless the program uses the F11 key itself).
 
 Examples:
 
 ```alankar fragment
 create a game window showing "Coin Run", 960 by 540
 create a game window, 800 by 600
+create a resizable game window showing "Coin Run", 960 by 540
 ```
 
 Every way to write it (the first is the usual one):
@@ -30,6 +31,10 @@ Every way to write it (the first is the usual one):
 - `create a game window showing {value}`
 - `create a game window, {value} by {value}`
 - `create a game window`
+- `create a resizable game window showing {value}, {value} by {value}`
+- `create a resizable game window showing {value}`
+- `create a resizable game window, {value} by {value}`
+- `create a resizable game window`
 
 Gaps: `{value}` is a value: quoted text, a number, a name, or maths with them.
 
@@ -240,6 +245,22 @@ Every way to write it (the first is the usual one):
 - `when the controller's {value} button is pressed:`
 
 Gaps: `{value}` is a value: quoted text, a number, a name, or maths with them.
+
+## full
+
+"switch to full screen" makes the game window cover the whole screen, without its edges, from the next frame; "leave full screen" puts it back as it was. The game keeps its own size, shown as big as fits, with black bars. F11 does the same, unless the program uses the F11 key itself. Only in a program that makes a game window. In a browser, full screen only starts after a key press or a click.
+
+Examples:
+
+```alankar fragment
+switch to full screen
+leave full screen
+```
+
+Every way to write it (the first is the usual one):
+
+- `switch to full screen`
+- `leave full screen`
 
 ## closing
 

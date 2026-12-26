@@ -52,7 +52,7 @@ TOPICS: list[tuple[str, str, str, list[str]]] = [
      ["ai", "network", "train", "save", "consult"]),
     ("games", "Games", "Games: a window drawn 60 times a second, sprites, keys and sounds",
      ["game", "frame", "fill", "draw", "animate", "hide", "face", "move", "apply", "bounce", "keep", "pressed",
-      "closing"]),
+      "full", "closing"]),
     ("sound-and-video", "Sound, music, video and speech", "Playing sounds and videos, and speaking aloud",
      ["play", "sound", "pausing", "going", "saving", "speaking", "listening"]),
     ("design", "Design and 3D", "Making shapes for 3D printing and design",

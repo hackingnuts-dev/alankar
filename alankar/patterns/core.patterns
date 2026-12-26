@@ -333,13 +333,25 @@ variant:
     an {name} is {value}
 
 game:
-    means: Makes the window a game is drawn in (a program has one), with the title shown after "showing" and its size inside in pixels: ", 960 by 540" is 960 wide and 540 tall (800 by 450 if no size is given). The steps under "every frame:" then run again and again, about 60 times a second, until the window is closed; the keys of the keyboard work in it, and pressing Escape closes it (unless the program uses the Escape key itself). Games are built on raylib, which "alankar install games" gets once. A program with a game window has no console of its own.
+    means: Makes the window a game is drawn in (a program has one), with the title shown after "showing" and its size inside in pixels: ", 960 by 540" is 960 wide and 540 tall (800 by 450 if no size is given). The steps under "every frame:" then run again and again, about 60 times a second, until the window is closed; the keys of the keyboard work in it, and pressing Escape closes it (unless the program uses the Escape key itself). Games are built on raylib, which "alankar install games" gets once. A program with a game window has no console of its own. "create a resizable game window" makes one that can be made bigger or smaller by dragging its edges, or maximized. The game keeps its own size: positions, "the screen width" and "the screen height" stay as they were made, and each frame is shown as big as fits, with black bars where the shapes differ; the mouse is worked back to the game's pixels. Any game window switches to full screen and back with F11 (unless the program uses the F11 key itself).
     example: create a game window showing "Coin Run", 960 by 540
     example: create a game window, 800 by 600
+    example: create a resizable game window showing "Coin Run", 960 by 540
     create a game window showing {value}, {value} by {value}
     create a game window showing {value}
     create a game window, {value} by {value}
     create a game window
+    create a resizable game window showing {value}, {value} by {value}
+    create a resizable game window showing {value}
+    create a resizable game window, {value} by {value}
+    create a resizable game window
+
+full:
+    means: "switch to full screen" makes the game window cover the whole screen, without its edges, from the next frame; "leave full screen" puts it back as it was. The game keeps its own size, shown as big as fits, with black bars. F11 does the same, unless the program uses the F11 key itself. Only in a program that makes a game window. In a browser, full screen only starts after a key press or a click.
+    example: switch to full screen
+    example: leave full screen
+    switch to full screen
+    leave full screen
 
 closing:
     means: "close the game window" ends the game when this frame is finished: the steps after "every frame:" don't run again, and the program ends.

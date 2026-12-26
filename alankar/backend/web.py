@@ -233,6 +233,8 @@ GAME_PAGE = """<!doctype html>
          display: flex; flex-direction: column; align-items: center; min-height: 100vh; justify-content: center; }}
   #game {{ position: relative; max-width: 100vw; }}
   canvas {{ display: block; max-width: 100vw; max-height: 85vh; background: #000; }}
+  canvas.fits {{ width: 100vw; height: 85vh; object-fit: contain; }}
+  canvas:fullscreen {{ max-width: none; max-height: none; width: 100vw; height: 100vh; object-fit: contain; }}
   #start {{ position: absolute; inset: 0; font: 600 1.5rem system-ui, sans-serif; color: #fff; cursor: pointer;
            background: rgba(0, 0, 0, .55); border: 0; }}
   pre {{ white-space: pre-wrap; font: 14px/1.4 ui-monospace, Consolas, monospace; max-width: 90vw; margin: .5rem; }}

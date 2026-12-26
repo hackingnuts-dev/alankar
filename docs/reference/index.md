@@ -36,7 +36,7 @@ A line that ends with a colon starts a group of steps, written below it and move
 | [The internet and websites](internet.md) | Getting web pages, and making a website | 6 |
 | [Time, waiting and doing things at once](at-the-same-time.md) | Waiting, timing, and doing several things at once | 5 |
 | [AI and networks](ai.md) | Asking an AI, and networks that learn | 5 |
-| [Games](games.md) | Games: a window drawn 60 times a second, sprites, keys and sounds | 13 |
+| [Games](games.md) | Games: a window drawn 60 times a second, sprites, keys and sounds | 14 |
 | [Sound, music, video and speech](sound-and-video.md) | Playing sounds and videos, and speaking aloud | 7 |
 | [Design and 3D](design.md) | Making shapes for 3D printing and design | 9 |
 | [Schedules and notifications](schedules.md) | Steps that run at set times, and notifications | 3 |

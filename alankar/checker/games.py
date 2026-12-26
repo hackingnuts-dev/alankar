@@ -40,6 +40,7 @@ class GameChecks:
             return
         for handler in self.game_handlers:
             self._find_game_handlers(handler.body, top=False)
+        self._full_screen_needs_window(sentences)
         if not self.game_handlers:
             return
         if not any(isinstance(s, GameStep) and s.op == "window" for s in sentences):
@@ -58,6 +59,20 @@ class GameChecks:
                 at=forever.line,
                 why="A game's frames start after the program's other steps, and 'repeat forever:' never finishes.",
                 fix="Put these steps under 'every frame:' instead."))
+
+    def _full_screen_needs_window(self, sentences: list) -> None:
+        """'switch to full screen' and 'leave full screen' only in a program that makes a game window."""
+        from ..bridges.games.pillar import game_nodes, makes_a_window
+        if makes_a_window(sentences):
+            return
+        first = next((node for node in game_nodes(sentences)
+                      if isinstance(node, GameStep) and node.op == "full screen"), None)
+        if first is not None:
+            self._found.append(AlankarError(
+                f"'{first.line.text.strip()}' needs a game window, and this program doesn't make one.",
+                at=first.line, why="Full screen is the game window covering the whole screen.",
+                fix="Make one at the left edge before it, for example 'create a resizable game window showing "
+                    "\"My Game\", 800 by 450'."))
 
     def _game_values(self, op: str, values: list, line) -> None:
         """Refuse a value of the wrong kind, saying what was wanted."""

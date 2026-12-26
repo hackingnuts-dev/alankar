@@ -34,7 +34,8 @@ EVENT_SENTENCES = {"happens", "frame", "pressed", "scheduling"}  # (scheduling: 
 
 
 def _makes_game_window(lines) -> bool:
-    return any([t.value for t in line.tokens[:4]] == ["create", "a", "game", "window"] for line in lines)
+    return any([t.value for t in line.tokens[:4]] == ["create", "a", "game", "window"] or
+               [t.value for t in line.tokens[:5]] == ["create", "a", "resizable", "game", "window"] for line in lines)
 
 
 def read_program(
