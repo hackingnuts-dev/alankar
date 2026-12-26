@@ -3,7 +3,23 @@
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
 
-## 0.1.4 (not released yet)
+## 0.1.5 (not released yet)
+
+- **Resizable game windows.** `create a resizable game window showing "Coin Run", 960 by 540` makes a window the
+  player can drag bigger or smaller, or maximize. The game keeps its own size: it is shown as big as fits, with
+  black bars at the sides or at the top and bottom, and `the screen width`, positions and the mouse stay in the
+  game's own pixels. A press on a black bar isn't a click.
+- **Full screen.** F11 switches any game window to full screen (without its edges) and back, unless the program
+  uses the F11 key itself. `switch to full screen` and `leave full screen` do it from the program; they need a game
+  window, and building refuses them in a program without one.
+- **In a browser** (`alankar build for web`), a resizable game fits the page, with the same bars and the mouse
+  worked back the same way. A page may only go full screen just after a key press or a click, so `switch to full
+  screen` waits for one; F11 stays the browser's own.
+- **Unchanged games look the same:** a window that isn't resized draws straight to the screen as before (Coin Run's
+  120th frame is byte-for-byte the same as before this change).
+- The AI's rules for games know resizable windows and full screen, and the cookbook's "make a game" page says how.
+
+## 0.1.4 (2026-12-17)
 
 - **A game's missing pictures and sounds, in plain words, with a button.** When a game names a picture or sound
   that isn't in its folder, the warning now says "player.png isn't in your game's folder; Alankar can make one for
