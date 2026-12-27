@@ -652,9 +652,10 @@ def test_f11_is_the_game_s_when_it_uses_it():
     assert not uses_key(analyse(WINDOW + "every frame:\n    show 1\n").program.sentences, F11)
 
 
-def window_shot(source, tmp_path, script, frames=6, name="game"):
-    """The whole window as the last frame showed it, black bars and all; and what the game showed."""
-    result = play(source, tmp_path, frames=frames, name=name,
+def window_shot(source, tmp_path, script, frames=6, name="game", step=0.02):
+    """The whole window as the last frame showed it, black bars and all; and what the game showed. (step=0: frames
+    held to 60 a second, so they are real time, as when a window is waited for.)"""
+    result = play(source, tmp_path, frames=frames, step=step, name=name,
                   env={"ALANKAR_GAME_WINDOW_SCREENSHOT": f"{name}.png", "ALANKAR_GAME_INPUT": script})
     assert result.returncode == 0, result.stderr.decode()
     return Picture(tmp_path / f"{name}.png"), out(result)
@@ -708,6 +709,12 @@ def test_a_window_the_game_s_size_is_drawn_as_before(tmp_path):
     assert all(window.at(x, y) == frame.at(x, y) for x in range(0, 320, 4) for y in range(0, 200, 4))
 
 
+# Leaving full screen, the window is back at its own size within 2 seconds: 120 frames at 60 a second, real time.
+# (A window system may put it back a little after the game asks: under WSL on Linux, often more than the 3 frames
+# of a run with ALANKAR_GAME_STEP, a few milliseconds, that these tests waited before 0.1.5's release.)
+BACK_IN_A_WINDOW = 120
+
+
 @needs_raylib
 @needs_opengl
 def test_f11_switches_full_screen_on_and_off(tmp_path):
@@ -715,7 +722,7 @@ def test_f11_switches_full_screen_on_and_off(tmp_path):
     assert (on.width, on.height) != (320, 200) and on.width >= 640 and on.height >= 400   # (the whole screen)
     assert near(on.at(on.width // 2, on.height // 2), SKY)
     off, _ = window_shot(WINDOW + SCENE, tmp_path, "2:key 300 down; 3:key 300 up; 4:key 300 down; 5:key 300 up",
-                         frames=8, name="off")
+                         frames=5 + BACK_IN_A_WINDOW, step=0, name="off")
     assert (off.width, off.height) == (320, 200)
 
 
@@ -734,7 +741,7 @@ def test_the_program_switches_full_screen_and_leaves_it(tmp_path):
               "        leave full screen\n" + SCENE.removeprefix("every frame:\n"))
     full, _ = window_shot(source.replace("if n is 3", "if n is 99"), tmp_path, "", frames=4, name="full")
     assert (full.width, full.height) != (320, 200)
-    left, _ = window_shot(source, tmp_path, "", frames=6, name="left")
+    left, _ = window_shot(source, tmp_path, "", frames=3 + BACK_IN_A_WINDOW, step=0, name="left")
     assert (left.width, left.height) == (320, 200)
 
 
