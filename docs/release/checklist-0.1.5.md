@@ -125,12 +125,38 @@ The fourth, complete (`build/clean-machine/results-0.1.5`, `vm-pass.log` 19:50:1
 
 Each step with the owner's OK, asked separately.
 
-- [x] The owner approves `docs/release/release-page-0.1.5-draft.md`, 2026-12-27.
-- [ ] Both full suites on the final commit.
-- [ ] self-contained and master fast-forwarded, tagged v0.1.5, pushed; GitHub's runs pass.
-- [ ] The release published with the approved notes and its files; downloaded back and checked.
-- [ ] The list of versions replaced with `python -m alankar.tools.release versions-publish`.
+- [x] The owner approves `docs/release/release-page-0.1.5-draft.md`, 2026-12-27; then, with the line "The tag
+      v0.1.5 is at 6489e86, which adds only docs and a test fix to 5647378; Alankar's own code is unchanged."
+      added to its Tested section, approved again.
+- [x] Both full suites on the final commit, 6489e86: Windows 2735 passed, 0 failed, 58 skipped
+      (`full-windows-6489e86.txt`, 01:30:55, 0 changed tracked files at the start and the end); Linux, a fresh
+      clone, 2614 passed, 0 failed, 179 skipped (`clone_suite-6489e86.txt`, 01:17:29); the two leave-full-screen
+      tests 5 of 5 on Linux (`fullscreen-5x.txt`, 01:18:31). On 5eab538 (the commit before) Windows passed (2735,
+      0, 58) but Linux failed those two tests (2612 passed, 2 failed, 179 skipped: `clone_suite-5eab538-try1.txt`):
+      the tests took their picture 3 frames (a few milliseconds) after leaving full screen, and under WSL the
+      window is often put back later than that. Alone: 1 of 6 passed on Ubuntu in WSL with three monitors and with
+      one (`fullscreen-3x-5eab538*.txt`), 5 of 6 in alankar-desk (Ubuntu 24.04, no updates since 2026-12-08) with
+      the signed 0.1.5 release (`build/fs-check/desk_fullscreen.txt`), and 6 of 6 with the picture at frame 60
+      (`fullscreen-wait60-3x-5eab538.txt`). 6489e86 gives the window 2 seconds, real time, to be back; Alankar's
+      code is unchanged.
+- [x] self-contained and master fast-forwarded from fa2f647 to 6489e86, v0.1.5 tagged there (annotated, "Alankar
+      0.1.5"), the three pushed together, 2026-12-27 01:31; GitHub's three runs pass (52069244704 for v0.1.5,
+      52069245092 for master, 52069245205 for self-contained: each Windows 2099 passed, 694 skipped; Linux 2568
+      passed, 225 skipped).
+- [x] The release published with the approved notes (the page without its first heading, as for 0.1.4) and the 10
+      files (2026-12-27 07:19:39 UTC; the latest release); downloaded back into a new folder: each file the same
+      bytes as the publish folder, `sha256sum -c` OK for all four, five signatures verified and a changed copy
+      refused (`build/release-0.1.5/release-0.1.5-downloaded.txt`, 02:19:48).
+- [x] The list of versions replaced with `python -m alankar.tools.release versions-publish` (no gap), the signed
+      list dated 2026-12-27; the list there before was the one 0.1.5's was made from (checked just before, same
+      SHA-256), and the new one only adds 0.1.5 (`versions-publish-0.1.5.txt`, 02:20:18); GitHub's copy downloaded
+      fresh: the same bytes as the signed pair, only `versions.toml` and its signature in the release, verified,
+      a changed copy refused (`verify-signatures-0.1.5-versions-live.txt`, 02:20:31). This PC's installed 0.1.4
+      (`alankar upgrade --check`) offers 0.1.5 (130.55 MB to download, 696.00 MB installed), exit 0, and still
+      runs 0.1.4 (`upgrade-check-0.1.4.txt`, 02:20:46); the same in a console window of its own
+      (`upgrade-check-terminal.png`, 02:21:06).
 
 ## 6. After the release
 
-- [ ] docs/handoff.md updated.
+- [x] docs/handoff.md updated (2026-12-27).
+- [x] docs/release/CHANGELOG.md: 0.1.5 dated 2026-12-27.

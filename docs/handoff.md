@@ -1,11 +1,31 @@
 # Handoff: where Alankar's work stands, and what comes next
 
-Updated 2026-12-26, evening (0.1.5's screenshots approved; the release steps next, from a terminal that isn't
-elevated). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and merged).
+Updated 2026-12-27 (0.1.5 released). Earlier handoffs: [Linux steps 4 and 5](handoff-linux.md) (finished and
+merged).
 
-## Now (2026-12-26, evening): 0.1.5 approved; the release steps are next
+## Now (2026-12-27): 0.1.5 released
 
-**Where it stands.** Branch release-0.1.5 (local, not pushed; nothing merged). Master is still fa2f647. The
+**Where it stands.** Alankar 0.1.5 is published (GitHub release v0.1.5, the latest, 2026-12-27 07:19 UTC) and the
+signed list of versions offers it: an installed 0.1.4's `alankar upgrade --check` offers 0.1.5. master,
+self-contained and the tag v0.1.5 are at 6489e86, pushed; GitHub's three runs pass. Every step, with its proof, is
+in [the checklist](release/checklist-0.1.5.md). The approved notes are
+[the release page](release/release-page-0.1.5-draft.md) (without its first heading).
+
+**Next:** pillar 2 (ESP32 and Arduino), then step 2b (Alankar for Unreal Engine), then step 3; the 0.1.6 list below.
+
+**Left on this computer (not in the repository; ask before removing any):**
+- `C:\dev\alankar\test-output` and `.pytest_cache`, made by an administrator session: only an elevated terminal
+  can remove them (the suites now use `build/test-output-0.1.5`).
+- `build/pt-*/test_secret_keys_are_found_*`: the secret-key test's own fake keys, left by old runs; the full
+  secret scan of untracked files lists them (28), none real.
+- In WSL: `~/alankar-clone` (Ubuntu) and `/home/tester/fs-check` (alankar-desk, the 0.1.5 release unpacked for
+  the full-screen check). Ubuntu in WSL updates itself (unattended-upgrades): it did at 18:15 on 2026-12-26.
+- `build/release-0.1.5/upgrade-check-terminal.png` shows the whole desktop, the owner's own windows too: keep it
+  out of anything published.
+
+## Before the release (2026-12-26, evening): 0.1.5 approved; the release steps next
+
+**Where it stood.** Branch release-0.1.5 (local, not pushed; nothing merged). Master is still fa2f647. The
 owner **approved the three screenshots** on 2026-12-26 and stopped the session so that the next one runs in a
 normal (not administrator) terminal. The commits on top of master, oldest first:
 

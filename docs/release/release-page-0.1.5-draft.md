@@ -77,6 +77,7 @@ NVIDIA.
 ### Tested
 
 The files were built from commit 5647378, and the tests ran on it.
+The tag v0.1.5 is at 6489e86, which adds only docs and a test fix to 5647378; Alankar's own code is unchanged.
 - **Windows:** the full suite: 2735 passed, 0 failed, 58 skipped.
 - **Linux (Ubuntu in WSL, a fresh clone):** the full suite: 2614 passed, 0 failed, 179 skipped.
 - **A clean Windows 11 virtual machine:** installed with no administrator rights; `alankar doctor`; the demos (4

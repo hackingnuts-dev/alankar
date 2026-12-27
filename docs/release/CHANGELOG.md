@@ -3,7 +3,7 @@
 All notable changes to Alankar. Versions follow semantic versioning: from 0.1 on, existing programs keep working,
 and anything being replaced gives a deprecation warning for at least one release first.
 
-## 0.1.5 (not released yet)
+## 0.1.5 (2026-12-27)
 
 - **Resizable game windows.** `create a resizable game window showing "Coin Run", 960 by 540` makes a window the
   player can drag bigger or smaller, or maximize. The game keeps its own size: it is shown as big as fits, with
