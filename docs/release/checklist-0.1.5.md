@@ -27,10 +27,11 @@ is merged into self-contained or master, pushed or published without the owner's
       gesture): checked by the owner by hand instead (below).
 - [x] The owner's hand check in Edge (`build/shots/release-0.1.5/coin_run_hand/coin_run_web/index.html`),
       2026-12-27: resizing kept the shape, with bars; F went full screen; a coin clicked was collected; a click on a
-      bar did nothing; G left full screen. What Esc does: not reported yet (to add).
+      bar did nothing; G left full screen; Esc left full screen too. All steps worked as written.
 - [x] Both full suites on 5647378 (the version): Windows **2735 passed, 0 failed, 58 skipped**, 2 deselected (the
       timing tests, run on their own as before) (`full-windows.txt`, 2026-12-27 00:00:58, 22 min 24 s, 0 changed
-      tracked files at the start and the end); Linux, a fresh clone, **2614 passed, 0 failed, 179 skipped** (`clone_suite.txt`, 18:15:24).
+      tracked files at the start and the end); Linux, a fresh clone, **2614 passed, 0 failed, 179 skipped**
+      (`clone_suite.txt`, 18:15:24).
       The earlier administrator session left files this terminal (not elevated) can't open: `test-output\` and
       `.pytest_cache\`, and three bridge objects it compiled in `~\.alankar\cache\bridges\zig` (games_bridge-487b…,
       games_bridge-fba9…, media_bridge-9023…, 16:52 to 17:14). The first Windows run (17:52) errored in every test on
@@ -105,13 +106,20 @@ The fourth, complete (`build/clean-machine/results-0.1.5`, `vm-pass.log` 19:50:1
       signed again if it is published on another day) to a copy of the published `versions.toml` (downloaded from
       the `versions` release on 2026-12-26: byte for byte 0.1.4's signed list, and its signature too), in
       `build/release-0.1.5/versions`: plain ASCII (0 non-ASCII lines); the diff adds only 0.1.5's entry. Not
-      signed on 2026-12-26, so it is made again, with the signing day's date, before it is signed.
-- [ ] The owner signs the five files (the three, the vsix, `SHA256SUMS`) and `versions.toml` with minisign (key
-      3158CAE1E2DD2F8B); 6 `.minisig` files.
-- [ ] `python bench/scripts/runs/verify_release_signatures.py` on `publish` and the signed list; a changed copy
-      refused; `sha256sum -c SHA256SUMS` OK.
-- [ ] The secret-key scan (`python -m alankar.tools.secrets_check`) on the repository and every release folder:
-      "No secret keys".
+      signed on 2026-12-26, so made again on 2026-12-27 (00:11), dated 2026-12-27, from the published list
+      downloaded again that day (unchanged, same SHA-256), with the same three change lines: the only difference
+      from the 26th's file is the date line; 0 non-ASCII lines. The 26th's file is kept as
+      `versions-2026-12-26.toml`.
+- [x] The owner signs the five files (the three, the vsix, `SHA256SUMS`) and `versions.toml` with minisign (key
+      3158CAE1E2DD2F8B); 6 `.minisig` files (2026-12-27 00:12:38 to 00:12:45).
+- [x] `python bench/scripts/runs/verify_release_signatures.py` on `publish` (5 files, 0 problems) and on the signed
+      list, checked in a folder of its own without the two unsigned comparison files (1 file, 0 problems); a
+      changed copy refused both times; `sha256sum -c SHA256SUMS` OK for all four.
+- [x] The secret-key scan (`alankar.tools.secrets_check`'s own checks) on the repository's 2663 tracked files and
+      every file under `build/release-0.1.5` (each folder with its count; the 6 `.minisig` files are not keys):
+      0 secret keys (`bench/scripts/out/secret-scan-0.1.5-signed.txt`, 937ee9d, 2026-12-27 00:13:44). The
+      command line `python -m alankar.tools.secrets_check PATH` scans folders: given a file, it looks at
+      nothing and still says "No secret keys", so the release's files are scanned through their folders.
 
 ## 5. Publish
 

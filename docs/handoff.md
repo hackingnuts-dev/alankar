@@ -33,6 +33,12 @@ The working tree is clean apart from the untracked `.claude/commands/` (the owne
    tag v0.1.5, push, publish, `versions-publish`.
 6. After 0.1.5: pillar 2 (ESP32 and Arduino), then step 2b (Alankar for Unreal Engine), then step 3.
 
+**The 0.1.6 list (the owner, 2026-12-27):**
+- `python -m alankar.tools.secrets_check PATH` must scan a single file properly (or refuse it) and print how many
+  files it checked, so it can never say "No secret keys" after checking nothing. Found in 0.1.5's release: given
+  a file, `check_folder` runs `rglob("*")` on it, which finds nothing, and the command still printed "No secret
+  keys". (0.1.5's scan went through folders instead, with counts: bench/scripts/out/secret-scan-0.1.5-signed.txt.)
+
 **What was found on the way (2026-12-26):**
 
 - The new tests (test_games.py's "resizable and full-screen windows" part, test_ai_games.py): 11 window tests
